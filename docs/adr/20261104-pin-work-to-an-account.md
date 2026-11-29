@@ -1,6 +1,6 @@
 # Pin a session, group, project or routine to one Claude account
 
-- Status: Accepted, amended 2026-11-24
+- Status: Accepted, amended 2026-11-29
 - Deciders: Eli
 - Date: 2026-11-04
 - Tags: accounts, cli, layout, routines, usage, banners
@@ -33,6 +33,14 @@ Chosen option: "Pins in the existing stores, resolved by one pure rule when a pr
 **Amended 2026-11-09.** Falling back to another account is allowed when the owner opts in. A pin can name an overflow account, and work moves to it while the pinned account is out of usage (see [Let a pin name an overflow account](20261109-spill-pinned-work-to-an-overflow-account.md)). A pin with no overflow still never falls back, and a signed-out pinned account still blocks.
 
 **Amended 2026-11-24.** A chip can name an account, and the owner confirms it by pressing Start (see [issue 233](https://github.com/kulesy/ghostshell/issues/233)). Read "Who can do what" and "Out of scope" below with this in mind. The chip's account is a suggestion for a session that does not exist yet. It is never a pin, it is stored on the chip only, and the session starts on whichever account the card showed. The card names the account and where it comes from, and its Change account menu lets the owner follow the pins or pick another account before Start. The chip's account wins over the pins of the place it opens in because the card says so, and says what it replaces, before anything starts. That is the owner's decision, so one press of Start confirms it.
+
+**Amended 2026-11-29.** Two tools let a session switch the active account and move pins ([issue 268](https://github.com/kulesy/ghostshell/issues/268)). Read "Who can do what" and "Out of scope" below with this in mind.
+
+- `use_account(account)` does what the Use button does, and `pin_account` sets or clears one pin on a session, a group, a project or a routine, as the pin menu and the routine form do. Each calls the code the route calls, so a refusal reads the same: a signed-out account is refused with the words of the Use button, and an unknown account or item is refused by name. The account is given by id or by name without regard to case.
+- Both are listed only with more than one account, and with one they refuse in a short plain sentence.
+- Every call raises an approval card in every permission mode, with no Always allow, as the layout writes do. The card names the account and the item by name and title. It never shows an email, and no result carries a token or an email, only ids and names.
+- `pin_account` also takes `from` and `to`, which move every pin on one account to another, across the pins in `layout.json`, the `account` of each group and project, and the `account` of each routine. `to` set to null clears them all. A signed-out `to` is refused before anything changes. The result counts each kind. An overflow equal to `to` is cleared, since a pin cannot overflow onto itself, and an overflow on a third account stays. Clearing a pin clears its overflow, and the tool does not set one.
+- A turn that is running keeps its account, as it does for the routes, because the same retire step runs after each write and skips a chat that is not idle.
 
 ### Where a pin lives
 
@@ -91,7 +99,7 @@ The extension signs in to one Claude account, so a session reaches Chrome only o
 
 ### Who can do what
 
-The pin routes sit behind the password and the strict origin check. So does `POST /api/new` when its body names an account or a group. They take an id for the target and an id for the account, and GhostShell checks both against its own lists. A pin to a signed-out account is refused, as a switch to one is. An agent in a chat gets no tool to set a pin. Its `spawn_task` tool can name an account for a chip, only when more than one account is listed, by id or by name. A name that matches no account, or two, is refused in one fixed sentence that names no account. No tool reads a chip's account back, and no tool reads or sets the pin of an existing session, its own included. Its `move_session_to_group` tool can change a session's account by moving it into or out of a pinned group, so a move that changes the account gets an approval card that names the new account. So does a move that gains or drops a pin while the account stays the same, since a later switch would part the two, and a move of a session with sessions under it, since those can follow it or be relinked off a pin. Any other move, a rename and an archive stay card-free, and a move whose target cannot be worked out asks. The layout writes on the page that place a session keep the global origin check, which refuses a cross-site POST. The routes touch no token and return no email.
+The pin routes sit behind the password and the strict origin check. So does `POST /api/new` when its body names an account or a group. They take an id for the target and an id for the account, and GhostShell checks both against its own lists. A pin to a signed-out account is refused, as a switch to one is. An agent in a chat sets a pin only through `pin_account`, and switches the account only through `use_account`, each held to a card the owner approves every time. Its `spawn_task` tool can name an account for a chip, only when more than one account is listed, by id or by name. A name that matches no account, or two, is refused in one fixed sentence that names no account. No tool reads a chip's account back or reads the pin of a session. Its `move_session_to_group` tool can change a session's account by moving it into or out of a pinned group, so a move that changes the account gets an approval card that names the new account. So does a move that gains or drops a pin while the account stays the same, since a later switch would part the two, and a move of a session with sessions under it, since those can follow it or be relinked off a pin. Any other move, a rename and an archive stay card-free, and a move whose target cannot be worked out asks. The layout writes on the page that place a session keep the global origin check, which refuses a cross-site POST. The routes touch no token and return no email.
 
 `POST /api/chips/start` takes the account from the card and nothing else. The body says `account` (an id, or null to follow the pins) and `confirmAccount`, the account the card showed. Both need the strict origin check. The server works out the account the session would really start on, after any spill, and answers 409 when that differs from `confirmAccount`, when the pin blocks the start, or when the account is signed out or no longer listed, the active one included. A chip that stores an account and a request with no `account` key gets 400, so a stored account never starts a session unseen. The tool input in the transcript is never used. A null account with no pins starts as it did, and the inherited account is never posted or stored as a pin.
 
@@ -108,7 +116,7 @@ The pin routes sit behind the password and the strict origin check. So does `POS
 
 ### Out of scope
 
-- An MCP tool to read or set a pin, or to read the account of a chip or a session. The UI covers the need, and it keeps an agent from moving itself onto another subscription. The one tool that names an account, `spawn_task`, only suggests one for a session that does not exist yet.
+- An MCP tool to read a pin, or to read the account of a chip or a session. Setting one is `pin_account`, and every call of it asks the owner, which keeps an agent from moving itself onto another subscription unseen. `spawn_task` only suggests an account for a session that does not exist yet.
 - Desktop's own sign-in, which the `claude://resume` hand-off still uses.
 - Moving a running turn to another account.
 

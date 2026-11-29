@@ -121,6 +121,13 @@ public enum Approvals {
         "mcp__capcom__unarchive_session": "Claude wants to unarchive a session",
         "mcp__capcom__set_session_title": "Claude wants to rename a session",
         "mcp__capcom__move_session_to_group": "Claude wants to move a session to a group",
+        "mcp__capcom__create_project": "Claude wants to create a project",
+        "mcp__capcom__create_group": "Claude wants to create a group",
+        "mcp__capcom__move_group_to_project": "Claude wants to move a group to a project",
+        "mcp__capcom__move_project": "Claude wants to move a project",
+        "mcp__capcom__move_routine_to_project": "Claude wants to move a routine to a project",
+        "mcp__capcom__use_account": "Claude wants to switch the active account",
+        "mcp__capcom__pin_account": "Claude wants to change an account pin",
     ]
 
     /// `place` is what the chat's session belongs to, "group" or "section", for the card that starts a session in it.

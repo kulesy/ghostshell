@@ -176,6 +176,8 @@ final class ApprovalsTests: XCTestCase {
                        "Claude wants to start a session in this group")
         XCTAssertEqual(Approvals.parts(of: try prompt("mcp__capcom__start_group_session", "{}"), place: "section").title, "Claude wants to start a session in this section")
         XCTAssertEqual(Approvals.parts(of: try prompt("mcp__capcom__archive_session", "{}", summary: "Build")).path, "Build")
+        XCTAssertEqual(Approvals.parts(of: try prompt("mcp__capcom__use_account", "{}", summary: "Work")).title, "Claude wants to switch the active account")
+        XCTAssertEqual(Approvals.parts(of: try prompt("mcp__capcom__pin_account", "{}", summary: "Work")).title, "Claude wants to change an account pin")
         XCTAssertEqual(Approvals.parts(of: try prompt("Agent", "{\"description\":\"d\",\"prompt\":\"p\"}")).title, "Claude wants to start a subagent")
         XCTAssertEqual(Approvals.parts(of: try prompt("SendMessage", "{\"to\":\"x\",\"message\":\"m\"}")).fields.map(\.label), ["To", "Message"])
     }
