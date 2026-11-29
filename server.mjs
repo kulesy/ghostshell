@@ -610,6 +610,11 @@ function subCtx(sessionId) {
     routines: () => routineStore.read().routines.map(({ id, title }) => ({ id, name: title })),
     routineProject: id => layout.read().routineProjects?.[id] ?? null,
     moveRoutine: (id, project) => layout.moveRoutine(id, project),
+    // The same calls as the Use button and the pin routes. A pin on a session, group or project and a pin on a routine are written by different stores.
+    useAccount: activate,
+    pinAccount: (kind, id, account) => (kind === 'routine' ? setRoutinePin(id, account) : setPin(kind, id, account)),
+    pinsOn: id => pinCounts(id),
+    movePins,
     addProject: name => layout.addProject(name),
     addGroup: (name, project) => layout.addGroup(name, project),
     moveGroup: (id, project) => layout.moveGroup(id, project),
@@ -1562,6 +1567,73 @@ async function editStructure(req, res, change) {
   }
 }
 
+// The account `wanted` names (an id), when GhostShell lists it and its login, read afresh, is not signed out. A switch or a pin to one that is signed out is refused.
+async function signedInAccount(wanted) {
+  const found = accounts.find(wanted);
+  if (!found) throw refuse(404, 'Unknown account.');
+  await accountLogins.refresh(found);
+  if (accountLogins.state(found).signedOut) throw refuse(409, `${found.name} is signed out. Sign it in first.`);
+  return found;
+}
+
+// What the Use button and the account tools share: switch to the account unless it is the active one already, and say whether it switched.
+async function activate(id) {
+  const account = await signedInAccount(id);
+  if (account.id === accounts.active.id) return false;
+  accountLogins.switchTo(account);
+  return true;
+}
+
+async function setPin(kind, id, account, overflow) {
+  if (kind === 'session') editableRow(id);
+  // Clearing the pin clears the overflow, so a stray overflow in that body is not checked.
+  for (const wanted of account === null ? [] : [account, overflow].filter(Boolean)) await signedInAccount(wanted);
+  layout.setAccount(kind, id, account, account === null ? undefined : overflow);
+  retireOtherAccounts();
+}
+
+// The routine form's save, which a pin on a routine goes through too. `id` is null for a new routine.
+function saveRoutine(id, body) {
+  const was = id === null ? null : routineStore.read().routines.find(r => r.id === id)?.account ?? null;
+  const routine = id === null ? routines.add(body) : routines.edit(id, body);
+  // Its runs take the routine's account, so the idle ones on the old account stop as they do for a pin.
+  if ((routine.account ?? null) !== was) retireOtherAccounts();
+  return routine;
+}
+
+async function setRoutinePin(id, account) {
+  if (account !== null) await signedInAccount(account);
+  saveRoutine(id, { account });
+}
+
+// The ids of everything pinned to `id`, by kind.
+const pinIds = (id, own = layout.read()) => ({
+  sessions: Object.keys(own.accounts).filter(k => own.accounts[k] === id),
+  groups: own.groups.filter(g => g.account === id).map(g => g.id),
+  projects: own.projects.filter(p => p.account === id).map(p => p.id),
+  routines: routineStore.read().routines.filter(r => r.account === id).map(r => r.id),
+});
+const pinCounts = (id, own) => Object.fromEntries(Object.entries(pinIds(id, own)).map(([kind, ids]) => [kind, ids.length]));
+
+// Every pin on `from` moves to `to`, or is cleared when `to` is null. A pin written to `to` drops an overflow that equals it, as a single pin does.
+// The count so far goes on the error when one write fails, since the earlier ones stand.
+async function movePins(from, to) {
+  if (to !== null) await signedInAccount(to);
+  const ids = pinIds(from);
+  const moved = { sessions: 0, groups: 0, projects: 0, routines: 0 };
+  try {
+    for (const id of ids.sessions) { layout.setAccount('session', id, to); moved.sessions++; }
+    for (const id of ids.groups) { layout.setAccount('group', id, to); moved.groups++; }
+    for (const id of ids.projects) { layout.setAccount('project', id, to); moved.projects++; }
+    for (const id of ids.routines) { saveRoutine(id, { account: to }); moved.routines++; }
+  } catch (e) {
+    throw Object.assign(e, { moved });
+  } finally {
+    retireOtherAccounts();
+  }
+  return moved;
+}
+
 // POST api/layout/account pins a session, group or project to an account with { kind, id, account }, and clears the pin when account is null.
 // An optional `overflow` names the account that takes the work while the pinned one is out of usage: an id sets it, null clears it and leaving it out keeps it.
 // A pin or an overflow on an account that is signed out is refused, as a switch to one is. It runs work as the owner, so it takes the stricter origin check.
@@ -1578,19 +1650,10 @@ async function pinAccount(req, res) {
   if (overflow !== undefined && overflow !== null && typeof overflow !== 'string') return send(res, 400, { error: 'Name an account, or null to clear the overflow.' });
   if (overflow && overflow === account) return send(res, 400, { error: 'The overflow must be another account than the pin.' });
   try {
-    if (kind === 'session') editableRow(id);
-    // Clearing the pin clears the overflow, so a stray overflow in that body is not checked.
-    for (const wanted of account === null ? [] : [account, overflow].filter(Boolean)) {
-      const found = accounts.find(wanted);
-      if (!found) return send(res, 404, { error: 'Unknown account.' });
-      await accountLogins.refresh(found);
-      if (accountLogins.state(found).signedOut) return send(res, 409, { error: `${found.name} is signed out. Sign it in first.` });
-    }
-    layout.setAccount(kind, id, account, account === null ? undefined : overflow);
+    await setPin(kind, id, account, overflow);
   } catch (e) {
     return send(res, e.status || 500, { error: e.message });
   }
-  retireOtherAccounts();
   return send(res, 200, { kind, id, account, ...(overflow !== undefined && account !== null && { overflow }) });
 }
 
@@ -1644,11 +1707,7 @@ async function routinesApi(req, res, parts) {
     // A new password can land while the body is still arriving, so the session is checked again before anything is written.
     if (!auth.check(req)) return send(res, 401, { error: 'Signed out.' });
     if (adding || req.method === 'PATCH') {
-      const was = adding ? null : routineStore.read().routines.find(r => r.id === id)?.account ?? null;
-      const routine = adding ? routines.add(body) : routines.edit(id, body);
-      // Its runs take the routine's account, so the idle ones on the old account stop as they do for a pin.
-      if ((routine.account ?? null) !== was) retireOtherAccounts();
-      return send(res, 200, { routine });
+      return send(res, 200, { routine: saveRoutine(adding ? null : id, body) });
     }
     if (action === 'run') return send(res, 200, await routines.runNow(id));
     return send(res, 200, { routine: routines.setEnabled(id, body.enabled) });
@@ -2052,17 +2111,11 @@ async function bannersApi(req, res, parts) {
 // What the Accounts page shows, from what was last worked out. No token, orgId or setting is in it.
 const accountsNow = () => {
   const own = layout.read();
-  const pinsTo = id => ({
-    sessions: Object.values(own.accounts).filter(v => v === id).length,
-    groups: own.groups.filter(g => g.account === id).length,
-    projects: own.projects.filter(p => p.account === id).length,
-    routines: routineStore.read().routines.filter(r => r.account === id).length,
-  });
   return {
     accounts: accountLogins.view().map(a => {
       const chromeOn = chromeCheck.elsewhere(a.id);
       return {
-        ...a, ...(chromeOn && { chromeOn }), active: a.id === accounts.active.id, first: a.id === accounts.list()[0].id, pinned: pinsTo(a.id),
+        ...a, ...(chromeOn && { chromeOn }), active: a.id === accounts.active.id, first: a.id === accounts.list()[0].id, pinned: pinCounts(a.id, own),
         chats: runningChats().filter(c => c.account === a.id).map(c => ({ id: c.id, title: findRow(c.id)?.title || UNTITLED, state: c.state })),
       };
     }),
@@ -2154,9 +2207,12 @@ async function accountsApi(req, res, parts) {
   // A pinned session stays where its pin puts it, so a switch cannot carry it on, and the active account is left alone.
   const pinned = row && accountOfSession(row.id);
   if (pinned && pinned.from !== 'active' && pinned.id !== account.id) return refuse(409, `This session stays on ${accounts.find(pinned.id)?.name ?? 'its account'} because of a pin, so a switch won't move it. Change the pin to move it.`);
-  await accountLogins.refresh(account);
-  if (accountLogins.state(account).signedOut) return refuse(409, `${account.name} is signed out. Sign it in first.`);
-  if (account.id !== accounts.active.id) accountLogins.switchTo(account);
+  try {
+    await activate(account.id);
+  } catch (e) {
+    if (!e.status) throw e;
+    return refuse(e.status, e.message);
+  }
   // A chat that is busy keeps its process on the old account, so "Continue." would go to the account that is out.
   const kept = row && getChat(row.id);
   kept?.retire(true);
