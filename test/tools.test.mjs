@@ -624,7 +624,7 @@ test('spawn_task ignores an account on a station with one account, so a stale on
   assert.equal(spawnTool({ ...ctx, accounts: undefined }, { account: 'Work' }).isError, undefined);
 });
 
-test('no tool takes an account, a pin or an overflow as input except spawn_task, and no read tool shows the account a chip names', t => {
+test('only spawn_task and the two account tools take an account, no tool takes a pin or an overflow, and no read tool shows the account a chip names', t => {
   const ctx = accountCtx();
   t.after(() => fs.rmSync(ctx.dir, { recursive: true, force: true }));
   assert.equal(spawnTool({ ...ctx, sessionId: 'maker' }, { account: 'Work' }).isError, undefined);
@@ -638,7 +638,7 @@ test('no tool takes an account, a pin or an overflow as input except spawn_task,
   for (const list of lists) {
     for (const tool of handleMcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, list).result.tools) {
       const names = Object.keys(tool.inputSchema.properties ?? {}).filter(k => /account|pin|overflow/i.test(k));
-      assert.deepEqual(names, tool.name === 'spawn_task' ? ['account'] : [], tool.name);
+      assert.deepEqual(names, ['spawn_task', 'use_account', 'pin_account'].includes(tool.name) ? ['account'] : [], tool.name);
     }
   }
   const shown = handleMcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_chips', arguments: {} } }, { ...ctx, subs: {} }).result.content[0].text;
