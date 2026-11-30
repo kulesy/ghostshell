@@ -49,6 +49,19 @@ test('a held key opens the first session at once and the last after the pause, a
   assert.deepEqual(opened, ['a', 'd']);
 });
 
+test('flush opens the session the walk is on without waiting for the pause, and does nothing once it has settled', t => {
+  const { opened, step } = walking();
+  t.after(() => mock.timers.reset());
+  step('a');
+  step('b', true);
+  step.flush();
+  assert.deepEqual(opened, ['a', 'b']);
+  assert.equal(step.pending(), null);
+  mock.timers.tick(150);
+  step.flush();
+  assert.deepEqual(opened, ['a', 'b']);
+});
+
 test('a real hold opens the first session at once and the last after the pause, because its repeats start after a gap longer than the settle', t => {
   const { opened, step } = walking();
   t.after(() => mock.timers.reset());

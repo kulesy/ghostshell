@@ -13,7 +13,7 @@ export function nextStop(count, at, key, start = 0) {
 // Opens the session an arrow walk reaches. A fresh press opens at once and a held key opens the one it rests on, so a hold loads two
 // sessions, not every one between. An OS hold sends a repeat only after a pause longer than `ms`, so a repeat never opens at once.
 // `step(id, held)` takes the session stepped onto, or null for a stop that is not one, and whether the key is held (`e.repeat`).
-// `step.pending()` is the session a walk in progress wants, or null.
+// `step.pending()` is the session a walk in progress wants, or null, and `step.flush()` opens it now.
 export function settling(open, ms) {
   let wanted = null;
   let opened = null;
@@ -29,6 +29,12 @@ export function settling(open, ms) {
     }, ms);
   };
   step.pending = () => (timer === null ? null : wanted);
+  step.flush = () => {
+    if (timer === null) return;
+    clearTimeout(timer);
+    timer = null;
+    if (wanted !== null && wanted !== opened) open(wanted);
+  };
   return step;
 }
 

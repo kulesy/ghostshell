@@ -53,6 +53,8 @@ Chosen option: "Build all four changes", because the owner wants Capcom to work 
 
 **Amended 2026-11-04, walking the sessions.** At the owner's request the up and down arrows in the list also open the session they land on, and Alt with them (Option on a Mac) opens the next or previous one from anywhere, including the prompt box (`shortcut` in `public/ui/shortcuts.js`, `settling` in `public/ui/tree.js`). The search keeps Alt with the arrows for its groups, and an open dialog or name box keeps them too.
 
+**Amended 2026-11-30, the box takes the focus after a walk.** After a keyboard move between sessions the opened session's prompt box takes the focus when the device has a fine pointer, so the owner can type at once (`public/ui/walk-focus.js`). The list keeps its keys until the owner types, clicks or presses another key, so a walk goes on from the box. Cmd+A right after a walk archives the session the walk is on, and Enter opens it now and never sends the draft. The box holds the focus only where the list is on screen, so a narrow window keeps the plain arrows with the box. See [Keyboard in the list](../session-list.md).
+
 ### Consequences
 
 - ✅ New sessions, settings and stopping work as they do in Desktop.

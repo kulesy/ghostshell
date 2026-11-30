@@ -340,7 +340,7 @@ The header of an open session has an Archive button first among its tools. It fo
 On a Mac, Cmd+A archives too, and the menu shows the key beside the item, except on a touch screen. The key archives the first of these that exists:
 
 1. The session whose menu is open.
-2. The row the keyboard moved to, which shows the focus ring.
+2. The row the keyboard moved to, which shows the focus ring. Right after a walk the focus is in the prompt box, so the row the walk is on counts instead.
 3. The open chat.
 
 A row you clicked shows no ring, so it doesn't count. For a chat that is working or waiting, Cmd+A asks first with Cancel focused, so Enter or Esc leaves the chat running.
@@ -406,7 +406,7 @@ The up and down arrows move through the section headers and the sessions, and Ho
 - Right on a row whose nested sessions show moves to the first of them.
 - Left on a nested session or an earlier run moves back to the row above it.
 - Left on a routine under a heading moves to the heading, and left on a folded heading moves to the Routines header. Right on an open heading moves to its first routine.
-- Up and down also open the session they land on, and the focus stays on its row, with no tooltip over the chat. Headers, routines and scheduled sessions only take the focus, and so do Home, End, left and right. A key held down opens the first session at once and the one it rests on after a short pause, not every one between.
+- Up and down also open the session they land on, with no tooltip over the chat. On a screen with a fine pointer the prompt box of that session takes the focus (see below), so the owner can type at once. Elsewhere the focus stays on its row. Headers, routines and scheduled sessions only take the focus, and so do Home, End, left and right. A key held down opens the first session at once and the one it rests on after a short pause, not every one between.
 - Nothing opens while rows are picked, so up and down can step between a Shift+arrow selection, or in a window under 56rem wide, where an open chat would hide the list.
 - Enter opens the focused session.
 - The menu key or Shift+F10 opens its menu.
@@ -414,7 +414,20 @@ The up and down arrows move through the section headers and the sessions, and Ho
 
 With no chat open, up or down steps into the list. Enter on a header opens its chat. Tab reaches the buttons on a header, and Enter or Space on the dots opens the menu.
 
-Option with the up or down arrow (Alt off a Mac) opens the session below or above the open one, from anywhere, including the message box and the terminal. It starts at the first session when none is open, stops at the ends, and skips sessions nested under a folded row. The focus moves to that row, with no tooltip over the chat, only when it was in the list. It leaves a selection alone, works at any width, and does nothing while a dialog, the search or a name box is open.
+Option with the up or down arrow (Alt off a Mac) opens the session below or above the open one, from anywhere, including the message box and the terminal. It starts at the first session when none is open, stops at the ends, and skips sessions nested under a folded row. On a screen with a fine pointer the prompt box of the session it opens takes the focus, unless the focus was in a field outside the list and the box, or a dialog is open. When the focus was in the list and no box takes it, the focus moves to that row, with no tooltip over the chat. It leaves a selection alone, works at any width, and does nothing while a dialog, the search or a name box is open.
+
+### After a walk the box has the focus
+
+When a walk opens a session on a screen with a fine pointer, wide enough to show the list, that session's prompt box takes the focus. Whatever the owner types lands in its draft. Each session's box keeps its own caret.
+
+Until the owner types, clicks or presses another key, the list keeps these keys, acting from the row the walk is on, so the walk goes on from the box:
+
+- Up, down, left, right, Home and End.
+- Shift with up or down.
+- Cmd+A on a Mac, which archives the session the walk is on.
+- Enter, which opens the session the walk is on now. It never sends the draft.
+
+Any other key, typing, a click, or the focus leaving the box ends this, and the box has its own keys back. Up on the first row and down on the last row leave the walk where it is. A narrow window and a phone keep the plain arrows with the box. The focus is not taken while a dialog or the search is open, while a name box or another field has it, or on a touch screen.
 
 ### Menus
 

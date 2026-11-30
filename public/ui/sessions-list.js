@@ -39,13 +39,12 @@ import { swipeRows } from './swipe.js';
 import { say } from './toast.js';
 import { dismissTooltip } from './tooltip.js';
 import { archiveTarget, everyRow, findRow, LOOSE, LOOSE_NAMES, looseHome, moveTargets, neighbour, nestTargets, nextOpen, nextStop, rootOf, sessionTargets, settling, stayAbove, TITLE_MAX, withKids } from './tree.js';
+import { askBox, MODAL, stayInBox, walkKey, watchWalk } from './walk-focus.js';
 
 // The target a row is while another is dragged over it, which only its middle half counts as. See targetAt in drag.js.
 const NEST = 'nest:';
 
 const sessionHash = id => `#/s/${encodeURIComponent(id)}`;
-
-const MODAL = '[aria-modal="true"], [data-slot$="dialog-content"], [data-mobile="true"]';
 
 // Long enough that a held arrow key opens the session it rests on, not every one it passes.
 const WALK_SETTLE_MS = 150;
@@ -303,7 +302,7 @@ function stopBeside(el) {
 
 // `landed(id, held)` hears the session an up or down arrow came to, or null for a stop that is not one and for Home and End. `held` is e.repeat.
 function walk(e, box, landed) {
-  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !box || e.target.closest?.('input, textarea, form')) return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !box || document.activeElement?.closest?.('input, textarea, form')) return;
   const stops = [...box.querySelectorAll(STOPS)];
   const at = stops.indexOf(stopBeside(document.activeElement));
   // focus() alone would put a stop that was out of view in the middle of the list, so the list scrolls only as far as its nearest edge.
@@ -406,7 +405,10 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
   const latestFlip = useRef(null);
   const latestLand = useRef(null);
   const settle = useRef(null);
-  settle.current ||= settling(id => { if (location.hash !== sessionHash(id)) location.hash = sessionHash(id); }, WALK_SETTLE_MS);
+  settle.current ||= settling(id => {
+    if (location.hash !== sessionHash(id)) location.hash = sessionHash(id);
+    askBox(id);
+  }, WALK_SETTLE_MS);
   const latestSlot = useRef(null);
   const latestDrop = useRef(null);
   const latestHeader = useRef(null);
@@ -486,7 +488,21 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
   // With no chat open and nothing focused, up or down steps into the list. With a chat open they are left to scroll it. Alt with up or
   // down opens the session below or above from anywhere, and the plain arrows open the one they land on.
   useEffect(() => {
+    // The prompt box holds the focus right after a walk, while the list keeps its keys. The row of the session being walked acts for them.
+    const fromBox = e => {
+      e.preventDefault();
+      if (e.key === 'Enter') return settle.current.flush();
+      const pending = settle.current.pending();
+      const row = box.current.querySelector(pending ? rowOf(pending) : 'a.row[aria-current="page"]');
+      if (!row) return;
+      row.focus({ preventScroll: true });
+      if (e.metaKey) latestKey.current(e);
+      else if (e.shiftKey) latestStep.current(e);
+      else walk(e, box.current, latestLand.current);
+      if (document.activeElement === row && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) stayInBox();
+    };
     const onKey = e => {
+      if (walkKey(e)) return fromBox(e);
       const asked = shortcut(e);
       if (asked === 'archive') return latestKey.current(e);
       if (asked === 'next' || asked === 'previous') return latestFlip.current(e, asked);
@@ -496,7 +512,8 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
       if (idle && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) walk(e, box.current, latestLand.current);
     };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    const unwatch = watchWalk();
+    return () => { document.removeEventListener('keydown', onKey); unwatch(); };
   }, []);
 
   // Each view starts at the top of the list. A form left open in the view before closes, so a group is never made in a view that is
@@ -1019,7 +1036,7 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
 
   // Shift+Down and Shift+Up from a row move the focus to the next or the one before and pick the rows from the anchor to it.
   latestStep.current = e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, form')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || document.activeElement?.closest?.('input, textarea, form')) return;
     const from = stopBeside(document.activeElement);
     if (!from?.matches?.('a.row[data-id]') || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
     e.preventDefault();
@@ -1035,6 +1052,8 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
   // The row's tooltip, which the focus has just shown, goes with the open session, as a press on the row would close it.
   latestLand.current = (id, held) => {
     if (pick.ids.length || !isWide()) return;
+    // Each step drops the last ask, so a box that mounts late cannot take the focus from a header the walk has moved on to.
+    askBox(null);
     settle.current(id, held);
     if (id) dismissTooltip();
   };
