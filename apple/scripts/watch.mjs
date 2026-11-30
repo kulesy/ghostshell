@@ -11,7 +11,7 @@ import { checkNoHooks } from './build.mjs';
 const apple = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DERIVED = path.join(apple, 'build', 'watch');
 
-// The recording needs the microphone's reason and the audio background mode in the built Info.plist. The mode is a build setting this checks landed, since a
+// The recording needs the microphone reason and the audio background mode in the built Info.plist. This checks they landed, since a
 // watch that cannot record with the wrist down fails only on a device.
 export function checkPlist(app) {
   const r = spawnSync('plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Info.plist')], { encoding: 'utf8' });

@@ -65,11 +65,21 @@
 			);
 			target = A10000000000000000000150 /* GhostShelliPhone */;
 		};
+		A10000000000000000000213 /* Exceptions for "GhostShellWatch" folder in "GhostShellWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A10000000000000000000250 /* GhostShellWatch */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000212 /* GhostShellWatch */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000213 /* Exceptions for "GhostShellWatch" folder in "GhostShellWatch" target */,
+			);
 			path = GhostShellWatch;
 			sourceTree = "<group>";
 		};
@@ -387,9 +397,8 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GhostShellWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = GhostShell;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GhostShell records what you say and sends it to your iPhone, which turns it into text.";
-				INFOPLIST_KEY_UIBackgroundModes = audio;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.kulesy.ghostshell.iphone;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -417,9 +426,8 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GhostShellWatch/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = GhostShell;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "GhostShell records what you say and sends it to your iPhone, which turns it into text.";
-				INFOPLIST_KEY_UIBackgroundModes = audio;
 				INFOPLIST_KEY_WKApplication = YES;
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.kulesy.ghostshell.iphone;
 				LD_RUNPATH_SEARCH_PATHS = (
