@@ -184,7 +184,7 @@ test('what a session waits on is one line each for the page, with the tool and t
 const READ_TOOLS = ['list_sub_sessions', 'read_sub_session'];
 const SUB_TOOLS = [...READ_TOOLS, 'send_session'];
 const LAYOUT_TOOLS = ['list_chips', 'find_sessions', 'archive_session', 'unarchive_session', 'set_session_title', 'move_session_to_group', 'create_project', 'create_group', 'move_group_to_project', 'move_project', 'move_routine_to_project'];
-const GROUP_TOOLS = ['list_group_sessions', 'read_group_session', 'github_status', 'start_group_session'];
+const GROUP_TOOLS = ['list_group_sessions', 'read_group_session', 'github_status'];
 const rpc = (method, params, ctx) => handleMcp({ jsonrpc: '2.0', id: 7, method, params }, ctx);
 const names = reply => reply.result.tools.map(t => t.name);
 

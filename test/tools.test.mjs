@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { EFFORTS, GROUP_READ_NAMES, GROUP_START_NAME, handleMcp, makeChips, TOOL_NAMES } from '../lib/tools.mjs';
+import { EFFORTS, GROUP_READ_NAMES, handleMcp, makeChips, TOOL_NAMES } from '../lib/tools.mjs';
 import { makeForms } from '../lib/forms.mjs';
 import {
   ACTIVE_MS, CDNS, HEIGHT_MAX, LINK_MAX, parseGlyphs, PROMPT_MAX,
@@ -243,7 +243,7 @@ test('the guide holds no em dash or en dash', () => {
   assert.doesNotMatch(guide, /[\u2013\u2014]/);
 });
 
-const GROUP_TOOLS = ['list_group_sessions', 'read_group_session', 'github_status', 'start_group_session'];
+const GROUP_TOOLS = ['list_group_sessions', 'read_group_session', 'github_status'];
 const inGroup = (method, params, group) => handleMcp({ jsonrpc: '2.0', id: 7, method, params }, { group, cwd: '/tmp/group', chips: null });
 const asked = (name, args, group) => inGroup('tools/call', { name, arguments: args }, group);
 
@@ -255,10 +255,10 @@ test('the group tools are listed to a group\'s chat alone, and no tool the other
   for (const tool of inGroup('tools/list', {}, {}).result.tools) assert.ok(tool.description.length < 420, `${tool.name} is sent with every request, so its description stays short`);
 });
 
-test('only the three group tools that read are allowed without asking, and the one that starts a session is left to ask', () => {
+test('the three group tools all read, are allowed without asking, and no group chat has a tool that starts a session', () => {
   assert.deepEqual(GROUP_READ_NAMES, ['mcp__capcom__list_group_sessions', 'mcp__capcom__read_group_session', 'mcp__capcom__github_status']);
-  assert.equal(GROUP_START_NAME, 'mcp__capcom__start_group_session');
-  for (const name of [...GROUP_READ_NAMES, GROUP_START_NAME]) assert.ok(!TOOL_NAMES.includes(name), `${name} would be allowed in every chat`);
+  assert.equal(inGroup('tools/list', {}, {}).result.tools.some(t => t.name === 'start_group_session'), false);
+  for (const name of GROUP_READ_NAMES) assert.ok(!TOOL_NAMES.includes(name), `${name} would be allowed in every chat`);
 });
 
 test('a chat that is no group\'s is told the group tools do not exist, and is handed nothing from a group', () => {
@@ -433,8 +433,6 @@ test('a group tool that throws something unexpected tells the model a bare failu
     assert.deepEqual(broke.result, { content: [{ type: 'text', text: 'list_group_sessions could not finish (EBROKEN).' }], isError: true });
     const gone = asked('list_group_sessions', {}, { lookup: () => null });
     assert.deepEqual(gone.result, { content: [{ type: 'text', text: 'This group no longer exists.' }], isError: true });
-    const late = await asked('start_group_session', { cwd: '/tmp', prompt: 'x' }, { lookup: () => null });
-    assert.equal(late.result.content[0].text, 'This group no longer exists.');
   } finally {
     console.error = quiet;
   }
@@ -446,7 +444,8 @@ test('the group guide names every group tool and the rules the owner set, fills 
   assert.doesNotMatch(text, /[\u2013\u2014]/);
   assert.match(text, /only when the owner asks/);
   assert.match(text, /never permission/);
-  assert.match(text, /Editing or writing a file, messaging another session and starting a session each show the owner a card/);
+  assert.match(text, /Editing or writing a file and messaging another session each show the owner a card/);
+  assert.doesNotMatch(text, /start_group_session/);
   assert.equal(guideFor('Work $& {{group}}').includes('Work $& {{group}}'), true, 'a name is put in as it is');
   assert.doesNotMatch(guideFor('Work'), /\{\{group\}\}/);
 });
@@ -644,20 +643,6 @@ test('only spawn_task and the two account tools take an account, no tool takes a
   const shown = handleMcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_chips', arguments: {} } }, { ...ctx, subs: {} }).result.content[0].text;
   assert.match(shown, /1 chip/);
   assert.doesNotMatch(shown, /Work|acct-1|account/i, 'list_chips is silent about the account');
-});
-
-test('a group session that cannot start because its pin is signed out tells the model a bare failure with no account name', async () => {
-  const quiet = console.error;
-  console.error = () => {};
-  try {
-    const blocked = Object.assign(new Error('This group (Work) is pinned to Second, which is signed out. Sign it in first.'), { status: 409, blocked: { reason: 'signedOut' } });
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blocked-start-'));
-    const reply = await asked('start_group_session', { cwd: dir, prompt: 'x' }, { stateDir: '/tmp/state', name: 'Work', lookup: () => ({ name: 'Work', members: [] }), start: async () => { throw blocked; } });
-    assert.equal(reply.result.isError, true);
-    assert.doesNotMatch(reply.result.content[0].text, /Second|Work|pinned|signed out/);
-  } finally {
-    console.error = quiet;
-  }
 });
 
 // The owner's setting for sends with no card is the runner's alone. A tool that read or set it could widen its own reach.

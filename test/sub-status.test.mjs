@@ -155,7 +155,8 @@ test('an ordinary chat is offered the sub session tools after the ones every cha
   await until(() => replies(s).length === 2);
   const group = replies(s)[1].result.tools.map(t => t.name);
   assert.deepEqual(group.filter(n => n.endsWith('sub_session') || n.endsWith('sub_sessions')), []);
-  assert.ok(['list_group_sessions', 'read_group_session', 'start_group_session'].every(n => group.includes(n)));
+  assert.ok(['list_group_sessions', 'read_group_session', 'github_status'].every(n => group.includes(n)));
+  assert.equal(group.includes('start_group_session'), false);
   const refused = await callTool(s, token, WORK, 'list_sub_sessions');
   assert.deepEqual(refused.result, { content: [{ type: 'text', text: 'GhostShell has no tool called list_sub_sessions.' }], isError: true });
 });

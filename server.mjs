@@ -785,7 +785,7 @@ function sectionMembers(section) {
 }
 
 // What a group's chat, or a built-in section's, reaches its sessions through. Each call looks the group up again, so a group deleted by hand
-// takes its tools with it. A section is always there, and its `section` tells the tools where a session it starts goes, if it can start one.
+// takes its tools with it. A section is always there, and its `section` says whether its chips can start a session.
 function groupCtx(groupId) {
   const section = sectionById(groupId);
   return {
@@ -801,10 +801,6 @@ function groupCtx(groupId) {
     },
     pending: pendingOf,
     links: urls => pulls.lookup(urls),
-    async start({ cwd, prompt, title }) {
-      const id = await newSession({ cwd, text: prompt, title, group: groupId });
-      return { id, placed: placeStarted(id, groupId) };
-    },
   };
 }
 

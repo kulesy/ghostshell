@@ -1037,7 +1037,7 @@ const groupCli = dir => {
 const GROUP_ID = '11111111-2222-4333-8444-555555555555';
 // What a group's chat is made to ask about, whatever the mode. Spelled out here so a change to the list is a change to a test.
 const LAYOUT_WRITES = ['archive_session', 'unarchive_session', 'set_session_title', 'move_session_to_group', 'create_project', 'create_group', 'move_group_to_project', 'move_project', 'move_routine_to_project', 'use_account', 'pin_account'].map(n => `mcp__capcom__${n}`);
-const GROUP_ASKS = ['mcp__capcom__start_group_session', 'mcp__capcom__send_session', ...LAYOUT_WRITES, 'Write', 'Edit', 'NotebookEdit', 'SendMessage'];
+const GROUP_ASKS = ['mcp__capcom__send_session', ...LAYOUT_WRITES, 'Write', 'Edit', 'NotebookEdit', 'SendMessage'];
 const groupChat = (t, { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-runner-test-')), id = GROUP_ID, ...options } = {}) => {
   const recorded = groupCli(dir);
   const cwd = path.join(dir, 'groups', 'cg-1');
@@ -1127,35 +1127,35 @@ test('the tools a group chat offers are the group\'s as well, and an ordinary ch
   await names(without.chat);
   await slow(() => withGroup.recorded.answers().some(a => a.request_id === 'tools') && without.recorded.answers().some(a => a.request_id === 'tools'));
   const listed = ({ recorded }) => recorded.answers().find(a => a.request_id === 'tools').response.mcp_response.result.tools.map(tool => tool.name);
-  assert.ok(['list_group_sessions', 'read_group_session', 'start_group_session'].every(n => listed(withGroup).includes(n)));
+  assert.ok(['list_group_sessions', 'read_group_session'].every(n => listed(withGroup).includes(n)));
+  assert.equal(listed(withGroup).includes('start_group_session'), false);
   assert.equal(listed(without).some(n => n.endsWith('_group_session') || n === 'list_group_sessions'), false);
 });
 
 test('a tool call that waits is answered when it settles, not before, and an answer for a process that has gone is not written to the next one', async t => {
   const finishers = [];
   const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-runner-state-'));
-  const group = { lookup: () => ({ name: 'Work', members: [] }), pending: () => [], stateDir, start: () => new Promise(done => finishers.push(done)) };
-  const { chat, recorded, dir } = groupChat(t, { group, id: '11111111-2222-4333-8444-000000000008' });
-  const repo = fs.mkdtempSync(path.join(dir, 'repo-'));
-  const call = text => ({ text: `call start_group_session ${JSON.stringify({ cwd: repo, prompt: text })}` });
-  chat.send(call('first').text, []);
+  const group = { lookup: () => ({ name: 'Work', members: [] }), pending: () => [], stateDir, links: () => new Promise(done => finishers.push(done)) };
+  const { chat, recorded } = groupChat(t, { group, id: '11111111-2222-4333-8444-000000000008' });
+  const call = text => ({ text: `call github_status ${JSON.stringify({ urls: [`https://github.com/o/r/pull/${text}`] })}` });
+  chat.send(call('1').text, []);
   await slow(() => finishers.length === 1);
   await wait(100);
-  assert.equal(recorded.answers().some(a => a.request_id === 'call-start_group_session'), false, 'nothing is written while the start is still going');
-  finishers[0]({ id: 'child-one', placed: true });
-  await slow(() => recorded.answers().some(a => a.request_id === 'call-start_group_session'));
-  const answer = recorded.answers().find(a => a.request_id === 'call-start_group_session').response.mcp_response;
+  assert.equal(recorded.answers().some(a => a.request_id === 'call-github_status'), false, 'nothing is written while the lookup is still going');
+  finishers[0]({ found: new Map(), settling: false });
+  await slow(() => recorded.answers().some(a => a.request_id === 'call-github_status'));
+  const answer = recorded.answers().find(a => a.request_id === 'call-github_status').response.mcp_response;
   assert.equal(answer.id, 1);
-  assert.match(answer.result.content[0].text, /^Started session \[child-one\]/);
+  assert.match(answer.result.content[0].text, /could not be read/);
 
-  chat.send(call('second').text, []);
+  chat.send(call('2').text, []);
   await slow(() => finishers.length === 2);
   chat.stop();
   await slow(() => !chat.status().running);
   chat.send('hello', []);
   await slow(() => recorded.starts().length === 2);
   const before = recorded.answers().length;
-  finishers[1]({ id: 'child-two', placed: true });
+  finishers[1]({ found: new Map(), settling: false });
   await wait(150);
   assert.equal(recorded.answers().length, before, 'the process that asked is gone, so the new one is told nothing about its request');
 });
@@ -1169,13 +1169,13 @@ test('in a group chat the read tools are allowed with no card, in any mode, and 
     await slow(() => recorded.answers().some(a => a.request_id === 'ask-read_group_session'));
     chat.send('ask github_status {"urls":["https://github.com/o/r/pull/1"]}', []);
     await slow(() => recorded.answers().some(a => a.request_id === 'ask-github_status'));
-    chat.send('ask start_group_session', []);
+    chat.send(`ask send_session ${JSON.stringify({ session_id: 'kid', message: 'Please rebase' })}`, []);
     await slow(() => chat.status().pending.length === 1);
-    assert.deepEqual(chat.status().pending.map(p => [p.tool, p.always]), [['mcp__capcom__start_group_session', false]], mode);
+    assert.deepEqual(chat.status().pending.map(p => [p.tool, p.always]), [['mcp__capcom__send_session', false]], mode);
     assert.deepEqual(recorded.answers().filter(a => a.request_id.startsWith('ask-')).map(a => [a.request_id, a.response.behavior]), [['ask-list_group_sessions', 'allow'], ['ask-read_group_session', 'allow'], ['ask-github_status', 'allow']], mode);
-    chat.answer('ask-start_group_session', 'always');
-    await slow(() => recorded.answers().some(a => a.request_id === 'ask-start_group_session'));
-    assert.equal(recorded.answers().find(a => a.request_id === 'ask-start_group_session').response.updatedPermissions, undefined, 'Always allow keeps no rule for it');
+    chat.answer('ask-send_session', 'always');
+    await slow(() => recorded.answers().some(a => a.request_id === 'ask-send_session'));
+    assert.equal(recorded.answers().find(a => a.request_id === 'ask-send_session').response.updatedPermissions, undefined, 'Always allow keeps no rule for it');
   }
 });
 

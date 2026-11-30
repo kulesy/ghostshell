@@ -148,6 +148,8 @@ Chosen option: "A Capcom chat per group, in a private folder, with group-only to
 - ❌ In the default mode an Always allow on a group chat's command lets later commands it covers run with no card, one a transcript asked for included.
 - ❌ A chat already running keeps the guide it started with, which lists the read-only commands, until it is compacted. Its commands follow the mode all the same.
 
+**Amended 2026-11-30, chips instead of starts.** A group's or section's chat no longer has `start_group_session`. It opens a chip with `spawn_task`, and no session starts until the owner presses Start. The owner wants to read the brief, choose when to press Start and dismiss the ones he does not want, and one route to starting work is simpler than two. The folder check (`workFolder`) and the refusal from a section that cannot hold a session carry over to `spawn_task` unchanged, and Start places the session as it did before: in the group, pinned from Pinned, or in no group from Started here. The ask rule for `start_group_session` is gone, since the chip's Start is the owner's approval. Old transcripts that contain the call are still summarised. See https://github.com/kulesy/ghostshell/issues/267.
+
 ## Pros and Cons of the Options
 
 ### A Capcom chat per group, with a status panel the page draws

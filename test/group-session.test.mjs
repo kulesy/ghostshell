@@ -74,7 +74,7 @@ test('opening a group books its session once, makes its folder 0700, starts noth
   assert.deepEqual((await get(s, token, '/api/sessions')).groups.find(g => g.id === 'cg-work').session, { id, state: 'idle' });
 });
 
-test('the first message to a group\'s session starts the CLI with --session-id, the group\'s guide, the start tool asked about, and the group\'s own folder, and a restart resumes it', async () => {
+test('the first message to a group\'s session starts the CLI with --session-id, the group\'s guide, the sends asked about, and the group\'s own folder, and a restart resumes it', async () => {
   const { s, token } = await ready();
   const { id } = (await post(s, token, '/api/groups/cg-work/session')).body();
   await sendTo(s, token, id, 'begin a session');
@@ -83,7 +83,7 @@ test('the first message to a group\'s session starts the CLI with --session-id, 
   assert.equal(flagOf(started, '--session-id'), id);
   assert.equal(started.includes('--resume'), false);
   assert.match(flagOf(started, '--append-system-prompt'), /^You are the session for the group "Work" in GhostShell\./);
-  assert.deepEqual(JSON.parse(flagOf(started, '--settings')).permissions.ask.slice(-17), ['mcp__capcom__start_group_session', 'mcp__capcom__send_session', ...LAYOUT_WRITES, 'Write', 'Edit', 'NotebookEdit', 'SendMessage']);
+  assert.deepEqual(JSON.parse(flagOf(started, '--settings')).permissions.ask.slice(-16), ['mcp__capcom__send_session', ...LAYOUT_WRITES, 'Write', 'Edit', 'NotebookEdit', 'SendMessage']);
   assert.equal(flagOf(started, '--setting-sources'), 'user');
   assert.equal(fs.realpathSync(cwd), fs.realpathSync(path.join(s.state, 'groups', 'cg-work')));
 
@@ -167,7 +167,8 @@ test('the group tools are offered to a group\'s chat and to no other, and an ord
   await sendTo(s, token, WORK, 'begin a session');
   await sendTo(s, token, WORK, 'list the tools');
   await until(() => replies(s).length === 1);
-  assert.ok(['list_group_sessions', 'read_group_session', 'start_group_session'].every(n => replies(s)[0].result.tools.some(t => t.name === n)));
+  assert.ok(['list_group_sessions', 'read_group_session', 'github_status'].every(n => replies(s)[0].result.tools.some(t => t.name === n)));
+  assert.equal(replies(s)[0].result.tools.some(t => t.name === 'start_group_session'), false);
 
   const made = (await post(s, token, '/api/new', { cwd: s.home, text: 'begin a session' })).body().id;
   await sendTo(s, token, made, 'list the tools');
@@ -177,7 +178,7 @@ test('the group tools are offered to a group\'s chat and to no other, and an ord
   assert.ok(refused.error || refused.result?.isError, JSON.stringify(refused));
 });
 
-test('a group\'s chat is allowed to list and read with no card, while starting a session shows a card with no Always allow, and an ordinary chat gets a card for the read tool', async () => {
+test('a group\'s chat is allowed to list and read with no card, while renaming a session shows a card with no Always allow, and an ordinary chat gets a card for the read tool', async () => {
   const { s, token } = await booked();
   await sendTo(s, token, WORK, 'begin a session');
   await sendTo(s, token, WORK, 'ask to list the group');
@@ -186,13 +187,13 @@ test('a group\'s chat is allowed to list and read with no card, while starting a
   const viewer = listen(s, token, WORK);
   try {
     await until(() => viewer.events.length);
-    await sendTo(s, token, WORK, 'ask to start a session');
+    await sendTo(s, token, WORK, 'ask to use set_session_title {"session_id":"a","title":"x"}');
     await until(() => viewer.events.some(e => e.type === 'approval'));
-    assert.deepEqual(viewer.events.filter(e => e.type === 'approval').map(e => [e.data.tool, e.data.always]), [['mcp__capcom__start_group_session', false]]);
-    const answered = await post(s, token, `/api/sessions/${WORK}/approve`, { requestId: 'perm-start', decision: 'always' });
+    assert.deepEqual(viewer.events.filter(e => e.type === 'approval').map(e => [e.data.tool, e.data.always]), [['mcp__capcom__set_session_title', false]]);
+    const answered = await post(s, token, `/api/sessions/${WORK}/approve`, { requestId: 'perm-set_session_title', decision: 'always' });
     assert.equal(answered.status, 200);
-    await until(() => cliCalls(s).some(c => c.requestId === 'perm-start'));
-    const reply = cliCalls(s).find(c => c.requestId === 'perm-start');
+    await until(() => cliCalls(s).some(c => c.requestId === 'perm-set_session_title'));
+    const reply = cliCalls(s).find(c => c.requestId === 'perm-set_session_title');
     assert.equal(reply.response, 'allow');
     assert.equal(reply.rules, undefined, 'no rule is kept for it');
   } finally {
@@ -262,25 +263,44 @@ test('a send from a group\'s chat shows a card naming the member, with no Always
   }
 });
 
-test('a session started by the group\'s chat runs in the folder it gave, with its prompt, and lands in the group, and a bad folder is refused', async () => {
+test('a chip opened by the group\'s chat shows Start and Dismiss, starts no session until Start, then runs in the folder it gave and lands in the group, and a bad folder is refused', async () => {
   const { s, token } = await booked();
   await sendTo(s, token, WORK, 'begin a session');
   await until(() => startsOf(s).length === 1);
-  const folder = s.home;
+  const chips = async () => (await get(s, token, `/api/sessions/${WORK}/chips`)).chips;
   for (const [cwd, why] of [['relative/path', /absolute folder/], [path.join(s.home, 'missing'), /does not exist/], [s.state, /belongs to GhostShell/], [path.join(s.state, 'groups', 'cg-work'), /belongs to GhostShell/]]) {
-    const reply = await callTool(s, token, WORK, 'start_group_session', { cwd, prompt: 'begin a session' });
+    const reply = await callTool(s, token, WORK, 'spawn_task', { cwd, title: 'T', prompt: 'begin a session' });
     assert.equal(reply.result.isError, true, cwd);
     assert.match(textOf(reply), why, cwd);
   }
-  assert.equal(startsOf(s).length, 1, 'a refused call starts nothing');
+  assert.deepEqual(await chips(), [], 'a refused call makes no chip');
 
-  const reply = await callTool(s, token, WORK, 'start_group_session', { cwd: folder, prompt: 'begin a session', title: 'Look at the bug' });
-  assert.match(textOf(reply), /^Started session \[begun-by-the-fake\] in .* called "Look at the bug"\. It is in the group "Work" and running now\./);
+  const reply = await callTool(s, token, WORK, 'spawn_task', { cwd: s.home, title: 'Look at the bug', prompt: 'begin a session' });
+  assert.match(textOf(reply), /^Chip created \(task_id: task_\w+\)\. The user sees a card with Start and Dismiss in GhostShell\./);
+  const [chip] = await chips();
+  assert.deepEqual([chip.status, chip.title], ['open', 'Look at the bug']);
+  assert.equal(startsOf(s).length, 1, 'no session starts until the owner presses Start');
+  assert.deepEqual((await get(s, token, '/api/sessions')).groups.find(g => g.id === 'cg-work').sessions.map(r => r.id), ['a']);
+
+  const started = await post(s, token, '/api/chips/start', { sessionId: WORK, toolUseId: chip.toolUseId, title: chip.title, prompt: chip.prompt, cwd: s.home, confirmCwd: s.home });
+  assert.equal(started.status, 200, started.text);
   await until(() => startsOf(s).length === 2);
-  assert.equal(fs.realpathSync(startsOf(s)[1].cwd), fs.realpathSync(folder));
-  const ix = await get(s, token, '/api/sessions');
-  assert.deepEqual(ix.groups.find(g => g.id === 'cg-work').sessions.map(r => r.id).sort(), ['a', 'begun-by-the-fake']);
+  assert.equal(fs.realpathSync(startsOf(s)[1].cwd), fs.realpathSync(s.home));
+  assert.deepEqual((await get(s, token, '/api/sessions')).groups.find(g => g.id === 'cg-work').sessions.map(r => r.id).sort(), ['a', 'begun-by-the-fake']);
   assert.equal(onDisk(s).assignments['begun-by-the-fake'], 'cg-work');
+});
+
+test('a chip the group\'s chat opens for another group names it, is dismissed without starting anything, and a name that is no group is refused', async () => {
+  const { s, token } = await booked();
+  const bad = await callTool(s, token, WORK, 'spawn_task', { cwd: s.home, title: 'T', prompt: 'p', group: 'Nowhere' });
+  assert.equal(bad.result.isError, true);
+  const reply = await callTool(s, token, WORK, 'spawn_task', { cwd: s.home, title: 'T', prompt: 'p', group: 'Home' });
+  assert.match(textOf(reply), /to open in the group "Home"/);
+  const [chip] = (await get(s, token, `/api/sessions/${WORK}/chips`)).chips;
+  const dismissed = await post(s, token, '/api/chips/dismiss', { sessionId: WORK, toolUseId: chip.toolUseId, title: chip.title });
+  assert.equal(dismissed.status, 200, dismissed.text);
+  assert.deepEqual((await get(s, token, `/api/sessions/${WORK}/chips`)).chips.map(c => c.status), ['dismissed']);
+  assert.equal(startsOf(s).length, 1, 'only the chat itself was started');
 });
 
 test('a chip made by a group\'s session starts its session in that group, and a chip made by an ordinary session does not', async () => {
@@ -439,7 +459,7 @@ test('after its group is deleted, a chat that is sent a message after a restart 
   const { started, cwd } = startsOf(s)[1];
   assert.equal(flagOf(started, '--resume'), WORK, 'its transcript is kept, so it resumes');
   assert.equal(flagOf(started, '--setting-sources'), 'user', 'a settings file in its folder is still never loaded');
-  assert.deepEqual(JSON.parse(flagOf(started, '--settings')).permissions.ask.slice(-17), ['mcp__capcom__start_group_session', 'mcp__capcom__send_session', ...LAYOUT_WRITES, 'Write', 'Edit', 'NotebookEdit', 'SendMessage']);
+  assert.deepEqual(JSON.parse(flagOf(started, '--settings')).permissions.ask.slice(-16), ['mcp__capcom__send_session', ...LAYOUT_WRITES, 'Write', 'Edit', 'NotebookEdit', 'SendMessage']);
   assert.match(flagOf(started, '--append-system-prompt'), /^You are the session for the group "Work" in GhostShell\./);
   assert.equal(fs.realpathSync(cwd), fs.realpathSync(path.join(s.state, 'groups', 'cg-work')));
   assert.deepEqual(reply.result, { content: [{ type: 'text', text: 'This group no longer exists.' }], isError: true });

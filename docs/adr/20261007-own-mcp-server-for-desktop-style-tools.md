@@ -58,6 +58,8 @@ Capcom allows its own tools by exact name, with no approval card.
 - ❌ The server relies on the Agent SDK's wire format (`sdkMcpServers` and `mcp_message`), which is not a published contract. It was proven on CLI 2.1.292. If chips stop appearing after a CLI update, check this first.
 - ❌ Three Desktop tools stay out of reach: the in-app browser, the iOS Simulator panel and computer use.
 
+**Amended 2026-11-30, chips instead of starts.** A group's or section's chat no longer has `start_group_session`. It opens a chip with `spawn_task`, and no session starts until the owner presses Start. The owner wants to read the brief, choose when to press Start and dismiss the ones he does not want, and one route to starting work is simpler than two. The folder check (`workFolder`) and the refusal from a section that cannot hold a session carry over to `spawn_task` unchanged, and Start places the session as it did before: in the group, pinned from Pinned, or in no group from Started here. The ask rule for `start_group_session` is gone, since the chip's Start is the owner's approval. Old transcripts that contain the call are still summarised. See https://github.com/kulesy/ghostshell/issues/267.
+
 ## Pros and Cons of the Options
 
 ### Capcom's own MCP server

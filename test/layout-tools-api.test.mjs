@@ -346,8 +346,7 @@ test('an ordinary chat and a group\'s start with an ask rule for each write, bes
   await until(() => cliCalls(s).filter(c => c.started).length >= 2);
   const asked = cliCalls(s).filter(c => c.started).map(c => JSON.parse(c.started[c.started.indexOf('--settings') + 1]).permissions.ask.filter(r => r.startsWith('mcp__capcom__')));
   const writes = [...new Set(WRITES.map(([tool]) => `mcp__capcom__${tool}`)), 'mcp__capcom__use_account', 'mcp__capcom__pin_account'];
-  assert.deepEqual(asked.find(list => !list.includes('mcp__capcom__start_group_session')), ['mcp__capcom__send_session', ...writes]);
-  assert.deepEqual(asked.find(list => list.includes('mcp__capcom__start_group_session')), ['mcp__capcom__start_group_session', 'mcp__capcom__send_session', ...writes]);
+  assert.deepEqual(asked, [['mcp__capcom__send_session', ...writes], ['mcp__capcom__send_session', ...writes]]);
 });
 
 const chipFor = (s, taskId) => Object.values(JSON.parse(fs.readFileSync(path.join(s.state, 'chips.json'), 'utf8'))).find(c => c.id === taskId);
