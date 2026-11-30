@@ -93,8 +93,11 @@ public actor WatchRelayHandler {
 
     // The stream's first frame is the whole status. Opening it marks the session read on the server, which is right for a session the owner is reading.
     private func firstStatus(_ client: GhostShellClient, _ id: String) async -> ChatStatus? {
-        let timeout = statusTimeout
-        return await withTaskGroup(of: ChatStatus?.self) { group in
+        await Self.firstStatus(client, id, timeout: statusTimeout)
+    }
+
+    static func firstStatus(_ client: GhostShellClient, _ id: String, timeout: Duration) async -> ChatStatus? {
+        await withTaskGroup(of: ChatStatus?.self) { group in
             group.addTask {
                 for await event in client.eventStream(sessionID: id).events() {
                     if case .status(let status) = ChatEvent(event) { return status }

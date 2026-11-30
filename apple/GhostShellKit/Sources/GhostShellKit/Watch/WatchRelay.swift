@@ -8,6 +8,11 @@ public enum WatchRelay {
     public static let version = 1
     /// The longest reply the iPhone will send for the watch, in characters.
     public static let maxReplyCharacters = 2000
+    /// The most words the iPhone sends for one recording, in characters. Three minutes of speech is about 3000.
+    public static let maxRecordingCharacters = 4000
+    /// A recording longer than this many seconds is stopped on the watch, and a file larger than this many bytes is refused on the iPhone.
+    public static let maxRecordingSeconds = 180
+    public static let maxRecordingBytes = 5_000_000
     public static let maxRows = 20
     /// A question longer than this is answered on the iPhone or Mac, because the watch sends the question back whole to say which one it answers.
     public static let maxQuestionCharacters = 1500
