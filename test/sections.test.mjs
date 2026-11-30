@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ELSEWHERE, guideFor, listGroupSessions, readGroupSession, startGroupSession, startRefusal } from '../lib/groups.mjs';
+import { ELSEWHERE, guideFor, listGroupSessions, readGroupSession, startRefusal } from '../lib/groups.mjs';
 import { handleMcp } from '../lib/tools.mjs';
 import { SECTION_IDS, SECTIONS, sectionById, sectionOf, sectionSessions } from '../public/ui/sections.js';
 import { everyRow, withKids } from '../public/ui/tree.js';
@@ -162,33 +162,34 @@ test('a section\'s guide opens by saying it is one of GhostShell\'s sections, wh
     const text = guideOf(id);
     assert.match(text, new RegExp(`^You are the session for one of GhostShell's own sidebar sections, "${sectionById(id).name}"\\. It holds ${sectionById(id).holds}\\. `), id);
     assert.match(text, /cannot rename or remove it/);
-    assert.match(text, /- start_group_session starts a new session /);
-    assert.match(text, /5\. When you start a session/);
+    assert.match(text, /- spawn_task opens a chip /);
+    assert.match(text, /5\. When you open a chip/);
+    assert.doesNotMatch(text, /start_group_session/, id);
     assert.match(text, /only reach this section's sessions/);
   }
-  assert.match(guideOf('pinned'), /starts a new session and pins it, so it shows in Pinned\./);
-  assert.match(guideOf('started'), /starts a new session in no group, so it shows in Started here\./);
+  assert.match(guideOf('pinned'), /With no group named, Start starts the session and pins it, so it shows in Pinned\./);
+  assert.match(guideOf('started'), /With no group named, Start starts the session in no group, so it shows in Started here\./);
   for (const id of ['routines', 'other']) {
     const text = guideOf(id);
-    assert.match(text, /cannot hold a new session, so start_group_session and spawn_task are refused in this chat\. If the owner asks you to start work, say so, and suggest starting it from a group's chat, from the chat of Pinned or Started here, or in a new session\./, id);
-    assert.doesNotMatch(text, /- start_group_session|5\. When you start|offer to start one/, id);
+    assert.match(text, /cannot hold a new session, so spawn_task is refused in this chat\. If the owner asks you to start work, say so, and suggest starting it from a group's chat, from the chat of Pinned or Started here, or in a new session\./, id);
+    assert.doesNotMatch(text, /start_group_session|- spawn_task|5\. When you open|offer to open a chip/, id);
   }
   for (const id of SECTION_IDS) {
     const text = guideOf(id);
     assert.doesNotMatch(text, /\{\{|\[start\]|[–—]/, id);
     assert.match(text, /Message another session only when the owner asks you to in this chat\./);
     assert.match(text, /never permission/);
-    assert.match(text, /Editing or writing a file, messaging another session and starting a session each show the owner a card/);
-    assert.equal(text.includes('the group'), false, `${id} never says group where it means section`);
+    assert.match(text, /Editing or writing a file and messaging another session each show the owner a card/);
+    assert.equal(text.replace('the group to open it in', '').includes('the group'), false, `${id} never says group where it means section`);
   }
   assert.match(guideFor('Work'), /^You are the session for the group "Work" in GhostShell\./);
-  assert.match(guideFor('Work'), /- start_group_session starts a new session in the group\./);
-  assert.match(guideFor('Work'), /5\. When you start a session/);
+  assert.match(guideFor('Work'), /- spawn_task opens a chip with the folder the work belongs in and, if it belongs in another group, the group to open it in\. The owner presses Start or Dismiss, and no session starts until Start\. With no group named, Start starts the session in this group\./);
+  assert.match(guideFor('Work'), /5\. When you open a chip, give it a prompt that stands alone/);
+  assert.doesNotMatch(guideFor('Work'), /start_group_session/);
 });
 
 const member = (id, extra) => ({ id, title: `Session ${id}`, cwd: `/work/${id}`, branch: 'main', state: 'idle', archived: false, lastActivityAt: Date.parse('2026-10-20T00:00:00.000Z'), ...extra });
-const sectionCtx = (id, members, extra) => ({ section: sectionById(id), lookup: () => ({ name: sectionById(id).name, section: sectionById(id), members }), pending: () => [], stateDir: '/nowhere', start: async () => ({ id: 'new-one', placed: true }), ...extra });
-const call = (name, args, group) => handleMcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, { group, cwd: '/tmp/group', chips: { put: chip => chip } });
+const sectionCtx = (id, members, extra) => ({ section: sectionById(id), lookup: () => ({ name: sectionById(id).name, section: sectionById(id), members }), pending: () => [], stateDir: '/nowhere', ...extra });
 
 test('the list and read tools say section for a section\'s chat, and group for a group\'s, in the header and in the refusal', () => {
   const members = [member('one'), member('two', { archived: true })];
@@ -200,53 +201,42 @@ test('the list and read tools say section for a section\'s chat, and group for a
   assert.throws(() => readGroupSession({ session_id: 'nobody' }, { lookup: () => ({ name: 'Work', members }), pending: () => [] }), { refusal: true, message: NOT_HERE('group') });
 });
 
-test('a section\'s tools are described as the section\'s, and the start tool and spawn_task say they are refused in a section that cannot hold a session', () => {
-  const tools = group => Object.fromEntries(handleMcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { group }).result.tools.map(t => [t.name, t.description]));
+test('a section\'s tools are described as the section\'s, and spawn_task says where Start places the session, or that it is refused in a section that cannot hold one', () => {
+  const listed = group => handleMcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { group }).result.tools;
+  const tools = group => Object.fromEntries(listed(group).map(t => [t.name, t.description]));
+  const unnamed = group => listed(group).find(t => t.name === 'spawn_task').inputSchema.properties.group.description;
   const group = tools({});
   assert.match(group.list_group_sessions, /in this group /);
-  assert.match(group.start_group_session, /in this group, in the folder/);
+  assert.equal('start_group_session' in group, false);
+  assert.match(unnamed({}), /Leave it out and Start starts the session in this group\.$/);
   for (const id of ['pinned', 'started', 'ungrouped']) {
     const found = tools(sectionCtx(id, []));
     assert.match(found.list_group_sessions, /in this section /, id);
     assert.match(found.read_group_session, /outside this section is refused/, id);
-    assert.match(found.start_group_session, /from this section, in the folder/, id);
-    assert.doesNotMatch(found.start_group_session, /Refused/, id);
+    assert.equal('start_group_session' in found, false, id);
     assert.doesNotMatch(found.spawn_task, /Refused/, id);
   }
+  assert.match(unnamed(sectionCtx('pinned', [])), /Leave it out and Start starts the session and pins it, so it shows in Pinned\.$/);
+  for (const id of ['started', 'ungrouped']) assert.match(unnamed(sectionCtx(id, [])), /Leave it out and Start starts the session in no group, so it shows in Started here\.$/, id);
   for (const id of ['routines', 'other']) {
     const found = tools(sectionCtx(id, []));
-    assert.match(found.start_group_session, /^Refused in this chat: this section cannot hold a new session/, id);
+    assert.equal('start_group_session' in found, false, id);
     assert.match(found.spawn_task, /^Refused in this chat/, id);
-    for (const said of [found.start_group_session, found.spawn_task, startRefusal(sectionById(id)), guideOf(id)]) assert.ok(said.includes(ELSEWHERE), `${id} says where to start instead, in the one wording`);
+    assert.doesNotMatch(unnamed(sectionCtx(id, [])), /undefined/, id);
+    for (const said of [found.spawn_task, startRefusal(sectionById(id)), guideOf(id)]) assert.ok(said.includes(ELSEWHERE), `${id} says where to start instead, in the one wording`);
   }
   for (const found of [group, ...SECTION_IDS.map(id => tools(sectionCtx(id, [])))]) for (const [name, description] of Object.entries(found)) assert.ok(description.length < 420, `${name} is sent with every request, so its description stays short`);
 });
 
-test('a section that cannot hold a new session refuses the start tool and spawn_task with one sentence for the model, and starts and makes nothing', async () => {
-  let started = 0;
+test('a section that cannot hold a new session refuses spawn_task with one sentence for the model and makes no chip', () => {
   let made = 0;
   for (const id of ['routines', 'other']) {
-    const ctx = sectionCtx(id, [], { start: async () => { started++; return { id: 'x', placed: true }; } });
+    const ctx = sectionCtx(id, []);
     const expected = `${sectionById(id).name} cannot hold a new session, so none can be started from its chat. Say so to the owner, and suggest starting the work from a group's chat, from the chat of Pinned or Started here, or in a new session.`;
-    await assert.rejects(startGroupSession({ cwd: '/tmp', prompt: 'x' }, ctx), { refusal: true, message: expected });
-    const reply = await call('start_group_session', { cwd: '/tmp', prompt: 'x' }, ctx);
-    assert.deepEqual(reply.result, { content: [{ type: 'text', text: expected }], isError: true });
     const chip = handleMcp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'spawn_task', arguments: { title: 't', prompt: 'p', cwd: '/tmp' } } }, { group: ctx, chips: { put: () => { made++; return {}; } }, cwd: '/x' });
     assert.deepEqual(chip.result, { content: [{ type: 'text', text: expected }], isError: true });
   }
-  assert.deepEqual([started, made], [0, 0]);
-});
-
-test('a section that can start a session says where the new one went: pinned, or in no group and in Started here, and says so when it could not place it', async () => {
-  const folder = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'sections-start-'));
-  const state = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR || '/tmp'), 'sections-state-'));
-  const text = (id, placed = true) => startGroupSession({ cwd: folder, prompt: 'go', title: 'A job' }, sectionCtx(id, [], { stateDir: state, start: async () => ({ id: 'new-one', placed }) }));
-  assert.match(await text('pinned'), /^Started session \[new-one\] in .* called "A job"\. It is pinned, so it shows in Pinned, and it is running now\. Use read_group_session/);
-  assert.match(await text('started'), /It is in no group, so it shows in Started here, and it is running now\./);
-  assert.match(await text('ungrouped'), /It is in no group, so it shows in Started here and not in Ungrouped, and it is running now\./);
-  assert.match(await text('pinned', false), /It is running, but GhostShell could not pin it, so tell the owner\./);
-  const group = await startGroupSession({ cwd: folder, prompt: 'go' }, { lookup: () => ({ name: 'Work', members: [] }), stateDir: state, start: async () => ({ id: 'new-one', placed: true }) });
-  assert.match(group, /It is in the group "Work" and running now\./);
+  assert.equal(made, 0);
 });
 
 // ---- the index ----------------------------------------------------------------------------------
@@ -447,9 +437,9 @@ test('a section\'s chat starts the CLI with --session-id, the section\'s guide, 
   assert.equal(flagOf(pinned.started, '--session-id'), id);
   assert.match(flagOf(pinned.started, '--append-system-prompt'), /^You are the session for one of GhostShell's own sidebar sections, "Pinned"\. It holds the sessions the owner pinned/);
   assert.match(flagOf(refused.started, '--append-system-prompt'), /"Routines"\. It holds the runs of the routines/);
-  assert.match(flagOf(refused.started, '--append-system-prompt'), /start_group_session and spawn_task are refused in this chat/);
+  assert.match(flagOf(refused.started, '--append-system-prompt'), /spawn_task is refused in this chat/);
   for (const { started } of [pinned, refused]) {
-    assert.deepEqual(JSON.parse(flagOf(started, '--settings')).permissions.ask.slice(-17), ['mcp__capcom__start_group_session', 'mcp__capcom__send_session', ...LAYOUT_WRITES, 'Write', 'Edit', 'NotebookEdit', 'SendMessage']);
+    assert.deepEqual(JSON.parse(flagOf(started, '--settings')).permissions.ask.slice(-16), ['mcp__capcom__send_session', ...LAYOUT_WRITES, 'Write', 'Edit', 'NotebookEdit', 'SendMessage']);
     assert.equal(flagOf(started, '--setting-sources'), 'user');
   }
   assert.equal(fs.realpathSync(pinned.cwd), fs.realpathSync(path.join(s.state, 'groups', 'pinned')));
@@ -515,24 +505,25 @@ test('the group tools are offered to a section\'s chat, worded for the section, 
   await sendTo(s, token, CHATS.pinned, 'list the tools');
   await until(() => replies(s).length === 1);
   const tools = replies(s)[0].result.tools;
-  assert.ok(['list_group_sessions', 'read_group_session', 'start_group_session'].every(n => tools.some(t => t.name === n)));
+  assert.ok(['list_group_sessions', 'read_group_session', 'github_status'].every(n => tools.some(t => t.name === n)));
+  assert.equal(tools.some(t => t.name === 'start_group_session'), false);
   assert.match(tools.find(t => t.name === 'list_group_sessions').description, /in this section /);
   const made = (await post(s, token, '/api/new', { cwd: s.home, text: 'begin a session' })).body().id;
   const refused = await callTool(s, token, made, 'read_group_session', { session_id: 'pin-desk' });
   assert.ok(refused.error || refused.result?.isError, JSON.stringify(refused));
 });
 
-test('a section\'s chat lists and reads with no card, while starting a session shows a card with no Always allow', async () => {
+test('a section\'s chat lists and reads with no card, while renaming a session shows a card with no Always allow', async () => {
   const { s, token } = await ready({ booked: ['pinned'] });
   await begin(s, token, 'pinned');
   await sendTo(s, token, CHATS.pinned, 'ask to list the group');
   await until(() => cliCalls(s).some(c => c.requestId === 'perm-list'));
   assert.equal(cliCalls(s).find(c => c.requestId === 'perm-list').response, 'allow');
-  await sendTo(s, token, CHATS.pinned, 'ask to start a session');
-  const status = async () => (await get(s, token, `/api/sessions/${CHATS.pinned}/messages`)) && post(s, token, `/api/sessions/${CHATS.pinned}/approve`, { requestId: 'perm-start', decision: 'always' });
+  await sendTo(s, token, CHATS.pinned, 'ask to use set_session_title {"session_id":"pin-desk","title":"x"}');
+  const status = async () => (await get(s, token, `/api/sessions/${CHATS.pinned}/messages`)) && post(s, token, `/api/sessions/${CHATS.pinned}/approve`, { requestId: 'perm-set_session_title', decision: 'always' });
   await until(async () => (await status()).status === 200);
-  await until(() => cliCalls(s).some(c => c.requestId === 'perm-start'));
-  const reply = cliCalls(s).find(c => c.requestId === 'perm-start');
+  await until(() => cliCalls(s).some(c => c.requestId === 'perm-set_session_title'));
+  const reply = cliCalls(s).find(c => c.requestId === 'perm-set_session_title');
   assert.equal(reply.response, 'allow');
   assert.equal(reply.rules, undefined, 'no rule is kept for it');
 });
@@ -541,44 +532,31 @@ test('a section\'s chat lists and reads with no card, while starting a session s
 
 const folderIn = s => fs.mkdtempSync(path.join(s.home, 'work-'));
 
-test('Pinned starts a session in the folder it is given and pins it, and the session shows in Pinned and nowhere else', async () => {
-  const { s, token } = await ready({ booked: ['pinned'] });
-  await begin(s, token, 'pinned');
-  const reply = await callTool(s, token, CHATS.pinned, 'start_group_session', { cwd: folderIn(s), prompt: 'begin a session', title: 'Look at the bug' });
-  assert.match(textOf(reply), /^Started session \[begun-by-the-fake\] in .* called "Look at the bug"\. It is pinned, so it shows in Pinned, and it is running now\./);
-  await until(() => startsOf(s).length === 2);
-  assert.ok(onDisk(s).pinned.includes('begun-by-the-fake'));
-  assert.equal(onDisk(s).assignments['begun-by-the-fake'], undefined);
-  const ix = await get(s, token, '/api/sessions');
-  assert.ok(ix.pinned.some(r => r.id === 'begun-by-the-fake'));
-  assert.equal(ix.started.some(r => r.id === 'begun-by-the-fake'), false);
+test('spawn_task from Pinned, Started here and Ungrouped makes a chip and starts nothing until Start, which pins it from Pinned and leaves the others in no group', async () => {
+  for (const id of ['pinned', 'started', 'ungrouped']) {
+    const { s, token } = await ready({ booked: [id] });
+    await begin(s, token, id);
+    const reply = await callTool(s, token, CHATS[id], 'spawn_task', { cwd: folderIn(s), prompt: 'begin a session', title: 'Look at the bug' });
+    assert.match(textOf(reply), /^Chip created \(task_id: task_\w+\)\. The user sees a card with Start and Dismiss/, id);
+    const [chip] = (await get(s, token, `/api/sessions/${CHATS[id]}/chips`)).chips;
+    assert.equal(chip.status, 'open', id);
+    assert.equal(startsOf(s).length, 1, `${id} starts only the chat itself until Start`);
+    const res = await post(s, token, '/api/chips/start', { sessionId: CHATS[id], toolUseId: chip.toolUseId, title: chip.title, prompt: chip.prompt, cwd: chip.cwd, confirmCwd: chip.cwd });
+    assert.equal(res.status, 200, res.text);
+    await until(() => startsOf(s).length === 2);
+    const layout = onDisk(s);
+    assert.deepEqual([layout.pinned.includes('begun-by-the-fake'), layout.assignments['begun-by-the-fake']], [id === 'pinned', undefined], id);
+    const ix = await get(s, token, '/api/sessions');
+    assert.equal(ix.pinned.some(r => r.id === 'begun-by-the-fake'), id === 'pinned', id);
+    assert.equal(ix.started.some(r => r.id === 'begun-by-the-fake'), id !== 'pinned', id);
+  }
 });
 
-test('Started here and Ungrouped start a session in no group, which the sidebar lists in Started here, and their replies say so', async () => {
-  const { s, token } = await ready({ booked: ['started', 'ungrouped'] });
-  await begin(s, token, 'started');
-  const reply = await callTool(s, token, CHATS.started, 'start_group_session', { cwd: folderIn(s), prompt: 'begin a session' });
-  assert.match(textOf(reply), /It is in no group, so it shows in Started here, and it is running now\./);
-  await until(() => startsOf(s).length === 2);
-  const layout = onDisk(s);
-  assert.deepEqual([layout.pinned.includes('begun-by-the-fake'), layout.assignments['begun-by-the-fake']], [false, undefined]);
-  assert.ok((await get(s, token, '/api/sessions')).started.some(r => r.id === 'begun-by-the-fake'));
-
-  const second = await ready({ booked: ['ungrouped'] });
-  await begin(second.s, second.token, 'ungrouped');
-  const other = await callTool(second.s, second.token, CHATS.ungrouped, 'start_group_session', { cwd: folderIn(second.s), prompt: 'begin a session' });
-  assert.match(textOf(other), /It is in no group, so it shows in Started here and not in Ungrouped, and it is running now\./);
-  const ix = await get(second.s, second.token, '/api/sessions');
-  assert.deepEqual([ix.started.some(r => r.id === 'begun-by-the-fake'), ix.ungrouped.some(r => r.id === 'begun-by-the-fake')], [true, false]);
-});
-
-test('Routines and Terminal and other refuse the start tool and spawn_task, name where to start instead, and start and make nothing', async () => {
+test('Routines and Terminal and other refuse spawn_task, name where to start instead, and start and make nothing', async () => {
   for (const id of ['routines', 'other']) {
     const { s, token } = await ready({ booked: [id] });
     await begin(s, token, id);
     const expected = `${sectionById(id).name} cannot hold a new session, so none can be started from its chat. Say so to the owner, and suggest starting the work from a group's chat, from the chat of Pinned or Started here, or in a new session.`;
-    const startReply = await callTool(s, token, CHATS[id], 'start_group_session', { cwd: s.home, prompt: 'begin a session' });
-    assert.deepEqual(startReply.result, { content: [{ type: 'text', text: expected }], isError: true }, id);
     const spawnReply = await callTool(s, token, CHATS[id], 'spawn_task', { title: 'Follow up', prompt: 'begin a session', cwd: s.home });
     assert.deepEqual(spawnReply.result, { content: [{ type: 'text', text: expected }], isError: true }, id);
     assert.equal(startsOf(s).length, 1, 'only the chat itself was started');
@@ -625,11 +603,9 @@ test('the folder fence of a group holds in a section\'s chat: no relative, missi
   const { s, token } = await ready({ booked: ['pinned'], chips: [{ sessionId: CHATS.pinned, toolUseId: 'toolu_bare', prompt: 'begin a session' }] });
   await begin(s, token, 'pinned');
   for (const [cwd, why] of [['relative/path', /absolute folder/], [path.join(s.home, 'missing'), /does not exist/], [s.state, /belongs to GhostShell/], [path.join(s.state, 'groups', 'pinned'), /belongs to GhostShell/]]) {
-    for (const tool of ['start_group_session', 'spawn_task']) {
-      const reply = await callTool(s, token, CHATS.pinned, tool, { cwd, title: 'T', prompt: 'begin a session' });
-      assert.equal(reply.result.isError, true, `${tool} ${cwd}`);
-      assert.match(textOf(reply), why, `${tool} ${cwd}`);
-    }
+    const reply = await callTool(s, token, CHATS.pinned, 'spawn_task', { cwd, title: 'T', prompt: 'begin a session' });
+    assert.equal(reply.result.isError, true, cwd);
+    assert.match(textOf(reply), why, cwd);
   }
   const none = await callTool(s, token, CHATS.pinned, 'spawn_task', { title: 'T', prompt: 'p' });
   assert.match(textOf(none), /^spawn_task needs a cwd in a section session\./);
@@ -642,12 +618,4 @@ test('the folder fence of a group holds in a section\'s chat: no relative, missi
   assert.deepEqual([bare.status, bare.body().error], [400, 'This chip names no folder, and a section\'s session has none of its own. Ask it to suggest the task again with a folder.']);
   assert.equal(startsOf(s).length, 1, 'nothing was started but the chat');
   assert.deepEqual(onDisk(s).pinned.filter(id => !SESSIONS.some(x => x.id === id)), []);
-});
-
-test('a session started from a section\'s chat asks for the owner\'s approval: the start tool is in the chat\'s ask list, and nothing starts by itself', async () => {
-  const { s, token } = await ready({ booked: ['started'] });
-  await begin(s, token, 'started');
-  const { started } = startsOf(s)[0];
-  assert.ok(JSON.parse(flagOf(started, '--settings')).permissions.ask.includes('mcp__capcom__start_group_session'));
-  assert.equal(startsOf(s).length, 1);
 });
