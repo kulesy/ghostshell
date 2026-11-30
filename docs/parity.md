@@ -4,7 +4,7 @@ This ledger tracks how closely the Mac app matches the web page. The web page un
 
 - **Pair run.** `npm run apple:parity` lays each Mac shot beside its web shot. The `parity` job in the `Swift app` workflow runs it after the Mac shots and keeps the side-by-side images as the `parity-pairs` artifact. `apple/scripts/parity-pairs.json` maps the shot names that differ, and `apple/README.md` says how to read a run.
 - **Built.** 21 Nov 2026 from commit d19857db, with one side-by-side pass. The Pass log at the end says what it covered.
-- **Rows.** 381: direct 247, translated 3, partial 61, missing 49, unsupported 8, extra 12, manual 1.
+- **Rows.** 382: direct 247, translated 3, partial 61, missing 49, unsupported 8, extra 13, manual 1.
 
 ## Statuses
 
@@ -490,6 +490,7 @@ The web page is how the app looks and works. A Mac difference is `translated` or
 | 15.2 | Phone layout (single column) | partial | `public/app.js:8` | `apple/GhostShellKit/Sources/GhostShellScreens/Shell/PhoneLayout.swift:14` | - | - | Open under https://github.com/kulesy/ghostshell/issues/81 |
 | 15.3 | Watch relay of waiting sessions | extra | https://github.com/kulesy/ghostshell/issues/97 | `apple/GhostShellKit/Sources/GhostShellKit/Watch/WatchRelayHandler.swift:56` | - | - | Native-only extra |
 | 15.4 | Retire the web app: list each page feature against the Swift app | manual | https://github.com/kulesy/ghostshell/issues/96 | https://github.com/kulesy/ghostshell/issues/96 | - | - | This ledger is the input; the step needs an owner decision |
+| 15.5 | Watch inbox: the session row menu item that takes the watch's recordings | extra | https://github.com/kulesy/ghostshell/issues/265 | `apple/GhostShellKit/Sources/GhostShellScreens/Shell/WatchInboxChoice.swift:42` | - | - | iPhone-only extra; the Mac and the page have no watch |
 
 ## Differences
 

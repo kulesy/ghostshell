@@ -19,6 +19,7 @@
     "apple:ios-build": "node apple/scripts/iphone.mjs build",
     "apple:watch-build": "node apple/scripts/watch.mjs build",
     "apple:ios-shot": "node apple/scripts/iphone.mjs shot",
+    "apple:watch-shot": "node apple/scripts/watch-shot.mjs",
     "apple:server": "node apple/scripts/test-server.mjs"
   },
   "engines": {

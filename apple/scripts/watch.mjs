@@ -11,6 +11,16 @@ import { checkNoHooks } from './build.mjs';
 const apple = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DERIVED = path.join(apple, 'build', 'watch');
 
+// The recording needs the microphone's reason and the audio background mode in the built Info.plist. The mode is a build setting this checks landed, since a
+// watch that cannot record with the wrist down fails only on a device.
+export function checkPlist(app) {
+  const r = spawnSync('plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Info.plist')], { encoding: 'utf8' });
+  const plist = JSON.parse(r.stdout || '{}');
+  if (!plist.NSMicrophoneUsageDescription) throw new Error('The watch Info.plist has no NSMicrophoneUsageDescription.');
+  if (!plist.UIBackgroundModes?.includes('audio')) throw new Error('The watch Info.plist has no audio background mode.');
+  console.error('Plist check: microphone reason and audio background mode are in the watch Info.plist.');
+}
+
 export function build({ release = false } = {}) {
   const args = release
     ? ['-configuration', 'Release', '-destination', 'generic/platform=watchOS', 'CODE_SIGNING_ALLOWED=NO']
@@ -22,6 +32,7 @@ export function build({ release = false } = {}) {
     throw new Error(`The watch ${release ? 'Release' : 'Debug'} build failed.`);
   }
   const app = path.join(DERIVED, 'Build', 'Products', release ? 'Release-watchos' : 'Debug-watchsimulator', 'GhostShellWatch.app');
+  checkPlist(app);
   // The watch bundle is flat, so its binaries are the executable and any dylib beside it.
   if (release) checkNoHooks(app, [path.join(app, 'GhostShellWatch'), ...fs.readdirSync(app).filter(n => n.endsWith('.dylib')).map(n => path.join(app, n))]);
   return app;
