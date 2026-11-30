@@ -23,6 +23,9 @@ public final class AppModel {
     /// Set by an app that may use passkeys (the iPhone's, with its Associated Domains entitlement). Nil hides every passkey control.
     public var passkeySupport: PasskeySupport?
 
+    /// Set by the iPhone app, which takes the watch's recordings. Nil hides the "Watch inbox" menu item.
+    public var watchInbox: WatchInboxChoice?
+
     /// The text in the sign-in address field, kept between launches. It is an address, not a secret.
     public var addressText: String
 

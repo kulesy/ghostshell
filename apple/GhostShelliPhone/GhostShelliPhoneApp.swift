@@ -5,6 +5,7 @@ import SwiftUI
 @main
 struct GhostShelliPhoneApp: App {
     @State private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     private let watchLink: WatchLink
 
     init() {
@@ -25,9 +26,9 @@ struct GhostShelliPhoneApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            RootView(model: model).preferredColorScheme(DebugHooks.colorScheme)
+            RootView(model: model).preferredColorScheme(DebugHooks.colorScheme).onChange(of: scenePhase) { if scenePhase == .active { watchLink.becameActive() } }
             #else
-            RootView(model: model)
+            RootView(model: model).onChange(of: scenePhase) { if scenePhase == .active { watchLink.becameActive() } }
             #endif
         }
     }
