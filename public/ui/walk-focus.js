@@ -51,10 +51,17 @@ export function releaseBox(area) {
 // Whether `e` is a key the list keeps while the box holds the focus for a walk. Plain Enter is one: it opens the session being walked to and never sends.
 export function walkKey(e) {
   if (!walking || mounted?.area !== document.activeElement || e.isComposing || e.keyCode === 229) return false;
+  // An open / menu keeps its own keys.
+  if (mounted.area.getAttribute('aria-expanded') === 'true') return false;
   if (e.altKey || e.ctrlKey) return false;
   if (e.metaKey) return !e.shiftKey && onMac() && e.key?.toLowerCase() === 'a';
   if (e.shiftKey) return e.key === 'ArrowUp' || e.key === 'ArrowDown';
   return e.key === 'Enter' || WALK_KEYS.includes(e.key);
+}
+
+// Ends the walk, so the box keeps the next keys for typing.
+export function endWalk() {
+  walking = false;
 }
 
 // A walk key that moved nowhere, such as Down on the last row, leaves the focus in the box and the walk going.
@@ -65,10 +72,9 @@ export function stayInBox() {
 
 // Ends the walk on anything that is not the walk: another key, typing, a click, or the focus leaving the box. Returns the undo.
 export function watchWalk() {
-  const end = () => { walking = false; };
   const drop = () => { wanted = null; walking = false; };
-  const onKey = e => { if (!MODIFIERS.includes(e.key) && !walkKey(e)) end(); };
-  const on = [['keydown', onKey], ['input', end], ['compositionstart', end], ['focusout', end], ['pointerdown', drop]];
+  const onKey = e => { if (!MODIFIERS.includes(e.key) && !walkKey(e)) endWalk(); };
+  const on = [['keydown', onKey], ['input', endWalk], ['compositionstart', endWalk], ['focusout', endWalk], ['pointerdown', drop]];
   for (const [type, fn] of on) document.addEventListener(type, fn, true);
   return () => { for (const [type, fn] of on) document.removeEventListener(type, fn, true); };
 }

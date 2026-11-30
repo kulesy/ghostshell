@@ -39,7 +39,7 @@ import { swipeRows } from './swipe.js';
 import { say } from './toast.js';
 import { dismissTooltip } from './tooltip.js';
 import { archiveTarget, everyRow, findRow, LOOSE, LOOSE_NAMES, looseHome, moveTargets, neighbour, nestTargets, nextOpen, nextStop, rootOf, sessionTargets, settling, stayAbove, TITLE_MAX, withKids } from './tree.js';
-import { askBox, MODAL, stayInBox, walkKey, watchWalk } from './walk-focus.js';
+import { askBox, endWalk, MODAL, stayInBox, walkKey, watchWalk } from './walk-focus.js';
 
 // The target a row is while another is dragged over it, which only its middle half counts as. See targetAt in drag.js.
 const NEST = 'nest:';
@@ -490,16 +490,17 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
   useEffect(() => {
     // The prompt box holds the focus right after a walk, while the list keeps its keys. The row of the session being walked acts for them.
     const fromBox = e => {
-      e.preventDefault();
-      if (e.key === 'Enter') return settle.current.flush();
       const pending = settle.current.pending();
       const row = box.current.querySelector(pending ? rowOf(pending) : 'a.row[aria-current="page"]');
-      if (!row) return;
+      // With the row gone, such as a session archived elsewhere, the box gets the key back.
+      if (!row && e.key !== 'Enter') return endWalk();
+      e.preventDefault();
+      if (e.key === 'Enter') return settle.current.flush();
       row.focus({ preventScroll: true });
       if (e.metaKey) latestKey.current(e);
       else if (e.shiftKey) latestStep.current(e);
       else walk(e, box.current, latestLand.current);
-      if (document.activeElement === row && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) stayInBox();
+      if (document.activeElement === row && !e.metaKey && !e.shiftKey) stayInBox();
     };
     const onKey = e => {
       if (walkKey(e)) return fromBox(e);

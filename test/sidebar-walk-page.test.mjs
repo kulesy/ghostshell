@@ -554,6 +554,23 @@ test('each session\'s box keeps its own caret across a walk away and back', { sk
   assert.deepEqual(page.problems, []);
 });
 
+test('a draft that opens the / menu keeps the arrows for the menu after a walk', { skip, timeout }, async t => {
+  const page = await appPage(t, '#/s/boss');
+  await page.until(`!!document.querySelector('#text')`);
+  await page.evaluate(`document.querySelector('#text').focus()`);
+  await page.insert('/');
+  await page.press('ArrowDown', ALT);
+  await page.until(`${OPEN} !== 'boss' && ${BOX}`);
+  await page.press('ArrowUp', ALT);
+  await page.until(`${OPEN} === 'boss' && ${BOX}`);
+  await pause(page);
+  assert.equal(await page.evaluate(`document.querySelector('#text').getAttribute('aria-expanded')`), 'true', 'the menu is open');
+  await page.press('ArrowDown');
+  await pause(page);
+  assert.equal(await page.evaluate(OPEN), 'boss', 'down went to the menu and the walk did not move');
+  assert.deepEqual(page.problems, []);
+});
+
 test('a phone never gets the box focused by a walk, and a narrow window\'s plain arrows stay with the box', { skip, timeout }, async t => {
   const phone = await appPage(t, '', { phone: true });
   await phone.evaluate(`document.querySelector('${ROW('pin')}').focus()`);
@@ -567,10 +584,10 @@ test('a phone never gets the box focused by a walk, and a narrow window\'s plain
   await narrow.until(`${OPEN} !== '' && ${BOX}`);
   await pause(narrow);
   const was = await narrow.evaluate(OPEN);
-  await narrow.insert('line one');
   await narrow.press('ArrowUp');
   await pause(narrow);
-  assert.equal(await narrow.evaluate(OPEN), was);
-  await narrow.evaluate(`document.querySelector('#text').setSelectionRange(0, 0)`);
+  assert.equal(await narrow.evaluate(OPEN), was, 'up stayed with the box and opened nothing');
+  assert.equal(await narrow.evaluate(BOX), true);
   assert.deepEqual(phone.problems, []);
+  assert.deepEqual(narrow.problems, []);
 });

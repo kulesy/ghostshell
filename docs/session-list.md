@@ -427,7 +427,7 @@ Until the owner types, clicks or presses another key, the list keeps these keys,
 - Cmd+A on a Mac, which archives the session the walk is on.
 - Enter, which opens the session the walk is on now. It never sends the draft.
 
-Any other key, typing, a click, or the focus leaving the box ends this, and the box has its own keys back. Up on the first row and down on the last row leave the walk where it is. A narrow window and a phone keep the plain arrows with the box. The focus is not taken while a dialog or the search is open, while a name box or another field has it, or on a touch screen.
+Any other key, typing, a click, or the focus leaving the box ends this, and the box has its own keys back. A key that moves nowhere, such as up on the first row, leaves the walk where it is and the focus in the box. While the box's / menu is open, the menu keeps its own keys and the walk ends. A narrow window and a phone keep the plain arrows with the box. The focus is not taken while a dialog or the search is open, while a name box or another field has it, or on a touch screen.
 
 ### Menus
 
