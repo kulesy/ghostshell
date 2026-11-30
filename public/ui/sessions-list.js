@@ -500,7 +500,7 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
       if (e.metaKey) latestKey.current(e);
       else if (e.shiftKey) latestStep.current(e);
       else walk(e, box.current, latestLand.current);
-      if (document.activeElement === row && !e.metaKey && !e.shiftKey) stayInBox();
+      if (document.activeElement === row && !e.metaKey) stayInBox();
     };
     const onKey = e => {
       if (walkKey(e)) return fromBox(e);

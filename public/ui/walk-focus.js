@@ -73,8 +73,10 @@ export function stayInBox() {
 // Ends the walk on anything that is not the walk: another key, typing, a click, or the focus leaving the box. Returns the undo.
 export function watchWalk() {
   const drop = () => { wanted = null; walking = false; };
+  // Focus moved within the list to anything but the walked row, such as by Tab, drops the ask, so a box that mounts late cannot take it.
+  const moved = e => { if (e.target.closest?.('#sections') && e.target.dataset?.id !== wanted) wanted = null; };
   const onKey = e => { if (!MODIFIERS.includes(e.key) && !walkKey(e)) endWalk(); };
-  const on = [['keydown', onKey], ['input', endWalk], ['compositionstart', endWalk], ['focusout', endWalk], ['pointerdown', drop]];
+  const on = [['keydown', onKey], ['input', endWalk], ['compositionstart', endWalk], ['focusout', endWalk], ['pointerdown', drop], ['focusin', moved]];
   for (const [type, fn] of on) document.addEventListener(type, fn, true);
   return () => { for (const [type, fn] of on) document.removeEventListener(type, fn, true); };
 }

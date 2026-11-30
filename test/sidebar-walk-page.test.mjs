@@ -478,6 +478,7 @@ test('Left, Right, Shift with Down, Home and End right after a walk act on the l
   await left.press('ArrowLeft');
   await left.until(`!document.querySelector('${ROW('kid')}')`);
   assert.equal(await left.evaluate(OPEN), 'boss', 'Left folds the family');
+  assert.equal(await left.evaluate(BOX), true, 'a fold moves nowhere, so the box keeps the focus');
 
   const pick = await appPage(t);
   await walkTo(pick, 'boss', 'kid');
