@@ -35,7 +35,7 @@ struct RecordScreen: View {
             VStack(spacing: 6) {
                 Text("Sending in \(secondsLeft(until: until))").font(.headline)
                 Text("To \(flow.inboxTitle)").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                Button("Undo") { flow.undo() }.buttonStyle(.borderedProminent)
+                Button("Undo") { flow.undo() }.buttonStyle(.bordered)
             }
         case .noInbox:
             message("applewatch", "Choose an inbox on your iPhone: hold a session and tap Watch inbox.", color: .secondary)
@@ -50,7 +50,7 @@ struct RecordScreen: View {
         case .notice(let notice):
             noticeView(notice)
         case .ready:
-            Button("Record") { Task { await flow.begin() } }.buttonStyle(.borderedProminent)
+            Button("Record") { Task { await flow.begin() } }.buttonStyle(.bordered)
         }
     }
 
@@ -66,7 +66,7 @@ struct RecordScreen: View {
     }
 
     private var again: some View {
-        Button("Record again") { Task { await flow.begin() } }.buttonStyle(.borderedProminent)
+        Button("Record again") { Task { await flow.begin() } }.buttonStyle(.bordered)
     }
 
     private func message(_ symbol: String, _ words: String, color: Color, @ViewBuilder action: () -> some View = { EmptyView() }) -> some View {
