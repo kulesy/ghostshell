@@ -4,6 +4,8 @@
 <dict>
 	<key>GSPasskeyDomain</key>
 	<string>$(GHOSTSHELL_PASSKEY_DOMAIN)</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>GhostShell turns what you say on your watch into text on this iPhone, without sending the audio anywhere.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

@@ -33,6 +33,9 @@ struct SessionRowMenuSlot: View {
     var body: some View {
         RoutineRowMenu(row: row)
         SessionRowMenu(row: row)
+        #if os(iOS)
+        WatchInboxMenuItem(row: row)
+        #endif
     }
 }
 

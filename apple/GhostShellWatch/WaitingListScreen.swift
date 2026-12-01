@@ -4,7 +4,7 @@ import SwiftUI
 /// The sessions waiting on the owner, with the replies the watch is still holding on top.
 struct WaitingListScreen: View {
     @Environment(WatchModel.self) private var model
-    @Environment(\.scenePhase) private var phase
+    @Environment(RecordingFlow.self) private var flow
 
     var body: some View {
         List {
@@ -18,6 +18,11 @@ struct WaitingListScreen: View {
                             }
                         }
                     }
+                }
+            }
+            if !flow.kept.isEmpty {
+                Section("Recordings") {
+                    ForEach(flow.kept) { recording in KeptRecordingRow(recording: recording) { flow.discard(recording.id) } }
                 }
             }
             switch model.list {
@@ -35,13 +40,20 @@ struct WaitingListScreen: View {
         }
         .navigationTitle("GhostShell")
         .navigationBarTitleDisplayMode(.inline)
-        // Polls only while the app is on screen. The phone is woken by each ask, so a hidden watch app asks for nothing.
-        .task(id: phase == .active) {
-            guard phase == .active else { return }
-            while !Task.isCancelled {
-                await model.refreshList()
-                try? await Task.sleep(for: .seconds(5))
-            }
+    }
+}
+
+/// A recording the watch still holds. Until the iPhone has the file it can be discarded, and after that only the iPhone can finish it.
+private struct KeptRecordingRow: View {
+    let recording: KeptRecording
+    let discard: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Recording \(String(format: "%d:%02d", recording.seconds / 60, recording.seconds % 60))").font(.headline)
+            Text(recording.transferred ? "On your iPhone" : "Waiting for your iPhone")
+                .font(.caption2).foregroundStyle(recording.transferred ? Color.secondary : Color.orange)
+            if !recording.transferred { Button("Discard", role: .destructive, action: discard).font(.footnote) }
         }
     }
 }

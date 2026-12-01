@@ -22,6 +22,10 @@ on:
         description: Also run the iPhone UI tests, which still have flaky tests on iOS 27
         type: boolean
         default: false
+      watch:
+        description: Also take the watch app's record screens in the Simulator, at two watch sizes
+        type: boolean
+        default: false
       tests:
         description: Run only these iPhone UI tests (comma list of test names), to rerun a failure quickly. Empty runs them all.
         type: string
@@ -189,4 +193,25 @@ jobs:
         with:
           name: iphone-test-logs-${{ matrix.device }}-${{ matrix.appearance }}
           path: apple/build/ios/last-*.log
+          retention-days: 14
+
+  # The watch's record screens, each state faked by the Debug hooks, at the smallest watch and one near 46mm. Runs only by hand, like the iPhone shots.
+  watch-shots:
+    if: inputs.watch
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20
+          package-manager-cache: false
+      - run: npm run apple:watch-shot -- --out "$RUNNER_TEMP/shots/watch"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: watch-screenshots
+          path: ${{ runner.temp }}/shots/watch
           retention-days: 14

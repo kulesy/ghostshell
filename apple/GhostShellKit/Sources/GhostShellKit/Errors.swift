@@ -16,6 +16,9 @@ public enum GhostShellError: Error, Equatable, Sendable {
     case signedOut
 }
 
+/// A request that went out and got no answer, so the server may or may not have run it. Only a call made with `mayHaveLanded` throws it.
+public struct NoReply: Error, Equatable, Sendable {}
+
 extension GhostShellError: LocalizedError {
     public var errorDescription: String? {
         switch self {

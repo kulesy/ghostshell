@@ -5,9 +5,10 @@ import Foundation
 
 extension GhostShellClient {
     /// Sends a widget's prompt as the owner's message, in the mode the prompt box would use. The reply is the chat's status.
-    public func sendPrompt(sessionID: String, text: String, mode: String?) async throws -> ChatStatus {
+    /// `mayHaveLanded` is for a prompt that must not go twice, see `post`.
+    public func sendPrompt(sessionID: String, text: String, mode: String?, mayHaveLanded: Bool = false) async throws -> ChatStatus {
         guard !sessionID.isEmpty, !sessionID.contains("/") else { throw GhostShellError.badPath(sessionID) }
-        return try await post("api/sessions/\(sessionID)/send", json: PromptBody(text: text, mode: mode))
+        return try await post("api/sessions/\(sessionID)/send", json: PromptBody(text: text, mode: mode), mayHaveLanded: mayHaveLanded)
     }
 
     /// The icon font or its stylesheet, as the server ships them.
