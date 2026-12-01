@@ -142,6 +142,8 @@ const linksNow = () => {
   return id => linkOf(own, fromChips, desk, id);
 };
 const linkNow = id => linksNow()(id);
+// Every session that a layout link or a chip ties to another, on either end.
+const linkedIds = own => new Set([...Object.entries(own.parents).filter(([, up]) => up).flat(), ...[...chips.links(), ...chips.startedBy()].flat()].filter(Boolean));
 
 // ---- which account a chat runs on ----------------------------------------------------------------
 // See docs/adr/20261104-pin-work-to-an-account.md. The runner asks on every retire check, so this reads the stores and nothing deeper: no index build and no
@@ -298,8 +300,9 @@ function accountRows(index) {
   }
 }
 
-// `uncapped` lifts the cap on each list, which the nest card uses to name every session a chat could list once activity moves.
-function buildIndex({ archived = false, uncapped = false } = {}) {
+// `whole` is for the nest card: it lifts the cap on each list, to name every session a chat could list once activity moves, and keeps a long idle
+// session that a link or a chip joins to another, which the sidebar leaves out. The sidebar's own index never passes it.
+function buildIndex({ archived = false, whole = false } = {}) {
   const desk = loadDesktop(cfg.desktopDir);
   const own = layout.read();
   const files = indexTranscripts(cfg.projectsDir);
@@ -324,8 +327,9 @@ function buildIndex({ archived = false, uncapped = false } = {}) {
   const sectionChats = SECTIONS.filter(s => own.sections[s.id]).map(s => ({ id: s.id, name: s.name, session: own.sections[s.id] }));
   const ownedChats = [...own.groups, ...own.retired, ...sectionChats].filter(g => g.session);
   const groupSessionIds = new Set(ownedChats.map(g => g.session));
+  const linked = whole ? linkedIds(own) : new Set();
   for (const t of files.values()) {
-    if (rows.has(t.id) || (t.mtime < cutoff && !started.has(t.id) && !groupSessionIds.has(t.id))) continue;
+    if (rows.has(t.id) || (t.mtime < cutoff && !started.has(t.id) && !groupSessionIds.has(t.id) && !linked.has(t.id))) continue;
     const head = readHead(t, uploads.dir);
     // NOTE: [15 Oct 2026] EK - A routine's prompt can run past the 64 KB head that readHead reads, so a run Capcom started keeps
     // its routine in started.json, and shows the title it was started with. Without it a long prompt lists outside Routines.
@@ -428,12 +432,12 @@ function buildIndex({ archived = false, uncapped = false } = {}) {
   const routines = new Map();
   for (const r of top.filter(r => r.routine && !r.group && !r.pinned).sort(comparator(DEFAULT_SORT))) {
     if (!routines.has(r.routine)) routines.set(r.routine, { name: r.routine, ...(routineTitles.has(r.routine) && { title: routineTitles.get(r.routine) }), ...(routineHeadings.has(r.routine) && { heading: routineHeadings.get(r.routine) }), latest: r, earlier: [] });
-    else if (routines.get(r.routine).earlier.length < 12 || uncapped || unarchived.has(r.id)) routines.get(r.routine).earlier.push(r);
+    else if (routines.get(r.routine).earlier.length < 12 || whole || unarchived.has(r.id)) routines.get(r.routine).earlier.push(r);
   }
   const loose = sortRows(top.filter(r => !r.group && !r.routine && !r.pinned), sorts.sessions);
   // A list stops at its newest 60 but keeps every session brought back from the archive, so an old one is not lost between the two.
   // A family counts as one and stays whole when any of its members was brought back.
-  const newest = list => list.filter((r, i) => uncapped || i < 60 || [r, ...(r.children ?? [])].some(m => unarchived.has(m.id)));
+  const newest = list => list.filter((r, i) => whole || i < 60 || [r, ...(r.children ?? [])].some(m => unarchived.has(m.id)));
   return {
     station: cfg.station,
     problem: [desk.problem, own.problem].filter(Boolean).join('. ') || null,
@@ -1395,13 +1399,13 @@ function nestableRow(id) {
 // Where a row shows, as ids: its group, whether it is pinned, the section when it is in no group, and its project, none for Home. `all` is the index the row is in.
 const placeOf = (subs, all, row, groups = layout.read().groups) => ({ group: row.group ?? null, pinned: !!row.pinned, section: sectionOf(row, all.rows) ?? null, project: projectOf(subs, groups, [...all.rows.values()], row) ?? null });
 
-// Every access a nest can move, read off the layout as it stands now or is supposed to stand, by the rules the tools and the chats use themselves: the sessions each
-// session reads, what each group's and section's chat reads, and the sends a chip's session makes to the sessions around its maker with no card.
-function accessOf(subs, id, { uncapped = false } = {}) {
-  const live = buildIndex({ uncapped });
-  const all = buildIndex({ archived: true });
+// Every access the sessions of a nest can have, read off the layout as it stands now or is supposed to stand, by the rules the tools and the chats use themselves: the sessions
+// each session reads, what each group's and section's chat lists with its caps lifted, and the sends a chip's session makes with no card.
+function accessOf(subs, id) {
+  const live = buildIndex({ whole: true });
+  const all = buildIndex({ archived: true, whole: true });
   const groups = layout.read().groups;
-  // An archived session acts again once the owner unarchives it, so readers, senders and targets are worked out as if none were archived.
+  // An archived session counts as acting with the links it has, so readers, senders and targets are worked out as if none were archived.
   const rows = shapedRows(all).map(r => ({ ...r, archived: false }));
   const byId = new Map(rows.map(r => [r.id, r]));
   const asks = from => ({ lookup: () => ({ self: byId.get(from) ?? null, rows }), chipOf: subs.chipOf, routineProject: subs.routineProject });
@@ -1426,8 +1430,9 @@ function accessOf(subs, id, { uncapped = false } = {}) {
   return { live, all, byId, reads, chats, senders, free, account, place: row => placeOf(subs, live, row, groups), project, parentOf: from => byId.get(from)?.parent ?? null };
 }
 
-// See nestPlan in subCtx. The nest is applied to the layout in memory, the real index and the real access rules are worked out before and after, and each difference is
-// on the plan. A session archived or linked through an archived one, a chip's session, a section's capped list: none of it is handled by case, so none can be missed.
+// See nestPlan in subCtx. The nest is applied to the layout in memory and the real index and the real access rules are worked out on it, so the plan names every access the
+// joined sessions (the root, its family, the moved session and those under it) have after the nest, whether or not they had it before. Nothing is handled by case, so no case can be missed.
+// Access that needs a later change of layout (a move of the root, an unarchive, a new chip) belongs to that change.
 function nestPlanOf(subs, callerId, id, parent) {
   nestableRow(id);
   const live = buildIndex();
@@ -1435,7 +1440,7 @@ function nestPlanOf(subs, callerId, id, parent) {
   if (already) return { root, already: true };
   const relink = keepFamily(id, live);
   const was = accessOf(subs, id);
-  const now = supposing({ kind: 'nest', id, parent: root, relink }, () => accessOf(subs, id, { uncapped: true }));
+  const now = supposing({ kind: 'nest', id, parent: root, relink }, () => accessOf(subs, id));
   const parentIn = (state, sid) => state.all.rows.get(sid)?.parent ?? null;
   const ids = [...was.all.rows.keys()];
   const under = ids.filter(sid => sid !== id && parentIn(now, sid) === root && parentIn(was, sid) !== root).sort();
@@ -1450,26 +1455,23 @@ function nestPlanOf(subs, callerId, id, parent) {
   // A family shows in its root's place, so each session under it joins the project of the root, which is the moved session's.
   const shifted = under.filter(sid => was.project(was.all.rows.get(sid)) !== now.project(now.all.rows.get(sid)));
   if (shifted.some(sid => now.project(now.all.rows.get(sid)) !== after.project)) throw new Error('That nest could not be worked out.');
-  const gained = (a, b) => [...(b ?? [])].filter(sid => !a?.has(sid)).sort();
   const byKey = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
-  const reads = [...now.reads].map(([reader, got]) => [reader, gained(was.reads.get(reader), got)]).filter(([, got]) => got.length).sort(byKey);
-  const lost = gained(now.reads.get(id), was.reads.get(id));
-  // A chat gains what it could list after the nest whatever its cap, less what it reads now, for the family joined.
-  // A session outside it sliding up a capped list because the moved one left is what any list change does.
-  const chats = [...now.chats].map(([key, got]) => [key, gained(was.chats.get(key), got).filter(sid => joined.has(sid))]).filter(([, got]) => got.length).sort(byKey);
+  const inJoined = got => [...(got ?? [])].filter(sid => joined.has(sid)).sort();
+  const reads = [...now.reads].map(([reader, got]) => [reader, inJoined(got)]).filter(([, got]) => got.length).sort(byKey);
+  const lost = [...(was.reads.get(id) ?? [])].filter(sid => !now.reads.get(id)?.has(sid)).sort();
+  const chats = [...now.chats].map(([key, got]) => [key, inJoined(got)]).filter(([, got]) => got.length).sort(byKey);
+  // A send between two of the joined is the family's own. Any other no-card send in or out of them is a chip session's, to the sessions around its maker.
   const sends = [];
   for (const from of now.senders) {
     const chip = subs.chipOf(from);
-    for (const to of new Set([chip?.maker, chip?.nestUnder, was.parentOf(chip?.maker), now.parentOf(chip?.maker)])) {
-      if (!to || to === from || !now.byId.get(to) || (joined.has(from) && joined.has(to))) continue;
-      if (now.free(from, to) && !was.free(from, to)) sends.push([from, to]);
+    for (const to of new Set([chip?.maker, chip?.nestUnder, now.parentOf(chip?.maker)])) {
+      if (!to || to === from || !now.byId.get(to) || joined.has(from) === joined.has(to)) continue;
+      if (now.free(from, to)) sends.push([from, to]);
     }
   }
   sends.sort((a, b) => byKey(a, b) || byKey([a[1]], [b[1]]));
   let openProject = false;
-  if (before.project !== after.project || shifted.length) {
-    try { openProject = subs.reach?.() === 'project'; } catch { openProject = true; }
-  }
+  try { openProject = subs.reach?.() === 'project'; } catch { openProject = true; }
   let account;
   const below = under.filter(sid => !was.all.rows.get(sid).archived).length + Object.keys(relink).length;
   try {

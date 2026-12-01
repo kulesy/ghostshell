@@ -868,10 +868,10 @@ const PLAN = {
   moved: 'kid', given: 'boss', root: 'boss', redirected: false, parent: null,
   before: { group: 'cg-b', pinned: false, section: null, project: null },
   after: { group: 'cg-a', pinned: false, section: null, project: null },
-  account: { changes: false }, under: [], lost: [], reads: [], chats: [['group:cg-a', ['kid']]], sends: [], shifted: [], openProject: false, family: ['boss', 'mate'], caller: null, callerChat: null,
+  account: { changes: false }, under: [], lost: [], reads: [['boss', ['kid']]], chats: [['group:cg-a', ['kid']]], sends: [], shifted: [], openProject: false, family: ['boss', 'mate'], caller: null, callerChat: null,
 };
 const FULL = {
-  ...PLAN, given: 'mate', redirected: true, parent: 'top', under: ['under1', 'under2'], lost: ['under1'], chats: [['group:cg-a', ['kid', 'under1', 'under2']]], sends: [['chipped', 'boss']], caller: 'family', callerChat: 'cg-a',
+  ...PLAN, given: 'mate', redirected: true, parent: 'top', under: ['under1', 'under2'], lost: ['under1'], reads: [['boss', ['kid', 'under1', 'under2']]], chats: [['group:cg-a', ['kid', 'under1', 'under2']]], sends: [['chipped', 'boss']], caller: 'family', callerChat: 'cg-a',
   before: { group: 'cg-b', pinned: true, section: 'pinned', project: 'cp-h' },
   after: { group: 'cg-a', pinned: false, section: null, project: 'cp-w' },
   account: { changes: true, to: 'Work', active: false, below: 2 },
@@ -966,9 +966,11 @@ test('a send a chip session gains has a line for each target naming up to three 
   assert.ok(nestLines({ ...PLAN, sends: ['a', 'b', 'c', 'd'].map(f => [f, 'boss']) }, nestSubs(), GROUPS).includes('4 sessions that chips started can then send to "Boss" [boss] with no card.'));
   const moved = { ...PLAN, before: { ...PLAN.before, project: 'cp-h' }, after: { ...PLAN.after, project: 'cp-w' } };
   const place = plan => nestLines(plan, nestSubs(), GROUPS).find(l => l.startsWith('It leaves'));
-  assert.match(place({ ...moved, openProject: true }), /Its project changes from the project "Home lab" \[cp-h\] to the project "Work" \[cp-w\]\. Your send setting then lets it and the sessions in the project "Work" \[cp-w\], group chats included, send to each other with no card\.$/);
-  assert.doesNotMatch(place(moved), /send setting/);
-  assert.match(place({ ...moved, under: ['under1', 'under2'], openProject: true }), /lets it, the 2 sessions under it and the sessions in the project "Work"/);
+  const open = plan => nestLines(plan, nestSubs(), GROUPS).find(l => l.startsWith('Your send setting'));
+  assert.match(place(moved), /Its project changes from the project "Home lab" \[cp-h\] to the project "Work" \[cp-w\]\.$/);
+  assert.equal(open({ ...moved, openProject: true }), 'Your send setting is project, so the family and the other sessions in the project "Work" [cp-w], group chats included, can send to each other with no card.');
+  assert.equal(open(moved), undefined, 'the setting is named only when it is on project');
+  assert.equal(open({ ...PLAN, openProject: true })?.includes('the project'), false, 'a family in Home is named as Home');
   const shifted = place({ ...PLAN, under: ['under1', 'under2'], shifted: ['under1'], after: { ...PLAN.after, project: 'cp-w' } });
   assert.match(shifted, /1 of the 2 sessions under it also changes project, to the project "Work" \[cp-w\]\./);
 });

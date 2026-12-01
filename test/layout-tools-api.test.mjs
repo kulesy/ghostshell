@@ -48,7 +48,7 @@ const WRITES = [
     '"Member" [member] can then read it.',
     'It and "Member" [member] can then message, rename, move and take out one another with no card.',
     'It shows under "Member" [member] in the group "Work" [cg-work].',
-    (id) => (id === WORK ? 'This group\'s chat can then read it.' : 'The chat of the group "Work" [cg-work] can then read it.'),
+    (id) => (id === WORK ? 'This group\'s chat can then read it and "Member" [member].' : 'The chat of the group "Work" [cg-work] can then read it and "Member" [member].'),
     'Archiving "Member" [member] archives it.',
   ]],
   ['unnest_session', { session_id: 'loose' }, 'take "Loose" [loose] out from under its parent'],
@@ -758,7 +758,7 @@ test('a nest shows a card of what it grants, writes nothing until the owner appr
     '"Member" [member] can then read it.',
     'It and "Member" [member] can then message, rename, move and take out one another with no card.',
     'It shows under "Member" [member] in the group "Work" [cg-work].',
-    'The chat of the group "Work" [cg-work] can then read it.',
+    'The chat of the group "Work" [cg-work] can then read it and "Member" [member].',
     'Archiving "Member" [member] archives it.',
   ]);
   assert.equal(JSON.stringify(card).includes('"key"'), false, 'the page is given no key');
@@ -1059,21 +1059,26 @@ test('a session the moved one read through its chip is not in the line that says
   assert.equal(lines.some(l => /no longer read/.test(l)), false, 'it still reads K through the chip');
 });
 
-test('the send setting is named on the card only when it is on project and a project changes, and the nest goes through either way', async () => {
-  const sessions = [{ id: 'root', title: 'Root', group: 'cg-side', ago: 6 }, { id: 'x', title: 'X', ago: 5 }, { id: 'y', title: 'Y', ago: 7 }];
+test('the send setting is named on the card whenever it is on project, whether or not a project changes, and the nest goes through either way', async () => {
+  const sessions = [{ id: 'root', title: 'Root', group: 'cg-side', ago: 6 }, { id: 'x', title: 'X', ago: 5 }, { id: 'y', title: 'Y', ago: 7 }, { id: 'z', title: 'Z', group: 'cg-side-b', ago: 8 }];
   const { s, token } = await access(sessions);
-  const place = lines => lines.find(l => l.startsWith('It shows'));
+  const place = lines => lines.find(l => /^It (shows|leaves)/.test(l));
+  const open = lines => lines.find(l => l.startsWith('Your send setting'));
   const plain = await nestAs(s, token, { session_id: 'x', parent: 'root' });
   assert.match(place(plain), /Its project changes from Home to the project "Side" \[cp-side\]\.$/);
+  assert.equal(open(plain), undefined, 'the setting is on family');
   await setReach(s, token, 'project');
-  const open = await nestAs(s, token, { session_id: 'y', parent: 'root' }, 'use-2');
-  assert.match(place(open), /Its project changes from Home to the project "Side" \[cp-side\]\. Your send setting then lets it and the sessions in the project "Side" \[cp-side\], group chats included, send to each other with no card\.$/);
+  const moved = await nestAs(s, token, { session_id: 'y', parent: 'root' }, 'use-2');
+  assert.equal(open(moved), 'Your send setting is project, so the family and the other sessions in the project "Side" [cp-side], group chats included, can send to each other with no card.');
+  const same = await nestAs(s, token, { session_id: 'z', parent: 'root' }, 'use-3');
+  assert.equal(place(same).includes('Its project changes'), false, 'z was in the project already');
+  assert.equal(open(same), open(moved));
 });
 
 test('a GhostShell session under an archived Desktop session lists in Started, so nesting it under a Desktop session names the Ungrouped chat, and the nest goes through', async () => {
   const { s, token } = await access([{ id: 'arch', title: 'Arch', archived: true, ago: 20 }, { id: 'x', title: 'X', source: 'capcom', ago: 5 }, { id: 'root', title: 'Root', ago: 6 }], { layout: { parents: { x: 'arch' } } });
   const lines = await nestAs(s, token, { session_id: 'x', parent: 'root' });
-  assert.ok(lines.some(l => /^The chat of the section .*\[ungrouped\].* can then read it\.$/.test(l)), lines.join(' | '));
+  assert.ok(lines.some(l => /^The chat of the section .*\[ungrouped\].* can then read it and "Root" \[root\]\.$/.test(l)), lines.join(' | '));
 });
 
 test('a root under an archived session of another source puts the moved one\'s archived sessions in that session\'s section, and the card names the section', async () => {
@@ -1089,7 +1094,7 @@ test('a session past the newest 60 of a section that is nested under a listed on
   const fillers = Array.from({ length: 60 }, (_, i) => ({ id: `f${i}`, title: `Filler ${i}`, source: 'capcom', ago: 10 + i }));
   const { s, token } = await access([{ id: 'root', title: 'Root', source: 'capcom', ago: 2 }, ...fillers, { id: 'x', title: 'X', source: 'capcom', ago: 5000 }]);
   const lines = await nestAs(s, token, { session_id: 'x', parent: 'root' });
-  assert.ok(lines.some(l => /^The chat of the section .*\[started\].* can then read it\.$/.test(l)), lines.join(' | '));
+  assert.ok(lines.some(l => /^The chat of the section .*\[started\].* can then read it and "Root" \[root\]\.$/.test(l)), lines.join(' | '));
 });
 
 // A section's chat reads what the sidebar lists, capped at the newest 60, and activity moves that list. The card names what the chat could list after the nest.
@@ -1114,25 +1119,47 @@ test('a root past the newest 60 with a family, nested under from a group, puts t
 test('a moved session that is already listed, with its new family past the newest 60, puts the root and its family on the Started chat line', async () => {
   const { s, token } = await access([{ id: 'root', title: 'Root', source: 'capcom', ago: 5000 }, { id: 'rkid', title: 'Root kid', source: 'capcom', parent: 'root', ago: 5001 }, { id: 'x', title: 'X', source: 'capcom', ago: 5 }, ...FILLERS], { layout: { parents: { rkid: 'root' } } });
   const lines = await nestAs(s, token, { session_id: 'x', parent: 'root' });
-  assert.equal(lines.find(l => STARTED_CHAT.test(l))?.match(STARTED_CHAT)[1], '"Root" [root] and the 1 other session in that family', lines.join(' | '));
+  assert.equal(lines.find(l => STARTED_CHAT.test(l))?.match(STARTED_CHAT)[1], 'it, "Root" [root] and the 1 other session in that family', lines.join(' | '));
 });
 
-test('a session of the family joined that is archived is counted on the card, and can send to the moved session with no card once it is back from the archive', async () => {
+test('a session of the family joined that is archived is counted on the card, as it acts with the links it has', async () => {
   const { s, token } = await access([{ id: 'root', title: 'Root', ago: 6 }, { id: 'back', title: 'Back', parent: 'root', archived: true, ago: 7 }, { id: 'x', title: 'X', ago: 5 }]);
   const lines = await nestAs(s, token, { session_id: 'x', parent: 'root' });
   assert.ok(lines.some(l => /can then message, rename, move and take out one another with no card/.test(l) && l.includes('the 1 other session in that family')), lines.join(' | '));
-  assert.equal((await post(s, token, '/api/layout/archive', { id: 'back', archived: false })).status, 200);
-  assert.equal(await askSend(s, token, 'back', 'x'), 'free');
 });
 
-test('a session a chip started that is archived is on the card, since it can send to the parent with no card once it is back from the archive', async () => {
+test('a session a chip started that is archived is on the card, as it acts with the links it has', async () => {
   const { s, token } = await access([...CHIPPED_UNDER.filter(r => r.id !== 'v'), { id: 'v', title: 'V', group: 'cg-home', archived: true, ago: 3 }, { id: 'u', title: 'U', parent: 'x', ago: 4 }], { rest: { chips: [chipOf('u', 'v')] }, layout: { parents: { v: null } } });
   const lines = await nestAs(s, token, { session_id: 'x', parent: 'root' });
   assert.ok(lines.includes(CHIP_SEND), lines.join(' | '));
 });
 
+// Two live heads under one archived root. A chip send the nest makes free is named even when the chip's maker could be sent to already, since the card lists what the nest leaves open, not what it changes.
+test('two live sessions under an archived root with a chip made by one of them: the nest names the chip send to the parent, whichever of the three is nested', async () => {
+  const sessions = [{ id: 'r', title: 'R', archived: true, ago: 9 }, { id: 'h1', title: 'H1', parent: 'r', ago: 6 }, { id: 'h2', title: 'H2', parent: 'r', ago: 5 }, { id: 'x', title: 'X', ago: 4 }, { id: 'v', title: 'V', group: 'cg-home', ago: 3 }];
+  for (const [moved, parent, sent] of [['x', 'h1', 'h1'], ['h2', 'h1', 'h1'], ['x', 'h2', 'x']]) {
+    const { s, token } = await access(sessions, { rest: { chips: [chipOf(moved === 'x' ? 'x' : 'h1', 'v')] }, layout: { parents: { h1: 'r', h2: 'r', v: null } } });
+    const lines = await nestAs(s, token, { session_id: moved, parent });
+    const sendTo = lines.filter(l => l.includes('can then send to'));
+    const sender = sendTo.find(l => l.endsWith(`[${sent}] with no card.`));
+    assert.ok(sender?.startsWith('"V" [v]'), `${moved} under ${parent}: ${lines.join(' | ')}`);
+  }
+});
+
+// A CLI session idle past otherDays that Capcom did not start has no row in the sidebar, yet a layout link puts it in the family, and a later turn in it lets the family read and message it.
+test('a long-idle CLI session linked under the root by the layout is counted in the family on the card, and the sidebar still leaves it out', async () => {
+  const stale = 60 * 24 * 60;
+  const { s, token } = await access([{ id: 'root', title: 'Root', ago: 6 }, { id: 'old', title: 'Old', source: 'cli', ago: stale }, { id: 'x', title: 'X', ago: 5 }], { layout: { parents: { old: 'root' } } });
+  const listed = (await get(s, token, '/api/sessions')).body();
+  assert.equal(JSON.stringify(listed).includes('"old"'), false, 'the sidebar does not list it');
+  const lines = await nestAs(s, token, { session_id: 'x', parent: 'root' });
+  assert.ok(lines.some(l => l.startsWith('"Root" [root] can then read ') && l.includes('the 1 other session in that family')), lines.join(' | '));
+  assert.ok(lines.some(l => /can then message, rename, move and take out one another with no card/.test(l) && l.includes('the 1 other session in that family')), lines.join(' | '));
+});
+
 // Seeded worlds with links (some through archived sessions), archives, groups, mixed sources, chips made by any session, and a random nest the server allows. Reality is read the way a chat reads it:
-// the sub session list of each session, the sidebar's lists, and whether a send from each chip's session goes with no card. Every real gain of the moved session or those under it has to be on the card.
+// the sub session list of each session, the sidebar's lists, and whether a send from each chip's session goes with no card. Every read and no-card send the joined set has after the nest, under any
+// activity with no layout change, has to be on the card. What the set had before the nest does not matter, so the test needs no before world.
 const rng = seed => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -1185,14 +1212,12 @@ async function accessOf(s, token, world, alive) {
   const reads = {};
   for (const id of alive) reads[id] = idsIn(textOf(await callTool(s, token, id, 'list_sub_sessions', { include_archived: true, limit: 100 })));
   const sends = [];
-  for (const { startedId: from } of world.chips) for (const to of alive.filter(id => id !== from)) if (await askSend(s, token, from, to) === 'free') sends.push(`${from}>${to}`);
+  for (const { startedId: from } of world.chips.filter(c => alive.includes(c.startedId))) for (const to of alive.filter(id => id !== from)) if (await askSend(s, token, from, to) === 'free') sends.push(`${from}>${to}`);
   return { reads, sends };
 }
 
-// `plain` is the same world with every session unarchived, which is what the card has to bound: an archived session acts again once the owner brings it back.
-const worldServer = async (world, { plain = false } = {}) => {
-  const sessions = plain ? world.sessions.filter(r => world.ids.includes(r.id)).map(r => ({ ...r, archived: false })) : world.sessions;
-  const made = await access(sessions, { rest: { chips: world.chips }, layout: { parents: world.parents, archived: plain ? {} : world.archivedNow } });
+const worldServer = async world => {
+  const made = await access(world.sessions, { rest: { chips: world.chips }, layout: { parents: world.parents, archived: world.archivedNow } });
   if (world.reach !== 'family') await setReach(made.s, made.token, world.reach);
   return made;
 };
@@ -1205,29 +1230,35 @@ async function nestOnServer({ s, token }, input, useId) {
   } };
 }
 
-// What a card line says a chat gains, in the card's own words, read back as the set it names.
+// What a card line says a reader or chat can read, in the card's own words, read back as the set it names.
 function claimOf(rest, root) {
   const part = noun => { const m = rest.match(new RegExp(`(?:(\\d+) of )?the (\\d+) ${noun}`)); return m ? +(m[1] ?? m[2]) : 0; };
-  return { it: /(^|, | and )it(,| and|$)/.test(rest), root: rest.includes(`[${root}]`), under: part('sessions? under it'), others: part('other sessions? in that family') };
+  return { it: /(^|, | and )it(,| and|$)/.test(rest), root: rest.includes(`[${root}]`), listed: part('sessions? under it') + part('other sessions? in that family') };
 }
 
-// Every gain of a chat, over the family joined, is on that chat's own line of the card.
-function checkChat(snapshot, before, card, kinds, where) {
+// Does a card line saying `rest` cover every id of `got`, the joined set's members that one reader or chat can read?
+function covers(rest, got, kinds) {
+  if (got.every(id => rest.includes(`[${id}]`))) return true;
+  if (/^\d+ sessions?$/.test(rest)) return Number.parseInt(rest) >= got.length;
+  const said = claimOf(rest, kinds.root);
+  const others = got.filter(id => id !== kinds.moved && id !== kinds.root);
+  return (!got.includes(kinds.moved) || said.it) && (!got.includes(kinds.root) || said.root) && others.length <= said.listed;
+}
+
+// Every member of the joined set a chat lists is on that chat's own line of the card.
+function checkChat(snapshot, joined, card, kinds, where) {
   for (const [name, now] of Object.entries(snapshot.chats)) {
-    const gained = [...now].filter(id => !before.chats[name]?.has(id));
-    const mine = { it: gained.includes(kinds.moved), root: gained.includes(kinds.root), under: gained.filter(id => kinds.under.has(id)).length, others: gained.filter(id => kinds.others.has(id)).length };
-    if (!mine.it && !mine.root && !mine.under && !mine.others) continue;
+    const got = [...now].filter(id => joined.has(id));
+    if (!got.length) continue;
     const line = card.split('\n').find(l => l.startsWith('The chat of the') && l.includes(`[${name}] can then read `));
-    assert.ok(line, where(`the ${name} chat gained ${JSON.stringify(mine)} and has no line`));
-    const said = claimOf(line.slice(line.indexOf(' can then read ') + 15, -1), kinds.root);
-    assert.ok((!mine.it || said.it) && (!mine.root || said.root) && mine.under <= said.under && mine.others <= said.others, where(`the ${name} chat gained ${JSON.stringify(mine)} and its line says ${JSON.stringify(said)}`));
+    assert.ok(line, where(`the ${name} chat lists ${got} and has no line`));
+    assert.ok(covers(line.slice(line.indexOf(' can then read ') + 15, -1), got, kinds), where(`the ${name} chat lists ${got} and its line is ${line}`));
   }
 }
 
 async function checkSeed(seed, kind) {
   const world = worldOf(seed, kind);
   const alive = world.sessions.filter(r => world.ids.includes(r.id) && !r.archived && !(r.id in world.archivedNow)).map(r => r.id);
-  const everyone = world.ids;
   const chat = await worldServer(world);
   let input = null;
   let asked = null;
@@ -1239,7 +1270,6 @@ async function checkSeed(seed, kind) {
   assert.ok(asked, `${kind} seed ${seed}: no nest was allowed to ask`);
   const text = asked.card.summary;
   const where = more => `${kind} seed ${seed}: ${JSON.stringify(input)}\n${more}\n${text}`;
-  const first = await chatsOf(chat.s, chat.token);
   assert.match(await asked.allow(), /^Nested /, where('the nest did not go through'));
   const root = onDisk(chat.s).parents[input.session_id];
   const snapshots = [await chatsOf(chat.s, chat.token)];
@@ -1247,54 +1277,38 @@ async function checkSeed(seed, kind) {
   await callTool(chat.s, chat.token, input.session_id, 'send_session', { session_id: root, message: 'hello' });
   await new Promise(r => setTimeout(r, 800));
   snapshots.push(await chatsOf(chat.s, chat.token));
-  for (const id of everyone.filter(id => !alive.includes(id))) await post(chat.s, chat.token, '/api/layout/archive', { id, archived: false });
-  snapshots.push(await chatsOf(chat.s, chat.token));
-
-  // Reads and sends are taken before the nest with every session unarchived, and after it in the same world with them brought back, since an archived session acts again then.
-  const plain = await worldServer(world, { plain: true });
-  const before = await accessOf(plain.s, plain.token, world, everyone);
-  const real = await worldServer(world);
-  const done = await nestOnServer(real, input, 'real-1');
-  assert.match(await done.allow(), /^Nested /, where('the nest did not go through on the second server'));
-  for (const id of everyone.filter(id => !alive.includes(id))) await post(real.s, real.token, '/api/layout/archive', { id, archived: false });
-  const after = await accessOf(real.s, real.token, world, everyone);
-  const index = await chatsOf(real.s, real.token);
-  // Those under the moved session are whatever else the root now reads, since the nest can relink sessions to sit beside it.
-  const under = new Set([...after.reads[root]].filter(id => id !== input.session_id && !before.reads[root].has(id)));
-  const others = new Set(before.reads[root]);
-  const kinds = { moved: input.session_id, root, under, others };
-  const members = new Set([root, input.session_id, ...under, ...others]);
-  // Snapshots: right after the nest, after a later lift, and with the archived sessions back.
-  snapshots.forEach((shot, i) => checkChat(shot, first, text, kinds, more => where(`snapshot ${i}: ${more}`)));
+  const after = await accessOf(chat.s, chat.token, world, alive);
+  // The joined set is the root and everything it reads, with the moved session, archived or not.
+  const joined = new Set([root, input.session_id, ...(after.reads[root] ?? [])]);
+  const kinds = { moved: input.session_id, root };
+  snapshots.forEach((shot, i) => checkChat(shot, joined, text, kinds, more => where(`snapshot ${i}: ${more}`)));
 
   const lines = text.split('\n');
-  for (const id of everyone) {
-    const got = [...(after.reads[id] ?? [])].filter(r => !before.reads[id]?.has(r)).sort();
+  for (const id of alive) {
+    const got = [...(after.reads[id] ?? [])].filter(r => joined.has(r) && r !== id).sort();
     if (!got.length) continue;
     const line = lines.find(l => l.startsWith(`"${id.toUpperCase()}" [${id}] can then read `));
-    assert.ok(line, where(`${id} gained a read of ${got} and has no line`));
-    if (id === root) assert.ok(got.length === 1 + under.size && line.includes(got.length === 1 ? 'it.' : `it and the ${got.length - 1} session`), where(`the root gained ${got} and its line differs`));
-    else assert.ok(got.length > 3 ? line.includes(`can then read ${got.length} sessions`) : got.every(r => line.includes(`[${r}]`)), where(`${id} gained a read of ${got} and its line differs`));
+    assert.ok(line, where(`${id} reads ${got} and has no line`));
+    assert.ok(covers(line.slice(line.indexOf(' can then read ') + 15, -1), got, kinds), where(`${id} reads ${got} and its line is ${line}`));
   }
-  const movers = new Set([input.session_id, ...under]);
-  const open = world.reach === 'project' && text.includes('Your send setting then lets');
-  const project = id => index.project[id] ?? null;
-  const covers = id => movers.has(id) || project(id) === project(input.session_id);
-  const gained = after.sends.filter(p => !before.sends.includes(p)).map(p => p.split('>')).filter(([from, to]) => !(members.has(from) && members.has(to)) && !(open && ((movers.has(from) && covers(to)) || (movers.has(to) && covers(from)))));
-  for (const to of new Set(gained.map(([, t]) => t))) {
-    const senders = gained.filter(([, t]) => t === to).map(([f]) => f);
+  // A project send setting is one line for the family and the project, so a send it covers needs no line of its own.
+  const open = world.reach === 'project' && lines.some(l => l.startsWith('Your send setting is project'));
+  const projectOf = id => snapshots.at(-1).project[id] ?? null;
+  const sends = after.sends.map(p => p.split('>')).filter(([from, to]) => joined.has(from) !== joined.has(to) && !(open && projectOf(joined.has(from) ? to : from) === projectOf(input.session_id)));
+  for (const to of new Set(sends.map(([, t]) => t))) {
+    const senders = sends.filter(([, t]) => t === to).map(([f]) => f);
     const line = lines.find(l => l.includes(' can then send to ') && l.endsWith(`[${to}] with no card.`));
-    assert.ok(line, where(`${senders} can send to ${to} now and there is no line`));
+    assert.ok(line, where(`${senders} can send to ${to} and there is no line`));
     const who = line.slice(0, line.indexOf(' can then send to '));
-    assert.ok(senders.length > 3 ? Number.parseInt(who) >= senders.length : senders.every(f => who.includes(`[${f}]`)), where(`${senders} can send to ${to} now and the line says ${who}`));
+    assert.ok(senders.length > 3 ? Number.parseInt(who) >= senders.length : senders.every(f => who.includes(`[${f}]`)), where(`${senders} can send to ${to} and the line says ${who}`));
   }
   return input;
 }
 
-// Seeds picked because the previous plan fails them: section 11 and 18 on a chat the later lift of a capped list gives the root's family (a root past the newest 60),
-// section 8 and 22 on a chat the nest itself lifts them in (a moved session recent, the root's family past it), chip 17 and 39 on reads through archived links.
-const SEEDS = { section: [8, 11, 18, 22], chip: [17, 39] };
-test('for seeded worlds, everything the real nest lets the moved session and those under it be read, sent to or listed by is on the card', async () => {
+// Fixed seeds picked because the card of the earlier plan, which named only what the nest added, fails them: section 5, 8, 11 and 18 on a chat that lists the root or its family already or after a later lift
+// of a capped list, chip 42, 52, 56 and 63 on a chip send into or out of the family that was open before the nest.
+const SEEDS = { section: [8, 11, 18, 5], chip: [42, 52, 56, 63] };
+test('for seeded worlds, every read, send with no card and chat listing the joined family has after the nest, under any activity, is on the card', async () => {
   const done = await Promise.all(Object.entries(SEEDS).flatMap(([kind, list]) => list.map(seed => checkSeed(seed, kind))));
   assert.deepEqual(done.map(Boolean), done.map(() => true), 'every seed found a nest to compare');
 });
