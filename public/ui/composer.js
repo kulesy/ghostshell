@@ -19,6 +19,7 @@ import { bangMode, leaveBang } from './terminal-rules.js';
 import { sessionIndex } from './subs.js';
 import { useTypingPing } from './typing.js';
 import { openViewer } from './viewer.js';
+import { claimBox, releaseBox, walkKey } from './walk-focus.js';
 
 // NOTE: [8 Nov 2026] EK - MODES is copied in apple/GhostShellKit/Sources/GhostShellKit/Models/Choices.swift. A new mode here needs the same line there.
 export const MODES = [['manual', 'Manual'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto'], ['bypassPermissions', 'Bypass permissions']];
@@ -178,12 +179,15 @@ export function Composer({ ctrl }) {
   }, [text]);
 
   useLayoutEffect(() => {
-    if (draft || keepFocus || (focusNext && matchMedia('(pointer: fine)').matches)) area.current.focus({ preventScroll: true });
+    const el = area.current;
+    if (draft || keepFocus || (focusNext && matchMedia('(pointer: fine)').matches)) el.focus({ preventScroll: true });
     keepFocus = false;
     focusNext = false;
+    claimBox(key, el);
     return () => {
-      keepFocus = document.activeElement === area.current;
+      keepFocus = document.activeElement === el;
       setTimeout(() => { keepFocus = false; });
+      releaseBox(el);
     };
   }, []);
 
@@ -305,6 +309,8 @@ export function Composer({ ctrl }) {
 
   // Enter sends where there is a keyboard. On a touch screen it makes a new line, as does Shift+Enter anywhere.
   const onKeyDown = e => {
+    // Right after a walk the list keeps these keys, and the page's key handler acts on them.
+    if (walkKey(e)) return;
     if (slashKey(e)) { e.preventDefault(); return; }
     // Esc leaves command mode, and is kept from the page's Esc, which would stop Claude.
     if (e.key === 'Escape' && bang && !e.isComposing) { e.preventDefault(); setText(leaveBang(text)); return; }

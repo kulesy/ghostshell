@@ -1,6 +1,6 @@
 // Run with `npm test`. Walking the sessions in the sidebar with the arrow keys in the real page: the plain up and down arrows open the session they
-// land on and keep the focus in the list, a held key opens two sessions and not every one between, Option or Alt with up or down walks from anywhere
-// including the prompt box without losing a draft, and a selection, a narrow window, a dialog or a name box turn the opening off. It needs
+// land on and the prompt box takes the focus there, a held key opens two sessions and not every one between, Option or Alt with up or down walks
+// from anywhere including the prompt box without losing a draft, and a selection, a narrow window, a dialog or a name box turn the opening off. It needs
 // Playwright's Chromium headless shell, and every test skips with a reason that names where it looked when there is none.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,11 +46,11 @@ const FOCUSED = `document.activeElement.dataset?.id ?? document.activeElement.id
 const OPEN = `location.hash.replace('#/s/', '')`;
 const TIPS = `document.querySelectorAll('[data-slot="tooltip-content"]').length`;
 
-async function appPage(t, hash = '', { phone = false, scope = null, width } = {}) {
-  const setter = await browser.open(`${app.origin}/healthz`);
-  await setter.evaluate(`['collapsed', 'folded', 'drafts'].forEach(key => localStorage.removeItem('capcom.' + key)); localStorage.setItem('capcom.scope', ${JSON.stringify(JSON.stringify(scope))})`);
+async function appPage(t, hash = '', { phone = false, scope = null, width, server = app } = {}) {
+  const setter = await browser.open(`${server.origin}/healthz`);
+  await setter.evaluate(`['collapsed', 'folded', 'drafts', 'panels'].forEach(key => localStorage.removeItem('capcom.' + key)); localStorage.setItem('capcom.scope', ${JSON.stringify(JSON.stringify(scope))})`);
   await setter.close();
-  const page = await browser.open(`${app.origin}/${hash}`, { phone });
+  const page = await browser.open(`${server.origin}/${hash}`, { phone });
   t.after(() => page.close());
   await page.until(`document.readyState === 'complete' && (${LOGIN} || ${LIST})`);
   if (await page.evaluate(LOGIN)) {
@@ -78,7 +78,7 @@ async function openChat(page, id) {
   await page.until(`!!document.querySelector('#text:not([data-old])') && !!document.querySelector('.chat-head')`);
 }
 
-test('down and up in the list open the session they land on and the focus stays on its row, while a header only takes the focus', { skip, timeout }, async t => {
+test('down and up in the list open the session they land on and the prompt box takes the focus, while a header only takes the focus', { skip, timeout }, async t => {
   const page = await appPage(t);
   await page.press('ArrowDown');
   await page.until(`document.activeElement.matches('.group-head')`);
@@ -86,15 +86,15 @@ test('down and up in the list open the session they land on and the focus stays 
   await page.press('ArrowDown');
   await page.until(`${OPEN} === 'pin'`);
   await pause(page);
-  assert.equal(await page.evaluate(FOCUSED), 'pin', 'the row keeps the focus once the chat has drawn');
-  assert.equal(await page.evaluate(`document.activeElement.getAttribute('aria-current')`), 'page');
+  assert.equal(await page.evaluate(FOCUSED), 'text', 'the box takes the focus once the chat has drawn');
+  assert.equal(await page.evaluate(`document.querySelector('${ROW('pin')}').getAttribute('aria-current')`), 'page');
   await page.press('ArrowDown');
   await page.until(`document.activeElement.matches('.group-head')`);
   assert.equal(await page.evaluate(OPEN), 'pin', 'Work\'s header opens nothing');
   await page.press('ArrowDown');
   await page.until(`${OPEN} === 'work'`);
   await pause(page);
-  assert.equal(await page.evaluate(FOCUSED), 'work');
+  assert.equal(await page.evaluate(FOCUSED), 'text');
   await page.press('ArrowUp');
   await page.until(`document.activeElement.matches('.group-head')`);
   assert.equal(await page.evaluate(OPEN), 'work');
@@ -128,7 +128,7 @@ test('a held key opens the first session at once and the last after the pause, a
   const opened = await page.evaluate('opened');
   assert.equal(opened.length <= 2, true, `${opened}`);
   assert.equal(opened.at(-1), `#/s/${landed}`);
-  assert.equal(await page.evaluate(FOCUSED), landed);
+  assert.equal(await page.evaluate(FOCUSED), 'text');
   assert.deepEqual(page.problems, []);
 });
 
@@ -148,7 +148,8 @@ test('a key held on a real keyboard opens two sessions with the plain arrows, th
   await focus(page, 'boss');
   // Boss is followed by its two nested sessions and then Loose, so one press and two repeats reach Loose.
   assert.deepEqual(await hold(page, 'ArrowDown', 0, 2), ['#/s/kid', '#/s/loose']);
-  assert.equal(await page.evaluate(FOCUSED), 'loose');
+  assert.equal(await page.evaluate(FOCUSED), 'text', 'the box has the focus on the last session');
+  assert.equal(await page.evaluate(`document.querySelector('${ROW('loose')}').getAttribute('aria-current')`), 'page');
   assert.deepEqual(page.problems, []);
 });
 
@@ -172,7 +173,7 @@ test('a walk that opens a session leaves no tooltip over the chat, with plain ar
   assert.equal(await page.evaluate(TIPS), 0, 'none just after Alt and Down');
   await pause(page, 400);
   assert.equal(await page.evaluate(TIPS), 0, 'none once that has settled');
-  assert.equal(await page.evaluate(`document.activeElement.matches('a.row')`), true);
+  assert.equal(await page.evaluate(`document.activeElement.id`), 'text');
 
   const narrow = await appPage(t, '', { width: 800 });
   await narrow.press('ArrowDown');
@@ -284,11 +285,11 @@ test('Alt walks the sessions in the sidebar\'s order, a folded family\'s nested 
   await page.press('ArrowDown', ALT);
   await page.until(`${OPEN} === 'kid'`);
   await pause(page);
-  assert.equal(await page.evaluate(FOCUSED), 'kid', 'the focus follows in the list, and a nested row keeps it after the chat opens');
+  assert.equal(await page.evaluate(FOCUSED), 'text', 'the box takes the focus once the chat opens');
   await page.press('ArrowUp', ALT);
   await page.until(`${OPEN} === 'boss'`);
   await pause(page);
-  assert.equal(await page.evaluate(FOCUSED), 'boss');
+  assert.equal(await page.evaluate(FOCUSED), 'text');
   await page.press('ArrowLeft');
   await page.until(`!document.querySelector('${ROW('kid')}')`);
   await page.press('ArrowDown', ALT);
@@ -305,11 +306,11 @@ test('plain down onto a parent keeps the place among its nested rows', { skip, t
   const order = await page.evaluate(`[...document.querySelectorAll('.group-head, a.row[data-id]')].map(a => a.dataset.id ?? 'head')`);
   await page.until(`${OPEN} === 'boss'`);
   await pause(page);
-  assert.equal(await page.evaluate(FOCUSED), 'boss', JSON.stringify(order));
+  assert.equal(await page.evaluate(FOCUSED), 'text', JSON.stringify(order));
   await page.press('ArrowDown');
   await page.until(`${OPEN} === 'kid'`);
   await pause(page);
-  assert.equal(await page.evaluate(FOCUSED), 'kid');
+  assert.equal(await page.evaluate(FOCUSED), 'text');
   assert.deepEqual(page.problems, []);
 });
 
@@ -367,10 +368,11 @@ test('Alt with the arrows walks from the terminal\'s input', { skip, timeout }, 
   const next = order[order.indexOf('boss') + 1];
   await page.press('ArrowDown', ALT);
   await page.until(`${OPEN} === '${next}'`);
+  await page.until(`document.activeElement.id === 'text'`);
   assert.deepEqual(page.problems, []);
 });
 
-test('Alt walks onto a pinned row from another project\'s view without changing the view or losing the focus', { skip, timeout }, async t => {
+test('Alt walks onto a pinned row from another project\'s view without changing the view, and the box takes the focus', { skip, timeout }, async t => {
   const page = await appPage(t, '#/s/inside', { scope: 'cp-x' });
   assert.deepEqual(await page.evaluate(ROWS), ['pin', 'inside']);
   await focus(page, 'inside');
@@ -380,11 +382,12 @@ test('Alt walks onto a pinned row from another project\'s view without changing 
   await pause(page, 500);
   assert.equal(await page.evaluate(`localStorage.getItem('capcom.scope')`), '"cp-x"');
   assert.deepEqual(await page.evaluate(ROWS), ['pin', 'inside'], 'the view is still the project');
-  assert.equal(await page.evaluate(FOCUSED), 'pin');
+  assert.equal(await page.evaluate(FOCUSED), 'text');
   await page.press('ArrowDown');
   await page.press('ArrowDown');
   await page.until(`${OPEN} === 'inside'`);
-  assert.equal(await page.evaluate(FOCUSED), 'inside');
+  await pause(page);
+  assert.equal(await page.evaluate(FOCUSED), 'text');
   assert.deepEqual(page.problems, []);
 });
 
@@ -412,4 +415,180 @@ test('a tap on a phone opens the row as before, with no ring and no tooltip', { 
   assert.equal(await page.evaluate(`document.activeElement?.matches?.(':focus-visible')`), false);
   assert.equal(await page.evaluate(`document.querySelectorAll('[role=tooltip]').length`), 0);
   assert.deepEqual(page.problems, []);
+});
+
+const BOX = `document.activeElement.id === 'text'`;
+const MAC = `Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' })`;
+// Plain Down from `from`, `downs` times, to the session `to`, which opens with the prompt box holding the focus for the walk.
+async function walkTo(page, from, to, downs = 1) {
+  await focus(page, from);
+  for (let i = 0; i < downs; i++) await page.press('ArrowDown');
+  await page.until(`${OPEN} === '${to}' && ${BOX}`);
+  await pause(page);
+}
+
+test('a plain Down from the list ends with the cursor in the landed session\'s box, and what is typed lands in that session\'s draft', { skip, timeout }, async t => {
+  const page = await appPage(t);
+  await page.press('ArrowDown');
+  await page.press('ArrowDown');
+  await page.until(`${OPEN} === 'pin' && ${BOX}`);
+  await page.insert('typed after the walk');
+  assert.equal(await page.evaluate(`document.querySelector('#text').value`), 'typed after the walk');
+  assert.equal(await page.evaluate(`JSON.parse(localStorage.getItem('capcom.drafts') || '{}').pin`), 'typed after the walk');
+  assert.deepEqual(page.problems, []);
+});
+
+test('Down in the box right after a walk walks on, and once something is typed Up and Down belong to the box again', { skip, timeout }, async t => {
+  const page = await appPage(t);
+  await walkTo(page, 'boss', 'kid');
+  await page.press('ArrowDown');
+  await page.until(`${OPEN} === 'kid2'`);
+  await pause(page);
+  const second = 'kid2';
+  assert.equal(await page.evaluate(BOX), true, 'the box takes the focus back once the walk settles');
+  await page.insert('x');
+  await page.press('ArrowUp');
+  await page.press('ArrowDown');
+  await pause(page);
+  assert.equal(await page.evaluate(OPEN), second, 'the arrows moved the caret, not the list');
+  assert.equal(await page.evaluate(BOX), true);
+  assert.deepEqual(page.problems, []);
+});
+
+test('Down on the last session stays in the box and the walk goes on with Up', { skip, timeout }, async t => {
+  const page = await appPage(t);
+  const order = await page.evaluate(ROWS);
+  await walkTo(page, order.at(-2), order.at(-1));
+  await page.press('ArrowDown');
+  assert.equal(await page.evaluate(BOX), true);
+  await page.press('ArrowUp');
+  await page.until(`${OPEN} === '${order.at(-2)}' && ${BOX}`);
+  assert.deepEqual(page.problems, []);
+});
+
+test('Left, Right, Shift with Down, Home and End right after a walk act on the list', { skip, timeout }, async t => {
+  const right = await appPage(t);
+  await walkTo(right, 'work', 'boss', 2);
+  await right.press('ArrowRight');
+  await right.until(`(${FOCUSED}) === 'kid'`);
+  assert.equal(await right.evaluate(OPEN), 'boss', 'Right moves to the first nested session and opens nothing');
+
+  const left = await appPage(t);
+  await walkTo(left, 'work', 'boss', 2);
+  await left.press('ArrowLeft');
+  await left.until(`!document.querySelector('${ROW('kid')}')`);
+  assert.equal(await left.evaluate(OPEN), 'boss', 'Left folds the family');
+  assert.equal(await left.evaluate(BOX), true, 'a fold moves nowhere, so the box keeps the focus');
+
+  const pick = await appPage(t);
+  await walkTo(pick, 'boss', 'kid');
+  await pick.press('ArrowDown', SHIFT);
+  await pick.until(`!!document.querySelector('.pick-count')`);
+  assert.equal(await pick.evaluate(`document.activeElement.matches('a.row')`), true);
+
+  const ends = await appPage(t);
+  await walkTo(ends, 'boss', 'kid');
+  await ends.press('End');
+  await ends.until(`(${FOCUSED}) === '${(await ends.evaluate(ROWS)).at(-1)}'`);
+  await walkTo(ends, 'boss', 'kid');
+  await ends.press('Home');
+  await ends.until(`document.activeElement.matches('.group-head')`);
+  for (const page of [right, left, pick, ends]) assert.deepEqual(page.problems, []);
+});
+
+test('Cmd+A right after a walk archives the open session, and after typing it is left to the box', { skip, timeout }, async t => {
+  const page = await appPage(t, '', { server: await start({ sessions: SESSIONS, groups: GROUPS, layout: LAYOUT, claude: true }) });
+  await page.evaluate(MAC);
+  const cmdA = () => page.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', metaKey: true, bubbles: true, cancelable: true }))`);
+  await walkTo(page, 'boss', 'kid');
+  await cmdA();
+  await page.until(`!document.querySelector('${ROW('kid')}') && ${OPEN} !== 'kid'`);
+
+  await walkTo(page, 'boss', 'kid2');
+  const typed = 'kid2';
+  await page.insert('x');
+  await cmdA();
+  await pause(page);
+  assert.equal(await page.evaluate(`!!document.querySelector('${ROW(typed)}')`), true, 'nothing is archived once the owner has typed');
+  assert.deepEqual(page.problems, []);
+});
+
+test('Enter right after a walk never sends the draft', { skip, timeout }, async t => {
+  const page = await appPage(t, '#/s/boss');
+  await page.until(`!!document.querySelector('#text')`);
+  await page.evaluate(`document.querySelector('#text').focus()`);
+  await page.insert('a draft to keep');
+  await page.press('ArrowDown', ALT);
+  await page.until(`${OPEN} !== 'boss' && ${BOX}`);
+  await pause(page);
+  await page.press('ArrowUp', ALT);
+  await page.until(`${OPEN} === 'boss' && !!document.querySelector('#text:not([data-old])') && ${BOX}`);
+  await pause(page);
+  assert.equal(await page.evaluate(`document.querySelector('#text').value`), 'a draft to keep');
+  await page.press('Enter');
+  await pause(page);
+  assert.equal(await page.evaluate(`document.querySelector('#text').value`), 'a draft to keep', 'the draft is still there, so nothing was sent');
+  assert.equal(await page.evaluate(`document.querySelector('#text').value.includes('\\n')`), false, 'and Enter made no new line');
+  assert.deepEqual(page.problems, []);
+});
+
+test('each session\'s box keeps its own caret across a walk away and back', { skip, timeout }, async t => {
+  const page = await appPage(t, '#/s/boss');
+  await page.until(`!!document.querySelector('#text')`);
+  await page.evaluate(`document.querySelector('#text').focus()`);
+  await page.insert('abcdef');
+  await page.press('ArrowLeft');
+  await page.press('ArrowLeft');
+  assert.equal(await page.evaluate(`document.querySelector('#text').selectionStart`), 4);
+  await page.press('ArrowDown', ALT);
+  await page.until(`${OPEN} !== 'boss' && ${BOX}`);
+  await pause(page);
+  await page.insert('xyz');
+  await page.press('ArrowUp', ALT);
+  await page.until(`${OPEN} === 'boss' && ${BOX}`);
+  await pause(page);
+  assert.equal(await page.evaluate(`document.querySelector('#text').selectionStart`), 4, 'boss has its caret back');
+  await page.press('ArrowDown', ALT);
+  await page.until(`${OPEN} !== 'boss' && ${BOX}`);
+  await pause(page);
+  assert.equal(await page.evaluate(`document.querySelector('#text').selectionStart`), 3, 'the other session has its own');
+  assert.deepEqual(page.problems, []);
+});
+
+test('a draft that opens the / menu keeps the arrows for the menu after a walk', { skip, timeout }, async t => {
+  const page = await appPage(t, '#/s/boss');
+  await page.until(`!!document.querySelector('#text')`);
+  await page.evaluate(`document.querySelector('#text').focus()`);
+  await page.insert('/');
+  await page.press('ArrowDown', ALT);
+  await page.until(`${OPEN} !== 'boss' && ${BOX}`);
+  await page.press('ArrowUp', ALT);
+  await page.until(`${OPEN} === 'boss' && ${BOX}`);
+  await pause(page);
+  assert.equal(await page.evaluate(`document.querySelector('#text').getAttribute('aria-expanded')`), 'true', 'the menu is open');
+  await page.press('ArrowDown');
+  await pause(page);
+  assert.equal(await page.evaluate(OPEN), 'boss', 'down went to the menu and the walk did not move');
+  assert.deepEqual(page.problems, []);
+});
+
+test('a phone never gets the box focused by a walk, and a narrow window\'s plain arrows stay with the box', { skip, timeout }, async t => {
+  const phone = await appPage(t, '', { phone: true });
+  await phone.evaluate(`document.querySelector('${ROW('pin')}').focus()`);
+  await phone.press('ArrowDown', ALT);
+  await phone.until(`!!${OPEN}`);
+  await pause(phone);
+  assert.equal(await phone.evaluate(`document.activeElement.id === 'text'`), false);
+
+  const narrow = await appPage(t, '', { width: 800 });
+  await narrow.press('ArrowDown', ALT);
+  await narrow.until(`${OPEN} !== '' && ${BOX}`);
+  await pause(narrow);
+  const was = await narrow.evaluate(OPEN);
+  await narrow.press('ArrowUp');
+  await pause(narrow);
+  assert.equal(await narrow.evaluate(OPEN), was, 'up stayed with the box and opened nothing');
+  assert.equal(await narrow.evaluate(BOX), true);
+  assert.deepEqual(phone.problems, []);
+  assert.deepEqual(narrow.problems, []);
 });
