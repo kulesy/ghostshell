@@ -27,7 +27,8 @@ final class WatchLink: NSObject, WCSessionDelegate, Sendable {
             RecordingProcessor(
                 queue: $0, ledger: store, inbox: { inbox.inbox }, transcriber: transcriber,
                 sessions: ClientRecordingSessions { await model.start(); return await model.client },
-                tell: { result in if let info = WatchRelay.pack(result) { WCSession.default.transferUserInfo(info) } })
+                tell: { result in if let info = WatchRelay.pack(result) { WCSession.default.transferUserInfo(info) } },
+                inboxGone: { id in Task { @MainActor in model.watchInbox?.clear(ifChosen: id) } })
         }
         super.init()
         model.watchInbox = WatchInboxChoice(

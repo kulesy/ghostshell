@@ -23,14 +23,32 @@ private struct FakeTranscriber: RecordingTranscriber {
 
 private final class FakeSessions: RecordingSessions, @unchecked Sendable {
     var pending: Bool? = false
-    var failing = false
+    var failure: Error?
     let sent = Log<String>()
     let sessionsAsked = Log<String>()
     func hasPendingCard(sessionID: String) async -> Bool? { pending }
     func send(_ text: String, to sessionID: String) async throws {
-        if failing { throw GhostShellError.unreachable }
+        if let failure { throw failure }
         sent.add(text)
         sessionsAsked.add(sessionID)
+    }
+}
+
+/// Fails the request with the error in `failure`, or answers it with `status` and `body`.
+private final class SendStub: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var failure: URLError.Code?
+    nonisolated(unsafe) static var status = 200
+    nonisolated(unsafe) static var body = "{}"
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        if let code = Self.failure { client?.urlProtocol(self, didFailWithError: URLError(code)); return }
+        let response = HTTPURLResponse(url: request.url!, statusCode: Self.status, httpVersion: nil, headerFields: [:])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
     }
 }
 
@@ -155,14 +173,17 @@ final class WatchRecordingTests: XCTestCase {
         let results: Log<RecordingResult>
         let processor: RecordingProcessor
         let ledger: MemoryStore
+        let gone: Log<String>
     }
 
     private func rig(transcriber: FakeTranscriber = FakeTranscriber(), inbox: RecordingInbox? = RecordingInbox(id: "inbox", title: "Inbox"), sessions: FakeSessions = FakeSessions()) -> Rig {
         let queue = RecordingQueue(directory: folder.appendingPathComponent("Recordings"), store: MemoryStore())
         let results = Log<RecordingResult>()
         let ledger = MemoryStore()
-        let processor = RecordingProcessor(queue: queue, ledger: ledger, inbox: { inbox }, transcriber: transcriber, sessions: sessions, tell: { results.add($0) })
-        return Rig(queue: queue, sessions: sessions, results: results, processor: processor, ledger: ledger)
+        let gone = Log<String>()
+        let processor = RecordingProcessor(queue: queue, ledger: ledger, inbox: { inbox }, transcriber: transcriber, sessions: sessions,
+                                           tell: { results.add($0) }, inboxGone: { gone.add($0) })
+        return Rig(queue: queue, sessions: sessions, results: results, processor: processor, ledger: ledger, gone: gone)
     }
 
     private func queued(_ rig: Rig) throws -> String {
@@ -238,17 +259,71 @@ final class WatchRecordingTests: XCTestCase {
         }
     }
 
-    func testASignedOutOrUnreachablePhoneKeepsTheRecording() async throws {
+    func testARecordingTheServerRefusedBeforeRunningItOrCouldNotBeSentIsKeptAndSentAgain() async throws {
         let sessions = FakeSessions()
-        sessions.failing = true
+        let rig = rig(sessions: sessions)
+        let id = try queued(rig)
+        for failure in [GhostShellError.signedOut, .unreachable, .server(status: 500), .refused(status: 409, message: "Busy")] {
+            sessions.failure = failure
+            await rig.processor.run()
+            XCTAssertTrue(rig.results.all.isEmpty, "\(failure)")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: rig.queue.url(for: id).path), "\(failure)")
+        }
+        XCTAssertTrue(rig.gone.all.isEmpty)
+        sessions.failure = nil
+        await rig.processor.run()
+        XCTAssertEqual(rig.results.all.map(\.outcome), [.delivered])
+    }
+
+    func testARequestThatMayHaveRunButGotNoAnswerCountsAsSentAndIsNeverSentAgain() async throws {
+        let sessions = FakeSessions()
+        sessions.failure = NoReply()
         let rig = rig(sessions: sessions)
         let id = try queued(rig)
         await rig.processor.run()
-        XCTAssertTrue(rig.results.all.isEmpty)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: rig.queue.url(for: id).path))
-        sessions.failing = false
+        XCTAssertEqual(rig.results.all, [RecordingResult(id: id, outcome: .delivered, inbox: "Inbox")])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: rig.queue.url(for: id).path))
+        XCTAssertTrue(rig.queue.entries.isEmpty)
+        // The same recording arriving again is confirmed from the ledger and nothing goes to the server.
+        sessions.failure = nil
+        _ = rig.queue.adopt(try file(), id: id)
         await rig.processor.run()
-        XCTAssertEqual(rig.results.all.map(\.outcome), [.delivered])
+        XCTAssertTrue(sessions.sent.all.isEmpty)
+        XCTAssertEqual(rig.results.all.map(\.outcome), [.delivered, .delivered])
+    }
+
+    func testAnInboxTheServerNoLongerHasIsReportedAndEveryRecordingIsKept() async throws {
+        for gone in [GhostShellError.refused(status: 404, message: "No session with that id on this Mac."), .server(status: 404), .server(status: 410)] {
+            let sessions = FakeSessions()
+            sessions.failure = gone
+            let rig = rig(sessions: sessions)
+            let ids = [try queued(rig), try queued(rig)]
+            await rig.processor.run()
+            XCTAssertEqual(rig.gone.all, ["inbox"], "\(gone)")
+            XCTAssertTrue(rig.results.all.isEmpty, "\(gone)")
+            for id in ids { XCTAssertTrue(FileManager.default.fileExists(atPath: rig.queue.url(for: id).path), "\(gone)") }
+        }
+    }
+
+    func testOnlyAFailureAfterTheRequestWentOutReadsAsNoReply() async throws {
+        let address = ServerAddress("https://ghost.example.com")!
+        let store = MemoryTokenStore()
+        await store.save(String(repeating: "ab12", count: 16), for: address)
+        let sessions = ClientRecordingSessions { GhostShellClient(address: address, store: store, protocols: [SendStub.self]) }
+        defer { (SendStub.failure, SendStub.status, SendStub.body) = (nil, 200, "{}") }
+        for code in [URLError.Code.timedOut, .networkConnectionLost] {
+            SendStub.failure = code
+            do { try await sessions.send("hi", to: "s1"); XCTFail("sent") } catch { XCTAssertEqual(error as? NoReply, NoReply(), "\(code)") }
+        }
+        for code in [URLError.Code.notConnectedToInternet, .cannotConnectToHost, .dnsLookupFailed] {
+            SendStub.failure = code
+            do { try await sessions.send("hi", to: "s1"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .unreachable, "\(code)") }
+        }
+        SendStub.failure = nil
+        (SendStub.status, SendStub.body) = (404, #"{"error":"No session with that id on this Mac."}"#)
+        do { try await sessions.send("hi", to: "s1"); XCTFail("sent") } catch {
+            XCTAssertEqual(error as? GhostShellError, .refused(status: 404, message: "No session with that id on this Mac."))
+        }
     }
 
     func testTheWordsAreCutAtTheLimit() async throws {
@@ -267,12 +342,26 @@ final class WatchRecordingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: rig.queue.url(for: id).path))
     }
 
-    func testOneRecordingHoldingDoesNotStopTheOneBehindItFromBeingTidied() async throws {
+    func testAnEmptyRecordingIsTidiedWhateverIsQueuedBesideIt() async throws {
         let rig = rig(transcriber: FakeTranscriber(text: .success("")))
         let first = try queued(rig)
         let second = try queued(rig)
         await rig.processor.run()
         XCTAssertEqual(Set(rig.results.all.map(\.id)), [first, second])
+    }
+
+    func testAHoldingRecordingStopsTheOnesBehindItAndTheyGoInOrderOnceItClears() async throws {
+        let sessions = FakeSessions()
+        sessions.failure = GhostShellError.unreachable
+        let rig = rig(sessions: sessions)
+        let first = try queued(rig)
+        let second = try queued(rig)
+        await rig.processor.run()
+        XCTAssertTrue(rig.results.all.isEmpty)
+        XCTAssertEqual(sessions.sent.all.count, 0)
+        sessions.failure = nil
+        await rig.processor.run()
+        XCTAssertEqual(rig.results.all.map(\.id), [first, second])
     }
 
     // MARK: The watch's flow

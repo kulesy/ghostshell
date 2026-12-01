@@ -30,6 +30,11 @@ public final class WatchInboxChoice {
         changed()
     }
 
+    /// Clears the choice when `id` is still the chosen session, for an inbox the server no longer has.
+    public func clear(ifChosen id: String) {
+        if chosen?.id == id { save(nil) }
+    }
+
     private func save(_ inbox: RecordingInbox?) {
         chosen = inbox
         store.set(inbox)

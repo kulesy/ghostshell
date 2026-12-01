@@ -103,8 +103,9 @@ public actor GhostShellClient {
         try decode(try await call("GET", path, query: query))
     }
 
-    public func post<T: Decodable & Sendable>(_ path: String, json body: some Encodable & Sendable) async throws -> T {
-        try decode(try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json"))
+    /// `mayHaveLanded` makes a request that went out and got no answer throw `NoReply` instead of `.unreachable`, for a call that must not be repeated.
+    public func post<T: Decodable & Sendable>(_ path: String, json body: some Encodable & Sendable, mayHaveLanded: Bool = false) async throws -> T {
+        try decode(try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json", mayHaveLanded: mayHaveLanded))
     }
 
     /// A POST whose reply is not read.
@@ -148,11 +149,11 @@ public actor GhostShellClient {
     // MARK: Inside
 
     private func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil,
-                      headers: [String: String] = [:]) async throws -> Data {
+                      headers: [String: String] = [:], mayHaveLanded: Bool = false) async throws -> Data {
         await loadToken()
         guard let token else { throw GhostShellError.signedOut }
         let request = try build(method, path, query: query, body: body, contentType: contentType, headers: headers, token: token)
-        let (data, response) = try await transport(request)
+        let (data, response) = try await transport(request, mayHaveLanded: mayHaveLanded)
         if response.statusCode == 401 { await forget(); throw GhostShellError.signedOut }
         guard (200..<300).contains(response.statusCode) else {
             throw Self.refusal(response.statusCode, data)
@@ -213,13 +214,22 @@ public actor GhostShellClient {
         return request
     }
 
-    private func transport(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    private func transport(_ request: URLRequest, mayHaveLanded: Bool = false) async throws -> (Data, HTTPURLResponse) {
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else { throw GhostShellError.unreachable }
             return (data, http)
-        } catch { throw Self.failure(error) }
+        } catch {
+            if mayHaveLanded, let code = (error as? URLError)?.code, code != .cancelled, !Self.neverSent.contains(code) { throw NoReply() }
+            throw Self.failure(error)
+        }
     }
+
+    // Failures that happen before a request leaves the phone. A timeout or a dropped connection is not here: the server may have run the request.
+    private static let neverSent: Set<URLError.Code> = [
+        .notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff,
+        .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid,
+    ]
 
     private func loadToken() async {
         guard !loaded else { return }
