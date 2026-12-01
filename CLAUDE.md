@@ -15,6 +15,8 @@ A Swift change under `apple/` takes the same steps. Its Swift run is the `Swift 
 
 `docs/parity.md` is the parity ledger, which tracks how closely the Mac app matches the web page. A PR that adds or changes something on the web page adds or updates its row. A Mac PR that closes a gap updates its row, its Differences entry and the row counts. On a PR that changes either app's screens, the visual lane runs in like-for-like mode, with the web page as the reference, and checks the ledger rows the PR touches. The `parity` job in the `Swift app` run gives it the side-by-side pairs.
 
+`docs/parity-iphone.md` does the same for the iPhone app, against the web page at phone width. A PR that changes the web page at phone width adds or updates its row there too, and an iPhone PR that closes a gap updates its row, its Differences entry and the row counts. On a PR that changes the iPhone app's screens or the page at phone width, the visual lane also checks the iPhone rows it touches, with the pairs from the `iphone-parity` job. That job runs only when the `Swift app` run starts with `-f iphone=true`, so the session starts one that way.
+
 Stop and tell the owner, with the PR link, in any of these cases:
 
 1. Majors remain after the last review round.
