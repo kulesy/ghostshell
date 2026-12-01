@@ -300,9 +300,9 @@ function accountRows(index) {
   }
 }
 
-// `whole` is for the nest card: it lifts the cap on each list, to name every session a chat could list once activity moves, and keeps a long idle
-// session that a link or a chip joins to another, which the sidebar leaves out. The sidebar's own index never passes it.
-function buildIndex({ archived = false, whole = false } = {}) {
+// `whole` and `linked` are for the nest card. `whole` lifts the cap on each list, to name every session a chat could list once activity moves. `linked` keeps a
+// long idle session that a link or a chip joins to another, which the sidebar leaves out and which changes who sits under whom. The sidebar's own index passes neither.
+function buildIndex({ archived = false, whole = false, linked: keepLinked = false } = {}) {
   const desk = loadDesktop(cfg.desktopDir);
   const own = layout.read();
   const files = indexTranscripts(cfg.projectsDir);
@@ -327,7 +327,7 @@ function buildIndex({ archived = false, whole = false } = {}) {
   const sectionChats = SECTIONS.filter(s => own.sections[s.id]).map(s => ({ id: s.id, name: s.name, session: own.sections[s.id] }));
   const ownedChats = [...own.groups, ...own.retired, ...sectionChats].filter(g => g.session);
   const groupSessionIds = new Set(ownedChats.map(g => g.session));
-  const linked = whole ? linkedIds(own) : new Set();
+  const linked = keepLinked ? linkedIds(own) : new Set();
   for (const t of files.values()) {
     if (rows.has(t.id) || (t.mtime < cutoff && !started.has(t.id) && !groupSessionIds.has(t.id) && !linked.has(t.id))) continue;
     const head = readHead(t, uploads.dir);
@@ -583,6 +583,8 @@ function subCtx(sessionId) {
       const listed = shapedRows(buildIndex({ archived }));
       return { self: listed.find(r => r.id === sessionId) ?? null, rows: listed.filter(r => archived || !r.archived) };
     },
+    // The rows only a card can name: long idle sessions that a link or a chip ties to another, which the sidebar's index leaves out.
+    lookupIdle: () => shapedRows(buildIndex({ archived: true, whole: true, linked: true })),
     pending: pendingOf,
     // Whether a note may start this session's chat: not while the session is archived or another app is running it, the same two checks a send to it meets.
     canWake(id) {
@@ -1400,10 +1402,11 @@ function nestableRow(id) {
 const placeOf = (subs, all, row, groups = layout.read().groups) => ({ group: row.group ?? null, pinned: !!row.pinned, section: sectionOf(row, all.rows) ?? null, project: projectOf(subs, groups, [...all.rows.values()], row) ?? null });
 
 // Every access the sessions of a nest can have, read off the layout as it stands now or is supposed to stand, by the rules the tools and the chats use themselves: the sessions
-// each session reads, what each group's and section's chat lists with its caps lifted, and the sends a chip's session makes with no card.
-function accessOf(subs, id) {
-  const live = buildIndex({ whole: true });
-  const all = buildIndex({ archived: true, whole: true });
+// each session reads, what each group's and section's chat lists with its caps lifted, and the sends a chip's session makes with no card. `linked` is the world where long idle
+// sessions that a link or a chip joins to another are back in the index, as they are once one takes a turn. Without it the index is the sidebar's.
+function accessOf(subs, id, linked) {
+  const live = buildIndex({ whole: true, linked });
+  const all = buildIndex({ archived: true, whole: true, linked });
   const groups = layout.read().groups;
   // An archived session counts as acting with the links it has, so readers, senders and targets are worked out as if none were archived.
   const rows = shapedRows(all).map(r => ({ ...r, archived: false }));
@@ -1433,47 +1436,72 @@ function accessOf(subs, id) {
 // See nestPlan in subCtx. The nest is applied to the layout in memory and the real index and the real access rules are worked out on it, so the plan names every access the
 // joined sessions (the root, its family, the moved session and those under it) have after the nest, whether or not they had it before. Nothing is handled by case, so no case can be missed.
 // Access that needs a later change of layout (a move of the root, an unarchive, a new chip) belongs to that change.
+// A long idle session that a link or a chip joins to another is out of the sidebar's index until a turn in it brings it back with no layout change, and the family then sits under it.
+// So the plan is worked out in both worlds, each against its own joined set, and place, project and account are the sidebar's and the write's.
 function nestPlanOf(subs, callerId, id, parent) {
   nestableRow(id);
   const live = buildIndex();
   const { root, already } = nestCheck(id, parent, live);
   if (already) return { root, already: true };
   const relink = keepFamily(id, live);
-  const was = accessOf(subs, id);
-  const now = supposing({ kind: 'nest', id, parent: root, relink }, () => accessOf(subs, id));
+  const worlds = [false, true];
+  const wasIn = worlds.map(linked => accessOf(subs, id, linked));
+  const nowIn = supposing({ kind: 'nest', id, parent: root, relink }, () => worlds.map(linked => accessOf(subs, id, linked)));
   const parentIn = (state, sid) => state.all.rows.get(sid)?.parent ?? null;
-  const ids = [...was.all.rows.keys()];
-  const under = ids.filter(sid => sid !== id && parentIn(now, sid) === root && parentIn(was, sid) !== root).sort();
-  const family = ids.filter(sid => parentIn(was, sid) === root);
-  // Only the moved session and those under it may change place. Anything else changing means the nest does more than the card can say.
-  const moves = new Set([id, ...under]);
-  const joined = new Set([root, ...family, ...moves]);
+  const byKey = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
   const shifts = (a, b) => a.parent !== b.parent || a.group !== b.group || a.pinned !== b.pinned;
-  if (ids.some(sid => !moves.has(sid) && (shifts(was.all.rows.get(sid), now.all.rows.get(sid)) || shifts(was.live.rows.get(sid), now.live.rows.get(sid))))) throw new Error('That nest could not be worked out.');
+  const worldPlan = i => {
+    const [was, now] = [wasIn[i], nowIn[i]];
+    // A loop through an idle linked session is one the sidebar's index cannot see, and a turn in that session would close it.
+    const { root: top } = nestCheck(id, parent, was.live);
+    // A long idle session that only the moved session's old link kept in the index is gone from `now`, and is no part of the family after the nest.
+    const ids = [...was.all.rows.keys()].filter(sid => now.all.rows.has(sid));
+    const under = ids.filter(sid => sid !== id && parentIn(now, sid) === top && parentIn(was, sid) !== top).sort();
+    const family = ids.filter(sid => parentIn(was, sid) === top);
+    // Only the moved session and those under it may change place. Anything else changing means the nest does more than the card can say.
+    const moves = new Set([id, ...under]);
+    const joined = new Set([top, ...family, ...moves]);
+    if (ids.some(sid => !moves.has(sid) && (shifts(was.all.rows.get(sid), now.all.rows.get(sid)) || shifts(was.live.rows.get(sid), now.live.rows.get(sid))))) throw new Error('That nest could not be worked out.');
+    const inJoined = got => [...(got ?? [])].filter(sid => joined.has(sid)).sort();
+    const reads = [...now.reads].map(([reader, got]) => [reader, inJoined(got)]).filter(([, got]) => got.length);
+    const chats = [...now.chats].map(([key, got]) => [key, inJoined(got)]).filter(([, got]) => got.length);
+    // A send between two of the joined is the family's own. Any other no-card send in or out of them is a chip session's, to the sessions around its maker.
+    const sends = [];
+    for (const from of now.senders) {
+      const chip = subs.chipOf(from);
+      for (const to of new Set([chip?.maker, chip?.nestUnder, now.parentOf(chip?.maker)])) {
+        if (!to || to === from || !now.byId.get(to) || joined.has(from) === joined.has(to)) continue;
+        if (now.free(from, to)) sends.push([from, to]);
+      }
+    }
+    return { top, family, under, reads, chats, sends, project: now.place(now.live.rows.get(id)).project };
+  };
+  const plans = worlds.map((_, i) => worldPlan(i));
+  const [sidebar] = plans;
+  const [was, now] = [wasIn[0], nowIn[0]];
+  const merge = lists => {
+    const out = new Map();
+    for (const list of lists) for (const [key, ids] of list) out.set(key, new Set([...(out.get(key) ?? []), ...ids]));
+    return [...out].map(([key, ids]) => [key, [...ids].sort()]).sort(byKey);
+  };
+  const under = [...new Set(plans.flatMap(p => p.under))].sort();
+  const family = [...new Set(plans.flatMap(p => [p.top, ...p.family]))].sort();
   const before = was.place(was.live.rows.get(id));
   const after = now.place(now.live.rows.get(id));
-  // A family shows in its root's place, so each session under it joins the project of the root, which is the moved session's.
-  const shifted = under.filter(sid => was.project(was.all.rows.get(sid)) !== now.project(now.all.rows.get(sid)));
+  // A family shows in the place of the root, so each session under it joins the project of the root, which is the moved session's.
+  const shifted = sidebar.under.filter(sid => was.project(was.all.rows.get(sid)) !== now.project(now.all.rows.get(sid)));
   if (shifted.some(sid => now.project(now.all.rows.get(sid)) !== after.project)) throw new Error('That nest could not be worked out.');
-  const byKey = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
-  const inJoined = got => [...(got ?? [])].filter(sid => joined.has(sid)).sort();
-  const reads = [...now.reads].map(([reader, got]) => [reader, inJoined(got)]).filter(([, got]) => got.length).sort(byKey);
-  const lost = [...(was.reads.get(id) ?? [])].filter(sid => !now.reads.get(id)?.has(sid)).sort();
-  const chats = [...now.chats].map(([key, got]) => [key, inJoined(got)]).filter(([, got]) => got.length).sort(byKey);
-  // A send between two of the joined is the family's own. Any other no-card send in or out of them is a chip session's, to the sessions around its maker.
-  const sends = [];
-  for (const from of now.senders) {
-    const chip = subs.chipOf(from);
-    for (const to of new Set([chip?.maker, chip?.nestUnder, now.parentOf(chip?.maker)])) {
-      if (!to || to === from || !now.byId.get(to) || joined.has(from) === joined.has(to)) continue;
-      if (now.free(from, to)) sends.push([from, to]);
-    }
-  }
-  sends.sort((a, b) => byKey(a, b) || byKey([a[1]], [b[1]]));
+  const reads = merge(plans.map(p => p.reads));
+  const chats = merge(plans.map(p => p.chats));
+  const raw = (states, sid) => new Set(states.flatMap(state => [...(state.reads.get(sid) ?? [])]));
+  const lost = [...raw(wasIn, id)].filter(sid => !raw(nowIn, id).has(sid)).sort();
+  const sends = [...new Map(plans.flatMap(p => p.sends).map(pair => [pair.join('>'), pair])).values()].sort((a, b) => byKey(a, b) || byKey([a[1]], [b[1]]));
   let openProject = false;
   try { openProject = subs.reach?.() === 'project'; } catch { openProject = true; }
+  // The send setting reads the project the moved session shows in, which is the other world's root's when a turn in an idle linked session puts the family under it.
+  const openElsewhere = openProject ? [...new Set(plans.map(p => p.project))].filter(project => project !== after.project) : [];
   let account;
-  const below = under.filter(sid => !was.all.rows.get(sid).archived).length + Object.keys(relink).length;
+  const below = under.filter(sid => !wasIn[1].all.rows.get(sid).archived).length + Object.keys(relink).length;
   try {
     const [a, b] = [was.account, now.account];
     account = !a || !b ? { changes: true } : !a.anyPin ? { changes: false } : !a.got || !b.got ? { changes: true } : { ...accountChange(a.got, b.got, below), below };
@@ -1485,8 +1513,8 @@ function nestPlanOf(subs, callerId, id, parent) {
   const caller = callerId === id ? 'moved' : under.includes(callerId) ? 'under' : callerId === root ? 'root' : family.includes(callerId) ? 'family' : readsRoot ? 'reads' : null;
   return {
     moved: id, given: parent, root, redirected: parent !== root, parent: live.rows.get(id).parent ?? null,
-    before, after, account, under, lost, reads, chats, sends, shifted, openProject,
-    family: [root, ...family].sort(), caller, callerChat: self?.groupSession ?? null,
+    before, after, account, under, lost, reads, chats, sends, shifted, openProject, ...(openElsewhere.length && { openElsewhere }),
+    family, caller, callerChat: self?.groupSession ?? null,
   };
 }
 

@@ -975,6 +975,18 @@ test('a send a chip session gains has a line for each target naming up to three 
   assert.match(shifted, /1 of the 2 sessions under it also changes project, to the project "Work" \[cp-w\]\./);
 });
 
+test('the card names a session only the idle list has by its title, and a send setting on project names the other project a turn in an idle session puts the family in', () => {
+  const idle = [{ id: 'old', title: 'Old "[x]"\nline', source: 'cli' }];
+  const plan = { ...PLAN, reads: [['old', ['kid']]] };
+  const subs = nestSubs({ plan });
+  assert.ok(nestLines(plan, subs, GROUPS).includes('[old] can then read "Kid" [kid].'), 'the sidebar\'s rows alone leave it bare');
+  subs.lookupIdle = () => idle;
+  assert.ok(nestLines(plan, subs, GROUPS).includes('"Old x line" [old] can then read "Kid" [kid].'), 'a title is plain text with its id');
+  const open = elsewhere => nestLines({ ...PLAN, openProject: true, after: { ...PLAN.after, project: 'cp-w' }, ...(elsewhere && { openElsewhere: elsewhere }) }, nestSubs(), GROUPS).find(l => l.startsWith('Your send setting'));
+  assert.match(open(['cp-h']), /^Your send setting is project, so the family and the other sessions in the project "Work" \[cp-w\] and the project .* \[cp-h\], group chats/);
+  assert.match(open([null]), /in the project "Work" \[cp-w\] and Home, group chats/);
+});
+
 test('a caller who is the moved session, below it, the parent or already reads the parent is told so in one line naming this chat', () => {
   const said = caller => nestLines({ ...PLAN, caller }, nestSubs(), GROUPS).filter(l => l.startsWith('This chat'));
   assert.deepEqual(said('moved'), ['This chat is the session being nested.']);
