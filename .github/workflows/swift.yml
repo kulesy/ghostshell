@@ -215,3 +215,51 @@ jobs:
           name: watch-screenshots
           path: ${{ runner.temp }}/shots/watch
           retention-days: 14
+
+  # The web page at the iPhone sizes in WebKit, each shot paired with the iPhone shot of the same screen. See apple/README.md.
+  iphone-parity:
+    needs: iphone-shots
+    if: ${{ !cancelled() && inputs.iphone }}
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20
+          package-manager-cache: false
+      # An iPhone job that took no shots uploads nothing. parity.mjs then treats that device as not run.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: iphone-screenshots-*
+          path: ${{ runner.temp }}/shots/iphone
+      - run: npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund "playwright-core@$PLAYWRIGHT_VERSION"
+      # WebKit draws the page shots, as Safari does on the phone. Chromium headless shell draws parity.mjs's side-by-side images.
+      - run: npx --yes "playwright@$PLAYWRIGHT_VERSION" install webkit chromium-headless-shell
+      - run: |
+          status=0
+          for width in 375 402; do
+            node apple/scripts/page-shots.mjs --set all --size "$width" --browser webkit --out "$RUNNER_TEMP/shots/iphone-web" || status=1
+          done
+          exit $status
+        env:
+          PLAYWRIGHT_CORE: ${{ runner.temp }}/playwright/node_modules/playwright-core
+      - if: always()
+        run: node apple/scripts/parity.mjs --iphone "$RUNNER_TEMP/shots/iphone" --page "$RUNNER_TEMP/shots/iphone-web" --out "$RUNNER_TEMP/shots/iphone-pairs"
+        env:
+          PLAYWRIGHT_CORE: ${{ runner.temp }}/playwright/node_modules/playwright-core
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: iphone-parity-pairs
+          path: ${{ runner.temp }}/shots/iphone-pairs
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: iphone-web-screenshots
+          path: ${{ runner.temp }}/shots/iphone-web
+          retention-days: 14

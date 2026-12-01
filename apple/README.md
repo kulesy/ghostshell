@@ -42,7 +42,7 @@ Xcode 16.4 and Node 20 are enough. Nothing needs signing. The app uses an ad hoc
 | `npm run apple:ios-build` | Builds the iPhone app for the Simulator (Debug). Add `-- --release` for a Release device build with signing off, which is then searched for the Debug hooks like the Mac one. |
 | `npm run apple:watch-build` | Builds the watch app for the Simulator (Debug). Add `-- --release` for a Release device build with signing off, which is then searched for the Debug hooks. The iPhone app embeds the watch app, so `apple:ios-build` builds it too. |
 | `npm run apple:ios-shot` | Runs the iPhone UI tests on an iPhone SE (3rd generation) and an iPhone 16 Pro, light and dark, and saves screenshots to `apple/screenshots/iphone`. See below. |
-| `npm run apple:parity` | Lays each Mac shot beside the web shot of the same screen and writes `pairs.md`. See Pair run below. |
+| `npm run apple:parity` | Lays each Mac shot (`--mac`) or iPhone shot (`--iphone`) beside the web shot of the same screen and writes `pairs.md`. See Pair run and iPhone pair run below. |
 | `npm run apple:server` | Starts a scratch server and prints its address and the path of its password file. It stops on Ctrl-C. |
 
 To run the app by hand, start `npm run apple:server`, open `apple/GhostShell.xcodeproj` in Xcode and run the GhostShell scheme. Type the printed address and the password from the file. The scratch server never touches port 4310 or your real state.
@@ -59,6 +59,7 @@ The `Swift app` workflow (`.github/workflows/swift.yml`) runs the Swift builds, 
 | `mac-shots` | `apple:shot -- --no-chat` for the `main`, `widgets`, `approvals`, `routines`, `files`, `accounts`, `chips`, `chats`, `composer` and `terminal` flows, then the `journeys` flow in light in a step of its own | `mac-screenshots` |
 | `parity`, after `mac-shots`, whether or not it passed | The web page at the Mac window sizes and its journeys, paired with the Mac shots (see Pair run below) | `parity-pairs`, `web-screenshots` |
 | `watch-shots`, only when started by hand with `-f watch=true` | `apple:watch-shot`: the record screens, each state faked by the Debug hooks, at the smallest watch and one near 46mm | `watch-screenshots` |
+| `iphone-parity`, after `iphone-shots`, whether or not it passed, only when `iphone-shots` runs | The web page at the iPhone sizes (375 and 402 wide) in WebKit, paired with the iPhone shots (see iPhone pair run below) | `iphone-parity-pairs`, `iphone-web-screenshots` |
 | `iphone-shots`, four jobs, one per device and appearance, only when started by hand with `-f iphone=true` | `apple:ios-shot` on iOS 27.2 | `iphone-screenshots-<device>-<appearance>`, plus `iphone-test-logs-<device>-<appearance>` when one fails |
 
 A run differs from one on the Mac in these ways:
@@ -96,6 +97,23 @@ gh run download "$run" --name parity-pairs --dir <folder>
 export PLAYWRIGHT_CORE=<playwright-core folder>
 for width in 960 640; do node apple/scripts/page-shots.mjs --set all --size "$width" --out <web folder>; done
 npm run apple:parity -- --mac <folder of Mac shots> --page <web folder> --out <pairs folder>
+```
+
+#### iPhone pair run
+
+The `iphone-parity` job does the same for the iPhone. It renders the page at 375 (iPhone SE) and 402 (iPhone 16 Pro) wide, in light and dark, with `--browser webkit`, and pairs each web shot with the iPhone shot of the same screen, size and appearance. The side-by-side images, `pairs.md` and the unpaired lists are as in the Pair run, with "iPhone" and "Web" for the two sides. `pairs.md` also lists a shot name that some device or appearance lacks as lost, which never fails the run (https://github.com/kulesy/ghostshell/issues/164). `apple/scripts/parity-iphone-pairs.json` says which iPhone shot goes with which web screen. `docs/parity-iphone.md` is the ledger this run feeds.
+
+Safari has no CSS `corner-shape`, so an iPhone uses the rounded fallback under `@supports not (corner-shape: bevel)` in `public/ghost.css`, and Chromium draws bevels an iPhone never shows. The web shots for an iPhone are therefore WebKit, and the side-by-side images stay on Chromium.
+
+A few screens exist only at phone width (the keyboard, the quote bar, the sub sessions panel, the file viewer's Next button). `page-shots.mjs` stages them on the same stubs and skips them at the other widths. A screen it can't stage shows in `pairs.md` as an unpaired iPhone shot.
+
+Start it with `gh workflow run swift.yml --ref <branch> -f iphone=true`. Fetch the images with `gh run download "$run" --name iphone-parity-pairs --dir <folder>`. To run it locally on a run's iPhone shots, render at both widths and pair. WebKit needs a playwright-core that matches it, and `WEBKIT_EXECUTABLE` names the WebKit when playwright-core does not know the one installed:
+
+```
+gh run download "$run" --pattern 'iphone-screenshots-*' --dir <iPhone folder>
+export PLAYWRIGHT_CORE=<playwright-core folder>
+for width in 375 402; do node apple/scripts/page-shots.mjs --set all --size "$width" --browser webkit --out <web folder>; done
+npm run apple:parity -- --iphone <iPhone folder> --page <web folder> --out <pairs folder>
 ```
 
 #### Journeys
