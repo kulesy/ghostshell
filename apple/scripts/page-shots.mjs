@@ -115,6 +115,9 @@ function meterAnswer(pathname, body) {
 const empty = pathname => (pathname === '/api/routines' ? { routines: [] } : pathname === '/api/scheduled' ? { scheduled: [] } : /\/chips$/.test(pathname) ? { chips: [] }
   : pathname === '/renew' ? { ok: true } : {});
 
+// What the sign-in page is told when it asks for passkey options. Nothing, unless a shot sets it to show the passkey button or the reason there is none.
+let passkeyReply = {};
+
 // Serves public/ and the two page templates itself, so no sign-in is needed, and forwards every other request to the stub. `answer` may
 // reply first. `patch` returns a function that changes the stub's JSON body for a path on its way back.
 function startProxy(upstream, { answer = () => undefined, patch = () => undefined } = {}) {
@@ -132,7 +135,7 @@ function startProxy(upstream, { answer = () => undefined, patch = () => undefine
     if (req.method === 'GET' && type && file.startsWith(PUBLIC + path.sep) && fs.existsSync(file)) {
       return void res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(fs.readFileSync(file));
     }
-    if (pathname === '/passkey-options') return req.resume(), json(res, {});
+    if (pathname === '/passkey-options') return req.resume(), json(res, passkeyReply);
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));
     req.on('end', () => {
@@ -175,7 +178,7 @@ const SETS = {
     const stub = await startChatStub({ decisions: journey });
     const fixtures = accountsFixture();
     const proxy = await startProxy(stub.address, {
-      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? {} : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/settings' ? { sendReach: 'family' } : undefined),
+      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? {} : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/passkeys/remove' ? { passkeys: [] } : p === '/api/settings' ? { sendReach: 'family' } : undefined),
       patch: forList(FEATURES, journey),
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
@@ -333,6 +336,19 @@ const SETS = {
 // Each screen is [name, run(page, ctx)], and a third entry of 'phone' keeps it to the phone widths so the Mac run is unchanged. `ctx.go(hash)` opens a route and waits for the page to draw, and `ctx.shot()` saves the current look under the screen's name.
 // The page's own scroll box in a chat, scrolled from its end by `back` pixels.
 const scrollThread = (page, back) => page.evaluate(b => { const t = document.querySelector('.transcript'); t.scrollTop = Math.max(0, t.scrollHeight - t.clientHeight - b); }, back);
+// The sign-in page after the server answered the passkey question with `reply`. A headless browser has no autofill passkeys, so the autofill request that
+// would follow the options is switched off, or it would end with a notice of its own.
+const signInWithPasskeyReply = reply => async (page, ctx) => {
+  passkeyReply = reply;
+  try {
+    await page.addInitScript(() => { if (window.PublicKeyCredential) window.PublicKeyCredential.isConditionalMediationAvailable = async () => false; });
+    await page.goto(`${ctx.address}/login`);
+    await sleep(800);
+  } finally {
+    passkeyReply = {};
+  }
+};
+
 const chatScreen = (id, text, after = async () => {}) => async (page, ctx) => {
   await ctx.go(`#/s/${id}`);
   await page.getByText(text).first().waitFor({ timeout: 15_000 });
@@ -473,6 +489,8 @@ const SCREENS = {
   ],
   chat: [
     ['01-sign-in', async (page, ctx) => { await page.goto(`${ctx.address}/login`); await sleep(800); }],
+    ['17b-signin-passkey', signInWithPasskeyReply({ options: { challenge: 'AAAA', rpId: 'example.ts.net' } })],
+    ['17c-signin-server-has-none', signInWithPasskeyReply({ options: null, why: 'No passkeys are added yet.' })],
     ['02-sidebar', (page, ctx) => ctx.go('#/')],
     ['03-chat-rich', chatScreen('rich', 'Done. I added')],
     ['04-chat-scrolled', chatScreen('rich', 'Done. I added', (page) => scrollThread(page, 1200))],
@@ -487,6 +505,12 @@ const SCREENS = {
       await page.locator('.accounts-body').evaluate(el => { el.scrollTop = el.scrollHeight; });
     }],
     ['10-passkeys', async (page, ctx) => { await ctx.go('#/passkeys'); await page.getByText('MacBook Pro, Safari').first().waitFor(); }],
+    ['10e-passkeys-removed', async (page, ctx) => {
+      await ctx.go('#/passkeys');
+      await page.getByRole('button', { name: /^Remove the passkey/ }).click();
+      await page.getByRole('group', { name: 'Remove this passkey?' }).getByRole('button', { name: 'Remove' }).click();
+      await page.getByText('Passkey removed.').waitFor();
+    }],
     ['10b-settings', async (page, ctx) => { await ctx.go('#/settings'); await page.locator('input[name=send-reach]:checked').waitFor(); }],
     ['11-account-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('.foot-account').click(); await page.locator('[role=menu]').waitFor(); }],
     ['chat-empty', async (page, ctx) => { await ctx.go('#/s/empty'); await sleep(800); }],
