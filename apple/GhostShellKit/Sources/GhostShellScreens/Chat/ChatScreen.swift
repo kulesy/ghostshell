@@ -97,11 +97,11 @@ private struct ChatLayout: View {
             ChatHeader(title: title, archivable: archivable)
             #endif
             ChatThreadView()
-            NoticeBar()
             #if os(iOS)
             AgentStrip()
             #endif
             ChatSlots.prompts(chat)
+            ChatNotices()
             ChatSlots.composer(chat)
         }
     }

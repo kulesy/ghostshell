@@ -37,6 +37,38 @@ public enum SessionDot: Hashable, Sendable, Decodable {
     }
 }
 
+/// What stops a chat from starting, as the server words it: its pin names an account that is signed out or no longer listed.
+/// Ported from `blockedBy` in lib/account-rule.mjs, which names this type in turn.
+public struct SessionBlock: Hashable, Sendable, Decodable {
+    /// Whoever holds the pin: a session, group, project or routine, where it is cleared or changed.
+    public struct Pin: Hashable, Sendable, Decodable {
+        public var kind: String
+        public var id: String
+        public init(kind: String, id: String) { (self.kind, self.id) = (kind, id) }
+    }
+
+    /// `removed` or `signed-out`.
+    public var reason: String
+    public var account: AccountRef?
+    /// Where the pin sits as the chat sees it: `session`, `parent`, `routine`, `group` or `project`.
+    public var from: String
+    public var pin: Pin?
+    public var message: String
+
+    private enum Key: String, CodingKey { case reason, account, from, pin, message }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        reason = c.value(.reason) ?? ""
+        account = c.value(.account)
+        from = c.value(.from) ?? ""
+        pin = c.value(.pin)
+        message = c.value(.message) ?? ""
+    }
+    public init(reason: String, account: AccountRef? = nil, from: String = "session", pin: Pin? = nil, message: String = "") {
+        (self.reason, self.account, self.from, self.pin, self.message) = (reason, account, from, pin, message)
+    }
+}
+
 public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
     public var id: String
     public var title: String
@@ -58,12 +90,17 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
     public var accountPin: String?
     /// Where a pinned session goes when its pinned account is out of usage.
     public var accountOverflow: String?
+    /// Where the account came from: `active` when nothing pins it, else `session`, `parent`, `group`, `project` or `routine`.
+    public var accountFrom: String?
+    /// The pinned account that is out of usage, while the session runs on its overflow instead.
+    public var accountSpill: String?
+    public var blocked: SessionBlock?
     public var children: [SessionRow]
     /// When the open turn began by this device's clock, present while a turn runs. The server sends how long it has run, so this is that long ago.
     public var turnStart: Date?
 
     private enum Key: String, CodingKey {
-        case id, title, cwd, branch, state, dot, lastActivityAt, sortAt, pinned, archived, group, parent, routine, source, account, accountPin, accountOverflow, children, turnMs
+        case id, title, cwd, branch, state, dot, lastActivityAt, sortAt, pinned, archived, group, parent, routine, source, account, accountPin, accountOverflow, accountFrom, accountSpill, blocked, children, turnMs
     }
 
     /// Only the id is required. Anything else the server leaves out or words differently reads as empty.
@@ -86,17 +123,22 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
         account = try? c.decode(String.self, forKey: .account)
         accountPin = try? c.decode(String.self, forKey: .accountPin)
         accountOverflow = try? c.decode(String.self, forKey: .accountOverflow)
+        accountFrom = try? c.decode(String.self, forKey: .accountFrom)
+        accountSpill = try? c.decode(String.self, forKey: .accountSpill)
+        blocked = try? c.decode(SessionBlock.self, forKey: .blocked)
         children = lossy(c, .children)
         turnStart = (try? c.decode(Double.self, forKey: .turnMs)).map { Self.turnStart(ms: $0) }
     }
 
     public init(id: String, title: String = "", cwd: String = "", branch: String = "", state: SessionState = .idle, dot: SessionDot? = nil,
                 lastActivityAt: Date? = nil, sortAt: Date? = nil, pinned: Bool = false, archived: Bool = false, group: String? = nil,
-                parent: String? = nil, routine: String? = nil, source: String? = nil, account: String? = nil, accountPin: String? = nil, accountOverflow: String? = nil, children: [SessionRow] = [], turnStart: Date? = nil) {
+                parent: String? = nil, routine: String? = nil, source: String? = nil, account: String? = nil, accountPin: String? = nil, accountOverflow: String? = nil, children: [SessionRow] = [], turnStart: Date? = nil,
+                accountFrom: String? = nil, accountSpill: String? = nil, blocked: SessionBlock? = nil) {
         (self.id, self.title, self.cwd, self.branch, self.state, self.dot) = (id, title, cwd, branch, state, dot)
         (self.lastActivityAt, self.sortAt, self.pinned, self.archived) = (lastActivityAt, sortAt, pinned, archived)
         (self.group, self.parent, self.routine, self.source, self.children, self.turnStart) = (group, parent, routine, source, children, turnStart)
         (self.account, self.accountPin, self.accountOverflow) = (account, accountPin, accountOverflow)
+        (self.accountFrom, self.accountSpill, self.blocked) = (accountFrom, accountSpill, blocked)
     }
 
     // The server sends how long the turn has run, so the start moves with every poll. Whole seconds keep two polls of one turn equal, and the feed skips an equal index.

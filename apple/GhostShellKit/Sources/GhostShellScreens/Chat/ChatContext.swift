@@ -35,6 +35,8 @@ final class ChatContext {
     @ObservationIgnored private var listeners: [UUID: AsyncStream<SSEEvent>.Continuation] = [:]
     @ObservationIgnored private var stores: [ObjectIdentifier: AnyObject] = [:]
     @ObservationIgnored var refreshHandler: (@MainActor () -> Void)?
+    /// Runs when a message starts to send, so the chat's notice goes as the page's does.
+    @ObservationIgnored var sendHandler: (@MainActor () -> Void)?
 
     init(sessionID: String, client: GhostShellClient, session: ChatSessionInfo? = nil) {
         self.sessionID = sessionID
@@ -68,6 +70,7 @@ final class ChatContext {
     @discardableResult
     func beginSending(_ message: SendingMessage) -> UUID {
         sending.append(message)
+        sendHandler?()
         scrollRequests += 1
         return message.id
     }
