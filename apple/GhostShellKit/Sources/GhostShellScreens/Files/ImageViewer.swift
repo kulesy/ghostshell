@@ -1,6 +1,11 @@
 import GhostShellKit
 import Observation
 import SwiftUI
+#if os(iOS)
+import ImageIO
+import QuickLook
+import UniformTypeIdentifiers
+#endif
 
 /// What the zoomable canvas tells the viewer's buttons, and what they ask of it.
 @Observable @MainActor
@@ -62,17 +67,28 @@ private struct ViewerContent: View {
     /// The decoded picture and the id it belongs to, so a step never shows the last picture under the new count.
     @State private var decoded: (id: String, image: PlatformImage)?
     @State private var failed = false
+    #if os(iOS)
+    /// The picture's file while Quick Look shows it full screen.
+    @State private var preview: URL?
+    #endif
 
     var body: some View {
+        #if os(iOS)
+        phone
+        #else
+        mac
+        #endif
+    }
+
+    #if os(macOS)
+    private var mac: some View {
         let total = viewer.pictures.count
-        ZStack {
-            Color.black.opacity(macOr(0.92, 0.9)).ignoresSafeArea().onTapGesture { store.closeViewer() }
+        return ZStack {
+            Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { store.closeViewer() }
             if let loaded {
                 ZoomCanvas(image: loaded, alt: viewer.current.alt, controller: zoom) { store.closeViewer() }
-                    #if os(macOS)
                     .clipShape(GhostShape(GhostRadius.md))
                     .padding(24)
-                    #endif
                     .id(viewer.current.id)
                     .accessibilityLabel(viewer.current.alt)
             } else if failed {
@@ -86,9 +102,94 @@ private struct ViewerContent: View {
         .accessibilityAddTraits(.isModal)
         .task(id: viewer.current.id) { await load() }
     }
+    #endif
+
+    #if os(iOS)
+    // The page's viewer is three rows: the bar, the stage and the pager, each padded 0.75rem by 1rem. Each button below carries 4pt of that itself, for a 44pt touch area.
+    private var phone: some View {
+        let total = viewer.pictures.count
+        return ZStack {
+            Color.black.opacity(0.9).ignoresSafeArea().onTapGesture { store.closeViewer() }
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Spacer()
+                    tool(zoom.atFit ? "Actual size" : "Fit to screen", zoom.atFit ? "plus.magnifyingglass" : "minus.magnifyingglass") { zoom.toggle() }
+                        .disabled(!zoom.canToggle || loaded == nil)
+                    tool("Open in new tab", "arrow.up.right.square") { openInQuickLook() }.disabled(loaded == nil)
+                    tool("Close", "xmark") { store.closeViewer() }.keyboardShortcut(.escape, modifiers: [])
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                stage
+                if total > 1 {
+                    HStack(spacing: 4) {
+                        tool("Previous image", "chevron.left") { store.step(-1) }.disabled(viewer.index == 0)
+                        Text(verbatim: "\(viewer.index + 1) of \(total)")
+                            .font(.geist(14, relativeTo: .subheadline).monospacedDigit()).foregroundStyle(Color.ghost.mutedForeground)
+                            .frame(minWidth: 72)
+                        tool("Next image", "chevron.right") { store.step(1) }.disabled(viewer.index == total - 1)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .task(id: viewer.current.id) { await load() }
+        .quickLookPreview($preview)
+        .onChange(of: preview) { old, new in
+            if new == nil, let old { try? FileManager.default.removeItem(at: old) }
+        }
+    }
+
+    private var stage: some View {
+        ZStack {
+            if let loaded {
+                ZoomCanvas(image: loaded, alt: viewer.current.alt, controller: zoom) { store.closeViewer() }
+                    .id(viewer.current.id)
+                    .accessibilityLabel(viewer.current.alt)
+            } else if failed {
+                Text("This image could not be loaded.").font(.geist(14, relativeTo: .subheadline)).foregroundStyle(.white.opacity(0.85))
+            } else {
+                Text("Loading").font(.geist(14, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
+            }
+        }
+        .padding(.top, 4).padding(.bottom, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A drag while fitted steps, as gallery.js `swipeStep` decides. A zoomed picture pans instead, which ZoomCanvas does.
+        .simultaneousGesture(DragGesture(minimumDistance: 20).onEnded { drag in
+            guard zoom.atFit, abs(drag.translation.width) >= 48, abs(drag.translation.width) >= 1.5 * abs(drag.translation.height) else { return }
+            store.step(drag.translation.width < 0 ? 1 : -1)
+        })
+    }
+
+    /// The page's outline icon button: 36pt, filled with the card colour, with the page's corner.
+    private func tool(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).font(.system(size: 16, weight: .medium)) }
+            .buttonStyle(ViewerToolStyle()).accessibilityLabel(name)
+    }
+
+    /// Quick Look shows the picture's own bytes full screen, which is what the page's new tab does.
+    private func openInQuickLook() {
+        let picture = viewer.current
+        Task {
+            guard let data = await store.pictures.data(picture) else { return }
+            let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("\(UUID().uuidString).\(Self.fileExtension(of: data))")
+            guard (try? data.write(to: url)) != nil else { return }
+            preview = url
+        }
+    }
+
+    private static func fileExtension(of data: Data) -> String {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source),
+              let ext = UTType(type as String)?.preferredFilenameExtension else { return "png" }
+        return ext
+    }
+    #endif
 
     private var loaded: PlatformImage? { decoded?.id == viewer.current.id ? decoded?.image : nil }
 
+    #if os(macOS)
     private func chrome(_ total: Int) -> some View {
         ZStack {
             VStack {
@@ -108,15 +209,13 @@ private struct ViewerContent: View {
                     HStack(spacing: 8) {
                         outline("Previous image", "chevron.left") { store.step(-1) }.disabled(viewer.index == 0)
                         Text(verbatim: "\(viewer.index + 1) of \(total)")
-                            .font(.geist(14, relativeTo: .subheadline).monospacedDigit()).foregroundStyle(macOr(Color.white.opacity(0.85), Color.ghost.mutedForeground))
+                            .font(.geist(14, relativeTo: .subheadline).monospacedDigit()).foregroundStyle(Color.white.opacity(0.85))
                             .frame(minWidth: 72)
                         outline("Next image", "chevron.right") { store.step(1) }.disabled(viewer.index == total - 1)
                     }
                 }
                 // The arrow keys step only while the picture is fitted, because a zoomed picture uses them to scroll.
-                #if os(macOS)
                 keys.disabled(!zoom.atFit)
-                #endif
             }
         }
         .padding(14)
@@ -132,15 +231,12 @@ private struct ViewerContent: View {
 
     private func outline(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol).font(.system(size: 14, weight: .medium)) }
-            #if os(macOS)
             // The page's viewer buttons are dark and filled, with a light icon.
             .buttonStyle(.plain).foregroundStyle(.white).frame(width: 32, height: 32)
             .background(Color.black.opacity(0.6), in: GhostShape(GhostRadius.md)).contentShape(Rectangle())
             .help(name).accessibilityLabel(name)
-            #else
-            .buttonStyle(.ghost(.outline, size: .icon)).help(name).accessibilityLabel(name)
-            #endif
     }
+    #endif
 
     private func load() async {
         let picture = viewer.current
@@ -159,3 +255,22 @@ private struct ViewerContent: View {
         }
     }
 }
+
+#if os(iOS)
+/// The page's viewer button (`.btn[data-variant="outline"]` inside `.viewer`): 36pt square, the card colour, a hairline and the page's corner. The 4pt around it is touch area.
+private struct ViewerToolStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = GhostShape(GhostRadius.md)
+        configuration.label
+            .foregroundStyle(Color.ghost.foreground)
+            .frame(width: 36, height: 36)
+            .background(Color.ghost.card, in: shape)
+            .overlay(shape.strokeBorder(Color.ghost.input, lineWidth: 1))
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
+            .padding(4)
+            .contentShape(Rectangle())
+    }
+}
+#endif

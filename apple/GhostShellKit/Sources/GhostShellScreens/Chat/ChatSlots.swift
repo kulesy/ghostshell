@@ -37,6 +37,11 @@ enum ChatSlots {
     // https://github.com/kulesy/ghostshell/issues/89 - over the whole chat, for the image viewer.
     @ViewBuilder static func viewer(_ chat: ChatContext) -> some View { FilesSlot.viewer(chat) }
 
+    #if os(iOS)
+    // https://github.com/kulesy/ghostshell/issues/285 - at the foot of the chat, for the file panel's toasts. A phone only, where the panel is a page of its own.
+    @ViewBuilder static func toast(_ chat: ChatContext) -> some View { FilesSlot.toast(chat) }
+    #endif
+
     // https://github.com/kulesy/ghostshell/issues/90 - a `*__show_widget` call with `input.widget_code`.
     @ViewBuilder static func widget(_ tool: ToolCall, _ chat: ChatContext) -> some View { WidgetView(tool: tool, chat: chat) }
 

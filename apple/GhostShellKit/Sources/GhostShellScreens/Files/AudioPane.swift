@@ -17,7 +17,12 @@ struct AudioPane: View {
             case .failed(let words):
                 note(words)
             case .loading, .none:
+                #if os(iOS)
+                // The page says the word and nothing else.
+                Text("Loading").font(.geist(14, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
+                #else
                 ProgressView("Loading").controlSize(.small)
+                #endif
             default:
                 if player.failed {
                     note("GhostShell cannot play this file.")

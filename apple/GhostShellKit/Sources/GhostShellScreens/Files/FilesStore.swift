@@ -31,6 +31,8 @@ final class FilesStore {
         var conflict = false
         var restored = false
         var saving = false
+        /// A save the server refused for a reason other than a change on disk, shown over the text as the page does.
+        var error: String?
         var changed: Bool { text != original }
     }
 
@@ -85,11 +87,12 @@ final class FilesStore {
     /// Fetches the preview, then shows it in the panel. A picture opens in the viewer instead, and the panel is left as it was.
     func open(path: String, line: Int?, autoplay: Bool = false) {
         guard let chat else { return }
-        edit = nil
-        alert = nil
         #if os(iOS)
+        keepDraft(leavingFor: path)
         export = nil
         #endif
+        edit = nil
+        alert = nil
         player.stop()
         media = .none
         serial += 1
@@ -213,31 +216,52 @@ final class FilesStore {
     func save() {
         guard let file, let pending = edit, !pending.saving, pending.changed || pending.conflict else { return }
         edit?.saving = true
+        edit?.error = nil
         let (path, name) = (file.path, file.preview?.name ?? "file")
         Task {
             do {
                 let fresh = try await client.saveFile(sessionID: sessionID, path: path, text: pending.text, base: pending.base)
                 FileDrafts.write(draftKey(path), nil)
                 guard self.file?.path == path else { return }
+                #if os(iOS)
+                // The page keeps the linked line lit after a save, and says so with a toast.
+                self.file = opened(fresh, path: path, line: file.line)
+                edit = nil
+                say("Saved \(fresh.name.isEmpty ? name : fresh.name)")
+                #else
                 self.file = opened(fresh, path: path, line: nil)
                 edit = nil
                 flash("Saved \(fresh.name.isEmpty ? name : fresh.name)")
+                #endif
             } catch GhostShellError.refused(409, let message, _, true) {
                 guard self.file?.path == path else { return }
                 edit?.saving = false
                 edit?.conflict = true
+                #if os(iOS)
+                // A phone shows the conflict as the page's note over the text, so no alert asks as well.
+                _ = message
+                #else
                 alert = Alert(title: "Not saved", message: message, conflict: true)
+                #endif
             } catch {
                 guard self.file?.path == path else { return }
                 edit?.saving = false
+                #if os(iOS)
+                edit?.error = error.localizedDescription
+                #else
                 alert = Alert(title: "Not saved", message: error.localizedDescription)
+                #endif
             }
         }
     }
 
-    /// For the conflict alert: the person's text goes to the clipboard before they reload.
+    /// For the conflict note: the person's text goes to the clipboard before they reload.
     func copyEdit() {
-        if let text = edit?.text { ChatLinks.copy(text) }
+        guard let text = edit?.text else { return }
+        ChatLinks.copy(text)
+        #if os(iOS)
+        say("Copied your text")
+        #endif
     }
 
     private func flash(_ words: String) {
@@ -321,6 +345,73 @@ final class FilesStore {
                 alert = Alert(title: "Cannot save this file", message: error.localizedDescription)
             }
         }
+    }
+    #endif
+
+    #if os(iOS)
+    // MARK: Toast and Open in new tab
+
+    /// The page's toast (public/ui/toast.js): one note at the foot of the screen, kept for 6 seconds.
+    struct Toast: Equatable {
+        var id = UUID()
+        var text: String
+        var problem = false
+    }
+
+    private(set) var toast: Toast?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+
+    func say(_ text: String, problem: Bool = false) {
+        toast = Toast(text: text, problem: problem)
+        AccessibilityNotification.Announcement(text).post()
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { self?.toast = nil }
+        }
+    }
+
+    func dismissToast() {
+        toastTask?.cancel()
+        toast = nil
+    }
+
+    /// The page's leaveEdit: unsaved text stays parked as a draft, and a toast says so when another file takes the panel.
+    private func keepDraft(leavingFor next: String) {
+        guard let file, edit?.changed == true, file.path != next else { return }
+        let name = file.preview?.name.isEmpty == false ? file.preview!.name : Self.exportName(file.path)
+        say("Unsaved changes to \(name) are kept. Open the file again to finish.")
+    }
+
+    /// The whole file in the system's preview, which is a phone's new tab. It is written to the caches folder under its own name, and removed when the preview goes.
+    var quickLook: URL?
+    @ObservationIgnored private var opening = false
+
+    func openInNewTab() {
+        guard let file, let preview = file.preview, !preview.tooLarge, !opening else { return }
+        let path = file.path
+        opening = true
+        Task {
+            defer { opening = false }
+            do {
+                let data = try await client.fileBytes(sessionID: sessionID, path: path, download: true)
+                guard stillShowing(path) else { return }
+                let folder = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let target = folder.appendingPathComponent(Self.exportName(path))
+                try data.write(to: target, options: .atomic)
+                quickLook = target
+            } catch {
+                guard stillShowing(path) else { return }
+                alert = Alert(title: "Cannot open this file", message: error.localizedDescription)
+            }
+        }
+    }
+
+    func closeQuickLook() {
+        if let url = quickLook { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        quickLook = nil
     }
     #endif
 

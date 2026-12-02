@@ -731,10 +731,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         return app
     }
 
-    /// Taps a file link once and waits for the panel, which is the one place with a Close button.
+    /// Taps a file link once and waits for the panel, which is the one place with a Close file button.
     private func openFile(_ app: XCUIApplication, line: String, header: String, file: StaticString = #filePath, at: UInt = #line) {
         tapLink(app, line: line)
-        XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 10), "\(line) did not open the panel\n\(app.debugDescription)", file: file, line: at)
+        XCTAssertTrue(app.buttons["Close file"].firstMatch.waitForExistence(timeout: 10), "\(line) did not open the panel\n\(app.debugDescription)", file: file, line: at)
         XCTAssertTrue(app.staticTexts[header].firstMatch.waitForExistence(timeout: 10), "The panel for \(line) does not name \(header)", file: file, line: at)
     }
 
@@ -744,25 +744,26 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         openFile(app, line: "Notes: NOTES.md:14", header: "NOTES.md")
         XCTAssertTrue(contains(app, "The upload test fails about one run in five").waitForExistence(timeout: 10), "The markdown is rendered\n\(app.debugDescription)")
-        for name in ["Edit", "Show rendered", "Close", "Save to Files"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        for name in ["Edit file", "Show rendered", "Open in new tab", "Download", "Close file"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        XCTAssertFalse(app.buttons["Back"].firstMatch.exists, "The panel draws its own strip, so the navigation bar has no Back\n\(app.debugDescription)")
         shot("files-2-markdown")
-        // The panel is a pushed step of its own, so Back returns to the chat and Show file pushes it again.
-        back(app)
-        XCTAssertTrue(app.buttons["Show file"].firstMatch.waitForExistence(timeout: 5), "Back leaves the panel for the chat\n\(app.debugDescription)")
+        // The strip's X puts the panel away for the chat and Show file brings it back.
+        app.buttons["Close panel"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Show file"].firstMatch.waitForExistence(timeout: 5), "The strip's X leaves the panel for the chat\n\(app.debugDescription)")
         app.buttons["Show file"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 5), "Show file pushes the panel again")
-        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Close file"].firstMatch.waitForExistence(timeout: 5), "Show file brings the panel back")
+        app.buttons["Close file"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Show file"].firstMatch.waitForExistence(timeout: 5), "The toolbar can bring the file back")
 
         openFile(app, line: "The server: server.js:42", header: "server.js")
         XCTAssertTrue(contains(app, "const RETRIES = 5;").waitForExistence(timeout: 10), "The text file shows its linked line\n\(app.debugDescription)")
         shot("files-3-text-line")
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Close file"].firstMatch.tap()
 
         openFile(app, line: "The checklist: report.pdf", header: "report.pdf")
         sleep(2)
         shot("files-4-pdf")
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Close file"].firstMatch.tap()
 
         openFile(app, line: "A short intro: intro.wav", header: "intro.wav")
         let play = app.buttons.matching(NSPredicate(format: "label IN {'Play', 'Pause'}")).firstMatch
@@ -771,19 +772,20 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(contains(app, "1 of 2").waitForExistence(timeout: 10), "The clips are counted between Previous and Next\n\(app.debugDescription)")
         for name in ["Previous", "Next"] { assertTouchable(app.buttons[name].firstMatch, name) }
         shot("files-5-audio")
-        app.buttons["Close"].firstMatch.tap()
+        app.buttons["Close file"].firstMatch.tap()
 
         openFile(app, line: "The bundle: archive.zip", header: "archive.zip")
         shot("files-6-binary")
-        // The panel offers Save once the file has loaded.
-        _ = app.buttons["Save to Files"].firstMatch.waitForExistence(timeout: 10)
-        let saves = app.buttons.matching(NSPredicate(format: "label == 'Save to Files'")).allElementsBoundByIndex
-        XCTAssertFalse(saves.isEmpty, "A file with no preview can be saved to Files")
-        for save in saves { assertTouchable(save, "Save to Files") }
+        // A file the panel cannot show has Close file in its header and Download on its card.
+        _ = app.buttons["Download"].firstMatch.waitForExistence(timeout: 10)
+        let saves = app.buttons.matching(NSPredicate(format: "label == 'Download'")).allElementsBoundByIndex
+        XCTAssertFalse(saves.isEmpty, "A file with no preview can be downloaded to Files")
+        XCTAssertEqual(saves.count, 1, "Only the card offers Download for a file the panel cannot show")
+        for save in saves { assertTouchable(save, "Download") }
         saves.last?.tap()
         // The panel's own header also says archive.zip, so the wait is for the system's Files sheet itself.
         let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 45), "Save to Files opens the Files sheet\n\(app.debugDescription)")
+        XCTAssertTrue(picker.waitForExistence(timeout: 45), "Download opens the Files sheet\n\(app.debugDescription)")
         XCTAssertTrue(contains(app, "archive.zip").waitForExistence(timeout: 10), "The save sheet offers the file's own name\n\(app.debugDescription)")
         sleep(1)
         shot("files-6b-save-to-files")
@@ -795,8 +797,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
             top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
         }
         XCTAssertTrue(picker.waitForNonExistence(timeout: 10), "The Files sheet goes away\n\(app.debugDescription)")
-        XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 10), "The panel is back under the sheet\n\(app.debugDescription)")
-        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Close file"].firstMatch.waitForExistence(timeout: 10), "The panel is back under the sheet\n\(app.debugDescription)")
+        app.buttons["Close file"].firstMatch.tap()
 
         tapLink(app, line: "An old log: gone.txt")
         XCTAssertTrue(app.staticTexts["There is no file at that path."].firstMatch.waitForExistence(timeout: 10), "A missing file says so\n\(app.debugDescription)")
@@ -808,8 +810,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
     func testAFileCanBeEditedAndSaved() throws {
         let app = openFilesChat()
         openFile(app, line: "Notes: NOTES.md:14", header: "NOTES.md")
-        app.buttons["Edit"].firstMatch.tap()
-        let editor = app.textViews["File text"]
+        app.buttons["Edit file"].firstMatch.tap()
+        let editor = app.textViews["Edit NOTES.md"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertFalse(app.buttons["Save"].firstMatch.isEnabled, "Save waits for a change")
         shot("files-8a-editor-unchanged")
@@ -833,14 +835,22 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Next image"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         sleep(1)
         shot("files-10-viewer")
-        for name in ["Previous image", "Next image", "Close"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        for name in ["Previous image", "Next image", "Open in new tab", "Close"] { assertTouchable(app.buttons[name].firstMatch, name) }
         XCTAssertFalse(app.navigationBars.firstMatch.isHittable, "The viewer covers the chat's own bar, so it fills the screen")
         app.buttons["Next image"].firstMatch.tap()
         sleep(1)
         shot("files-11-viewer-next")
+        // A swipe on a fitted picture steps to the next or the previous one, as the page's does.
+        let count = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+ of [0-9]+")).firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 5), app.debugDescription)
+        let place = count.label.split(separator: " ")
+        let (at, total) = (Int(place[0]) ?? 0, place[2])
         app.swipeLeft()
+        XCTAssertTrue(app.staticTexts["\(at + 1) of \(total)"].waitForExistence(timeout: 5), "A swipe left steps to the next picture\n\(app.debugDescription)")
         sleep(1)
         shot("files-12-viewer-swiped")
+        app.swipeRight()
+        XCTAssertTrue(app.staticTexts["\(at) of \(total)"].waitForExistence(timeout: 5), "A swipe right steps back\n\(app.debugDescription)")
         app.buttons["Close"].firstMatch.tap()
         XCTAssertFalse(app.buttons["Next image"].firstMatch.exists, "Close puts the viewer away")
     }

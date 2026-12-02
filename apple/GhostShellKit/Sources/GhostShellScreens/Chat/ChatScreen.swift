@@ -137,13 +137,14 @@ private struct ChatLayout: View {
         // navigationDestinations, because the split's compact column has no stack of its own, and a stack added there made Back pop the whole chat to the list.
         .overlay { if chat.terminalOpen { ChatSlots.terminal(chat).background(.background).accessibilityAddTraits(.isModal) } }
         .overlay { if chat.filePanelOpen { ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal) } }
+        .overlay(alignment: .bottom) { ChatSlots.toast(chat) }
+        // The page's file panel has its own strip with a close button and no session header, so the bar goes while a file is open.
+        .toolbar(chat.filePanelOpen ? .hidden : .automatic, for: .navigationBar)
         .navigationBarBackButtonHidden(chat.filePanelOpen || chat.terminalOpen)
         .toolbar {
-            if chat.filePanelOpen || chat.terminalOpen {
+            if chat.terminalOpen {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        if chat.filePanelOpen { chat.filePanelOpen = false } else { chat.terminalOpen = false }
-                    } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").fontWeight(.semibold); Text("Back") }.phoneIconTouch() }
+                    Button { chat.terminalOpen = false } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").fontWeight(.semibold); Text("Back") }.phoneIconTouch() }
                 }
             }
         }
