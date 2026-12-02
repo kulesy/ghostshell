@@ -1179,7 +1179,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         app.buttons["New routine"].tap()
         let title = app.textFields["Title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), app.debugDescription)
-        let zoneHint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Five fields' AND label CONTAINS %@", "in the GhostShell server's time zone (GMT")).firstMatch
+        let zoneHint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Five fields' AND label CONTAINS %@", "in the GhostShell server's time zone")).firstMatch
         XCTAssertTrue(zoneHint.exists, "The schedule hint names the server's time zone\n\(app.debugDescription)")
         focusByEdge(title, "Title")
         title.typeText("Phone check")

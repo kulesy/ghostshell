@@ -133,7 +133,7 @@ private struct RoutineRow: View {
             if let id = routine.lastSessionId, !id.isEmpty, routine.lastRunAt != nil {
                 // The page links only the time.
                 Button { model.navigator.openSession(id) } label: { Text("Last run ") + Text(fireTime(routine.lastRunAt)).underline() }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).phoneField()
             } else {
                 Text(routine.lastRunAt == nil ? "Never run" : "Last run \(fireTime(routine.lastRunAt))")
             }

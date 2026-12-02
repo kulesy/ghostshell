@@ -117,7 +117,7 @@ private struct ScheduledRow: View {
         if entry.status == "started", let id = entry.sessionId, !id.isEmpty {
             // The page links only the time.
             Button { model.navigator.openSession(id) } label: { Text("Started ") + Text(fireTime(entry.startedAt)).underline() }
-                .buttonStyle(.plain).font(.geist(ghostBodySize)).foregroundStyle(Color.ghost.foreground)
+                .buttonStyle(.plain).font(.geist(ghostBodySize)).foregroundStyle(Color.ghost.foreground).phoneField()
         } else {
             let when = ["pending", "cancelled", "skipped"].contains(entry.status) ? fireTime(entry.at) : ""
             HStack(spacing: 12) {
