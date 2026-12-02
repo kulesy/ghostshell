@@ -828,12 +828,12 @@ async function approvalsFlow(bundle, appearance) {
     check(app.pressHelped('Which test runner should the new tests use?', 0), 'an option is picked');
     check(app.pressHelped('Which checks should run before each commit?', 0) && app.pressHelped('Which checks should run before each commit?', 1), 'two checks are picked');
     await sleep(600);
-    // Scrolls the card's body to its end. At the smallest window only the last option fits above the buttons.
+    // Scrolls the questions to their end. At the smallest window only the last option fits above the buttons.
     check(app.scrollPrompts(1), 'the question card scrolls to its end');
     await sleep(600);
     await app.both('approval-question-picked');
 
-    await shown('ask-plan', 'Claude has a plan');
+    await shown('ask-plan', 'ExitPlanMode wants to run');
     await sleep(800);
     await app.both('approval-plan');
 
