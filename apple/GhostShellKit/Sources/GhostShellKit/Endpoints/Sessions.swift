@@ -13,6 +13,11 @@ extension GhostShellClient {
         return list.archived
     }
 
+    /// The pull requests each session links, as `owner/repo#7969`, and whether the server is still reading them. Search finds a session by its pull request number.
+    public func pullLinks() async throws -> PullLinks {
+        try await get("api/pull-links")
+    }
+
     /// The list, kept up to date. It reads `api/sessions` and never a session's own stream.
     public nonisolated func indexFeed() -> SessionIndexFeed {
         SessionIndexFeed { [self] in try await self.sessionIndex() }
@@ -33,4 +38,18 @@ private struct ArchivedList: Decodable, Sendable {
     let archived: [SessionRow]
     private enum Key: String, CodingKey { case archived }
     init(from decoder: Decoder) throws { archived = lossy(try decoder.container(keyedBy: Key.self), .archived) }
+}
+
+/// The body of `api/pull-links`: a session's id to its links.
+public struct PullLinks: Sendable, Equatable, Decodable {
+    public var links: [String: [String]]
+    public var reading: Bool
+
+    private enum Key: String, CodingKey { case links, reading }
+    public init(links: [String: [String]] = [:], reading: Bool = false) { (self.links, self.reading) = (links, reading) }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        links = (try? c.decode([String: [String]].self, forKey: .links)) ?? [:]
+        reading = (try? c.decode(Bool.self, forKey: .reading)) ?? false
+    }
 }

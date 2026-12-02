@@ -62,6 +62,9 @@ struct SidebarList: View {
         .onChange(of: state.selection) { _, chosen in
             if !state.editing, chosen.count == 1, let id = chosen.first, id != model.navigator.selectedSessionID { model.navigator.openSession(id) }
         }
+        #if os(iOS)
+        .modifier(ScrollToRevealed())
+        #endif
         .onChange(of: model.navigator.selectedSessionID) { _, id in
             if let id, !state.selection.contains(id) { state.selection = [id] } else if id == nil { state.selection = [] }
             if let id { reveal(id) }
@@ -80,3 +83,21 @@ struct SidebarList: View {
         if let parent = model.rows.first(where: { $0.id == id })?.parent, !state.isUnfolded(parent) { state.setUnfolded(parent, true) }
     }
 }
+
+#if os(iOS)
+/// Brings the group the search dialog chose to the top of the list once its view has drawn.
+private struct ScrollToRevealed: ViewModifier {
+    @Environment(SidebarState.self) private var state
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.task(id: state.revealing) {
+                guard let id = state.revealing else { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                withAnimation { proxy.scrollTo(id, anchor: .top) }
+                state.revealing = nil
+            }
+        }
+    }
+}
+#endif
