@@ -48,7 +48,9 @@ public struct GhostButtonStyle: ButtonStyle {
         #else
         let shape = GhostShape(radius ?? GhostRadius.sm)
         #endif
+        // The whole button dims once, as the page's `.btn:disabled` does, so the label does not dim again under the disabled environment.
         configuration.label
+            .environment(\.isEnabled, true)
             .font(.geist(0.875 * Self.rem, weight: .medium))
             // The label keeps its width, as the page's flex buttons do, so a row shares out the rest and no label wraps or truncates.
             .fixedSize(horizontal: true, vertical: false)
