@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { acquire } from '../../lib/lock.mjs';
 import { checkNoHooks } from './build.mjs';
-import { startChatStub } from './chat-fixtures.mjs';
+import { meterRoutes, startChatStub, STALL } from './chat-fixtures.mjs';
 import { startFilesStub } from './files-fixtures.mjs';
 import { startChipStub } from './chip-fixtures.mjs';
 import { startGroupStub } from './group-fixtures.mjs';
@@ -176,6 +176,25 @@ function startFixtures(stub, { empty = false } = {}) {
             pubKeyCredParams: [{ type: 'public-key', alg: -7 }], excludeCredentials: [] });
         }
         json(res, { passkeys: [...passkeys.passkeys, { id: 'pk-new', device: 'iPhone, GhostShell', rpId: hostOf(req), created: new Date().toISOString(), used: null }] });
+      });
+      return;
+    }
+    // One chat has a context ring, MCP servers and a command list that never loads (see chat-fixtures.mjs). The routes buffer their body to read which chat asks.
+    if (req.method === 'POST' && (pathname === '/api/commands' || /^\/api\/sessions\/[^/]+\/(context|plan|mcp|mcp-reload)$/.test(pathname))) {
+      const parts = [];
+      req.on('data', chunk => parts.push(chunk));
+      req.on('end', () => {
+        const mine = meterRoutes(pathname, Buffer.concat(parts));
+        if (mine === STALL) return;
+        if (mine !== undefined) return json(res, mine);
+        const url = new URL(stub.address);
+        const upstream = http.request({ host: '127.0.0.1', port: url.port, path: req.url, method: req.method, headers: req.headers }, answer => {
+          res.writeHead(answer.statusCode, answer.headers);
+          answer.pipe(res);
+        });
+        upstream.on('error', () => res.destroy());
+        res.on('close', () => upstream.destroy());
+        upstream.end(Buffer.concat(parts));
       });
       return;
     }

@@ -272,7 +272,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         open(app, "Rename the export helper", expecting: "I renamed it in 4 files and updated the two tests that imported it.")
     }
 
-    private func message(_ app: XCUIApplication) -> XCUIElement { app.textFields["Message"].firstMatch }
+    /// The box is a text view, so a long line wraps in it as on the page.
+    private func message(_ app: XCUIApplication) -> XCUIElement { app.textViews["Message"].firstMatch }
 
     func testWriteAndSendAMessageWithAPhotoAndAFile() async throws {
         let attachDir = "/tmp/gs-iphone-attach-\(UUID().uuidString)"
@@ -366,6 +367,87 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(((sent.last as? [String: Any])?["text"] as? String ?? "").contains("I renamed it in 4 files"), "The quote goes in the message: \(String(describing: sent.last))")
     }
 
+    func testSelectTextInAMessageOffersTheQuoteButton() async throws {
+        let app = launch()
+        signIn(app)
+        openComposerChat(app)
+        let reply = "I renamed it in 4 files and updated the two tests that imported it."
+        app.staticTexts[reply].firstMatch.press(forDuration: 1.2)
+        let select = app.buttons["Select text"].firstMatch
+        XCTAssertTrue(select.waitForExistence(timeout: 10), app.debugDescription)
+        select.tap()
+        let quote = app.buttons["quote-selection"].firstMatch
+        XCTAssertTrue(quote.waitForExistence(timeout: 10), "The Quote button shows while text is selected\n\(app.debugDescription)")
+        assertTouchable(quote, "Quote button")
+        shot("composer-4-quote-button")
+        quote.tap()
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Quote: '")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 10), "The quote chip appears in the composer\n\(app.debugDescription)")
+        XCTAssertTrue(chip.label.contains("I renamed it in 4 files"), chip.label)
+        XCTAssertTrue(quote.waitForNonExistence(timeout: 10), "The button goes once the selection is quoted")
+
+        // A tap elsewhere in the thread ends a selection without quoting it.
+        app.buttons["Remove quote"].firstMatch.tap()
+        app.staticTexts[reply].firstMatch.press(forDuration: 1.2)
+        XCTAssertTrue(select.waitForExistence(timeout: 10), app.debugDescription)
+        select.tap()
+        XCTAssertTrue(quote.waitForExistence(timeout: 10), app.debugDescription)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        XCTAssertTrue(quote.waitForNonExistence(timeout: 10), "A tap elsewhere ends the selection\n\(app.debugDescription)")
+    }
+
+    func testABangRunsACommandInAChatWithATerminal() async throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Check the build output", expecting: "Run the upload test and show me what the build says.")
+        XCTAssertTrue(message(app).waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Type / for commands, or ! to run a command"].firstMatch.exists, "The placeholder offers the ! command\n\(app.debugDescription)")
+        XCTAssertFalse(app.staticTexts["bang-hint"].exists, "The hint waits for a !")
+        focusByEdge(message(app), "Message")
+        message(app).typeText("!ls")
+        let hint = app.staticTexts["bang-hint"].firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(hint.label, "Runs in /work/example. Claude sees the result.")
+        let run = app.buttons["Run command"].firstMatch
+        XCTAssertTrue(run.waitForExistence(timeout: 5), "The send button reads Run command\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Send"].firstMatch.exists)
+        shot("composer-5-bang")
+        let requests = try await terminalRequests().count
+        run.tap()
+        try await Task.sleep(for: .seconds(2))
+        let ran = try await terminalRequests()
+        XCTAssertEqual(ran.count, requests + 1, "One request: \(ran)")
+        XCTAssertEqual(ran.last?["route"] as? String, "run")
+        XCTAssertEqual((ran.last?["body"] as? [String: Any])?["command"] as? String, "ls")
+        XCTAssertEqual((ran.last?["body"] as? [String: Any])?["source"] as? String, "bang")
+    }
+
+    func testTheSlashListSaysItIsLoadingTheCommands() async throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Plan the release notes", expecting: "The release has three headline changes: faster startup, a quieter sidebar and the new composer.")
+        focusByEdge(message(app), "Message")
+        message(app).typeText("/")
+        let status = app.descendants(matching: .any).matching(identifier: "slash-status").firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "The stub never answers this chat's commands\n\(app.debugDescription)")
+        XCTAssertTrue(status.label.contains("Loading commands"), status.label)
+        shot("composer-6-slash-loading")
+    }
+
+    func testTheContextPopoverListsTheMcpServers() async throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Plan the release notes", expecting: "The release has three headline changes: faster startup, a quieter sidebar and the new composer.")
+        let ring = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Context'")).firstMatch
+        XCTAssertTrue(ring.waitForExistence(timeout: 15), "The context ring shows for a chat the server counts\n\(app.debugDescription)")
+        ring.tap()
+        XCTAssertTrue(app.staticTexts["MCP servers"].firstMatch.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["docs"].firstMatch.exists, "A server is listed by name")
+        XCTAssertTrue(app.staticTexts["Could not reach the server."].firstMatch.waitForExistence(timeout: 5), "A failed server says why")
+        XCTAssertTrue(app.buttons["Reload docs"].firstMatch.exists, "Each server has a Reload button")
+        shot("composer-7-context-mcp")
+    }
+
     func testStartANewSession() async throws {
         let app = launch()
         signIn(app)
@@ -383,7 +465,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(waitForValue(folder, "/Users/example"), "The folder starts as the first the server lists: \(folder.value ?? "")")
         XCTAssertLessThanOrEqual(folder.frame.maxX, XCUIScreen.main.screenshot().image.size.width, "The folder row fits the screen")
         assertTouchable(app.buttons["Recent folders"].firstMatch, "Recent folders")
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "A phone does not raise the keyboard on this screen")
+        // The page focuses the box of a new session, so the keyboard comes up with it.
+        dismissKeyboardIntro(app)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "A new session's box has the focus\n\(app.debugDescription)")
         shot("new-session-1")
         focusByEdge(message(app), "Message")
         message(app).typeText("Start from the phone")
