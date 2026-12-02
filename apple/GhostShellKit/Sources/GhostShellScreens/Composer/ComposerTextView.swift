@@ -295,7 +295,8 @@ struct ComposerTextView: UIViewRepresentable {
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 320
         let font = view.font ?? Self.font
         // A trailing new line opens an empty last line, which the measure only counts when something follows it.
-        let text = view.text.hasSuffix("\n") ? view.text + " " : view.text
+        let current: String = view.text ?? ""
+        let text = current.hasSuffix("\n") ? current + " " : current
         let box = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil)
         let most = ceil(font.lineHeight) * CGFloat(Self.maxLines)
         return CGSize(width: width, height: max(Self.minHeight, min(ceil(box.height), most)))
