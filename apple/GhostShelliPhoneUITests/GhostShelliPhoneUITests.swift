@@ -130,7 +130,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
     private func assertOutset(_ element: XCUIElement, _ name: String, drawn: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
         let frame = element.frame
         XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), drawn - 0.5, "\(name) is \(frame.width) by \(frame.height)pt", file: file, line: line)
-        XCTAssertTrue(element.isHittable, "\(name) is hittable", file: file, line: line)
+        let hittable = NSPredicate { object, _ in (object as? XCUIElement)?.isHittable == true }
+        let waited = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: element)], timeout: 5)
+        if waited != .completed { shot("outset-\(name)") }
+        XCTAssertEqual(waited, .completed, "\(name) is hittable: \(element.debugDescription)", file: file, line: line)
     }
 
     private func get(_ path: String, stub: String? = nil) async throws -> [[String: Any]] {
