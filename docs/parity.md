@@ -4,7 +4,7 @@ This ledger tracks how closely the Mac app matches the web page. The web page un
 
 - **Pair run.** `npm run apple:parity` lays each Mac shot beside its web shot. The `parity` job in the `Swift app` workflow runs it after the Mac shots and keeps the side-by-side images as the `parity-pairs` artifact. `apple/scripts/parity-pairs.json` maps the shot names that differ, and `apple/README.md` says how to read a run.
 - **Built.** 21 Nov 2026 from commit d19857db, with one side-by-side pass. The Pass log at the end says what it covered.
-- **Rows.** 382: direct 247, translated 3, partial 61, missing 49, unsupported 8, extra 13, manual 1.
+- **Rows.** 383: direct 249, translated 3, partial 61, missing 48, unsupported 8, extra 13, manual 1.
 
 ## Statuses
 
@@ -230,7 +230,7 @@ The web page is how the app looks and works. A Mac difference is `translated` or
 | 4.10 | Quote chips with remove | direct | `public/ui/composer.js:46` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerChips.swift:19` | 7-composer-quote | - | - |
 | 4.11 | Paste or drop an image | partial | `public/ui/composer.js:7` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerTextView.swift:7` | - | - | Not verified in code |
 | 4.12 | Slash command menu | direct | `public/ui/commands.js:32` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/SlashMenu.swift:31` | 7-composer-slash | - | - |
-| 4.13 | Slash menu loading and error states | missing | `public/ui/commands.js:123` | `would go near apple/GhostShellKit/Sources/GhostShellScreens/Composer/SlashMenu.swift:31` | - | - | Page shows Loading commands and an error line |
+| 4.13 | Slash menu loading and error states | direct | `public/ui/commands.js:123` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/SlashMenu.swift:41` | - | - | From code, no Mac shot. Shared with the iPhone through https://github.com/kulesy/ghostshell/issues/283 |
 | 4.14 | Model picker with Fast and More models | direct | `public/ui/composer.js:356` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerPickers.swift:81` | 7-composer-draft | chat/composer-draft | - |
 | 4.15 | Model list includes Fable 5.2 | direct | https://github.com/kulesy/ghostshell/pull/182 | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerPickers.swift:77` | 7-composer-draft | - | List comes from the server |
 | 4.16 | Effort picker | direct | `public/ui/composer.js:136` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerPickers.swift:107` | 7-composer-draft | - | See 4.16a |
@@ -245,6 +245,7 @@ The web page is how the app looks and works. A Mac difference is `translated` or
 | 4.25 | Composer draft survives sessions | direct | `public/ui/draft.js:2` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerStore.swift:41` | 1-composer-relaunched | - | - |
 | 4.26 | Account name before the model, under the message box | direct | `public/ui/composer.js:348` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerPickers.swift:159` | 6-meter | banners/6-meter | Mac only. The page's narrower name starts under 40rem, below the Mac's smallest window. See 3.46a |
 | 4.27 | Account choice in the model menu, with If it runs out | direct | `public/ui/composer.js:149` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerPickers.swift:178` | 6-meter | - | Mac only. The menu is open in no shot, so the choices are from code. The pair is 6-meter |
+| 4.28 | Typing ping in a group's chat | direct | `public/ui/group-rules.js:60` | `apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerModel.swift:173` | - | - | From code, no Mac shot. Shared with the iPhone through https://github.com/kulesy/ghostshell/issues/283 |
 
 ## 5. Approvals
 
