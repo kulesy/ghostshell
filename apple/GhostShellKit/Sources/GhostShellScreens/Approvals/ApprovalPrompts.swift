@@ -21,8 +21,8 @@ struct ApprovalPrompts: View {
         let cap = max(chatHeight, 120)
         if !pending.isEmpty {
             VStack(spacing: 0) {
-                // The floor shows one card's title, a short body and its buttons, so a tall draft and chips cannot squeeze the card out.
-                HuggingScroll(minHeight: 180 * GhostMetrics.current.scale, maxHeight: cap) {
+                // The floor holds a short card whole, buttons included, now that a card has no inner scroll, so a tall draft and chips cannot squeeze it out.
+                HuggingScroll(minHeight: 240 * GhostMetrics.current.scale, maxHeight: cap) {
                     VStack(spacing: 10) {
                         ForEach(pending) { prompt in
                             ApprovalCard(prompt: prompt, chat: chat, model: model).id(prompt.requestID)
