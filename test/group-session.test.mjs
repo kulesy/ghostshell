@@ -106,6 +106,14 @@ test('the first message to a group\'s session starts the CLI with --session-id, 
   assert.match(flagOf(resumed, '--append-system-prompt'), /group "Work"/, 'the guide goes with every spawn');
 });
 
+test('a new session sent with no folder starts in the home folder', async () => {
+  const { s, token } = await ready();
+  const made = await post(s, token, '/api/new', { text: 'begin a session' });
+  assert.equal(made.status, 200, made.text);
+  await until(() => startsOf(s).length === 1);
+  assert.equal(fs.realpathSync(startsOf(s)[0].cwd), fs.realpathSync(s.home));
+});
+
 test('a renamed group\'s session is titled with the new name, and its guide names the group so from the next spawn on', async () => {
   const { s, token } = await booked();
   await sendTo(s, token, WORK, 'begin a session');

@@ -86,7 +86,7 @@ final class ComposerModel {
     var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !quotes.isEmpty }
     /// While Claude works and the box is empty, Send is Stop.
     var showsStop: Bool { busy && !ready }
-    var canSend: Bool { ready && !preparing && !sending && (chat != nil || !folder.trimmingCharacters(in: .whitespaces).isEmpty) }
+    var canSend: Bool { ready && !preparing && !sending }
 
     // MARK: Settings
 
@@ -208,7 +208,7 @@ final class ComposerModel {
             }
         }
         let place = folder.trimmingCharacters(in: .whitespaces)
-        let request = NewSessionRequest(cwd: place, message: message,
+        let request = NewSessionRequest(cwd: place.isEmpty ? nil : place, message: message,
                                         model: fresh.touched.contains("model") ? fresh.model : nil,
                                         effort: fresh.touched.contains("effort") ? fresh.effort : nil,
                                         fast: fresh.touched.contains("fast") ? fresh.fast : nil, group: group,

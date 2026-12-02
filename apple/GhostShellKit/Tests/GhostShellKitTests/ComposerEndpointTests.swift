@@ -194,6 +194,12 @@ final class ComposerEndpointTests: XCTestCase {
         XCTAssertNil(body["parent"])
     }
 
+    func testNewSessionWithNoFolderLeavesItOutForTheServerToChoose() async throws {
+        ComposerStub.reset { _ in (200, #"{"id":"new-1"}"#) }
+        _ = try await client().startSession(NewSessionRequest(cwd: nil, message: OutgoingMessage(text: "go")))
+        XCTAssertEqual(try json(ComposerStub.last()?.body).keys.sorted(), ["text"])
+    }
+
     func testNewSessionSendsItsGroupOnlyWhenThereIsOne() async throws {
         ComposerStub.reset { _ in (200, #"{"id":"new-1"}"#) }
         _ = try await client().startSession(NewSessionRequest(cwd: "/work", message: OutgoingMessage(text: "go"), group: "cg-1"))
