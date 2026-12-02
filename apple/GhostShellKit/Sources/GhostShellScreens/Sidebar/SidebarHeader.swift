@@ -18,6 +18,7 @@ struct SidebarHeader: View {
         @Bindable var state = state
         VStack(spacing: 0) {
             SidebarTopBar(searching: $searching)
+            #if os(macOS)
             if searching {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Color.ghost.sidebarMuted).accessibilityHidden(true)
@@ -42,7 +43,6 @@ struct SidebarHeader: View {
                 .padding(.bottom, 6)
                 .onAppear { focused = true }
             }
-            #if os(macOS)
             // The iPhone's tab is https://github.com/kulesy/ghostshell/issues/346.
             ChipsTab()
             #endif
@@ -155,7 +155,14 @@ struct SidebarTopBar: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .accessibilityLabel("New")
-            Button { if searching { state.query = "" }; searching.toggle() } label: {
+            Button {
+                #if os(iOS)
+                state.searchOpen = true
+                #else
+                if searching { state.query = "" }
+                searching.toggle()
+                #endif
+            } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }
             .buttonStyle(.borderless)

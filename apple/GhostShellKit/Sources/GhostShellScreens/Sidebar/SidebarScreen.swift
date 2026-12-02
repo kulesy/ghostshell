@@ -35,6 +35,7 @@ private struct SidebarHost: View {
             .modifier(ProjectsRailHost())
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
+            .overlay { if state.searchOpen { SearchDialog() } }
             #endif
             .modifier(SidebarWatchSlot())
             .modifier(OrganiseHost())
