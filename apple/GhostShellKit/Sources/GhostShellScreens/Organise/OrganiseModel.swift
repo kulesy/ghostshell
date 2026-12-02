@@ -109,6 +109,28 @@ final class OrganiseModel {
         }
     }
 
+    /// A routine's latest run renames the routine, as the page's row does, so the title the list draws follows it.
+    func rename(_ row: SessionRow, routine: RoutineRuns) {
+        askName("Rename routine", prompt: "Title", text: routine.title ?? row.title, limit: OrganiseRules.titleMax, target: .session(row.id)) { [self] text in
+            var change = RoutineRequest()
+            change.title = .value(OrganiseRules.clean(text))
+            let failure = await attempt { _ = try await $0.editRoutine(id: routine.name, change) }
+            await app?.routines.refresh()
+            return failure
+        }
+    }
+
+    /// Moves a routine and its runs to a project, or Home. The sidebar says where it went, since the view on show drops it.
+    func move(routine id: String, titled title: String, to place: RoutineMove) {
+        Task {
+            if let failure = await attempt({ try await $0.moveRoutine(id, project: place.project) }) {
+                problem = failure
+            } else {
+                app?.routines.sidebarNote = RoutineNote(text: "Moved \u{201C}\(title)\u{201D} to \(place.label).")
+            }
+        }
+    }
+
     func pin(_ row: SessionRow) { endSelection(unless: row.id); run { try await $0.pinSession(row.id) } }
 
     /// Moves a session into a section: Pinned, a group, or a loose list. A drop that leaves it where it is sends nothing.
