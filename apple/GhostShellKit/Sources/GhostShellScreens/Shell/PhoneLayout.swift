@@ -57,6 +57,16 @@ extension View {
         #endif
     }
 
+    /// An icon the page draws `side` points wide that a thumb still hits at 44pt. The frame is 44pt and the padding hands the difference back to the layout,
+    /// so the row keeps the page's height. The Mac gets the plain `side` square.
+    func phoneIconTouch(drawn side: CGFloat) -> some View {
+        #if os(iOS)
+        frame(width: side, height: side).frame(width: 44, height: 44).contentShape(Rectangle()).padding(-(44 - side) / 2)
+        #else
+        frame(width: side, height: side).contentShape(Rectangle())
+        #endif
+    }
+
     /// A text field is only as tall as its text, 17pt for one line. A phone pads the row to 44pt and takes a tap anywhere in it for the field.
     func phoneFieldRow(_ focus: FocusState<Bool>.Binding, alignment: Alignment = .topLeading) -> some View {
         #if os(iOS)

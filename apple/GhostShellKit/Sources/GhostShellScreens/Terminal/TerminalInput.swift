@@ -26,20 +26,6 @@ struct TerminalInput: View {
         #endif
     }()
 
-    /// The 44pt rows of a phone have their one line in the middle, where the Mac's box grows upward from the bottom.
-    private static let rowAlignment: VerticalAlignment = {
-        #if os(macOS)
-        .bottom
-        #else
-        .center
-        #endif
-    }()
-
-    #if os(iOS)
-    /// A thumb's 44pt comes from the frame around the button, so the button itself stays the size of the Mac's.
-    private static let runSize = ControlSize.regular
-    #endif
-
     private var state: TerminalState { store.state }
     /// The target at the moment of a key, which a redraw may not have caught up with.
     private var shown: (run: TerminalRun?, ended: Bool) { TerminalRules.inputTarget(runs: state.runs, pin: state.sendTo) }
@@ -73,9 +59,13 @@ struct TerminalInput: View {
     private static let ground = AnyShapeStyle(.bar)
     #endif
 
+    /// The page's field: a bordered box with the sign, the line and the Run button, 44pt tall on a phone and ringed while it has the focus.
     private func fieldBox(_ target: (run: TerminalRun?, ended: Bool), sending: Bool) -> some View {
-        HStack(alignment: Self.rowAlignment, spacing: 8) {
+        let rem = GhostMetrics.current.rem
+        let shape = GhostCorner(GhostMetrics.current.lg)
+        return HStack(alignment: .bottom, spacing: 8) {
             Text(sending ? ">" : "$").font(ChatStyle.mono).foregroundStyle(ChatStyle.muted).padding(.bottom, 1).accessibilityHidden(true)
+                .padding(.vertical, Self.linePadding)
             TextField(target.run != nil ? "Send a line to the running command" : "Run a command", text: Binding(get: { state.input }, set: { store.setInput($0) }),
                       selection: $selection, axis: .vertical)
                 .textFieldStyle(.plain)
@@ -88,33 +78,31 @@ struct TerminalInput: View {
                 #endif
                 .onKeyPress(phases: .down) { press in keyPressed(press) }
                 .accessibilityLabel(labelText(target))
+                .padding(.vertical, Self.linePadding)
             runButton(target, sending: sending)
         }
-        .phoneFieldRow($focused)
-        #if os(macOS)
-        .padding(EdgeInsets(top: 0.25 * GhostMetrics.current.rem, leading: 0.75 * GhostMetrics.current.rem, bottom: 0.25 * GhostMetrics.current.rem, trailing: 0.25 * GhostMetrics.current.rem))
-        .background(scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear, in: GhostCorner(GhostMetrics.current.lg))
-        .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(focused ? Color.ghost.ring : Color.ghost.input))
-        .overlay { if focused { GhostCorner(GhostMetrics.current.lg).inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3) } }
-        #endif
+        .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: 0.25 * rem))
+        .phoneFieldRow($focused, alignment: .center)
+        .background(scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear, in: shape)
+        .overlay(shape.strokeBorder(focused ? Color.ghost.ring : Color.ghost.input))
+        .overlay { if focused { shape.inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3) } }
     }
 
-    private func runButton(_ target: (run: TerminalRun?, ended: Bool), sending: Bool) -> some View {
-        Button(action: submit) {
-            #if os(macOS)
-            Image(systemName: "play")
-            #else
-            Image(systemName: "play.fill").frame(width: 20, height: 20)
-            #endif
-        }
-        #if os(macOS)
-        .buttonStyle(.ghost(.primary, size: .icon))
+    /// The page pads a phone's line to 1.5rem inside 0.3125rem; the Mac's field sits in the box without it.
+    private static let linePadding: CGFloat = {
+        #if os(iOS)
+        0.3125 * GhostMetrics.current.rem
         #else
-        .buttonStyle(.borderedProminent).controlSize(Self.runSize).phoneIconTouch()
+        0
         #endif
-        .disabled(target.ended || (target.run == nil && state.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-        .help(sending ? "Send line" : "Run command")
-        .accessibilityLabel(sending ? "Send line" : "Run command")
+    }()
+
+    private func runButton(_ target: (run: TerminalRun?, ended: Bool), sending: Bool) -> some View {
+        Button(action: submit) { Image(systemName: "play") }
+            .buttonStyle(.ghost(.primary, size: .icon, holdsLayout: true))
+            .disabled(target.ended || (target.run == nil && state.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            .help(sending ? "Send line" : "Run command")
+            .accessibilityLabel(sending ? "Send line" : "Run command")
     }
 
     private func labelText(_ target: (run: TerminalRun?, ended: Bool)) -> String {
@@ -122,20 +110,12 @@ struct TerminalInput: View {
         return target.ended ? "That command has ended" : "Command in \(TerminalRules.inHome(state.cwd, home: state.home))"
     }
 
-    // On a phone a running command's Stop is also here, because its own block may be scrolled out of the panel. The Mac has it in the run card only, as the page does.
     private func label(_ target: (run: TerminalRun?, ended: Bool)) -> some View {
         HStack(spacing: 8) {
             Text(target.run.map { firstLine($0.command) } ?? (target.ended ? "That command has ended" : TerminalRules.inHome(state.cwd, home: state.home)))
                 .font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).lineLimit(1).truncationMode(.middle)
                 .accessibilityHidden(true)
             Spacer(minLength: 0)
-            #if os(iOS)
-            if let run = target.run, run.running, !run.pending, let id = run.id {
-                Button("Stop") { Task { await store.stop(id) } }
-                    .buttonStyle(.borderless).font(ChatStyle.caption).phoneIconTouch().help("Stop the command")
-                    .accessibilityLabel("Stop command")
-            }
-            #endif
         }
     }
 
