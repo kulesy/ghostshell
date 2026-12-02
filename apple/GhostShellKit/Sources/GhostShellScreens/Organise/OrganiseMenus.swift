@@ -108,7 +108,8 @@ struct AccountChoices: View {
     }
 }
 
-struct SelectionMenu: View {
+/// The moves a selection takes: Move to, Nest under and Move out of. The select bar's Move button holds only these.
+struct SelectionMoveMenu: View {
     @Environment(OrganiseModel.self) private var organise
     let ids: [String]
 
@@ -118,16 +119,26 @@ struct SelectionMenu: View {
         let places = OrganiseRules.manyTargets(index, rows)
         let under = OrganiseRules.manyNestTargets(index, ids)
         let out = OrganiseRules.leavers(index, rows)
+        if !places.isEmpty { PlaceMenu(entries: places) { organise.moveMany(ids, section: $0) } }
+        if !under.isEmpty { NestMenu(rows: under) { organise.nestMany(ids, under: $0) } }
+        if !out.rows.isEmpty {
+            Button(out.parent.map { "Move out of \u{201C}\($0.title.isEmpty ? "Untitled" : $0.title)\u{201D}" } ?? "Move out of parent", systemImage: "arrow.up.left") { organise.nestMany(ids, under: nil) }
+        }
+    }
+}
+
+struct SelectionMenu: View {
+    @Environment(OrganiseModel.self) private var organise
+    let ids: [String]
+
+    var body: some View {
+        let index = organise.index
         let top = OrganiseRules.topmost(index, ids)
         let all = OrganiseRules.every(index)
         let busy = top.contains { OrganiseRules.isRunning($0) || OrganiseRules.subsRunning(all, $0.id) > 0 }
         let below = top.reduce(0) { $0 + OrganiseRules.descendants(all, of: $1.id).count }
         if organise.features.many {
-            if !places.isEmpty { PlaceMenu(entries: places) { organise.moveMany(ids, section: $0) } }
-            if !under.isEmpty { NestMenu(rows: under) { organise.nestMany(ids, under: $0) } }
-            if !out.rows.isEmpty {
-                Button(out.parent.map { "Move out of \u{201C}\($0.title.isEmpty ? "Untitled" : $0.title)\u{201D}" } ?? "Move out of parent", systemImage: "arrow.up.left") { organise.nestMany(ids, under: nil) }
-            }
+            SelectionMoveMenu(ids: ids)
             Divider()
         }
         Button("Archive \(OrganiseRules.sessions(top.count))\(OrganiseRules.withSubs(below))", systemImage: "archivebox", role: busy ? .destructive : nil) { organise.archiveMany(ids) }

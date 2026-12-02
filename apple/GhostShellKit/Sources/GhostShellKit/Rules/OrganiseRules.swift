@@ -29,6 +29,13 @@ public struct GroupMove: Hashable, Sendable, Identifiable {
     public var id: String { project ?? "home" }
 }
 
+/// One section of the list as it is drawn, with the ids of the session rows it shows in order. A collapsed section has none.
+public struct OpenSection: Hashable, Sendable {
+    public var id: String
+    public var rows: [String]
+    public init(id: String, rows: [String]) { (self.id, self.rows) = (id, rows) }
+}
+
 public enum OrganiseRules {
     public static let titleMax = 120
     public static let nameMax = 80
@@ -144,6 +151,26 @@ public enum OrganiseRules {
     public static func carried(_ index: SessionIndex, _ ids: [String]) -> [SessionRow] {
         let picked = Set(ids)
         return ids.compactMap { find(index, $0) }.filter { $0.parent.map(picked.contains) != true }
+    }
+
+    /// The session to open once `gone` leave the list: the row below the last of them, else the row above it, else the nearest session in the
+    /// sections below, then above. A routine's latest run gives way to its next run. Nil means Home. Follows `nextOpen` in public/ui/tree.js.
+    public static func nextOpen(_ index: SessionIndex, sections: [OpenSection], gone: [String]) -> String? {
+        let leaving = Set(gone)
+        func stays(_ id: String) -> Bool { !leaving.contains(id) }
+        func nextRun(_ id: String) -> String? { index.routines.first { $0.latest?.id == id }?.earlier.first { stays($0.id) }?.id }
+        let spots = Set(gone.flatMap { [$0] + [find(index, $0)?.parent].compactMap { $0 } })
+        // A nested row sits in its holder's section.
+        func own(_ id: String) -> String? {
+            guard let holder = root(index, id) else { return nil }
+            return holder.pinned ? "pinned" : holder.group ?? (holder.routine != nil ? "routines" : looseHome(holder))
+        }
+        let home = sections.lastIndex { $0.rows.contains(where: spots.contains) } ?? gone.map { id in sections.firstIndex { $0.id == own(id) } ?? -1 }.max() ?? -1
+        let rows = sections.indices.contains(home) ? sections[home].rows : []
+        let at = rows.lastIndex(where: spots.contains) ?? -1
+        if at >= 0, leaving.contains(rows[at]), let run = nextRun(rows[at]) { return run }
+        return rows[(at + 1)...].first(where: stays) ?? rows[..<(at + 1)].last(where: stays)
+            ?? sections.dropFirst(home + 1).flatMap(\.rows).first(where: stays) ?? sections.prefix(max(home, 0)).flatMap(\.rows).last(where: stays)
     }
 
     public static func refuseNest(_ index: SessionIndex, _ ids: [String], under parent: String) -> String? {

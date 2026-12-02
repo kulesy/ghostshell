@@ -3,6 +3,7 @@ import SwiftUI
 
 /// What the list says when the view has nothing to show.
 struct EmptyNotice: View {
+    @Environment(OrganiseModel.self) private var organise
     let noGroups: Bool
     var searching = false
 
@@ -14,9 +15,10 @@ struct EmptyNotice: View {
 
     var body: some View {
         let touch = GhostMetrics.current.touch
-        EmptyList(title: noGroups ? "No groups yet" : "No sessions found",
-                  text: noGroups ? (touch ? "Tap + to make one, or move one here from a group's menu in Home." : "Make one from the + menu, or move one here from a group's menu in Home.")
-                      : searching ? "Nothing matches that search." : (touch ? "Tap + to start one." : "Press \(Self.newKey)N to start one."))
+        EmptyList(title: noGroups ? "No groups yet" : "No sessions found", icon: noGroups ? .folderPlus : .messageSquarePlus,
+                  text: noGroups ? "Make one with New group, or move one here from a group's menu in Home."
+                      : searching ? "Nothing matches that search." : (touch ? "Tap + to start one." : "Press \(Self.newKey)N to start one."),
+                  actionTitle: noGroups ? "New group" : nil, action: noGroups ? { organise.newGroup() } : nil)
     }
 }
 
@@ -41,31 +43,34 @@ private extension EmptyList {
 /// The page's empty list: a dashed box that fills the list, a muted square holding the new-chat icon, a title and a line under it.
 struct EmptyList: View {
     let title: String
+    var icon = PageIconShape.messageSquarePlus
     let text: String
+    var actionTitle: String?
+    var action: (() -> Void)?
 
-    // The page draws message-square-plus. The phone keeps the compose icon its shots were made with.
     #if os(macOS)
-    private static let icon = "plus.bubble"
     private static let titleWeight = Font.Weight.regular
     #else
-    private static let icon = "square.and.pencil"
     private static let titleWeight = Font.Weight.medium
     #endif
 
     var body: some View {
         VStack(spacing: 8) {
-            Image(systemName: Self.icon).font(.system(size: 16)).foregroundStyle(Color.ghost.mutedForeground)
+            PageIcon(icon).foregroundStyle(Color.ghost.mutedForeground)
                 .frame(width: 40, height: 40)
                 .background(Color.ghost.muted, in: RoundedRectangle(cornerRadius: GhostRadius.lg))
                 .accessibilityHidden(true)
             Text(title).font(.geist(14, weight: Self.titleWeight, relativeTo: .body)).foregroundStyle(Color.ghost.sidebarForeground)
             Self.line(text).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).multilineTextAlignment(.center)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, 4)
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(RoundedRectangle(cornerRadius: GhostRadius.lg).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
         .padding(8)
         .background(Color.ghost.sidebar)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: action == nil ? .combine : .contain)
     }
 }

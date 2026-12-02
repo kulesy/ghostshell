@@ -9,7 +9,7 @@ struct SidebarFooter: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.connection == .unreachable { UnreachableLine() }
+            if model.hasLoaded, model.connection == .unreachable { UnreachableLine() }
             if state.editing { SidebarSelectBar() }
             // A phone's footer rides up on the keyboard, so it steps aside while a row is being named or it covers that row.
             if !GhostMetrics.current.touch || organise.naming?.inline != true {
@@ -51,14 +51,14 @@ private struct AccountMenu: View {
     var body: some View {
         Menu {
             Button("Accounts", systemImage: "person.2") { model.navigator.show { AccountsScreen() } }
-            Button("Passkeys", systemImage: "key") { model.navigator.show { PasskeysScreen() } }
+            Button { model.navigator.show { PasskeysScreen() } } label: { Label("Passkeys", page: .keyRound) }
             // Only a server that has the setting offers it, as the page's menu does.
             if model.index?.features?.sendReach == true { Button("Settings", systemImage: "slider.horizontal.3") { model.navigator.show { SettingsScreen() } } }
             NotificationToggle()
             Divider()
             Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.signOut() } }
         } label: {
-            Image(systemName: macOr("person.circle", "person.crop.circle")).font(.system(size: macOr(16, 19))).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
+            PageIcon(.circleUser).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -68,7 +68,7 @@ private struct AccountMenu: View {
     }
 }
 
-/// The page's pick bar: how many are chosen, Archive, the actions the Mac's selection menu holds, and a close button that leaves edit mode.
+/// The page's pick bar: how many are chosen, the Move menu when the server moves many at once, Archive, and a close button that leaves edit mode.
 struct SidebarSelectBar: View {
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise
@@ -76,26 +76,31 @@ struct SidebarSelectBar: View {
     var body: some View {
         let ids = organise.ordered(state.selection)
         Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
-        HStack(spacing: 0) {
-            Text("\(state.selection.count) selected").font(.geist(13, relativeTo: .footnote)).monospacedDigit().foregroundStyle(Color.ghost.sidebarForeground).padding(.leading, 10)
+        HStack(spacing: 8) {
+            Text("\(state.selection.count) selected").font(.geist(13, relativeTo: .footnote)).monospacedDigit().foregroundStyle(Color.ghost.sidebarForeground).padding(.leading, 6)
             Spacer(minLength: 4)
+            if organise.features.many {
+                Menu { SelectionMoveMenu(ids: ids) } label: {
+                    HStack(spacing: 6) { PageIcon(.folderInput); Text("Move") }
+                }
+                .menuStyle(.button)
+                .buttonStyle(.ghost(.outline, size: .compact))
+                .menuIndicator(.hidden)
+                .disabled(ids.isEmpty)
+            }
             Button { organise.archiveMany(ids) } label: {
-                Label("Archive", systemImage: "archivebox").font(.geist(13, relativeTo: .footnote)).foregroundStyle(Color.ghost.sidebarForeground).padding(.horizontal, 10).frame(minHeight: GhostMetrics.current.target).contentShape(Rectangle())
+                HStack(spacing: 6) { PageIcon(.archive); Text("Archive") }
             }
-            .buttonStyle(.borderless)
-            .disabled(ids.isEmpty)
-            Menu { SelectionMenu(ids: ids) } label: {
-                Text("Actions").font(.geist(13, relativeTo: .footnote)).foregroundStyle(Color.ghost.sidebarForeground).padding(.horizontal, 10).sidebarIconTouch()
-            }
-            .menuStyle(.borderlessButton)
+            .buttonStyle(.ghost(.outline, size: .compact))
             .disabled(ids.isEmpty)
             Button { organise.clearSelection() } label: {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
+                PageIcon(.x)
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Done")
+            .buttonStyle(.ghost(.ghost, size: .icon))
+            .accessibilityLabel("Clear selection")
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
     }
 }
 

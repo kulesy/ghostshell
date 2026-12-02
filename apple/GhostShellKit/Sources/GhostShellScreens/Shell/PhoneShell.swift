@@ -9,7 +9,7 @@ struct CompactColumnFollowsNavigator: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: model.navigator.detail != nil) { _, shown in
-                if shown { column = .detail }
+                column = shown ? .detail : .sidebar
             }
             .onChange(of: column) { _, now in
                 if now == .sidebar, model.navigator.detail != nil { model.navigator.clear() }

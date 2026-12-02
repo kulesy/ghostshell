@@ -146,8 +146,12 @@ final class OrganiseModel {
     private func archiveOne(_ row: SessionRow, stop: Bool) {
         Task {
             guard let client = app?.client else { return }
+            let lands = landing(after: [row])
             do {
                 try await client.archiveSession(row.id, stop: stop)
+                await app?.refreshIndex()
+                land(lands)
+                return
             } catch GhostShellError.running(let itself, let subs, _) {
                 confirmStop(row, subs: subs, itself: itself)
             } catch {
@@ -155,6 +159,35 @@ final class OrganiseModel {
             }
             await app?.refreshIndex()
         }
+    }
+
+    /// The rows the list draws now, section by section: a folded family, a closed routine and a collapsed section hide theirs.
+    private func drawn() -> [OpenSection] {
+        SidebarOutline.sections(index, view: state?.project, idleRoutines: state?.idleRoutines ?? []).map { section in
+            guard state?.isOpen(section.id) != false else { return OpenSection(id: section.id, rows: []) }
+            func family(_ row: SessionRow) -> [String] { [row.id] + (state?.isUnfolded(row.id) != false ? row.children.map(\.id) : []) }
+            if section.kind == .routines {
+                let open = section.buckets.filter { $0.heading == nil || state?.isOpen($0.id) != false }
+                return OpenSection(id: section.id, rows: open.flatMap(\.routines).flatMap { [$0.latest.id] + (state?.openEarlier.contains($0.id) == true ? $0.earlier.map(\.id) : []) })
+            }
+            return OpenSection(id: section.id, rows: section.rows.flatMap(family))
+        }
+    }
+
+    /// Where the open chat goes when `rows` and what is nested under them are archived, read before the archive while the list still draws them.
+    /// Nil when the open chat is not among them. `next` nil means Home.
+    private func landing(after rows: [SessionRow]) -> (open: String, next: String?)? {
+        guard let open = app?.navigator.selectedSessionID else { return nil }
+        let all = OrganiseRules.every(index)
+        let gone = rows.flatMap { [$0.id] + OrganiseRules.descendants(all, of: $0.id).map(\.id) }
+        guard gone.contains(open) else { return nil }
+        return (open, OrganiseRules.nextOpen(index, sections: drawn(), gone: gone))
+    }
+
+    /// Opens the session the archive chose in place of the open chat, as the page's archive does, or goes Home. A chat the person has since left stays left.
+    private func land(_ landing: (open: String, next: String?)?) {
+        guard let landing, let navigator = app?.navigator, navigator.selectedSessionID == landing.open else { return }
+        if let next = landing.next, OrganiseRules.find(index, next) != nil { navigator.openSession(next) } else { navigator.clear() }
     }
 
     // MARK: Several sessions
@@ -234,9 +267,12 @@ final class OrganiseModel {
             var tally = tally
             var busy: [SessionRow] = []
             var itself = 0, below = 0
+            let lands = landing(after: rows)
+            var archived: [SessionRow] = []
             for row in rows {
                 do {
                     let reply = try await client.archiveSession(row.id, stop: stop)
+                    archived.append(row)
                     tally.done += 1
                     tally.stopped += reply.stoppedCount
                     tally.subs += reply.subs
@@ -249,6 +285,7 @@ final class OrganiseModel {
                 }
             }
             await app?.refreshIndex()
+            if !archived.isEmpty { land(lands) }
             let settled = tally.total - busy.count
             let note = tally.done < settled
                 ? OrganiseRules.archiveNote(archived: tally.done, total: settled, stopped: tally.stopped, subs: tally.subs, reason: tally.refused.first ?? "") : nil
