@@ -48,6 +48,11 @@ final class GhostShelliPhoneUITests: XCTestCase {
         if next.waitForExistence(timeout: 2) { next.tap() }
     }
 
+    private func diagMargin(_ app: XCUIApplication, _ tag: String) {
+        let texts = app.scrollViews["Messages"].staticTexts.allElementsBoundByIndex.prefix(6).map { "\($0.label.prefix(24))@\($0.frame.minX)" }
+        print("DIAGMARGIN \(tag) \(device)-\(appearance): \(texts)")
+    }
+
     /// `expecting` is a label the stub's list shows once signed in.
     private func signIn(_ app: XCUIApplication, stub: String? = nil, expecting: String = "Fix the flaky upload test") {
         let password = app.secureTextFields.firstMatch
@@ -261,6 +266,11 @@ final class GhostShelliPhoneUITests: XCTestCase {
         open(app, "Revenue by region", expecting: "Say the word and I will go further on any region.")
         assertThreadMargin(app, reply: "Say the word and I will go further on any region.")
         shot("margin-3-widgets")
+        diagMargin(app, "margin-3-now")
+        _ = app.buttons["Show Q4 by region"].firstMatch.waitForExistence(timeout: 20)
+        sleep(3)
+        shot("margin-3b-widgets-waited")
+        diagMargin(app, "margin-3-waited")
         back(app)
         open(app, "Edit the upload helper", expecting: "I need your go-ahead before I go on.")
         assertThreadMargin(app, reply: "I need your go-ahead before I go on.", user: "Go ahead and fix it.")
@@ -878,6 +888,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Show Q4 by region"].firstMatch.waitForExistence(timeout: 20))
         sleep(2)
         shot("widgets-1-chart")
+        diagMargin(app, "widgets-1-now")
+        sleep(3)
+        shot("widgets-1b-chart-waited")
+        diagMargin(app, "widgets-1-waited")
         XCTAssertGreaterThan(app.webViews.count, 0, "The widget draws in a web view")
         // A long press on a word in the widget selects it and offers the system's callout with Copy. The press goes on the text, because a fixed point lands beside the heading on the wider phones.
         // The composer takes the foot of the screen, and an earlier test's send can push the widget above the bar, so bring the text into the open area first.
@@ -952,6 +966,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         openGroupChat(app)
         sleep(2)
         shot("groups-2-group-chat")
+        diagMargin(app, "groups-2-now")
+        sleep(3)
+        shot("groups-2b-waited")
+        diagMargin(app, "groups-2-waited")
 
         // The first Start is refused by the stub, which says so under the chip.
         XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 5), "A suggested task has Start\n\(app.debugDescription)")
