@@ -13,7 +13,8 @@ struct ChatThreadView: View {
     @Environment(ChatModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // NOTE: [13 Nov 2026] EK - Do not start at ScrollPosition(edge: .bottom) or scroll to the edge while the rows fit. SwiftUI then leaves the content offset by the thread's inset, 16pt in x and y on iOS 18.6.
-    // See https://github.com/kulesy/ghostshell/issues/160
+    // The inset is a content margin, never padding on the target layout, or a jump to the edge lines up the layout and shifts a long chat 16pt left.
+    // See https://github.com/kulesy/ghostshell/issues/160 and https://github.com/kulesy/ghostshell/issues/280
     @State private var position = ScrollPosition()
     @State private var overflows = false
     @State private var pinned = true
@@ -88,16 +89,17 @@ struct ChatThreadView: View {
             .scrollTargetLayout()
             .frame(maxWidth: ChatStyle.column)
             .frame(maxWidth: .infinity)
-            .padding(ChatStyle.threadInset)
             .chatText()
         }
+        .contentMargins(ChatStyle.threadInset, for: .scrollContent)
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-            ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY,
-                          content: geometry.contentSize.height, container: geometry.containerSize.height)
+            // The content size leaves out the margins, so they are added back to keep the old padded measures.
+            ScrollMetrics(gap: geometry.contentSize.height + ChatStyle.threadInset - geometry.visibleRect.maxY,
+                          content: geometry.contentSize.height + 2 * ChatStyle.threadInset, container: geometry.containerSize.height)
         } action: { old, new in
             overflows = new.content > new.container
             let resized = new.content != old.content || new.container != old.container
