@@ -104,6 +104,7 @@ struct AgentStrip: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue(open ? "expanded" : "collapsed")
+                .accessibilityIdentifier("agent-strip")
                 if open {
                     HuggingScroll(maxHeight: chatHeight * 0.5) { AgentCards(agents: agents).padding(.horizontal, 16).padding(.bottom, 12) }
                 }
