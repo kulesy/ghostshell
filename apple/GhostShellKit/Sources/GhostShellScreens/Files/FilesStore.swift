@@ -177,6 +177,7 @@ final class FilesStore {
     }
 
     func close() {
+        keepDraft(leavingFor: "")
         edit = nil
         #if os(iOS)
         export = nil

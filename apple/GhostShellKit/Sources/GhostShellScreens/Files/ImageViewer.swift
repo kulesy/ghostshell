@@ -70,6 +70,7 @@ private struct ViewerContent: View {
     #if os(iOS)
     /// The picture's file while Quick Look shows it full screen.
     @State private var preview: URL?
+    @State private var opening = false
     #endif
 
     var body: some View {
@@ -171,8 +172,11 @@ private struct ViewerContent: View {
     /// Quick Look shows the picture's own bytes full screen, which is what the page's new tab does.
     private func openInQuickLook() {
         let picture = viewer.current
+        guard !opening else { return }
+        opening = true
         Task {
-            guard let data = await store.pictures.data(picture) else { return }
+            defer { opening = false }
+            guard let data = await store.pictures.data(picture), viewer.current.id == picture.id else { return }
             let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("\(UUID().uuidString).\(Self.fileExtension(of: data))")
             guard (try? data.write(to: url)) != nil else { return }

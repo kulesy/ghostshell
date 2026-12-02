@@ -418,7 +418,7 @@ struct ToolGroupView: View {
             } else {
                 let images = group.rows.flatMap { item -> [ChatImageRef] in if case .tool(let c) = item.body { c.images } else { [] } }
                 if !images.isEmpty {
-                    ChatSlots.attachments(ChatAttachments(files: [], images: images, source: .toolResult(tool: "")), model.chat).padding(.leading, ChatStyle.nestedIndent)
+                    ChatSlots.attachments(ChatAttachments(files: [], images: images, source: .toolResult(tool: "")), model.chat).padding(.leading, macOr(ChatStyle.nestedIndent, 25.6))  // The page's 1.6rem tool-group shots inset.
                 }
             }
         }
