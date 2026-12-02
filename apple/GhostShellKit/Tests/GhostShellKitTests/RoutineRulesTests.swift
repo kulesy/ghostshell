@@ -226,4 +226,29 @@ final class RoutineRulesTests: XCTestCase {
         XCTAssertEqual(promptSource(RoutinePrompt(file: "/c/a.md", ours: false, copyTo: "/g/a.md")),
                        "Read from /c/a.md. Saving copies it to /g/a.md, and the file in Claude Desktop stays as it is.")
     }
+
+    // MARK: Move to project and rename
+
+    func testARoutineCanMoveToHomeAndEachProjectAndTheCurrentPlaceIsMarked() throws {
+        let ix = try index(#"{"projects":[{"id":"p1","name":"A"},{"id":"p2","name":"B"}],"features":{"routineProjects":true},"routineProjects":{"deploy":"p1"}}"#)
+        let targets = routineMoveTargets(ix, "deploy")
+        XCTAssertEqual(targets.map(\.label), ["Home", "A", "B"])
+        XCTAssertEqual(targets.map(\.project), [nil, "p1", "p2"])
+        XCTAssertEqual(targets.map(\.current), [false, true, false])
+        XCTAssertEqual(routineMoveTargets(ix, "backup").map(\.current), [true, false, false], "a routine with no project is on Home")
+    }
+
+    func testARoutineHasNoMoveTargetsWithoutTheFeatureOrAProject() throws {
+        XCTAssertEqual(routineMoveTargets(try index(#"{"projects":[{"id":"p1","name":"A"}]}"#), "deploy"), [])
+        XCTAssertEqual(routineMoveTargets(try index(#"{"features":{"routineProjects":true}}"#), "deploy"), [])
+        XCTAssertEqual(routineMoveTargets(nil, "deploy"), [])
+    }
+
+    func testOnlyARoutinesLatestRunThatTheServerTitlesRenamesTheRoutine() throws {
+        let ix = try index(#"{"routines":[{"name":"deploy","title":"Deploy","latest":{"id":"d2","routine":"deploy"},"earlier":[{"id":"d1","routine":"deploy"}]},{"name":"bare","latest":{"id":"b1","routine":"bare"},"earlier":[]}]}"#)
+        XCTAssertEqual(titledRoutine(ix, "d2")?.name, "deploy")
+        XCTAssertNil(titledRoutine(ix, "d1"), "an earlier run is a session of its own")
+        XCTAssertNil(titledRoutine(ix, "b1"), "no title from the server, so the run is renamed instead")
+        XCTAssertNil(titledRoutine(nil, "d2"))
+    }
 }

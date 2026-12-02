@@ -187,6 +187,28 @@ public func headingNames(_ routines: [RoutineSummary]) -> [String] {
 /// Without it a routine cannot be given a project, and Home shows every routine.
 public func supportsRoutineProjects(_ index: SessionIndex?) -> Bool { index?.features?.routineProjects ?? false }
 
+/// One place a routine can go in its Move to project menu: Home (nil) or a project.
+public struct RoutineMove: Hashable, Sendable, Identifiable {
+    public var label: String
+    public var project: String?
+    /// The place the routine is in now, which the menu marks and does nothing for.
+    public var current: Bool
+    public var id: String { project ?? "home" }
+}
+
+/// Where a routine can go, as the page's routineMoveTargets has it. Empty unless the server has routine projects and there is a project to move to.
+public func routineMoveTargets(_ index: SessionIndex?, _ id: String) -> [RoutineMove] {
+    guard let index, supportsRoutineProjects(index), !index.projects.isEmpty else { return [] }
+    let here = SidebarOutline.routineView(id, in: index)
+    return [RoutineMove(label: "Home", project: nil, current: here == nil)]
+        + index.projects.map { RoutineMove(label: $0.name, project: $0.id, current: here == $0.id) }
+}
+
+/// The routine whose latest run is the row `rowId`, when the server says its title, which renaming that row changes.
+public func titledRoutine(_ index: SessionIndex?, _ rowId: String) -> RoutineRuns? {
+    index?.routines.first { $0.latest?.id == rowId && $0.title != nil }
+}
+
 /// The routines that have no row anywhere in the list, in title order. A run that is pinned, in a group or nested is still a run, so it counts.
 /// Nothing is computed until both the index and the routines have arrived.
 public func unrunRoutines(_ index: SessionIndex?, _ routines: [RoutineSummary]?) -> [RoutineSummary] {
