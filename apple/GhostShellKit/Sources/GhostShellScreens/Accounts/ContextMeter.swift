@@ -57,7 +57,7 @@ private struct MeterBody: View {
                     .buttonStyle(.plain)
                     .help(r.tip)
                     .accessibilityLabel(r.label)
-                    .popover(isPresented: $open, arrowEdge: Self.edge) { ContextPopover(figure: figure, readout: r, state: state) }
+                    .popover(isPresented: $open, arrowEdge: Self.edge) { ContextPopover(figure: figure, readout: r, state: state, reload: reload) }
             } else {
                 #if os(macOS)
                 // The tasks below hang on this view, so it stays in the row and takes no room.
@@ -81,7 +81,17 @@ private struct MeterBody: View {
             guard open, let client = model.client else { return }
             await state.loadPlan(client, sessionID: sessionID)
         }
+        .task(id: open) {
+            guard open, let client = model.client else { return }
+            await state.loadMcp(client, sessionID: sessionID)
+        }
         .onChange(of: open) { _, now in if !now { state.close() } }
+    }
+
+    /// Starts apart from the popover, so a reload goes on if it is closed.
+    private func reload(_ name: String) {
+        guard let client = model.client else { return }
+        Task { await state.reload(name, client: client, sessionID: sessionID) }
     }
 
     @ViewBuilder private func face(_ r: ContextReadout) -> some View {
@@ -139,6 +149,7 @@ private struct ContextPopover: View {
     let figure: ContextFigure
     let readout: ContextReadout
     let state: ContextState
+    let reload: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -156,6 +167,7 @@ private struct ContextPopover: View {
                 Text(state.plan?.account.map { "Plan usage, \($0)" } ?? "Plan usage").font(.headline)
                 PlanBars(rows: rows)
             }
+            mcpSection
         }
         .padding(14)
         .frame(width: 300)
@@ -196,7 +208,61 @@ private struct ContextPopover: View {
         } else if state.failedAt == figure.total {
             Text("The parts could not be counted.").font(.caption).foregroundStyle(.secondary)
         } else {
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Counting what fills the window").font(.caption).foregroundStyle(.secondary) }
+            ContextSkeleton()
+        }
+    }
+
+    /// The chat's MCP servers, each with its state in words and a button that reloads it. A chat with no process lists none.
+    @ViewBuilder private var mcpSection: some View {
+        if hasMcp(state.mcp), let mcp = state.mcp {
+            Divider()
+            Text("MCP servers").font(.headline)
+            if mcp.running {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(mcpRows(mcp.servers)) { row in server(row) }
+                }
+            } else {
+                Text("This chat is not running. Its servers load fresh when it next starts.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func server(_ row: McpRow) -> some View {
+        let words = state.problem?.name == row.name ? state.problem?.text : row.error
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: row.name).font(.callout)
+                    HStack(spacing: 5) {
+                        Circle().fill(Self.tint(row.tone)).frame(width: 7, height: 7)
+                        Text(row.state).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                if row.reloadable {
+                    Button { reload(row.name) } label: {
+                        if state.reloading == row.name {
+                            HStack(spacing: 4) { ProgressView().controlSize(.mini); Text("Reloading") }
+                        } else {
+                            Text("Reload")
+                        }
+                    }
+                    .buttonStyle(.bordered).controlSize(.small)
+                    .disabled(state.reloading != nil)
+                    .accessibilityLabel("Reload \(row.name)")
+                }
+            }
+            if let words { Text(verbatim: words).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private static func tint(_ tone: McpRow.Tone) -> Color {
+        switch tone {
+        case .ok: .green
+        case .wait: .orange
+        case .problem: .red
+        case .idle: .secondary
         }
     }
 
@@ -208,5 +274,29 @@ private struct ContextPopover: View {
             Text(row.share).font(.caption).foregroundStyle(.secondary).monospacedDigit().frame(width: 44, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Bars in place of the parts while they are counted, the page's nine at its widths, pulsing between full and half strength over two seconds.
+private struct ContextSkeleton: View {
+    private static let widths: [CGFloat] = [92, 74, 83, 58, 68, 46, 62, 80, 54]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(Self.widths.enumerated()), id: \.offset) { _, width in
+                GeometryReader { box in
+                    RoundedRectangle(cornerRadius: 4).fill(.quaternary).frame(width: box.size.width * width / 100)
+                }
+                .frame(height: 14)
+            }
+        }
+        .opacity(dim ? 0.5 : 1)
+        .animation(.easeInOut(duration: 1).repeatForever(autoreverses: true), value: dim)
+        .onAppear { dim = !reduceMotion }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Counting what fills the window")
+        .accessibilityIdentifier("context-skeleton")
     }
 }
