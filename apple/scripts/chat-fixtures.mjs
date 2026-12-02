@@ -212,6 +212,35 @@ function chats() {
       reply('o1', 'The release has three headline changes: faster startup, a quieter sidebar and the new composer.', 8),
     ] },
     ...approvalChats(),
+    ...noticeChats(),
+  };
+}
+
+// Chats that show a notice above the prompt box. `row` rides on the session list, `holds` and `blocked` on the status frame, and `error` and `ended`
+// are events on the stream, as the real server sends them.
+const BLOCKED = { reason: 'signed-out', account: { id: 'personal', name: 'Personal' }, from: 'session', fromName: '', pin: { kind: 'session', id: 'blocked' },
+  message: 'This session is pinned to Personal, which is signed out. Sign it in first.' };
+function noticeChats() {
+  return {
+    usage: { title: 'Rebuild the search index', row: { account: 'work', accountFrom: 'active' }, items: [
+      user('Rebuild the search index and check the totals.', 8),
+      reply('u1', 'I started the rebuild. It is about half way through.', 7),
+    ], error: { message: 'You have hit your usage limit. It resets at 5:00 pm.', usageOut: true } },
+    blocked: { title: 'Tidy the old branches', row: { account: 'personal', accountFrom: 'session', accountPin: 'personal', blocked: BLOCKED }, blocked: BLOCKED, items: [
+      user('Delete the branches that were merged last month.', 9),
+      reply('b1', 'I found 14 merged branches. I will delete them once the account is back.', 8),
+    ] },
+    spill: { title: 'Update the changelog', row: { account: 'personal', accountFrom: 'session', accountPin: 'work', accountOverflow: 'personal', accountSpill: 'work' }, items: [
+      user('Add the 4.2 changes to the changelog.', 6),
+      reply('p1', 'Done. The changelog lists the three headline changes under 4.2.', 5),
+    ] },
+    holds: { title: 'Review the open pull requests', items: [
+      user('Look at the open pull requests and say which are ready.', 10),
+      reply('h0', 'Two are ready to merge and one needs a rebase.', 9),
+    ], holds: [
+      { id: 'h1', from: 'Release notes', cause: 'mode-mismatch', at: NOW - 120_000 },
+      { id: 'h2', from: 'Release notes', cause: 'mode-mismatch', at: NOW - 60_000 },
+    ], ended: [{ id: 'h3', from: 'Build agent', state: 'dropped', outcome: 'dropped' }] },
   };
 }
 
@@ -287,7 +316,11 @@ function stream(chat, res, timers) {
   if (chat.noStatus) return;
   const effort = chat.effort ?? 'high';
   if (!chat.streaming) {
-    send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort, mode: 'manual', live: '', pending: chat.pending || [] });
+    send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort, mode: 'manual', live: '', pending: chat.pending || [],
+      ...(chat.holds && { holds: chat.holds }), ...(chat.blocked && { blocked: chat.blocked }) });
+    // These follow the status frame, which clears a notice.
+    for (const ended of chat.ended ?? []) send(res, 'hold-ended', ended);
+    if (chat.error) send(res, 'turn-end', { error: true, ...chat.error });
     return;
   }
   let at = 0;
@@ -411,10 +444,12 @@ export async function startChatStub({ decisions = false, more = false, composer 
   }
   const held = res => void setTimeout(() => { if (!res.destroyed) json(res, 200, {}); }, 45_000).unref();
   const streams = new Map();
-  const rows = Object.entries(all).map(([id, chat], i) => ({ id, title: chat.title, dot: null, state: 'idle', sortAt: Date.now() - i * 60_000 }));
+  const rows = Object.entries(all).map(([id, chat], i) => ({ id, title: chat.title, dot: null, state: 'idle', sortAt: Date.now() - i * 60_000, ...chat.row }));
   const timers = [];
   // What the app sent, for the checks: sends, stops, picker changes, uploads and new sessions.
-  const calls = { send: [], stop: [], pick: [], upload: [], created: [], approve: [] };
+  const calls = { send: [], stop: [], pick: [], upload: [], created: [], approve: [], use: [] };
+  // The banner that offers a switch of account is served only while a chat that ran out of usage has its stream open.
+  let outOfUsage = 0;
   const sends = calls.send;
   const requests = [];
   const server = http.createServer((req, res) => {
@@ -432,6 +467,19 @@ export async function startChatStub({ decisions = false, more = false, composer 
         return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       }
       if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true } });
+      if (url.pathname === '/api/banners') {
+        const to = { id: 'personal', name: 'Personal' };
+        return json(res, 200, outOfUsage > 0 ? { accounts: { out: { name: 'Work', text: 'Resets at 5:00 pm', at: NOW, to } } } : {});
+      }
+      const use = /^\/api\/accounts\/([^/]+)\/use$/.exec(url.pathname);
+      if (use && req.method === 'POST') {
+        // The real server switches the account and sends "Continue." to the chat that ran out, which then has no error left.
+        const sent = body();
+        calls.use.push({ account: use[1], ...sent });
+        const resumed = all[sent.continue];
+        if (resumed) { delete resumed.error; resumed.items.push(user('Continue.', 0.1), reply(`r${resumed.items.length}`, 'Picking up where I left off.', 0)); }
+        return json(res, 200, { autoSwitch: true, waiting: false, accounts: [] });
+      }
       if (url.pathname === '/api/uploads') {
         if (req.method === 'GET') return json(res, 200, composer === 'limits' ? { maxBytes: 1_048_576, maxFiles: 2 } : { maxBytes: 20_000_000, maxFiles: 5 });
         if (composer === 'uploadheld') return held(res);
@@ -500,6 +548,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
         return json(res, 200, page);
       }
       stream(chat, res, timers);
+      if (chat.error?.usageOut) { outOfUsage += 1; res.on('close', () => { outOfUsage -= 1; }); }
       if (decisions) {
         streams.set(m[1], (streams.get(m[1]) ?? new Set()).add(res));
         res.on('close', () => streams.get(m[1])?.delete(res));
