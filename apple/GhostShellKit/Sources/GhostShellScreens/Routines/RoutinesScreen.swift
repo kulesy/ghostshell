@@ -18,15 +18,9 @@ struct RoutinesScreen: View {
             if let routines = store.routines {
                 if routines.isEmpty { empty } else { list(routinesByTitle(routines)) }
             } else if let failure = store.failure {
-                ContentUnavailableView {
-                    Label("Could not load routines", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text("Could not load routines: \(failure)")
-                } actions: {
-                    Button("Try again") { Task { await store.refresh() } }.phoneTouch(boxed: true)
-                }
+                ListFailure(text: "Could not load routines: \(failure)") { Task { await store.refresh() } }
             } else {
-                ProgressView("Loading routines").frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingLine(text: "Loading routines")
             }
         }
         .pageHeader("Routines", button: store.features.routineEdits ? "New routine" : nil, perform: { model.navigator.show { RoutineFormScreen(id: nil) } })
@@ -51,10 +45,9 @@ struct RoutinesScreen: View {
         .task(id: store.routines?.count) {
             if let id = confirmFirst, !asked, let r = store.routine(id) { asked = true; deleting = r }
         }
-        .confirmationDialog("Delete “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { r in
+        .alert("Delete routine “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { r in
+            Button("Cancel", role: .cancel) {}
             Button("Delete routine", role: .destructive) { Task { await store.delete(r) } }
-            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
         } message: { r in
             Text(deleteDetail(r))
         }
@@ -65,7 +58,7 @@ struct RoutinesScreen: View {
                   ? "A routine runs a prompt on a schedule, such as weekdays at 07:30. GhostShell starts a session for each run."
                   : "Routines are listed here once they are in routines.json in the GhostShell folder.") {
             if store.features.routineEdits {
-                Button("New routine") { model.navigator.show { RoutineFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: GhostRadius.base))
+                Button("New routine") { model.navigator.show { RoutineFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
             }
         }
     }
@@ -115,8 +108,8 @@ private struct RoutineRow: View {
     }
 
     private var info: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 3.2) {
+            HStack(spacing: 9.6) {
                 Text(routine.title).font(.geist(16, weight: .semibold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
                 if routine.running { RunningMark() }
             }
@@ -135,11 +128,12 @@ private struct RoutineRow: View {
     }
 
     private var times: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 14.4) {
             Text(routine.enabled ? (routine.next.map { "Next \(fireTime($0))" } ?? "No upcoming run") : "Off")
             if let id = routine.lastSessionId, !id.isEmpty, routine.lastRunAt != nil {
-                Button { model.navigator.openSession(id) } label: { Text("Last run \(fireTime(routine.lastRunAt))").underline() }
-                    .buttonStyle(.plain).phoneField()
+                // The page links only the time.
+                Button { model.navigator.openSession(id) } label: { Text("Last run ") + Text(fireTime(routine.lastRunAt)).underline() }
+                    .buttonStyle(.plain)
             } else {
                 Text(routine.lastRunAt == nil ? "Never run" : "Last run \(fireTime(routine.lastRunAt))")
             }
@@ -148,18 +142,13 @@ private struct RoutineRow: View {
     }
 
     @ViewBuilder private var alerts: some View {
-        if let problem = routine.problem, !problem.isEmpty { alert(problem, Color.ghost.destructive) }
+        if let problem = routine.problem, !problem.isEmpty { RowAlert(text: problem) }
         if let retry = routine.retry, routine.enabled {
-            alert("\(retryWords(retry)). The last try said: \(routine.lastError ?? "no reason given")", Color.ghost.warningForeground)
+            RowAlert(text: "\(retryWords(retry)). The last try said: \(routine.lastError ?? "no reason given")", tint: Color.ghost.warningForeground)
         } else if let error = routine.lastError, !error.isEmpty {
-            alert("The last run did not start: \(error)", Color.ghost.warningForeground)
+            RowAlert(text: "The last run did not start: \(error)")
         }
-        if let skipped = routine.skipped { alert(skippedWords(skipped), Color.ghost.mutedForeground, icon: "forward.end") }
-    }
-
-    private func alert(_ text: String, _ tint: Color, icon: String = "exclamationmark.triangle.fill") -> some View {
-        Label(text, systemImage: icon)
-            .font(.geist(14)).foregroundStyle(tint).fixedSize(horizontal: false, vertical: true)
+        if let skipped = routine.skipped { Text(skippedWords(skipped)).ghostMuted(13).padding(.top, 2.4) }
     }
 
     private var controls: some View {
@@ -170,7 +159,7 @@ private struct RoutineRow: View {
             .toggleStyle(.switch).labelsHidden().compactOnMac().tint(Color.ghost.primary)
             Button("Run now") { busy = true; Task { await store.run(routine); busy = false } }
                 .disabled(routine.running || busy)
-                .buttonStyle(.ghost(.outline, size: .compact))
+                .buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
             if editable {
                 Menu {
                     RoutineMenu(routine: routine, withRun: false, askDelete: askDelete)
@@ -183,18 +172,19 @@ private struct RoutineRow: View {
     }
 }
 
-/// The small lamp beside a routine that is working now.
+/// The page's working lamp beside a routine that is running now, with its green word.
 struct RunningMark: View {
     var body: some View {
-        HStack(spacing: 4) {
-            Circle().fill(.green).frame(width: 7, height: 7)
-            Text("Running").font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 6.4) {
+            ChatLamp(state: "working")
+            Text("Running").font(.geist(12)).foregroundStyle(Color.ghost.successForeground)
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Run now, Pause or Resume, Edit and Delete, in the page's order. The list leaves out Run now and Pause, which it has as controls.
+/// Run now, Pause or Resume, Move to project, Edit and Delete, in the page's order, each with its icon. The list leaves out Run now, Pause and Move,
+/// which it has as controls or does not offer.
 struct RoutineMenu: View {
     @Environment(AppModel.self) private var model
     let routine: RoutineSummary
@@ -203,13 +193,32 @@ struct RoutineMenu: View {
 
     var body: some View {
         if withRun {
-            Button("Run now") { Task { await model.routines.run(routine) } }.disabled(routine.running)
-            Button(routine.enabled ? "Pause" : "Resume") { Task { await model.routines.setEnabled(routine, !routine.enabled) } }
+            Button("Run now", systemImage: "play.circle") { Task { await model.routines.run(routine) } }.disabled(routine.running)
+            Button(routine.enabled ? "Pause" : "Resume", systemImage: routine.enabled ? "pause" : "play") { Task { await model.routines.setEnabled(routine, !routine.enabled) } }
+            RoutineMoveMenu(routine: routine)
         }
         if model.routines.features.routineEdits {
-            Button("Edit") { model.navigator.show { RoutineFormScreen(id: routine.id) } }
-            Button("Delete", role: .destructive) {
+            Button("Edit", systemImage: "pencil") { model.navigator.show { RoutineFormScreen(id: routine.id) } }
+            Button("Delete", systemImage: "trash", role: .destructive) {
                 if let askDelete { askDelete() } else { model.navigator.show { RoutinesScreen(confirmDelete: routine.id) } }
+            }
+        }
+    }
+}
+
+/// The page's Move to project submenu on a routine's row in the sidebar. The place it is in is ticked and does nothing.
+private struct RoutineMoveMenu: View {
+    @Environment(AppModel.self) private var model
+    @Environment(OrganiseModel.self) private var organise: OrganiseModel?
+    let routine: RoutineSummary
+
+    var body: some View {
+        let places = routineMoveTargets(model.index, routine.id)
+        if let organise, !places.isEmpty {
+            Menu("Move to project", systemImage: "folder") {
+                ForEach(places) { place in
+                    Toggle(place.label, isOn: Binding(get: { place.current }, set: { _ in if !place.current { organise.move(routine: routine.id, titled: routine.title, to: place) } }))
+                }
             }
         }
     }
