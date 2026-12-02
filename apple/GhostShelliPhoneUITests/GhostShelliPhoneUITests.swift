@@ -126,14 +126,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frame.width, least, "\(name) is \(frame.width)pt wide", file: file, line: line)
     }
 
-    /// For a button the page draws at `drawn` points whose 44pt hit area lies outside its frame, so the frame is the drawn size and `isHittable` is the check.
-    private func assertOutset(_ element: XCUIElement, _ name: String, drawn: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
+    /// For a button whose touch area reaches past its frame, so the frame is the drawn size and `isHittable` is the check. A button the panel shows is hit-testable at once.
+    private func assertOutset(_ element: XCUIElement, _ name: String, drawn: CGSize, file: StaticString = #filePath, line: UInt = #line) {
         let frame = element.frame
-        XCTAssertGreaterThanOrEqual(min(frame.width, frame.height), drawn - 0.5, "\(name) is \(frame.width) by \(frame.height)pt", file: file, line: line)
-        let hittable = NSPredicate { object, _ in (object as? XCUIElement)?.isHittable == true }
-        let waited = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: hittable, object: element)], timeout: 5)
-        if waited != .completed { shot("outset-\(name)") }
-        XCTAssertEqual(waited, .completed, "\(name) is hittable: \(element.debugDescription)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.width, drawn.width - 0.5, "\(name) is \(frame.width) by \(frame.height)pt", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.height, drawn.height - 0.5, "\(name) is \(frame.width) by \(frame.height)pt", file: file, line: line)
+        if !element.isHittable { shot("outset-\(name)") }
+        XCTAssertTrue(element.isHittable, "\(name) is hittable: \(element.debugDescription)", file: file, line: line)
     }
 
     private func get(_ path: String, stub: String? = nil) async throws -> [[String: Any]] {
@@ -436,7 +435,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         for name in ["Send line", "Stop command"] {
             let element = app.buttons[name].firstMatch
             XCTAssertTrue(element.exists, "\(name) is in the terminal\n\(app.debugDescription)")
-            assertOutset(element, name, drawn: name == "Send line" ? 32 : 24)
+            assertOutset(element, name, drawn: name == "Send line" ? CGSize(width: 32, height: 32) : CGSize(width: 44, height: 24))
         }
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Stop command'")).count, 1, "Stop is on the run's block only")
         XCTAssertFalse(app.navigationBars.firstMatch.buttons["Back"].exists, "The panel's own head covers the chat's, so there is no Back")

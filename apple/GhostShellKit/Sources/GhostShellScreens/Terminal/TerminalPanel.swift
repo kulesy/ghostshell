@@ -183,7 +183,7 @@ struct TerminalRunBlock: View, Equatable {
             }
             .foregroundStyle(Color.ghost.mutedForeground)
             Text(run.command).foregroundStyle(Color.ghost.foreground).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 0.125 * rem) {
+            HStack(spacing: Self.toolGap) {
                 if live { tool("Stop command", "square") { Task { if let id = run.id { await store.stop(id) } } } }
                 if !run.output.isEmpty {
                     tool("Copy output", "square.on.square") {
@@ -199,13 +199,28 @@ struct TerminalRunBlock: View, Equatable {
             }
         }
         .font(.geistMono(0.8125 * rem))
-        .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: 0.25 * rem))
+        .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: Self.toolEdge))
     }
 
-    /// The page's icon-xs button, 1.5rem square; a phone hits it at 44pt without the head growing.
+    #if os(iOS)
+    private static let toolGap: CGFloat = 0
+    private static let toolEdge: CGFloat = 0
+    #else
+    private static let toolGap = 0.125 * GhostMetrics.current.rem
+    private static let toolEdge = 0.25 * GhostMetrics.current.rem
+    #endif
+
+    /// The page's icon-xs button, 1.5rem square. A phone gives each one a 44pt cell in the row and the head's own padding above and below, so no icon's
+    /// touch area is covered by its neighbour, the output or the block's edge.
     private func tool(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: 0.8 * rem)).phoneIconTouch(drawn: 1.5 * rem) }
-            .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).help(label).accessibilityLabel(label)
+        Button(action: action) {
+            #if os(iOS)
+            Image(systemName: symbol).font(.system(size: 0.8 * rem)).frame(width: 44, height: 2 * rem).contentShape(Rectangle()).padding(.vertical, -0.25 * rem)
+            #else
+            Image(systemName: symbol).font(.system(size: 0.8 * rem)).frame(width: 1.5 * rem, height: 1.5 * rem).contentShape(Rectangle())
+            #endif
+        }
+        .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).help(label).accessibilityLabel(label)
     }
 
     private func foot(_ styler: AnsiStyler) -> some View {
