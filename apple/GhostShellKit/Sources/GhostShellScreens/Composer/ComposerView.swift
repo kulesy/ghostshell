@@ -69,9 +69,13 @@ struct ComposerView: View {
             ComposerChips(model: model)
             field
             bangHint
-            ViewThatFits(in: .horizontal) {
-                footer(compact: false)
-                footer(compact: true)
+            // The ring sits outside the choice so it is built once and keeps its popover open.
+            HStack(spacing: 0) {
+                ViewThatFits(in: .horizontal) {
+                    footer(compact: false)
+                    footer(compact: true)
+                }
+                if let chat = model.chat { ContextMeter(sessionID: chat.sessionID) }
             }
         }
         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)

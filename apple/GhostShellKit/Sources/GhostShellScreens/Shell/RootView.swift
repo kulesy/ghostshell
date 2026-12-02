@@ -56,12 +56,6 @@ public struct RootView: View {
         }
         #if os(macOS)
         .toolbar(removing: .sidebarToggle)
-        #endif
-        #if os(iOS)
-        .toolbar {
-            if let id = model.navigator.selectedSessionID { ToolbarItem { ContextMeter(sessionID: id) } }
-        }
-        #else
         // NOTE: [25 Nov 2026] EK - A title bar with no items is 20pt shorter, so a chat would jump each time a file or a page put one there.
         .toolbar {
             if model.navigator.selectedSessionID != nil {

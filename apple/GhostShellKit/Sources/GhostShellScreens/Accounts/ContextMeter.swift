@@ -1,8 +1,8 @@
 import GhostShellKit
 import SwiftUI
 
-/// The ring that shows how full the chat's context window is, with the breakdown and the plan usage in a popover. It sits in the toolbar on the iPhone
-/// and at the right end of the composer's row on the Mac, as on the page.
+/// The ring that shows how full the chat's context window is, with the breakdown and the plan usage in a popover. It sits at the right end of the
+/// composer's bottom row, as on the page.
 public struct ContextMeter: View {
     let sessionID: String
 
@@ -20,12 +20,11 @@ private struct MeterBody: View {
     @State private var open = false
 
     #if os(macOS)
-    /// The page's icon-sm button, 2rem square, and a popover that opens above the box.
+    /// The page's icon-sm button, 2rem square.
     private static let side = 2 * GhostMetrics.current.rem
-    private static let edge = Edge.top
-    #else
-    private static let edge = Edge.bottom
     #endif
+    /// The popover opens above the box.
+    private static let edge = Edge.top
 
     /// What the chosen chat's row says, which is when its figure may have moved.
     private struct Trigger: Hashable {
@@ -59,13 +58,8 @@ private struct MeterBody: View {
                     .accessibilityLabel(r.label)
                     .popover(isPresented: $open, arrowEdge: Self.edge) { ContextPopover(figure: figure, readout: r, state: state, reload: reload) }
             } else {
-                #if os(macOS)
                 // The tasks below hang on this view, so it stays in the row and takes no room.
                 Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
-                #else
-                // NOTE: [8 Nov 2026] EK - An empty toolbar item may not come back once its figure loads, so the slot keeps its size.
-                Color.clear.frame(width: 16, height: 16).accessibilityHidden(true)
-                #endif
             }
         }
         .task(id: trigger) {
@@ -108,7 +102,7 @@ private struct MeterBody: View {
             .background(open ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
             .contentShape(Rectangle())
         #else
-        face
+        face.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         #endif
     }
 }
