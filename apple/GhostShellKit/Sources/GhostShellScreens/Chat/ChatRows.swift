@@ -87,9 +87,7 @@ struct UserMessageView: View {
             }
             if !body.isEmpty {
                 BubbleWidth() {
-                    Text(verbatim: body)
-                        .font(ChatStyle.body).lineSpacing(ChatStyle.lineSpacing)
-                        .textSelection(.enabled)
+                    bubbleText(body)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(ChatStyle.bubblePadding)
                         .background(ChatStyle.bubble, in: ChatStyle.bubbleShape)
@@ -100,6 +98,24 @@ struct UserMessageView: View {
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .contextMenu { Button("Copy") { ChatLinks.copy(message.text) }; ChatSlots.messageActions(item, model.chat) }
+    }
+
+    /// The bubble's words. On iPhone "Select text" swaps them for a view that can be selected from.
+    @ViewBuilder private func bubbleText(_ body: String) -> some View {
+        #if os(iOS)
+        let selection = MessageSelection.of(model.chat)
+        if selection.key == item.key {
+            SelectableMessage(text: SelectableText.plain(body), selection: selection)
+        } else {
+            plainText(body)
+        }
+        #else
+        plainText(body)
+        #endif
+    }
+
+    private func plainText(_ body: String) -> some View {
+        Text(verbatim: body).font(ChatStyle.body).lineSpacing(ChatStyle.lineSpacing).textSelection(.enabled)
     }
 }
 
@@ -184,12 +200,25 @@ struct AssistantMessageView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            MarkdownView(blocks: model.blocks(key: item.key, text: text), canRun: true)
-                .selectableMarkdown()
+            reply
             MessageTime(at: item.at)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contextMenu { Button("Copy") { ChatLinks.copy(text) }; ChatSlots.messageActions(item, model.chat) }
+    }
+
+    @ViewBuilder private var reply: some View {
+        let blocks = model.blocks(key: item.key, text: text)
+        #if os(iOS)
+        let selection = MessageSelection.of(model.chat)
+        if selection.key == item.key {
+            SelectableMessage(text: SelectableText.make(blocks), selection: selection)
+        } else {
+            MarkdownView(blocks: blocks, canRun: true).selectableMarkdown()
+        }
+        #else
+        MarkdownView(blocks: blocks, canRun: true).selectableMarkdown()
+        #endif
     }
 }
 

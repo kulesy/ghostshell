@@ -38,7 +38,7 @@ final class ComposerModel {
     var fresh = Fresh()
     /// The folder a new session starts in.
     var folder = ""
-    var text: String { didSet { if text != oldValue { store.setText(text, for: draftID) } } }
+    var text: String { didSet { if text != oldValue { store.setText(text, for: draftID); ping() } } }
     /// Where the caret is, or nil while text is selected.
     var caret: Int?
     var focused = false
@@ -50,6 +50,9 @@ final class ComposerModel {
     private(set) var settle = Settle()
     /// Counts up when something outside the box, such as Quote, wants the cursor back in it.
     private(set) var focusRequests = 0
+    /// Set by the host from the session list, because the box is in a group's own chat only as far as the list says.
+    var typingOffered = false
+    @ObservationIgnored private var lastPing: Date?
     private var dismissed: String?
     private var chosen: (query: String?, at: Int) = (nil, 0)
 
@@ -83,9 +86,9 @@ final class ComposerModel {
     var status: ChatStatus? { chat?.status }
     /// Working or waiting on the person, as the page counts it.
     var busy: Bool { status.map { $0.state == .working || $0.state == .waiting } ?? false }
-    var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !quotes.isEmpty }
+    var ready: Bool { bang.map { !$0.isEmpty } ?? (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !quotes.isEmpty) }
     /// While Claude works and the box is empty, Send is Stop.
-    var showsStop: Bool { busy && !ready }
+    var showsStop: Bool { busy && !ready && bang == nil }
     var canSend: Bool { ready && !preparing && !sending && (chat != nil || !folder.trimmingCharacters(in: .whitespaces).isEmpty) }
 
     // MARK: Settings
@@ -102,18 +105,22 @@ final class ComposerModel {
     private var listKey: String? { chat.map { "id:\($0.sessionID)" } ?? (folder.isEmpty ? nil : "cwd:\(folder)") }
     private var target: GhostShellClient.ListTarget? { chat.map { .session($0.sessionID) } ?? (folder.isEmpty ? nil : .folder(folder)) }
     var commands: [SlashCommand]? { store.commandLists[listKey ?? ""]?.list }
+    /// Why the last ask for the commands failed, or nil while it has not or the list is in.
+    private(set) var commandsError: String?
     /// What follows the `/` while the first word is being typed with the caret in it.
     var slashQuery: String? { caret.flatMap { SlashRules.typed(in: text, caret: $0)?.query } }
     var wantsCommands: Bool { text.hasPrefix("/") && focused }
     var matches: [SlashCommand] { slashQuery.flatMap { q in commands.map { SlashRules.matching($0, query: q) } } ?? [] }
-    var menuOpen: Bool { slashQuery != nil && focused && !composing && dismissed != slashQuery && !matches.isEmpty }
-    var highlighted: Int { menuOpen ? (chosen.query == slashQuery ? min(chosen.at, matches.count - 1) : 0) : -1 }
+    /// Open while the commands load or fail to, so the list can say so, as the page's does.
+    var menuOpen: Bool { slashQuery != nil && focused && !composing && dismissed != slashQuery && (commands == nil || !matches.isEmpty) }
+    var highlighted: Int { menuOpen && commands != nil ? (chosen.query == slashQuery ? min(chosen.at, matches.count - 1) : 0) : -1 }
     var hint: String { SlashRules.hint(for: commands, text: text) }
 
     func loadCommands() async {
         guard let key = listKey, let target else { return }
         if let held = store.commandLists[key], Date().timeIntervalSince(held.at) < 60 { return }
-        if let list = try? await client.commands(target) { store.store(commands: list, for: key) }
+        commandsError = nil
+        do { store.store(commands: try await client.commands(target), for: key) } catch { commandsError = error.localizedDescription }
     }
 
     func loadModels() async {
@@ -130,7 +137,7 @@ final class ComposerModel {
 
     /// True when the key was used by the list.
     func slashKey(_ key: SlashKey) -> Bool {
-        guard menuOpen else { return false }
+        guard menuOpen, commands != nil else { return false }
         switch key {
         case .up, .down:
             chosen = (slashQuery, max(0, min(highlighted + (key == .down ? 1 : -1), matches.count - 1)))
@@ -145,6 +152,41 @@ final class ComposerModel {
         if menuOpen { dismissed = slashQuery; return true }
         if chat != nil, busy { Task { await stop() }; return true }
         return false
+    }
+
+    // MARK: Command mode and the typing ping
+
+    /// Whether a leading `!` runs a command: the chat has a terminal. The Mac's box does not draw command mode yet.
+    var offersBang: Bool {
+        #if os(iOS)
+        chat?.terminalAvailable ?? false
+        #else
+        false
+        #endif
+    }
+    /// What follows the leading `!`, or nil when the box is not in command mode.
+    var bang: String? { TerminalRules.bangMode(text: text, terminal: offersBang, draft: chat == nil) }
+
+    /// Tells the server a group's chat has a person typing in it, no more often than the page does. The text a box opens with never gets here, because this runs on a change.
+    private func ping() {
+        guard typingOffered, let chat, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, GroupRules.pingDue(last: lastPing) else { return }
+        lastPing = Date()
+        let client = client
+        Task { try? await client.typing(sessionID: chat.sessionID) }
+    }
+
+    /// The command shows in the transcript at once, and the text comes back to be fixed if the server turns the command away.
+    private func run(_ command: String) async {
+        guard let chat else { return }
+        let typed = text
+        text = ""
+        let terminal = chat.terminal
+        terminal.start()
+        chat.scrollToEnd()
+        if let problem = await terminal.run(command, source: .bang) {
+            text = typed
+            notice = problem
+        }
     }
 
     // MARK: Attaching
@@ -168,6 +210,7 @@ final class ComposerModel {
 
     func send() async {
         guard canSend else { return }
+        if let command = bang { return await run(command) }
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let held = attachments
         let heldQuotes = quotes
