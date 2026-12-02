@@ -155,6 +155,8 @@ function linkedWith(starts) {
   };
   for (const id of new Set([...Object.keys(own.parents), ...fromChips.keys(), ...desk.links.keys()])) tie(id, linkOf(own, fromChips, desk, id));
   for (const [id, maker] of chips.startedBy()) tie(id, maker);
+  // A layout link of the chip session's own drops the chip's nestUnder from linkOf, so tie it from the records.
+  for (const c of chips.list()) if (c.status === 'started' && c.startedId) tie(c.startedId, c.nestUnder);
   const seen = new Set(starts);
   for (const id of seen) for (const next of near.get(id) ?? []) seen.add(next);
   return seen;

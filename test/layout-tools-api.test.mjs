@@ -1179,6 +1179,14 @@ test('a nest is refused when a session a chip started that is idle is under the 
   await refusedNest(toFamily.s, toFamily.token, 'top', 'u1', { session_id: 'x', parent: 'root' }, IDLE_REFUSAL);
 });
 
+test('a nest is refused when a chip session with its own layout link was started under a long-idle session, on the moved side and on the root side', async () => {
+  const chip = { ...chipOf('m', 'x'), nestUnder: 'old' };
+  for (const input of [{ session_id: 'x', parent: 'root' }, { session_id: 'root', parent: 'x' }]) {
+    const { s, token } = await access(idleSessions([{ id: 'm', title: 'Maker', ago: 6 }, { id: 'root', title: 'Root', ago: 6 }, { id: 'x', title: 'X', ago: 5 }]), { rest: { chips: [chip] }, layout: { parents: { x: null } } });
+    await refusedNest(s, token, 'top', 'u1', input, IDLE_REFUSAL);
+  }
+});
+
 test('a long-idle session that is linked to none of the nest\'s sessions, or is not linked at all, does not stop the nest', async () => {
   const sessions = idleSessions([{ id: 'loner', title: 'Loner', source: 'cli', ago: stale }, { id: 'away', title: 'Away', ago: 6 }, { id: 'root', title: 'Root', ago: 6 }, { id: 'x', title: 'X', ago: 5 }]);
   const { s, token } = await access(sessions, { layout: { parents: { old: 'away' } } });
@@ -1367,7 +1375,7 @@ async function checkIdleSeed(seed) {
   const world = worldOf(seed, 'idle');
   const alive = world.sessions.filter(r => world.ids.includes(r.id) && !r.archived && !(r.id in world.archivedNow)).map(r => r.id);
   const { s, token } = await worldServer(world);
-  const ties = [...Object.entries(world.parents).filter(([, up]) => up), ...world.chips.map(c => [c.startedId, c.sessionId])];
+  const ties = [...Object.entries(world.parents).filter(([, up]) => up), ...world.chips.flatMap(c => [[c.startedId, c.sessionId], [c.startedId, c.nestUnder]]).filter(([, up]) => up)];
   const groupOf = start => {
     const seen = new Set([start]);
     for (const id of seen) for (const [a, b] of ties) { if (a === id) seen.add(b); if (b === id) seen.add(a); }
