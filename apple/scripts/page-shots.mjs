@@ -175,7 +175,7 @@ const SETS = {
     const stub = await startChatStub({ decisions: journey });
     const fixtures = accountsFixture();
     const proxy = await startProxy(stub.address, {
-      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? {} : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/settings' ? { sendReach: 'family' } : undefined),
+      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/settings' ? { sendReach: 'family' } : undefined),
       patch: forList(FEATURES, journey),
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
@@ -546,6 +546,20 @@ const SCREENS = {
       await page.getByText(/^Its own project/).first().click();
       await page.getByText('Saved.').first().waitFor({ timeout: 15_000 });
     }, 'phone'],
+    // The notices above the prompt box, named after the iPhone run's shots.
+    ['chat-notice-usage', chatScreen('usage', 'You have hit your usage limit', async page => {
+      await page.getByRole('button', { name: 'Switch to Personal and continue' }).waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
+    ['chat-notice-blocked', chatScreen('blocked', 'which is signed out', async page => {
+      await page.getByRole('button', { name: 'Sign in to Personal' }).waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
+    ['chat-notice-spill', chatScreen('spill', 'Work is out of usage, so this session runs on Personal', () => sleep(500)), 'phone'],
+    ['chat-notice-holds', chatScreen('holds', 'are held', async page => {
+      await page.getByText('was not delivered').first().waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
   ],
   composer: [
     ['4-model-menu', chatScreen('composer', COMPOSER_WAIT, async page => { await openModels(page); await page.getByText('Enable fast mode').first().waitFor({ timeout: 15_000 }).catch(() => {}); })],
