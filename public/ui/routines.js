@@ -378,7 +378,7 @@ function RoutineForm({ id, ix, routines, error, refresh }) {
       <input class="input" id=${FIELD_IDS.heading} type="text" value=${form.heading} list=${`${FIELD_IDS.heading}-names`} onInput=${set('heading')} ...${aria(FIELD_IDS.heading, true, refused('heading'))} />
       <datalist id=${`${FIELD_IDS.heading}-names`}>${headingNames(routines?.routines).map(name => html`<option key=${name} value=${name}></option>`)}</datalist>
     <//>` : null}
-    <${Field} id=${FIELD_IDS.cron} label="Schedule" hint="Five fields: minute, hour, day of the month, month and day of the week, in this Mac's time. For example 30 7 * * 1-5." error=${cronError}>
+    <${Field} id=${FIELD_IDS.cron} label="Schedule" hint="Five fields: minute, hour, day of the month, month and day of the week, in the GhostShell server's time zone. For example 30 7 * * 1-5." error=${cronError}>
       <input class="input routine-mono" id=${FIELD_IDS.cron} type="text" value=${form.cron} placeholder="30 7 * * 1-5" autocomplete="off" autocapitalize="off" autocorrect=${false} spellcheck=${false} onInput=${set('cron')}
         ...${aria(FIELD_IDS.cron, true, cronError)} />
       <${SchedulePreview} cron=${cron} jitter=${jitter} preview=${preview} now=${now} />
