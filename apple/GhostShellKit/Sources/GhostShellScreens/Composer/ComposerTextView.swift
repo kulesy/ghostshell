@@ -268,8 +268,8 @@ struct ComposerTextView: UIViewRepresentable {
         view.model = model
         // The model's own value decides because `text` can be a keystroke behind.
         let current = model.text
-        if view.text != current {
-            // A model that was cleared mid-composition (Send) wins, so the old text is not committed back.
+        // Text typed through an input method is the box's until it commits, except a box cleared by Send, which must not get the old text back.
+        if view.text != current, view.markedTextRange == nil || current.isEmpty {
             view.unmarkText()
             view.text = current
             view.selectedRange = NSRange(location: (current as NSString).length, length: 0)
