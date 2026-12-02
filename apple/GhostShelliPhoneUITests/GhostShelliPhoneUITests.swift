@@ -273,6 +273,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         back(app)
         open(app, "Revenue by region", expecting: "Say the word and I will go further on any region.")
         assertThreadMargin(app, reply: "Say the word and I will go further on any region.")
+        // The widgets' web views paint after the thread, so the shot waits for both or the chart is blank.
+        XCTAssertTrue(app.buttons["Show Q4 by region"].firstMatch.waitForExistence(timeout: 20))
+        _ = app.staticTexts["Q4 revenue by region"].firstMatch.waitForExistence(timeout: 10)
         shot("margin-3-widgets")
         back(app)
         open(app, "Edit the upload helper", expecting: "I need your go-ahead before I go on.")
