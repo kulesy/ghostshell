@@ -10,8 +10,10 @@ public struct BannerStack: View {
     @State private var shown: CGFloat = 0
     @State private var atEnd = false
     private var presence = AccountsPresence.shared
+    private let limit: CGFloat
 
-    public init() {}
+    /// `limit` is the most height the phone's stack may take, so the list keeps its share. The Mac sizes the stack from its column.
+    public init(limit: CGFloat = .infinity) { self.limit = limit }
 
     private var cards: [BannerCard] {
         guard !state.absent, let banners = state.banners else { return [] }
@@ -39,8 +41,7 @@ public struct BannerStack: View {
                 .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, length * 0.5) }
                 #else
                 .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 1 } action: { _, end in atEnd = end }
-                // The header and footer rows are not in the column length, so they come off before the list's share does.
-                .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, bannerStackLimit(screen: length, chrome: 2 * GhostMetrics.current.target)) }
+                .frame(height: min(height, limit))
                 #endif
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
                 // The page fades the end of a long stack out and does not cut it with a rule. It goes once the stack is scrolled to its end.

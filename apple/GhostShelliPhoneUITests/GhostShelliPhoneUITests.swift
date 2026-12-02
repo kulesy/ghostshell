@@ -618,15 +618,16 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     func testTheBannerStackSitsAboveTheListAndScrolls() throws {
         let app = launch(stub: "banners")
-        signIn(app)
-        let update = row(app, "7 merged changes are waiting")
-        XCTAssertTrue(update.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(app.buttons["Sign in on the Mac"].exists, "The sign-in card is first in the stack\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Fix the flaky upload test"].exists, "The list keeps its share under the stack")
+        // The stack fills the middle of the screen, so sign-in waits on the list's first heading and never swipes the stack.
+        signIn(app, expecting: "Ungrouped")
+        XCTAssertTrue(app.buttons["Sign in on the Mac"].waitForExistence(timeout: 15), "The sign-in card is first in the stack\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["Ungrouped"].firstMatch.isHittable, "The list keeps its share under the stack\n\(app.debugDescription)")
         shot("12-banners")
-        // The stack scrolls inside itself, so the last card comes into view without the list moving.
-        update.swipeUp()
-        XCTAssertTrue(app.buttons["Dismiss"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        // The stack scrolls inside itself, so the last card comes into view and the list stays put.
+        let update = app.buttons["Update and restart"]
+        for _ in 0..<4 where !update.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        XCTAssertTrue(update.isHittable, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Ungrouped"].firstMatch.isHittable, "The list stays put while the stack scrolls\n\(app.debugDescription)")
         shot("12b-banners-scrolled")
     }
 
