@@ -198,6 +198,59 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("chat-empty")
     }
 
+    /// The page shows a turn that ran out of usage as a plain notice under the thread, with a button that switches account and sends "Continue.". The shots share the page's names.
+    func testAUsageLimitNoticeOffersTheSwitchAndContinues() async throws {
+        let app = launch()
+        signIn(app)
+        let notice = "You have hit your usage limit. It resets at 5:00 pm."
+        open(app, "Rebuild the search index", expecting: notice)
+        let button = app.buttons["Switch to Personal and continue"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "The notice offers the switch\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Dismiss"].exists, "The notice has no Dismiss button")
+        sleep(1)
+        shot("chat-notice-usage")
+        let before = try await calls("use").count
+        button.tap()
+        XCTAssertTrue(app.staticTexts[notice].firstMatch.waitForNonExistence(timeout: 20), "The notice goes once the switch is made\n\(app.debugDescription)")
+        let used = try await calls("use")
+        XCTAssertEqual(used.count, before + 1, "One switch is asked for")
+        let call = used.last as? [String: Any]
+        XCTAssertEqual(call?["account"] as? String, "personal")
+        XCTAssertEqual(call?["continue"] as? String, "usage", "The chat that ran out is the one told to continue")
+    }
+
+    func testABlockedChatSaysWhyAndOffersTheFix() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Tidy the old branches", expecting: "This session is pinned to Personal, which is signed out. Sign it in first.")
+        XCTAssertTrue(app.buttons["Sign in to Personal"].firstMatch.waitForExistence(timeout: 20), "The notice offers the sign in\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Change the pin"].firstMatch.exists, "The notice offers a new pin")
+        sleep(1)
+        shot("chat-notice-blocked")
+    }
+
+    func testAChatOnItsOverflowAccountSaysSo() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Update the changelog", expecting: "Work is out of usage, so this session runs on Personal until Work resets.")
+        sleep(1)
+        shot("chat-notice-spill")
+    }
+
+    func testHeldMessagesShowTheirCardsAndAnUndeliveredOneDismisses() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Review the open pull requests", expecting: "2 messages from Release notes are held")
+        let ended = app.staticTexts["Message from Build agent was not delivered"].firstMatch
+        XCTAssertTrue(ended.waitForExistence(timeout: 20), "A dropped hold stays as a card\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["Claude has seen none of it. The CLI gives GhostShell no way to approve a held message."].firstMatch.exists)
+        sleep(1)
+        shot("chat-notice-holds")
+        app.buttons["Dismiss"].firstMatch.tap()
+        XCTAssertTrue(ended.waitForNonExistence(timeout: 10), "Dismiss takes the undelivered card away")
+        XCTAssertTrue(app.staticTexts["2 messages from Release notes are held"].firstMatch.exists, "A held message has no Dismiss and stays")
+    }
+
     func testAWidgetButtonTapSendsOneMessage() async throws {
         let app = launch()
         signIn(app)
