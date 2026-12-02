@@ -89,7 +89,7 @@ struct UserMessageView: View {
                 BubbleWidth() {
                     Text(verbatim: body)
                         .font(ChatStyle.body).lineSpacing(ChatStyle.lineSpacing)
-                        .textSelection(.enabled)
+                        .selectableMarkdown()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(ChatStyle.bubblePadding)
                         .background(ChatStyle.bubble, in: ChatStyle.bubbleShape)
@@ -242,7 +242,7 @@ struct ThinkRow: View {
                 Text(verbatim: ChatText.preview(text)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             }
             if open {
-                MarkdownView(blocks: model.blocks(key: item.key, text: text), font: ChatStyle.thinkText)
+                MarkdownView(blocks: model.blocks(key: item.key, text: text), face: ChatStyle.bodyFace)
                     .foregroundStyle(ChatStyle.muted).textSelection(.enabled)
                     .railed(padding: 12)
                     .padding(.leading, ChatStyle.thinkIndent).padding(.trailing, 8).padding(.bottom, ChatStyle.thinkBottom)
@@ -383,7 +383,7 @@ struct ToolGroupView: View {
                 HStack(spacing: 6) {
                     if running { Spinner(size: .mini) }
                     Text(running ? ChatFold.step(group.rows, connectors: connectors) : summary.title)
-                        .fontWeight(.medium).lineLimit(1).truncationMode(.tail)
+                        .fontWeight(.medium).lineLimit(running ? 1 : nil).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } trail: {
@@ -402,6 +402,7 @@ struct ToolGroupView: View {
                 }
                 .font(ChatStyle.groupMeta)
                 .monospacedDigit()
+                .fixedSize(horizontal: true, vertical: false)
             }
             if open {
                 VStack(alignment: .leading, spacing: 2) {

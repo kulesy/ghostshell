@@ -185,6 +185,19 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("01b-sign-in-wrong")
     }
 
+    /// The page keeps a blank thread with the composer at the bottom, so the shot shares its name with the page's `chat-empty`.
+    func testAnEmptyChatKeepsItsComposer() throws {
+        let app = launch()
+        signIn(app)
+        let line = reveal(app, row(app, "A chat with nothing in it yet"))
+        clearOfTheBars(app, line)
+        line.tap()
+        XCTAssertTrue(message(app).waitForExistence(timeout: 20), "The empty chat shows its composer\n\(app.debugDescription)")
+        XCTAssertFalse(app.staticTexts["Nothing here yet"].exists, "No empty-state card sits in the thread")
+        sleep(1)
+        shot("chat-empty")
+    }
+
     func testAWidgetButtonTapSendsOneMessage() async throws {
         let app = launch()
         signIn(app)
