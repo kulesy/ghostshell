@@ -61,12 +61,21 @@ public struct AccountsScreen: View {
         Task { await state.act(key, client, call) }
     }
 
+    // The page's placeholder is the muted grey, and the phone's system grey is lighter.
+    private var namePrompt: Text {
+        #if os(iOS)
+        Text("Name, such as Work").foregroundStyle(Color.ghost.mutedForeground)
+        #else
+        Text("Name, such as Work")
+        #endif
+    }
+
     private func addForm(_ list: AccountList) -> some View {
         let clean = cleanName(name)
         return VStack(alignment: .leading, spacing: 6) {
             Text("Add an account").font(.geist(14, weight: .medium)).foregroundStyle(Color.ghost.foreground)
             HStack(spacing: 8) {
-                TextField("Name", text: $name, prompt: Text("Name, such as Work").foregroundStyle(Color.ghost.mutedForeground))
+                TextField("Name", text: $name, prompt: namePrompt)
                     .onChange(of: name) { _, text in if text.count > addNameLimit { name = String(text.prefix(addNameLimit)) } }
                     .onSubmit { add(clean, list) }
                     .ghostInput()
@@ -106,8 +115,8 @@ struct AccountRow: View {
                 HStack(alignment: .top, spacing: 8) { details; Spacer(minLength: 8); actions(waiting: waiting) }
                 VStack(alignment: .leading, spacing: 8) { details; actions(waiting: waiting) }
             }
-            if let out = account.out { Warning(text: outWords(out)) }
-            if !same.isEmpty { Warning(text: same) }
+            if let out = account.out { Warning(text: outWords(out), mac: macOr(true, false)) }
+            if !same.isEmpty { Warning(text: same, mac: macOr(true, false)) }
             if waiting { Text(waitingWords(account)).ghostMuted().fixedSize(horizontal: false, vertical: true) }
             if let words = state.refused[account.id] ?? (account.stage == .failed && !account.problem.isEmpty ? account.problem : nil) { Notice(text: words) }
             if !plan.isEmpty, let at = account.plan?.at {
