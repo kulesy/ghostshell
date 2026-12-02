@@ -1,5 +1,6 @@
 import XCTest
 @testable import GhostShellKit
+@testable import GhostShellScreens
 
 /// Answers every request from a closure and records what was asked. The token in these tests is fake.
 private final class ApprovalStub: URLProtocol, @unchecked Sendable {
@@ -103,6 +104,34 @@ final class ApprovalsTests: XCTestCase {
             }
         }
         XCTAssertTrue(ApprovalStub.requests().isEmpty)
+    }
+
+    // MARK: The model
+
+    @MainActor
+    private func decide(answering status: Int) async throws -> (ApprovalCardState, ChatContext) {
+        ApprovalStub.reset(status: status)
+        let chat = ChatContext(sessionID: "abc", client: await client())
+        chat.apply(status: ChatStatus(pending: [PendingApproval(requestID: "r1", tool: "Bash")]))
+        let model = ApprovalsModel()
+        model.decide(.allow, requestID: "r1", in: chat)
+        for _ in 0..<300 where ApprovalStub.requests().isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        // The decision's reply is handled a moment after the request is seen.
+        try await Task.sleep(for: .milliseconds(100))
+        return (model.state(for: "r1"), chat)
+    }
+
+    @MainActor
+    func testAResolvedDecisionKeepsTheCardBusyUntilTheStreamDropsIt() async throws {
+        let (state, chat) = try await decide(answering: 200)
+        XCTAssertTrue(state.busy)
+        XCTAssertEqual(chat.status?.pending.map(\.requestID), ["r1"])
+    }
+
+    @MainActor
+    func testAnAnsweredElsewhereDecisionTakesTheCardAtOnce() async throws {
+        let (_, chat) = try await decide(answering: 410)
+        XCTAssertEqual(chat.status?.pending.count, 0)
     }
 
     // MARK: Card parts

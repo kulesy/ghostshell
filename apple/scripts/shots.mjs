@@ -545,18 +545,30 @@ class App {
     // The chips' scroll area must be as tall as the picture chip, or the chip is on screen but squeezed to a strip (https://github.com/kulesy/ghostshell/issues/202).
     const picture = nodes.find(n => [n.desc, n.title].includes('Image screenshot.png'));
     const chipScroll = picture && nodes.filter(n => n.role === 'AXScrollArea' && picture.path.join().startsWith(`${n.path.join()},`)).at(-1);
-    // With a prompt stack up it must keep a card's top on screen and hold the first card's Allow and Deny. The card has no inner scroll, so at the smallest window the composer
-    // keeps its room and the stack scrolls to the buttons, which only have to be in the tree. Two cards can share a hover text, so the card is found by its place in the tree.
-    const stack = nodes.find(n => n.desc === 'Waiting for your answer');
-    const helped = stack ? nodes.filter(n => n.role === 'AXButton' && n.help && n.path.join().startsWith(`${stack.path.join()},`)) : [];
-    const card = helped.filter(n => n.path.slice(0, -1).join() === (helped[0] && helped[0].path.slice(0, -1).join()));
+    // With a prompt stack up it must show at least 150pt, and the first card's Allow and Deny (its first and last button, its siblings in the tree) must come whole into it
+    // by scrolling it. The card has no inner scroll, so at the smallest window the composer keeps its room. Two cards can share a hover text, so the card is found by its place in the tree.
+    const stackOf = list => {
+      const found = list.find(n => n.desc === 'Waiting for your answer');
+      const helped = found ? list.filter(n => n.role === 'AXButton' && n.help && n.path.join().startsWith(`${found.path.join()},`)) : [];
+      return { stack: found, card: helped.filter(n => n.path.slice(0, -1).join() === (helped[0] && helped[0].path.slice(0, -1).join())) };
+    };
+    const inStack = (n, stack) => inside(n) && n.pos[1] >= stack.pos[1] - 1 && n.pos[1] + n.size[1] <= stack.pos[1] + stack.size[1] + 1;
+    const reaches = ({ stack, card }) => !!card[0] && inStack(card[0], stack) && inStack(card.at(-1), stack);
+    const { stack } = stackOf(nodes);
     const parts = { box, 'a box tall enough to type in': box && box.size[1] >= 16 ? box : null, Send: button('Send'), Attach: button('Attach files'),
       Model: button('Model: '), Effort: button('Effort: '), Permissions: button('Permission mode: '), 'a chip': button('Remove screenshot.png'),
       'a whole picture chip': chipScroll && chipScroll.size[1] >= picture.size[1] - 1 ? picture : null };
     const gaps = Object.entries(parts).filter(([, node]) => !inside(node)).map(([name]) => name);
     if (stack) {
       if (!inside(stack) || stack.size[1] < 150) gaps.push('a stack tall enough to show a card');
-      for (const [name, node] of [['the card\'s Allow button', card[0]], ['the card\'s Deny button', card.at(-1)]]) if (!node) gaps.push(name);
+      let found = reaches(stackOf(nodes));
+      for (const at of [0.1, 0.2, 0.3, 0.4, 0.5]) {
+        if (found || !this.scrollPrompts(at)) break;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+        found = reaches(stackOf(this.tree()));
+      }
+      this.scrollPrompts(0);
+      if (!found) gaps.push('the card\'s Allow and Deny buttons, scrolled to');
     }
     return gaps;
   }

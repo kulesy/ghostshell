@@ -29,8 +29,7 @@ final class ApprovalsModel {
         states = states.filter { requestIDs.contains($0.key) }
     }
 
-    /// Sends one decision for the card of `requestID`. Once the server took it the card keeps its buttons off until the stream's `approval-resolved` (or a reconnect's fresh
-    /// status) drops it, as the page does. A 410 means the prompt is already gone, so the card goes at once. Any other failure frees the buttons and shows its reason.
+    /// The card stays until `approval-resolved`, as the page does. A 410 means the prompt is already gone, so the card goes at once.
     func decide(_ decision: ApprovalDecision, requestID: String, in chat: ChatContext) {
         let state = state(for: requestID)
         guard !state.busy else { return }
