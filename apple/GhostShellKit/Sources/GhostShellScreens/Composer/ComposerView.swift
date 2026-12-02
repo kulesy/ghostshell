@@ -24,7 +24,7 @@ struct ComposerView: View {
         .frame(maxWidth: .infinity)
         .background(Self.dock)
         .layoutPriority(1)
-        .task(id: model.wantsCommands) { if model.wantsCommands { await model.loadCommands() } }
+        .task(id: model.commandsAsk) { if model.commandsAsk != nil { await model.loadCommands() } }
         // The terminal knows the home folder, which the hint under a command names the folder with.
         .task(id: model.bang != nil) { if model.bang != nil { model.chat?.terminal.start() } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in

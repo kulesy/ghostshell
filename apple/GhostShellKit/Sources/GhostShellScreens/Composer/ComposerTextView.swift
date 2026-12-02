@@ -266,9 +266,11 @@ struct ComposerTextView: UIViewRepresentable {
         let coordinator = context.coordinator
         coordinator.model = model
         view.model = model
-        // Text typed through an input method is the box's until the method commits it, and the model's own value decides because `text` can be a keystroke behind.
+        // The model's own value decides because `text` can be a keystroke behind.
         let current = model.text
-        if view.text != current, view.markedTextRange == nil {
+        if view.text != current {
+            // A model that was cleared mid-composition (Send) wins, so the old text is not committed back.
+            view.unmarkText()
             view.text = current
             view.selectedRange = NSRange(location: (current as NSString).length, length: 0)
         }
@@ -341,7 +343,7 @@ final class ComposerUITextView: UITextView {
         if focusOnMount || handedOver { DispatchQueue.main.async { [weak self] in _ = self?.becomeFirstResponder() } }
     }
 
-    /// The clipboard's pictures and files, which are the items that carry no text or link.
+    /// The clipboard's pictures and files, which are the items that carry no text or link. Reads the items, so only a paste may call it: iOS asks "Allow Paste" on that read.
     private var attachable: [NSItemProvider] {
         UIPasteboard.general.itemProviders.filter { provider in
             let types = provider.registeredContentTypes
@@ -349,9 +351,10 @@ final class ComposerUITextView: UITextView {
         }
     }
 
-    // Paste is hidden for a clipboard with only a picture on it unless the box says it can take one.
+    // Paste is hidden for a clipboard with only a picture on it unless the box says it can take one. Only the detection calls are safe here, because they raise no "Allow Paste" prompt.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(UIResponder.paste(_:)), !attachable.isEmpty { return true }
+        let board = UIPasteboard.general
+        if action == #selector(UIResponder.paste(_:)), board.hasImages || board.contains(pasteboardTypes: [UTType.data.identifier]) { return true }
         return super.canPerformAction(action, withSender: sender)
     }
 

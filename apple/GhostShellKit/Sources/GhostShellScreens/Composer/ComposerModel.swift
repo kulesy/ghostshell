@@ -110,9 +110,11 @@ final class ComposerModel {
     /// What follows the `/` while the first word is being typed with the caret in it.
     var slashQuery: String? { caret.flatMap { SlashRules.typed(in: text, caret: $0)?.query } }
     var wantsCommands: Bool { text.hasPrefix("/") && focused }
+    /// The list to load now, so a change of folder re-asks as the page does. Nil while none is wanted or a New Session has no folder yet.
+    var commandsAsk: String? { wantsCommands ? listKey : nil }
     var matches: [SlashCommand] { slashQuery.flatMap { q in commands.map { SlashRules.matching($0, query: q) } } ?? [] }
-    /// Open while the commands load or fail to, so the list can say so, as the page's does.
-    var menuOpen: Bool { slashQuery != nil && focused && !composing && dismissed != slashQuery && (commands == nil || !matches.isEmpty) }
+    /// Open while the commands load or fail to, so the list can say so, as the page's does. Closed with no list to ask for, which would never load.
+    var menuOpen: Bool { listKey != nil && slashQuery != nil && focused && !composing && dismissed != slashQuery && (commands == nil || !matches.isEmpty) }
     var highlighted: Int { menuOpen && commands != nil ? (chosen.query == slashQuery ? min(chosen.at, matches.count - 1) : 0) : -1 }
     var hint: String { SlashRules.hint(for: commands, text: text) }
 
