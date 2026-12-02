@@ -82,5 +82,11 @@
   {"iphone": "organise-search-results", "page": "organise-find-results"},
   {"iphone": "organise-empty-list", "page": "organise-find-empty"},
   {"iphone": "organise-select-1-edit-mode", "page": "organise-select"},
-  {"iphone": "organise-select-2-two-chosen", "page": "organise-select-2-two-chosen"}
+  {"iphone": "organise-select-2-two-chosen", "page": "organise-select-2-two-chosen"},
+  {"iphone": "organise-select-3-actions", "page": "organise-select-3-actions"},
+  {"iphone": "organise-swipe-archive", "page": "organise-swipe-archive", "note": "A finger held partway across a row. The page slides the row off a green backdrop, and the iPhone holds it open on its Archive button"},
+  {"iphone": "organise-0-empty-list", "page": "list-empty"},
+  {"iphone": "organise-0-empty-project", "page": "list-empty-project"},
+  {"iphone": "organise-0-problem-line", "page": "list-problem"},
+  {"iphone": "new-session-3-group", "page": "new-session-3-group"}
 ]

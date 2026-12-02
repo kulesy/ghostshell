@@ -103,8 +103,11 @@ function boot(udid) {
 
 // The chat stub does not know the accounts, banners, passkeys or settings routes, and answers an approval with 404. This sits in front of it, answers those,
 // forwards the rest, and keeps what the tests need to read: the widget sends, the approval decisions and the settings posts.
-// `empty` serves no accounts and no passkeys, for the empty states.
-function startFixtures(stub, { empty = false } = {}) {
+// `empty` serves no accounts and no passkeys, for the empty states. `blank` serves a session list with nothing in it, which `/__project` gives an empty project and `/__problem` a problem line.
+function startFixtures(stub, { empty = false, blank = false } = {}) {
+  // `/__problem` turns the blank list's problem line on, so a test shoots the list with and without it.
+  let problem = false;
+  let project = false;
   const day = 86_400_000;
   const now = Date.now();
   const work = { id: 'work', name: 'Work' };
@@ -138,6 +141,9 @@ function startFixtures(stub, { empty = false } = {}) {
   const hostOf = req => (req.headers.host ?? '').replace(/:\d+$/, '');
   const server = http.createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://fixtures');
+    if (blank && pathname === '/__problem') return req.resume(), (problem = true, json(res, {}));
+    if (blank && pathname === '/__project') return req.resume(), (project = true, json(res, {}));
+    if (blank && pathname === '/api/sessions') return req.resume(), json(res, { station: 'stub', projects: project ? [{ id: 'empty', name: 'Empty' }] : [], pinned: [], routines: [], started: [], other: [], sections: [], groups: [], ungrouped: [], features: { sendReach: true }, ...(problem ? { problem: 'Could not read the Desktop list' } : {}) });
     if (pathname === '/__sends') return json(res, stub.sends);
     if (pathname === '/__calls') return json(res, stub.calls);
     if (pathname === '/__terminal') return json(res, stub.requests);
@@ -304,8 +310,11 @@ async function shoot() {
         // Fresh stubs for each run, because a chip started or a file saved in one run would change what the next one sees.
         const stubs = await startStubs();
         stubs.addresses.accountsempty = emptyFixtures.address;
+        // Fresh for each run too, because the project and the problem line a test turns on stay on.
+        const blankFixtures = await startFixtures(stub, { blank: true });
+        stubs.addresses.listempty = blankFixtures.address;
         const since = new Date().toLocaleString('sv-SE');
-        const r = await runTests({ udid, device, appearance, out, address: fixtures.address, only: option('--test'), stubs }).finally(() => stubs.stop());
+        const r = await runTests({ udid, device, appearance, out, address: fixtures.address, only: option('--test'), stubs }).finally(() => { stubs.stop(); blankFixtures.stop(); });
         console.log(r.ok ? `PASS: ${r.summary}` : `FAIL: ${r.summary}\n${r.failed.join('\n')}`);
         const sounds = soundsSince(udid, since);
         if (sounds.length) console.log(`FAIL: the app put a sound out\n${sounds.join('\n')}`);
