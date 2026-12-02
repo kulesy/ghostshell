@@ -9,11 +9,13 @@ public struct GhostButtonStyle: ButtonStyle {
     let size: Size
     let radius: CGFloat?
     let fills: Bool
+    let holdsLayout: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var colorScheme
 
-    public init(_ kind: Kind = .primary, size: Size = .regular, radius: CGFloat? = nil, fills: Bool = false) {
-        (self.kind, self.size, self.radius, self.fills) = (kind, size, radius, fills)
+    /// `holdsLayout` keeps an icon button at the page's 2rem square and lets a thumb hit the 44pt around it, for a row that cannot grow.
+    public init(_ kind: Kind = .primary, size: Size = .regular, radius: CGFloat? = nil, fills: Bool = false, holdsLayout: Bool = false) {
+        (self.kind, self.size, self.radius, self.fills, self.holdsLayout) = (kind, size, radius, fills, holdsLayout)
     }
 
     private static let rem = GhostMetrics.current.rem
@@ -62,15 +64,31 @@ public struct GhostButtonStyle: ButtonStyle {
             .overlay { if kind == .outline { shape.strokeBorder(Color.ghost.input, lineWidth: 1) } }
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
             #if os(iOS)
-            // Only an icon needs the wider touch area. A min width on a filling button lets a row overlap its neighbours.
-            .frame(minWidth: size == .icon ? 44 : nil, minHeight: 44)
-            #endif
+            .modifier(Touch(icon: size == .icon, drawn: holdsLayout && size == .icon ? 2 * Self.rem : nil))
+            #else
             .contentShape(Rectangle())
+            #endif
     }
 }
 
+#if os(iOS)
+/// Only an icon needs the wider touch area. A min width on a filling button lets a row overlap its neighbours.
+private struct Touch: ViewModifier {
+    let icon: Bool
+    let drawn: CGFloat?
+
+    func body(content: Content) -> some View {
+        if let drawn {
+            content.phoneIconTouch(drawn: drawn)
+        } else {
+            content.frame(minWidth: icon ? 44 : nil, minHeight: 44).contentShape(Rectangle())
+        }
+    }
+}
+#endif
+
 public extension ButtonStyle where Self == GhostButtonStyle {
-    static func ghost(_ kind: GhostButtonStyle.Kind = .primary, size: GhostButtonStyle.Size = .regular, radius: CGFloat? = nil, fills: Bool = false) -> GhostButtonStyle {
-        GhostButtonStyle(kind, size: size, radius: radius, fills: fills)
+    static func ghost(_ kind: GhostButtonStyle.Kind = .primary, size: GhostButtonStyle.Size = .regular, radius: CGFloat? = nil, fills: Bool = false, holdsLayout: Bool = false) -> GhostButtonStyle {
+        GhostButtonStyle(kind, size: size, radius: radius, fills: fills, holdsLayout: holdsLayout)
     }
 }

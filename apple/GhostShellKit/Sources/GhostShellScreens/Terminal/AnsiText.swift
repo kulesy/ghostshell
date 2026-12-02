@@ -43,7 +43,9 @@ struct AnsiStyler {
             var run = AttributedString(piece.text)
             let look = piece.look
             let bold = look.bold || piece.stream == "in"
-            run.font = bold ? ChatStyle.terminal.weight(.bold) : ChatStyle.terminal
+            var font = bold ? ChatStyle.terminal.weight(.bold) : ChatStyle.terminal
+            if look.italic { font = font.italic() }
+            run.font = font
             if let fg = look.fg { run.foregroundColor = text(fg) }
             else if look.inverseFg { run.foregroundColor = Color(white: scheme == .dark ? 0.05 : 0.95) }
             else if piece.stream == "err" { run.foregroundColor = color(1) }

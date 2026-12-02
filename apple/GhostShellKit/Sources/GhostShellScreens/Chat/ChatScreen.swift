@@ -133,21 +133,22 @@ private struct ChatLayout: View {
         .toolbar { ToolbarItemGroup { ChatSlots.fileToolbar(chat); ChatSlots.terminalToolbar(chat) } }
         #endif
         #if os(iOS)
-        // NOTE: [9 Nov 2026] EK - A phone has no room beside the thread, so the file panel and the terminal fill the screen and Back returns to the chat. They are not
+        // NOTE: [9 Nov 2026] EK - A phone has no room beside the thread, so the file panel and the terminal fill the screen and their close buttons return to the chat. They are not
         // navigationDestinations, because the split's compact column has no stack of its own, and a stack added there made Back pop the whole chat to the list.
-        .overlay { if chat.terminalOpen { ChatSlots.terminal(chat).background(.background).accessibilityAddTraits(.isModal) } }
-        .overlay { if chat.filePanelOpen { ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal) } }
-        .overlay(alignment: .bottom) { ChatSlots.toast(chat) }
-        // The page's file panel has its own strip with a close button and no session header, so the bar goes while a file is open.
-        .toolbar(chat.filePanelOpen ? .hidden : .automatic, for: .navigationBar)
-        .navigationBarBackButtonHidden(chat.filePanelOpen || chat.terminalOpen)
-        .toolbar {
+        // The terminal and the file panel each draw the page's own panel head over the chat's header, so the bar goes while either is open. The visibility
+        // sits on each overlay, because on the chat itself it cost a widget's long press its Copy callout.
+        .overlay {
             if chat.terminalOpen {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { chat.terminalOpen = false } label: { HStack(spacing: 4) { Image(systemName: "chevron.left").fontWeight(.semibold); Text("Back") }.phoneIconTouch() }
-                }
+                ChatSlots.terminal(chat).background(.background).accessibilityAddTraits(.isModal).toolbar(.hidden, for: .navigationBar)
             }
         }
+        .overlay {
+            if chat.filePanelOpen {
+                ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal).toolbar(.hidden, for: .navigationBar)
+            }
+        }
+        .overlay(alignment: .bottom) { ChatSlots.toast(chat) }
+        .navigationBarBackButtonHidden(chat.filePanelOpen || chat.terminalOpen)
         // The composer under the terminal would keep the keyboard.
         .onChange(of: chat.terminalOpen) { _, open in if open { dismissKeyboard() } }
         #else

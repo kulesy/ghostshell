@@ -2165,7 +2165,7 @@ async function terminalFlow(bundle, appearance) {
     app.resize(DEFAULT_SIZE);
     await sleep(1200);
     // At this size the panel covers the chat, so a pointer user closes it to reach a block's Run button, and Run opens it again.
-    check(app.press('Close terminal'), 'the panel has a Close button');
+    check(app.press('Close panel'), 'the panel has a Close button');
     check(await until('run button', () => { app.scrollThread(0); return app.hasButton('Run in terminal'); }, 10) && app.press('Run in terminal'), 'a block can be run');
     check(await until('ran', () => called('run', body => body.source === 'block' && body.command === 'npm test -- upload'), 10), 'the Run button sends the block as a block run');
     await sleep(1200);
@@ -2189,7 +2189,7 @@ async function terminalFlow(bundle, appearance) {
     await app.both('term-after-stop');
 
     // The file panel covers the whole chat pane and its modal hides the chat's own buttons, so a file is opened with the terminal closed, closed from the toolbar, and the terminal is opened again.
-    check(app.press('Close terminal'), 'the panel is closed to reach the reply');
+    check(app.press('Close panel'), 'the panel is closed to reach the reply');
     check(await until('file link', () => { app.scrollThread(0); return app.clickLink('NOTES.md'); }, 10), 'the reply has a file link');
     check(await until('file', () => app.hasText('Run the upload test, then the build.'), 15), 'the file opens in its panel');
     await sleep(1200);
