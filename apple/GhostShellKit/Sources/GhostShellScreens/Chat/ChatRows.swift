@@ -319,7 +319,7 @@ struct ToolRowView: View {
     }
 }
 
-/// A tool call that stands alone, such as a question, a chip, a chapter heading or a widget.
+/// A tool call that stands alone, such as a question, a chip, a chapter heading, a widget or a form.
 private struct ToolItemView: View {
     @Environment(ChatModel.self) private var model
     let item: ChatItem
@@ -339,6 +339,8 @@ private struct ToolItemView: View {
             .accessibilityAddTraits(.isHeader)
         } else if ChatFold.isWidget(call) {
             ChatSlots.widget(call, model.chat)
+        } else if ChatFold.isForm(call) {
+            FormItemView(call: call, chat: model.chat) { ToolRowView(call: call, open: opened.contains(call.id), connectors: connectors) }
         } else if call.name.hasSuffix("__dismiss_task") {
             EmptyView()
         } else {
