@@ -213,6 +213,56 @@ function chats() {
     ] },
     ...approvalChats(),
     ...noticeChats(),
+    ...subagentChats(),
+    ...formChats(),
+  };
+}
+
+// A chat that has had three helpers: one running, one done with a reply and one that failed. The list is sent on the stream, as the real server sends it,
+// and each helper's steps and reply answer the detail route.
+const helperAt = seconds => NOW - seconds * 1000;
+const HELPERS = () => [
+  { id: 'ag-run', type: 'Explore', description: 'Compare the changelog with the release notes', model: 'claude-haiku-5-5', state: 'running', startedAt: Date.now() - 95_000, ms: 95_000, action: 'Reading docs/release-notes.md' },
+  { id: 'ag-done', type: 'general-purpose', description: 'List the files the release touches', model: 'claude-sonnet-5-5', state: 'done', startedAt: NOW - 600_000, endedAt: NOW - 540_000, ms: 60_000, action: 'Listed 12 files' },
+  { id: 'ag-fail', type: 'Explore', description: 'Check that every link in the docs still works', model: 'claude-haiku-5-5', state: 'failed', startedAt: NOW - 400_000, endedAt: NOW - 396_000, ms: 4_000, action: 'API error: the request timed out' },
+];
+const HELPER_DETAIL = {
+  'ag-run': { reply: '', steps: [
+    { kind: 'tool', label: 'Read CHANGELOG.md', at: helperAt(80) },
+    { kind: 'tool', label: 'Grep "Fixed" in docs', at: helperAt(60) },
+    { kind: 'text', label: 'The changelog lists three changes under 4.2.', at: helperAt(40) },
+    { kind: 'tool', label: 'Read docs/release-notes.md', at: helperAt(15) },
+  ] },
+  'ag-done': { reply: 'Twelve files change in this release:\n\n- `server.mjs`\n- `lib/forms.mjs`\n- ten more under `public/ui/`\n\nNone of them is generated.', steps: [
+    { kind: 'tool', label: 'Glob public/ui/*.js', at: helperAt(590) },
+    { kind: 'text', label: 'Twelve files match.', at: helperAt(545) },
+  ] },
+  'ag-fail': { reply: '', steps: [{ kind: 'tool', label: 'Fetch https://example.com/docs', at: helperAt(398) }] },
+};
+function subagentChats() {
+  return {
+    subagents: { title: 'Check the release steps', helpers: true, items: [
+      user('Check the release steps against the changelog and the docs.', 14),
+      ...tool('ag1', 'Agent', 'Compare the changelog with the release notes', { description: 'Compare the changelog with the release notes', subagent_type: 'Explore', prompt: 'Read both and list what differs.' }, 'Started.'),
+      reply('sa1', 'I started three helpers. One is still running.', 12),
+    ] },
+  };
+}
+
+// A chat that shows a form. The record rides on the forms route, as the server stores it, and a send that carries the form settles it.
+const FORM = { title: 'Plan the rollout', questions: [
+  { type: 'choice', question: 'Which environment goes first?', options: [{ label: 'Staging', description: 'Safe to break, mirrors production.' }, { label: 'Production' }] },
+  { type: 'text', question: 'Who should be told when it ships?', placeholder: 'A name or a team' },
+  { type: 'date', question: 'When should it go out?', min: '2026-01-01' },
+  { type: 'slider', question: 'How many pods should run?', min: 1, max: 10, step: 1, start: 3, unit: 'pods' },
+] };
+function formChats() {
+  return {
+    form: { title: 'Plan the rollout of 4.2', forms: [{ toolUseId: 'fm1', sessionId: 'form', ...FORM, status: 'open' }], items: [
+      user('Help me plan the rollout of 4.2.', 9),
+      reply('f0', 'I have four questions before I can write the plan.', 8.5),
+      ...tool('fm1', 'mcp__capcom__show_form', FORM.title, { title: FORM.title, questions: FORM.questions }, 'Form shown. The answers come as the next message.'),
+    ] },
   };
 }
 
@@ -515,6 +565,13 @@ export async function startChatStub({ decisions = false, more = false, composer 
         rows.unshift({ id, title: all[id].title, dot: null, state: 'idle', sortAt: Date.now() });
         return json(res, 200, { id });
       }
+      const forms = /^\/api\/sessions\/([^/]+)\/forms$/.exec(url.pathname);
+      if (forms && req.method === 'GET' && all[forms[1]]) return json(res, 200, { forms: all[forms[1]].forms ?? [] });
+      const helper = /^\/api\/sessions\/([^/]+)\/subagents\/([\w-]+)$/.exec(url.pathname);
+      if (helper && req.method === 'GET' && all[helper[1]]?.helpers) {
+        const found = HELPERS().find(h => h.id === helper[2]);
+        return found ? json(res, 200, { ...found, ...HELPER_DETAIL[found.id] }) : json(res, 404, { error: 'No such subagent.' });
+      }
       const m = new RegExp(`^/api/sessions/([^/]+)/(messages|events|send|stop|mode|model|effort|fast${decisions ? '|approve' : ''})$`).exec(url.pathname);
       const chat = m && all[m[1]];
       if (!chat) return void res.writeHead(404).end('{}');
@@ -522,9 +579,14 @@ export async function startChatStub({ decisions = false, more = false, composer 
         const sent = body();
         calls.send.push({ id: m[1], ...sent });
         if (/reject/.test(sent.text || '')) return json(res, 400, { error: 'That message is too long for this session.' });
+        // As the server does: a form is claimed once, a second claim is a 409 that carries the settled record, and the send answers with the record.
+        const record = sent.form && chat.forms?.find(f => f.toolUseId === sent.form.id);
+        if (sent.form && !record) return json(res, 404, { error: 'No form with that id in this chat.' });
+        if (record && record.status !== 'open') return json(res, 409, { error: `That form was already ${record.status}.`, form: record });
+        if (record) record.status = sent.form.skipped ? 'skipped' : 'answered';
         chat.items.push(user(sent.text || '(attachments)', 0.1), reply(`r${chat.items.length}`, 'Got it.', 0));
         for (const open of decisions ? streams.get(m[1]) ?? [] : []) send(open, 'turn-end', {});
-        return json(res, 200, idleStatus());
+        return json(res, 200, { ...idleStatus(), ...(record && { form: record }) });
       }
       if (m[2] === 'stop') { calls.stop.push(m[1]); return json(res, 200, idleStatus()); }
       if (m[2] === 'approve') {
@@ -553,6 +615,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
         streams.set(m[1], (streams.get(m[1]) ?? new Set()).add(res));
         res.on('close', () => streams.get(m[1])?.delete(res));
       }
+      if (chat.helpers) send(res, 'subagents', { agents: HELPERS() });
       if (m[1] === 'rich') {
         send(res, 'subagents', { agents: [
           { id: 'a1', type: 'Explore', description: 'Look for other races', state: 'done', startedAt: NOW - 600_000, endedAt: NOW - 540_000, ms: 60_000 },
