@@ -18,6 +18,7 @@ struct SidebarHeader: View {
         @Bindable var state = state
         VStack(spacing: 0) {
             SidebarTopBar(searching: $searching)
+            #if os(macOS)
             if searching {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Color.ghost.sidebarMuted).accessibilityHidden(true)
@@ -42,6 +43,7 @@ struct SidebarHeader: View {
                 .padding(.bottom, 6)
                 .onAppear { focused = true }
             }
+            #endif
             if let problem = model.index?.problem {
                 // The page's .problem: 14px text on a 1.5 line, 0.6rem by 0.75rem inside, 0.5rem out at the sides and below.
                 Text("\(problem).")
@@ -110,7 +112,14 @@ struct SidebarTopBar: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .accessibilityLabel("New")
-            Button { if searching { state.query = "" }; searching.toggle() } label: {
+            Button {
+                #if os(iOS)
+                state.searchOpen = true
+                #else
+                if searching { state.query = "" }
+                searching.toggle()
+                #endif
+            } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }
             .buttonStyle(.borderless)

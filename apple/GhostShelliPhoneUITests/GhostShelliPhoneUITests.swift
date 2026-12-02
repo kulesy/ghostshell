@@ -1505,16 +1505,22 @@ final class GhostShelliPhoneUITests: XCTestCase {
         search.tap()
         let box = app.textFields["Search"]
         XCTAssertTrue(box.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Recents"].waitForExistence(timeout: 5), "An empty search shows the recents\n\(app.debugDescription)")
         shot("organise-search-open")
-        box.typeText("migration")
-        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Write the migration guide'")).firstMatch
+        box.typeText("release")
+        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Plan the release notes'")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search finds the row\n\(app.debugDescription)")
         shot("organise-search-results")
-        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "migration".count) + "zzzz-no-match")
-        XCTAssertTrue(app.staticTexts["Nothing matches that search."].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Clear search"].tap()
+        app.buttons["Groups"].tap()
+        XCTAssertTrue(app.staticTexts["Groups"].waitForExistence(timeout: 5), "A chip narrows the search to its sections\n\(app.debugDescription)")
+        app.buttons["All"].tap()
+        box.typeText("zzzz-no-match")
+        XCTAssertTrue(app.staticTexts["Nothing matches."].waitForExistence(timeout: 5), app.debugDescription)
         shot("organise-empty-list")
-        app.buttons["Close search"].tap()
-        XCTAssertTrue(box.waitForNonExistence(timeout: 5), "Close hides the field")
+        // The backdrop is the dismiss control, so a tap on its top edge lands outside the card.
+        app.buttons["Close search"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        XCTAssertTrue(box.waitForNonExistence(timeout: 5), "Close hides the dialog")
     }
 
     func testNewSessionInTheOpenProjectsFirstGroupShowsTheStartChip() async throws {
