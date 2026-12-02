@@ -248,7 +248,15 @@ final class RoutineRulesTests: XCTestCase {
         let ix = try index(#"{"routines":[{"name":"deploy","title":"Deploy","latest":{"id":"d2","routine":"deploy"},"earlier":[{"id":"d1","routine":"deploy"}]},{"name":"bare","latest":{"id":"b1","routine":"bare"},"earlier":[]}]}"#)
         XCTAssertEqual(titledRoutine(ix, "d2")?.name, "deploy")
         XCTAssertNil(titledRoutine(ix, "d1"), "an earlier run is a session of its own")
-        XCTAssertNil(titledRoutine(ix, "b1"), "no title from the server, so the run is renamed instead")
+        XCTAssertNil(titledRoutine(ix, "b1"), "no title from the server, so the run itself is what gets renamed")
         XCTAssertNil(titledRoutine(nil, "d2"))
+    }
+
+    func testOnlyAnEarlierRunIsLeftWithoutRename() throws {
+        let ix = try index(#"{"routines":[{"name":"deploy","title":"Deploy","latest":{"id":"d2","routine":"deploy"},"earlier":[{"id":"d1","routine":"deploy"}]},{"name":"bare","latest":{"id":"b1","routine":"bare"},"earlier":[]}]}"#)
+        XCTAssertTrue(isEarlierRun(ix, "d1"))
+        XCTAssertFalse(isEarlierRun(ix, "d2"))
+        XCTAssertFalse(isEarlierRun(ix, "b1"), "an untitled routine's latest run is renamed like any session")
+        XCTAssertFalse(isEarlierRun(nil, "d1"))
     }
 }

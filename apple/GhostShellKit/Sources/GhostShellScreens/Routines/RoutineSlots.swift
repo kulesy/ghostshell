@@ -1,7 +1,6 @@
 import GhostShellKit
 import SwiftUI
 
-/// The page's Manage icon in the Routines and Scheduled headings, which opens the screen for them.
 struct RoutineHeadingTool: View {
     @Environment(AppModel.self) private var model
     let heading: SidebarHeading
@@ -27,7 +26,6 @@ struct RoutineHeadingTool: View {
     }
 }
 
-/// Run now, Pause or Resume, Edit and Delete, then a divider, for the latest run of a routine that routines.json holds.
 struct RoutineRowMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(OrganiseModel.self) private var organise: OrganiseModel?
@@ -48,7 +46,7 @@ struct ScheduledSection: View {
     @Environment(SidebarState.self) private var state
     private let id = "scheduled"
 
-    /// True when the section is drawn at the top of Home, which gives the Routines heading under it the page's rule.
+    /// Home draws the Routines heading with the page's rule when this section sits above it.
     static func isShown(_ model: AppModel, project: String?) -> Bool {
         guard let index = model.index, SidebarOutline.view(project, in: index) == nil else { return false }
         return model.routines.features.scheduled && !inSidebar(model.routines.scheduled ?? []).isEmpty
@@ -123,7 +121,7 @@ struct IdleRoutineRow: View {
     }
 }
 
-/// The page's more button at the end of a quiet row. A phone has no hover, so it shows on every row.
+/// A phone has no hover, so the more button shows on every row.
 private struct QuietRowMore<Items: View>: View {
     let name: String
     @ViewBuilder let items: () -> Items

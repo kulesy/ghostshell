@@ -78,8 +78,7 @@ private struct ScheduledFields: View {
             FormField(label: "Folder", hint: "The full path of the folder the session starts in.", message: problems["cwd"]) {
                 TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
             }
-            // The page's auto-fit grid of 11rem columns with a 1rem gap.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 176), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
+            FieldGrid {
                 FormField(label: "Model", message: problems["model"]) {
                     ChoicePicker(label: "Model", value: $draft.model, choices: modelChoices(current: was?.model)).focused($focus, equals: .model)
                 }
@@ -106,10 +105,11 @@ private struct ScheduledFields: View {
         .noteBar()
         .task {
             // The server's own home is its first folder, which a phone has no other way to know.
-            if was == nil, draft.cwd.isEmpty, let home = try? await model.client?.folders().first { draft.cwd = home }
+            guard was == nil, let home = try? await model.client?.folders().first else { return }
+            if draft.cwd.isEmpty { draft.cwd = home }
         }
         .alert("Delete scheduled session “\(was?.title ?? draft.title)”?", isPresented: $deleting) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Delete scheduled session", role: .destructive) { Task { if let was, await store.delete(was) { leave() } } }
         } message: {
             Text(was.map { deleteDetail($0) } ?? "")

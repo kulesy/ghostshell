@@ -133,8 +133,7 @@ private struct RoutineFields: View {
             FormField(label: "Folder", hint: "The full path of the folder each run starts in.", message: problems["cwd"]) {
                 TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
             }
-            // The page's auto-fit grid of 11rem columns with a 1rem gap.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 176), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
+            FieldGrid {
                 FormField(label: "Model", message: problems["model"]) {
                     ChoicePicker(label: "Model", value: $draft.model, choices: modelChoices(current: baseline?.routine.model)).focused($focus, equals: .model)
                 }
@@ -167,7 +166,7 @@ private struct RoutineFields: View {
         .task(id: PreviewKey(cron: draft.cron, jitter: draft.jitterSeconds)) { await refreshPreview() }
         .task { await loadPickers() }
         .alert("Delete routine “\(baseline?.routine.title ?? draft.title)”?", isPresented: $deleting) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Delete routine", role: .destructive) { Task { await delete() } }
         } message: {
             Text(baseline.map { deleteDetail($0.routine) } ?? "")
@@ -254,7 +253,7 @@ private struct RoutineFields: View {
     private func loadPickers() async {
         guard let client = model.client else { return }
         // The server's own home is its first folder, which a phone has no other way to know.
-        if adding, draft.cwd.isEmpty, let home = try? await client.folders().first { draft.cwd = home }
+        if adding, let home = try? await client.folders().first, draft.cwd.isEmpty { draft.cwd = home }
         if store.features.accountPins { accounts = (try? await client.accounts())?.accounts ?? [] }
     }
 

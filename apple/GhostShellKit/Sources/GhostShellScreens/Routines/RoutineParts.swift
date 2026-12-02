@@ -1,8 +1,6 @@
 import GhostShellKit
 import SwiftUI
 
-/// The page's toast for a write: a card at the foot of the screen with a warning icon for a problem and an Open button for a start. It goes after
-/// a few seconds, and a swipe right or down takes it away.
 struct NoteBar: View {
     @Environment(AppModel.self) private var model
     /// The sidebar keeps its own note, so a move made there does not show again over a routine screen beside it.
@@ -53,7 +51,6 @@ extension View {
     func noteBar(onSidebar: Bool = false) -> some View { overlay(alignment: macOr(.bottomTrailing, .bottom)) { NoteBar(onSidebar: onSidebar) } }
 }
 
-/// The page's quiet line while a list or form loads, at the top of the pane.
 struct LoadingLine: View {
     let text: String
 
@@ -62,7 +59,6 @@ struct LoadingLine: View {
     }
 }
 
-/// A list or form that did not load, as the page draws it: the sentence in red and an outline button under it, between two rules on a list.
 struct ListFailure: View {
     let text: String
     var button = "Try again"
@@ -87,7 +83,6 @@ struct ListFailure: View {
     }
 }
 
-/// The page's alert line under a row: an outline triangle and 13pt text, in red or in amber for a retry.
 struct RowAlert: View {
     let text: String
     var tint = Color.ghost.destructive
@@ -121,7 +116,6 @@ struct FormField<Control: View>: View {
     }
 }
 
-/// The server's sentence for a field, in red under it.
 struct FieldMessage: View {
     let text: String
 
@@ -130,8 +124,7 @@ struct FieldMessage: View {
     }
 }
 
-/// The Group box: plain text, with the names used before offered the way the page's datalist offers them. The Mac suggests as the person types. A phone
-/// has a menu beside the box instead, because SwiftUI's typing suggestions are macOS only.
+/// A phone has a menu beside the box instead of typing suggestions, because SwiftUI's are macOS only.
 struct SuggestField<Tag: Hashable>: View {
     let label: String
     @Binding var text: String
@@ -207,10 +200,18 @@ struct ChoicePicker: View {
 /// The page's note under the three selects.
 let defaultFollowsNote = "Default follows Claude Desktop's settings for the folder."
 
-/// The page's corner for a button at phone width: `--radius-md` of 0.4375rem less 2px. The Mac's bevel ignores it.
+/// `--radius-md` of 0.4375rem less 2px, as the page has it at phone width. The Mac's bevel ignores it.
 let pageButtonRadius: CGFloat = 5
 
-/// The page's buttons at the foot of a form: Save in ink, Cancel in outline and Delete in red, pushed to the far end.
+/// The page's auto-fit grid of 11rem columns with a 1rem gap.
+struct FieldGrid<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 176), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16, content: content)
+    }
+}
+
 struct FormButtons: View {
     var canDelete: Bool
     var saving: Bool
@@ -241,7 +242,7 @@ extension View {
         #endif
     }
 
-    /// A path or a cron line is typed as it is, so the keyboard does not capitalise it. The Mac has no such keyboard.
+    /// A path or a cron line is typed as it is, so the phone keyboard must not capitalise it.
     func noAutoCaps() -> some View {
         #if os(iOS)
         textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -270,10 +271,9 @@ var startFolder: String {
     #endif
 }
 
-/// The zone the page names in the schedule and date hints.
 let serverZoneWords = "in the GhostShell server's time zone"
 
-/// The page's radio pair, a dot and a label per option side by side. A phone makes each a 44pt target, because UIKit's segmented control stays 31pt tall.
+/// A phone makes each option a 44pt target, because the segmented control stays 31pt tall.
 struct PhoneRadios<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(label: String, value: Value)]

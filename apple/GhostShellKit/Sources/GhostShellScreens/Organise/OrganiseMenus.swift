@@ -48,7 +48,7 @@ private struct SingleRowMenu: View {
         let picked = state.isPicked(row.id)
         if let routine = titledRoutine(index, row.id) {
             Button("Rename\u{2026}", systemImage: "pencil") { organise.rename(row, routine: routine) }
-        } else if row.routine == nil {
+        } else if !isEarlierRun(index, row.id) {
             Button("Rename\u{2026}", systemImage: "pencil") { organise.rename(row) }
         }
         if let parent { Button("Move out of \u{201C}\(parent.title.isEmpty ? "Untitled" : parent.title)\u{201D}", systemImage: "arrow.up.left") { organise.nest(row, under: nil) } }

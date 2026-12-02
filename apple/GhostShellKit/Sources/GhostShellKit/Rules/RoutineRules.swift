@@ -209,6 +209,11 @@ public func titledRoutine(_ index: SessionIndex?, _ rowId: String) -> RoutineRun
     index?.routines.first { $0.latest?.id == rowId && $0.title != nil }
 }
 
+/// True for a routine's earlier run, which is a session of its own and the page offers no Rename on.
+public func isEarlierRun(_ index: SessionIndex?, _ rowId: String) -> Bool {
+    index?.routines.contains { $0.earlier.contains { $0.id == rowId } } ?? false
+}
+
 /// The routines that have no row anywhere in the list, in title order. A run that is pinned, in a group or nested is still a run, so it counts.
 /// Nothing is computed until both the index and the routines have arrived.
 public func unrunRoutines(_ index: SessionIndex?, _ routines: [RoutineSummary]?) -> [RoutineSummary] {
