@@ -13,7 +13,7 @@ struct ChatThreadView: View {
     @Environment(ChatModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // NOTE: [13 Nov 2026] EK - Do not start at ScrollPosition(edge: .bottom) or scroll to the edge while the rows fit. SwiftUI then leaves the content offset by the thread's inset, 16pt in x and y on iOS 18.6.
-    // Do not swap the padding for `.contentMargins` either: a long chat then opens 16pt left of its margin, which CI showed on run 46929831372 (issue 280).
+    // `.contentMargins` in place of the padding moved the same shift to another chat (run 46929831372, issue 280).
     // See https://github.com/kulesy/ghostshell/issues/160
     @State private var position = ScrollPosition()
     @State private var overflows = false
@@ -88,7 +88,8 @@ struct ChatThreadView: View {
             }
             .scrollTargetLayout()
             .frame(maxWidth: ChatStyle.column)
-            .frame(maxWidth: .infinity)
+            // A row wider than the column would widen the content, and the scroll to the end then centres it 16pt left (issue 280). minWidth makes the frame take the proposed width.
+            .frame(minWidth: 0, maxWidth: .infinity)
             .padding(ChatStyle.threadInset)
             .chatText()
         }
