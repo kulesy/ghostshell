@@ -1147,66 +1147,64 @@ test('two live sessions under an archived root with a chip made by one of them: 
 });
 
 const stale = 60 * 24 * 60;
-// A CLI session idle past otherDays that Capcom did not start has no row in the sidebar, yet a layout link puts it in the family, and a later turn in it lets the family read and message it.
-test('a long-idle CLI session linked under the root by the layout is counted in the family on the card, and the sidebar still leaves it out', async () => {
-  const { s, token } = await access([{ id: 'root', title: 'Root', ago: 6 }, { id: 'old', title: 'Old', source: 'cli', ago: stale }, { id: 'x', title: 'X', ago: 5 }], { layout: { parents: { old: 'root' } } });
-  const listed = (await get(s, token, '/api/sessions')).body();
-  assert.equal(JSON.stringify(listed).includes('"old"'), false, 'the sidebar does not list it');
+const IDLE_REFUSAL = /^That nest involves a session that has been idle for over 30 days\. Ask the owner to drag it in the sidebar\.$/;
+const idleSessions = extra => [{ id: 'old', title: 'Secret old', source: 'cli', ago: stale }, ...extra];
+
+// A session idle past otherDays that a link or a chip ties to another is left out of the sidebar's index, and a turn in it puts it back with no layout change. A nest that touches one is refused, so the card
+// never has to name a family that is not the one the sidebar shows.
+test('a nest that touches a long-idle linked CLI session is refused with no card, nothing written and no name in the text, wherever the session sits in the chains and the family', async () => {
+  const sessions = [{ id: 'root', title: 'Root', ago: 6 }, { id: 'kid', title: 'Kid', ago: 7 }, { id: 'y', title: 'Y', group: 'cg-side', ago: 6 }, { id: 'x', title: 'X', ago: 5 }];
+  const cases = {
+    'one in the root\'s family': [{ session_id: 'x', parent: 'root' }, { old: 'root' }],
+    'the root linked under one': [{ session_id: 'x', parent: 'y' }, { y: 'old' }],
+    'the root with a family linked under one': [{ session_id: 'x', parent: 'root' }, { root: 'old', kid: 'root' }],
+    'a chain of two where the lower wakes alone': [{ session_id: 'x', parent: 'y' }, { y: 'i1', i1: 'old' }],
+    'one only the loop goes through': [{ session_id: 'x', parent: 'y' }, { y: 'old', old: 'x' }],
+    'one linked under the moved session': [{ session_id: 'x', parent: 'root' }, { old: 'x' }],
+    'one the moved session is linked under': [{ session_id: 'x', parent: 'root' }, { x: 'old' }],
+  };
+  for (const [name, [input, parents]] of Object.entries(cases)) {
+    const more = 'i1' in parents ? [{ id: 'i1', title: 'One', source: 'cli', ago: stale }] : [];
+    const { s, token } = await access([...sessions, ...idleSessions(more)], { layout: { parents } });
+    const listed = (await get(s, token, '/api/sessions')).body();
+    assert.equal(JSON.stringify(listed).includes('"old"'), false, `${name}: the sidebar leaves it out`);
+    await refusedNest(s, token, 'top', 'u1', input, IDLE_REFUSAL);
+  }
+});
+
+test('a nest is refused when a session a chip started that is idle is under the moved session, or is tied through a chip to the root\'s family', async () => {
+  const underMoved = await access(idleSessions([{ id: 'root', title: 'Root', ago: 6 }, { id: 'x', title: 'X', ago: 5 }, { id: 'u', title: 'U', parent: 'x', ago: 4 }]), { rest: { chips: [chipOf('u', 'old')] }, layout: { parents: { old: null } } });
+  await refusedNest(underMoved.s, underMoved.token, 'top', 'u1', { session_id: 'x', parent: 'root' }, IDLE_REFUSAL);
+  const toFamily = await access(idleSessions([{ id: 'root', title: 'Root', ago: 6 }, { id: 'kid', title: 'Kid', parent: 'root', ago: 7 }, { id: 'x', title: 'X', ago: 5 }]), { rest: { chips: [chipOf('kid', 'old')] }, layout: { parents: { old: null } } });
+  await refusedNest(toFamily.s, toFamily.token, 'top', 'u1', { session_id: 'x', parent: 'root' }, IDLE_REFUSAL);
+});
+
+test('a long-idle session that is linked to none of the nest\'s sessions, or is not linked at all, does not stop the nest', async () => {
+  const sessions = idleSessions([{ id: 'loner', title: 'Loner', source: 'cli', ago: stale }, { id: 'away', title: 'Away', ago: 6 }, { id: 'root', title: 'Root', ago: 6 }, { id: 'x', title: 'X', ago: 5 }]);
+  const { s, token } = await access(sessions, { layout: { parents: { old: 'away' } } });
   const lines = await nestAs(s, token, { session_id: 'x', parent: 'root' });
-  assert.ok(lines.some(l => l.startsWith('"Root" [root] can then read ') && l.includes('the 1 other session in that family')), lines.join(' | '));
-  assert.ok(lines.some(l => /can then message, rename, move and take out one another with no card/.test(l) && l.includes('the 1 other session in that family')), lines.join(' | '));
+  assert.ok(lines.length > 1, lines.join('\n'));
 });
 
-// A turn in an idle session: its transcript is written now, and the sidebar lists it once its index has seen that.
-const wake = async (s, token, id) => {
-  const file = path.join(s.home, '.claude', 'projects', '-test-folder', `${id}.jsonl`);
-  fs.utimesSync(file, new Date(), new Date());
-  await until(async () => (await get(s, token, '/api/sessions')).body().other.some(r => r.id === id));
-};
-const listOf = async (s, token, id) => textOf(await callTool(s, token, id, 'list_sub_sessions', { include_archived: true }));
-
-// The sidebar and the write have the root as a head, because the idle session it is linked under is not in their index. A turn in that session puts it back with no layout change, and the family then sits under it,
-// so the card names what the joined set can do in both, and the root's place, project and family are the sidebar's.
-test('a root linked under a long-idle CLI session: the card names the family the sidebar has and the one a turn in the idle session makes, with the idle session named by its title', async () => {
-  const { s, token } = await access([{ id: 'y', title: 'Y', group: 'cg-side', ago: 6 }, { id: 'old', title: 'Old', source: 'cli', ago: stale }, { id: 'x', title: 'X', ago: 5 }], { layout: { parents: { y: 'old' } } });
-  const side = (await get(s, token, '/api/sessions')).body().groups.find(g => g.id === 'cg-side');
-  assert.deepEqual(side.sessions.map(r => r.id), ['y'], 'the sidebar shows Y as a head');
-  const lines = await nestAs(s, token, { session_id: 'x', parent: 'y' });
-  const has = text => assert.ok(lines.includes(text), `${text}\n${lines.join('\n')}`);
-  has('"Y" [y] can then read it.');
-  has('"Old" [old] can then read "X" [x] and "Y" [y].');
-  has('It, "Y" [y] and the 1 other session in that family can then message, rename, move and take out one another with no card.');
-  assert.ok(lines.some(l => l.startsWith('It shows under "Y" [y] in the group "Side work" [cg-side]. Its project changes from Home to the project "Side" [cp-side].')), lines.join('\n'));
-  assert.ok(lines.some(l => l.startsWith('The chat of the group "Side work" [cg-side] can then read it and "Y" [y]')), lines.join('\n'));
-  assert.equal(lines.some(l => l.includes('"Old"') === false && /\[old\]/.test(l)), false, 'Old is named by its title');
-  assert.match(await listOf(s, token, 'y'), /\[x\]/, 'Y reads X');
-  assert.match(textOf(await callTool(s, token, (await post(s, token, '/api/groups/cg-side/session')).body().id, 'read_group_session', { session_id: 'x' })), /^Session "X"/);
-  await wake(s, token, 'old');
-  const old = await listOf(s, token, 'old');
-  assert.ok(old.includes('[x]') && old.includes('[y]'), `after a turn Old reads both: ${old}`);
-});
-
-test('a nest that would close a loop through a long-idle CLI session is refused, as a loop through a session the sidebar lists is', async () => {
-  const { s, token } = await access([{ id: 'y', title: 'Y', ago: 6 }, { id: 'old', title: 'Old', source: 'cli', ago: stale }, { id: 'x', title: 'X', ago: 5 }], { layout: { parents: { y: 'old', old: 'x' } } });
-  const input = { session_id: 'x', parent: 'y' };
+test('an approved nest is refused on the call when a long-idle session was linked to its group after the card was shown', async () => {
+  const { s, token } = await access(idleSessions([{ id: 'root', title: 'Root', ago: 6 }, { id: 'x', title: 'X', ago: 5 }]));
+  const input = { session_id: 'x', parent: 'root' };
   const { card } = await askAs(s, token, 'top', 'u1', 'nest_session', input);
-  assert.equal(card, undefined, 'a refusal has no card');
-  refusedAs(await callAs(s, token, 'top', 'u1', 'nest_session', input), /cannot nest under itself or its own child/);
-  assert.equal(onDisk(s).parents.x, undefined, 'nothing was written');
+  assert.ok(card, 'nothing idle is linked, so the nest asks');
+  await decide(s, token, 'top', 'u1', 'allow');
+  const { parents } = onDisk(s);
+  fs.writeFileSync(s.layout, JSON.stringify({ ...onDisk(s), parents: { ...parents, old: 'root' } }));
+  const before = fs.readFileSync(s.layout, 'utf8');
+  refusedAs(await callAs(s, token, 'top', 'u1', 'nest_session', input), IDLE_REFUSAL);
+  assert.equal(fs.readFileSync(s.layout, 'utf8'), before, 'nothing was written');
 });
 
-test('a root with a family linked under a long-idle CLI session: the root and its family are the card\'s own, and so is the set the idle session\'s family makes', async () => {
-  const { s, token } = await access([{ id: 'root', title: 'Root', ago: 6 }, { id: 'kid', title: 'Kid', ago: 7 }, { id: 'old', title: 'Old', source: 'cli', ago: stale }, { id: 'x', title: 'X', ago: 5 }], { layout: { parents: { root: 'old', kid: 'root' } } });
-  const lines = await nestAs(s, token, { session_id: 'x', parent: 'root' });
-  const has = text => assert.ok(lines.includes(text), `${text}\n${lines.join('\n')}`);
-  has('"Root" [root] can then read it and 1 of the 2 other sessions in that family.');
-  has('"Old" [old] can then read "Kid" [kid], "Root" [root] and "X" [x].');
-  has('It, "Root" [root] and the 2 other sessions in that family can then message, rename, move and take out one another with no card.');
-  const mine = await listOf(s, token, 'root');
-  assert.ok(mine.includes('[x]') && mine.includes('[kid]'), mine);
-  await wake(s, token, 'old');
-  const old = await listOf(s, token, 'old');
-  assert.ok(['x', 'kid', 'root'].every(id => old.includes(`[${id}]`)), old);
+test('a take out asks, and writes nothing until the owner agrees, when a long-idle session is linked to the session or its family, and goes with no card when none is', async () => {
+  const sessions = [{ id: 'top', title: 'Top', ago: 3 }, { id: 'kid', title: 'Kid', parent: 'top', ago: 4 }, { id: 'other', title: 'Other', ago: 5 }];
+  const free = await ready({ sessions: [...sessions, { id: 'old', title: 'Old', source: 'cli', ago: stale }], chips: [], layout: { projects: PROJECTS, parents: { old: 'other' } } });
+  assert.equal((await askAs(free.s, free.token, 'top', 'out-1', 'unnest_session', { session_id: 'kid' })).answer, 'allow', 'an unlinked idle session changes nothing');
+  const linked = await ready({ sessions: [...sessions, { id: 'old', title: 'Old', source: 'cli', ago: stale }], chips: [], layout: { projects: PROJECTS, parents: { old: 'kid' } } });
+  assert.ok((await askAs(linked.s, linked.token, 'top', 'out-1', 'unnest_session', { session_id: 'kid' })).card, 'an idle session under it asks');
 });
 
 // Seeded worlds with links (some through archived sessions), archives, groups, mixed sources, chips made by any session, and a random nest the server allows. Reality is read the way a chat reads it:
@@ -1222,7 +1220,7 @@ const idsIn = text => new Set([...text.matchAll(/\[([\w-]+)\]/g)].map(m => m[1])
 const PLACES = ['cg-side', 'cg-side-b', 'cg-home', 'cg-lab'];
 
 // A 'chip' world is made to reach sends and the send setting, a 'section' one the sidebar's lists, with fillers that push the older sessions past a section's newest 60,
-// and an 'idle' one links a session under a long idle CLI session the sidebar leaves out, which a later turn in it brings back.
+// and an 'idle' one links a session under a long idle CLI session the sidebar leaves out, so a nest in its linked group is refused.
 function worldOf(seed, kind) {
   const next = rng(seed);
   const pick = list => list[Math.floor(next() * list.length)];
@@ -1317,7 +1315,6 @@ function checkChat(snapshot, joined, card, kinds, where) {
 async function checkSeed(seed, kind) {
   const world = worldOf(seed, kind);
   const alive = world.sessions.filter(r => world.ids.includes(r.id) && !r.archived && !(r.id in world.archivedNow)).map(r => r.id);
-  const readers = world.idle ? [...alive, 'old'] : alive;
   const chat = await worldServer(world);
   let input = null;
   let asked = null;
@@ -1336,19 +1333,14 @@ async function checkSeed(seed, kind) {
   await callTool(chat.s, chat.token, input.session_id, 'send_session', { session_id: root, message: 'hello' });
   await new Promise(r => setTimeout(r, 800));
   snapshots.push(await chatsOf(chat.s, chat.token));
-  if (world.idle) {
-    await wake(chat.s, chat.token, 'old');
-    snapshots.push(await chatsOf(chat.s, chat.token));
-  }
-  const after = await accessOf(chat.s, chat.token, world, readers);
-  // The joined set is the root and everything it reads, with the moved session, archived or not. A woken idle session above the moved one is the root then.
-  const tops = [root, ...(world.idle && after.reads.old?.has(input.session_id) ? ['old'] : [])];
-  const joined = new Set([input.session_id, ...tops, ...tops.flatMap(top => [...(after.reads[top] ?? [])])]);
+  const after = await accessOf(chat.s, chat.token, world, alive);
+  // The joined set is the root and everything it reads, with the moved session, archived or not.
+  const joined = new Set([root, input.session_id, ...(after.reads[root] ?? [])]);
   const kinds = { moved: input.session_id, root };
   snapshots.forEach((shot, i) => checkChat(shot, joined, text, kinds, more => where(`snapshot ${i}: ${more}`)));
 
   const lines = text.split('\n');
-  for (const id of readers) {
+  for (const id of alive) {
     const got = [...(after.reads[id] ?? [])].filter(r => joined.has(r) && r !== id).sort();
     if (!got.length) continue;
     const line = lines.find(l => l.startsWith(`"${id.toUpperCase()}" [${id}] can then read `));
@@ -1369,10 +1361,41 @@ async function checkSeed(seed, kind) {
   return input;
 }
 
+// In an 'idle' world the long idle session is linked to one of the sessions. Whether a nest touches it is worked out here from the links alone, as one group joined by them: a nest that touches it must give no card,
+// and one that is refused for being idle must touch it. A seed that is refused for it at least once shows the oracle is not vacuous.
+async function checkIdleSeed(seed) {
+  const world = worldOf(seed, 'idle');
+  const alive = world.sessions.filter(r => world.ids.includes(r.id) && !r.archived && !(r.id in world.archivedNow)).map(r => r.id);
+  const { s, token } = await worldServer(world);
+  const ties = [...Object.entries(world.parents).filter(([, up]) => up), ...world.chips.map(c => [c.startedId, c.sessionId])];
+  const groupOf = start => {
+    const seen = new Set([start]);
+    for (const id of seen) for (const [a, b] of ties) { if (a === id) seen.add(b); if (b === id) seen.add(a); }
+    return seen;
+  };
+  let refused = 0;
+  for (let n = 0; n < 12; n++) {
+    const input = { session_id: world.pick(alive), parent: world.pick(world.ids) };
+    const touches = groupOf(input.session_id).has('old') || groupOf(input.parent).has('old');
+    const before = fs.readFileSync(s.layout, 'utf8');
+    const asked = await askAs(s, token, 'top', `idle-${n}`, 'nest_session', input);
+    if (touches) assert.equal(asked.card, undefined, `idle seed ${seed}: ${JSON.stringify(input)} touches the idle session and asked`);
+    const said = asked.card ? '' : textOf(await callAs(s, token, 'top', `idle-${n}`, 'nest_session', input));
+    if (IDLE_REFUSAL.test(said)) { refused++; assert.ok(touches, `idle seed ${seed}: ${JSON.stringify(input)} was refused for an idle session it does not touch`); }
+    assert.equal(fs.readFileSync(s.layout, 'utf8'), before, 'an ask or a refusal writes nothing');
+  }
+  return refused;
+}
+
 // Fixed seeds picked because the card of the earlier plan, which named only what the nest added, fails them: section 5, 8, 11 and 18 on a chat that lists the root or its family already or after a later lift
-// of a capped list, chip 42, 52, 56 and 63 on a chip send into or out of the family that was open before the nest, and idle 5 and 10 on a family that a turn in a long idle linked session puts under it.
-const SEEDS = { section: [8, 11, 18, 5], chip: [42, 52, 56, 63], idle: [5, 10] };
+// of a capped list, and chip 42, 52, 56 and 63 on a chip send into or out of the family that was open before the nest.
+const SEEDS = { section: [8, 11, 18, 5], chip: [42, 52, 56, 63] };
 test('for seeded worlds, every read, send with no card and chat listing the joined family has after the nest, under any activity, is on the card', async () => {
   const done = await Promise.all(Object.entries(SEEDS).flatMap(([kind, list]) => list.map(seed => checkSeed(seed, kind))));
   assert.deepEqual(done.map(Boolean), done.map(() => true), 'every seed found a nest to compare');
+});
+
+test('for seeded worlds with a long idle linked session, a nest is refused for it exactly when it touches the session\'s linked group, and never asks', async () => {
+  const refused = await Promise.all([5, 10, 21, 33].map(checkIdleSeed));
+  assert.ok(refused.reduce((a, b) => a + b, 0) > 0, 'some nest was refused for the idle session');
 });
