@@ -1,5 +1,9 @@
 // A stub server for the group screenshots. A group view needs sessions in every part, pull requests in several states, a chat with suggested
 // tasks and a reply that is refused, none of which a scratch server can be made to hold on demand. It records every POST for the checks.
+// `variant` changes one thing so the default shots keep their data: empty (a group with no sessions), nosub (a server without subStatus), unloaded (the list fails),
+// nogroups (a server without group sessions), opening and openfail (a group still to be given its chat), working (the group's chat is working), summariesfail (the
+// summaries route fails), replystates (a reply that loads, fails or is empty), sendok (a reply that goes), archivefail (an archive the server refuses),
+// edits (a server with groupEdits, so the heading has its menu) and workingedits (edits with the group's chat working).
 import http from 'node:http';
 
 const HOUR = 3_600_000;
@@ -16,8 +20,9 @@ npm run build && npm test
 
 > I did not touch the release workflow.`;
 
-export async function startGroupStub() {
+export async function startGroupStub(variant = '') {
   const now = Date.now();
+  const working = variant === 'working' || variant === 'workingedits';
   const row = (id, title, extra = {}) => ({ id, title, state: 'idle', cwd: '/Users/me/Projects/site', branch: 'main', lastActivityAt: now - 2 * 60_000, sortAt: now - 2 * 60_000, ...extra });
   const subs = [
     row('s-wait', 'Draft the release notes', { state: 'waiting', dot: 'awaiting' }),
@@ -29,9 +34,9 @@ export async function startGroupStub() {
   ];
   const index = {
     station: 'stub', projects: [], pinned: [], routines: [], started: [], other: [],
-    features: { groupSessions: true, sectionSessions: true, subStatus: true, pullStatus: true },
+    features: { groupSessions: variant !== 'nogroups', sectionSessions: true, subStatus: variant !== 'nosub', pullStatus: true, ...(variant === 'edits' || variant === 'workingedits' ? { groupEdits: true } : {}) },
     sections: [],
-    groups: [{ id: 'g1', name: 'Release', project: null, session: { id: 'gchat', state: 'idle' }, sessions: subs }],
+    groups: [{ id: 'g1', name: 'Release', project: null, ...(variant === 'opening' || variant === 'openfail' ? {} : { session: { id: 'gchat', state: working ? 'working' : 'idle' } }), sessions: variant === 'empty' ? [] : subs }],
     ungrouped: [row('solo', 'A session outside the group', { lastActivityAt: now - 40 * HOUR })],
   };
   const summaries = {
@@ -71,7 +76,18 @@ export async function startGroupStub() {
       if (req.method === 'POST') calls.push(`${url.pathname} ${body}`);
       const { pathname } = url;
       if (pathname === '/login') return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
-      if (pathname === '/api/sessions') return json(res, index);
+      if (pathname === '/api/sessions') return variant === 'unloaded' ? json(res, {}, 500) : json(res, index);
+      if (pathname === '/api/groups/g1/session') return variant === 'openfail' ? json(res, { error: 'The session folder is missing.' }, 500) : undefined;
+      if (pathname === '/api/summaries') {
+        const detail = url.searchParams.get('detail');
+        if (variant === 'summariesfail' && !detail) return json(res, {}, 500);
+        if (variant === 'replystates' && detail) {
+          const id = url.searchParams.get('ids');
+          if (id === 's-wait') return;
+          if (id === 's-pr') return json(res, { error: 'The reply could not be read.' }, 500);
+          if (id === 's-fam') return json(res, { summaries: { [id]: { ...summaries[id], reply: '' } } });
+        }
+      }
       if (pathname === '/api/summaries') return json(res, { summaries: Object.fromEntries(url.searchParams.get('ids').split(',').filter(id => summaries[id]).map(id => [id, summaries[id]])) });
       if (pathname === '/api/pulls') return json(res, { pulls: Object.fromEntries(url.searchParams.get('ids').split(',').filter(id => pulls[id]).map(id => [id, pulls[id]])), settling: false });
       if (pathname === '/api/sessions/gchat/chips') return json(res, { chips: Object.values(chips) });
@@ -82,8 +98,8 @@ export async function startGroupStub() {
         chips[toolUseId] = { toolUseId, sessionId: 'gchat', title, tldr: '', status: started ? 'started' : 'dismissed', startedId: started ? 'started-2' : undefined, opensIn: started ? 'Opened in Release' : undefined, prompt: '' };
         return json(res, { id: started ? 'started-2' : undefined, chip: chips[toolUseId] });
       }
-      if (/^\/api\/sessions\/s-[^/]+\/send$/.test(pathname)) return json(res, { error: 'That session is busy with another reply.' }, 409);
-      if (pathname === '/api/layout/archive') return json(res, { id: JSON.parse(body).id, archived: true, stopped: false });
+      if (/^\/api\/sessions\/s-[^/]+\/send$/.test(pathname)) return variant === 'sendok' ? json(res, {}) : json(res, { error: 'That session is busy with another reply.' }, 409);
+      if (pathname === '/api/layout/archive') return variant === 'archivefail' ? json(res, { error: 'That session could not be archived.' }, 500) : json(res, { id: JSON.parse(body).id, archived: true, stopped: false });
       const m = /^\/api\/sessions\/gchat\/(messages|events)$/.exec(pathname);
       if (m?.[1] === 'messages') {
         return json(res, { items, start: 0, end: items.length * 100, hasEarlier: false, reset: false, fileLinks: false, terminal: false,
@@ -91,7 +107,7 @@ export async function startGroupStub() {
       }
       if (m?.[1] === 'events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-        return void res.write(`event: status\ndata: ${JSON.stringify({ state: 'idle', running: true, model: 'claude-sonnet-5-5', mode: 'default', live: '' })}\n\n`);
+        return void res.write(`event: status\ndata: ${JSON.stringify({ state: working ? 'working' : 'idle', running: true, model: 'claude-sonnet-5-5', mode: 'default', live: '' })}\n\n`);
       }
       return json(res, {}, 404);
     });

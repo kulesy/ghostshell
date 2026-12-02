@@ -86,6 +86,7 @@ See [the retry docs](https://example.com/docs/retries) and [the server](${ROOT}/
 > The retry count is a guess.
 `;
 const SERVER = Array.from({ length: 80 }, (_, i) => (i + 1 === 42 ? 'const RETRIES = 5;' : i % 9 === 0 ? '' : `// line ${i + 1} of the upload server`)).join('\n') + '\n';
+const BUILD_LOG = Array.from({ length: 240 }, (_, i) => `[${String(i + 1).padStart(4, '0')}] compiled module ${i + 1} of 4800`).join('\n') + '\n';
 const sha = text => crypto.createHash('sha256').update(text).digest('hex');
 
 function makeFiles() {
@@ -100,13 +101,18 @@ function makeFiles() {
     [`${ROOT}/audio/outro.wav`]: { name: 'outro.wav', kind: 'audio', type: 'audio/wav', bytes: wav(3, 660) },
     [`${ROOT}/archive.zip`]: { name: 'archive.zip', kind: 'binary', type: 'application/zip', bytes: archive },
     [`${ROOT}/diagram.png`]: { name: 'diagram.png', kind: 'image', type: 'image/png', bytes: png(900, 560, 3) },
+    // An empty file, a long log that shows only its start, and a dump past the size limit that is not read at all.
+    [`${ROOT}/notes/empty.txt`]: text('empty.txt', '', 'text/plain', 'text', { readOnly: 'GhostShell does not edit its own files or its sessions.' }),
+    [`${ROOT}/notes/build.log`]: text('build.log', BUILD_LOG, 'text/plain', 'text', { size: 6_400_000, truncated: true, readOnly: 'This file is over 5 MB, so only the start is shown and it cannot be edited.' }),
+    [`${ROOT}/notes/dump.bin`]: { name: 'dump.bin', kind: 'binary', type: 'application/octet-stream', bytes: Buffer.alloc(0), size: 214_000_000, tooLarge: true },
   };
 }
 
 function previewOf(path, file) {
-  const preview = { name: file.name, path, real: path, size: file.bytes.length, kind: file.kind, type: file.type };
+  const preview = { name: file.name, path, real: path, size: file.size ?? file.bytes.length, kind: file.kind, type: file.type };
+  if (file.tooLarge) return { ...preview, tooLarge: true };
   if (file.text !== undefined) {
-    Object.assign(preview, { text: file.text, truncated: false, version: sha(file.text) }, file.editable ? { editable: true } : { readOnly: file.readOnly });
+    Object.assign(preview, { text: file.text, truncated: file.truncated ?? false, version: sha(file.text) }, file.editable ? { editable: true } : { readOnly: file.readOnly });
   }
   return preview;
 }
@@ -137,6 +143,18 @@ function items() {
   ];
 }
 
+// Files a reply links that the panel draws a note for.
+const notesItems = () => [
+  { kind: 'user', text: 'What did the build leave behind?', at: iso(5) },
+  { kind: 'assistant', msgId: 'n1', at: iso(3), text: `Three files are worth a look:
+
+- An empty one: [empty.txt](${ROOT}/notes/empty.txt)
+- The log: [build.log](${ROOT}/notes/build.log)
+- The dump: [dump.bin](${ROOT}/notes/dump.bin)
+
+That is everything it left.` },
+];
+
 // An inline picture the chat links, one outside the folder that the server refuses, and an https one that is never loaded.
 const picturesItems = () => [
   { kind: 'user', text: 'Can you show me the upload flow?', at: iso(8) },
@@ -162,9 +180,15 @@ export async function startFilesStub() {
   const rows = [
     { id: 'files', title: 'Read the notes against the screenshots', dot: null, state: 'idle', sortAt: Date.now() },
     { id: 'pictures', title: 'Show the upload flow', dot: null, state: 'idle', sortAt: Date.now() - 1000 },
+    { id: 'notes', title: 'What the build left behind', dot: null, state: 'idle', sortAt: Date.now() - 2000 },
   ];
-  const chats = { files: chat, pictures: picturesItems() };
+  const chats = { files: chat, pictures: picturesItems(), notes: notesItems() };
   const pictures = new Map([...REFS.user, ...REFS.tool].map((ref, i) => [ref, png(i % 2 ? 1600 : 900, i % 2 ? 1000 : 560, i + 1)]));
+  const touch = target => {
+    const file = files[target];
+    file.text += '\nChanged on disk by another program.\n';
+    file.bytes = Buffer.from(file.text);
+  };
   const send = (res, status, body, type = 'application/json') => res.writeHead(status, { 'Content-Type': type }).end(body);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -172,8 +196,9 @@ export async function startFilesStub() {
     req.on('data', piece => { body += piece; });
     req.on('end', () => {
       if (url.pathname === '/login') return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
+      if (url.pathname === '/touch') { touch(`${ROOT}/NOTES.md`); return void send(res, 200, '{}'); }
       if (url.pathname === '/api/sessions') return void send(res, 200, JSON.stringify({ ungrouped: rows }));
-      const m = /^\/api\/sessions\/(files|pictures)\/([a-z]+)(?:\/([^/]+))?$/.exec(url.pathname);
+      const m = /^\/api\/sessions\/(files|pictures|notes)\/([a-z]+)(?:\/([^/]+))?$/.exec(url.pathname);
       if (!m) return void send(res, 404, '{}');
       const [, id, action, ref] = m;
       const row = rows.find(r => r.id === id);
@@ -210,11 +235,7 @@ export async function startFilesStub() {
     address: `http://localhost:${server.address().port}`,
     rows,
     // Changes a file on disk behind the app's back, so its next save meets a 409.
-    touch(target) {
-      const file = files[target];
-      file.text += '\nChanged on disk by another program.\n';
-      file.bytes = Buffer.from(file.text);
-    },
+    touch,
     stop: () => { server.closeAllConnections(); server.close(); },
   };
 }
