@@ -815,7 +815,9 @@ const SCREENS = {
       await ctx.go('#/');
       await page.locator('button.projects-toggle').click();
       await page.locator('button.scope', { hasText: 'Website' }).click();
-      await page.getByText('Write the changelog').first().waitFor({ state: 'hidden' });
+      // Release is in no project, so its fold leaves the list once the view is Website.
+      await page.locator('button[aria-label="Sessions in Release"]').waitFor({ state: 'detached' });
+      await page.getByText('Redo the landing page').first().waitFor();
     }],
   ],
   // Named after the Mac organise flow's shots (tag 8), which can't run on CI, so each is page only.

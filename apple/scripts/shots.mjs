@@ -2258,6 +2258,9 @@ async function terminalStatesFlow(bundle, appearance) {
     await signInToChatStub(app, stub);
     await open('termconnecting');
     await app.both('terminal-connecting');
+    // Closed first, so the next chat's wait can't pass on this panel's Close terminal button.
+    check(app.press('Close terminal'), 'the connecting panel closes');
+    check(await until('panel closed', () => !app.hasButton('Close terminal'), 10), 'the connecting panel is gone');
     await open('termempty');
     await app.both('terminal-empty');
     const field = await until('input', () => input(), 10) && input();
