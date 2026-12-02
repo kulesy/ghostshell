@@ -48,7 +48,7 @@ struct ScheduledScreen: View {
             if let id = confirmFirst, !asked, let s = store.scheduled?.first(where: { $0.id == id }) { asked = true; deleting = s }
         }
         .alert("Delete scheduled session “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { s in
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Delete scheduled session", role: .destructive) { Task { await store.delete(s) } }
         } message: { s in
             Text(deleteDetail(s))
@@ -115,8 +115,7 @@ private struct ScheduledRow: View {
 
     @ViewBuilder private var status: some View {
         if entry.status == "started", let id = entry.sessionId, !id.isEmpty {
-            // The page links only the time.
-            Button { model.navigator.openSession(id) } label: { Text("Started ") + Text(fireTime(entry.startedAt)).underline() }
+                        Button { model.navigator.openSession(id) } label: { Text("Started ") + Text(fireTime(entry.startedAt)).underline() }
                 .buttonStyle(.plain).font(.geist(ghostBodySize)).foregroundStyle(Color.ghost.foreground).phoneField()
         } else {
             let when = ["pending", "cancelled", "skipped"].contains(entry.status) ? fireTime(entry.at) : ""

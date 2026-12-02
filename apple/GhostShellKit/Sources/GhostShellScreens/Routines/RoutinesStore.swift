@@ -26,7 +26,6 @@ public final class RoutinesStore {
     /// Why the first load failed. A later failed poll keeps the list it has.
     public private(set) var failure: String?
     var note: RoutineNote?
-    /// What a routine moved from the sidebar says, which the sidebar shows.
     var sidebarNote: RoutineNote?
     /// Set by AppModel, so a write also loads the session list at once and a new run shows in the sidebar.
     var afterWrite: (@MainActor () async -> Void)?

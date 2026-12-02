@@ -46,7 +46,7 @@ struct RoutinesScreen: View {
             if let id = confirmFirst, !asked, let r = store.routine(id) { asked = true; deleting = r }
         }
         .alert("Delete routine “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { r in
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Delete routine", role: .destructive) { Task { await store.delete(r) } }
         } message: { r in
             Text(deleteDetail(r))
@@ -172,7 +172,6 @@ private struct RoutineRow: View {
     }
 }
 
-/// The page's working lamp beside a routine that is running now, with its green word.
 struct RunningMark: View {
     var body: some View {
         HStack(spacing: 6.4) {
@@ -183,8 +182,7 @@ struct RunningMark: View {
     }
 }
 
-/// Run now, Pause or Resume, Move to project, Edit and Delete, in the page's order, each with its icon. The list leaves out Run now, Pause and Move,
-/// which it has as controls or does not offer.
+/// The list leaves out Run now, Pause and Move, which it has as controls or does not offer.
 struct RoutineMenu: View {
     @Environment(AppModel.self) private var model
     let routine: RoutineSummary
@@ -206,7 +204,6 @@ struct RoutineMenu: View {
     }
 }
 
-/// The page's Move to project submenu on a routine's row in the sidebar. The place it is in is ticked and does nothing.
 private struct RoutineMoveMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(OrganiseModel.self) private var organise: OrganiseModel?
