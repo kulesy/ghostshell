@@ -951,6 +951,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("groups-1-sidebar")
         openGroupChat(app)
         sleep(2)
+        for title in ["Add a retry to the upload step", "Tidy the release scripts"] { assertDrawnOnce(app, title) }
         shot("groups-2-group-chat")
 
         // The first Start is refused by the stub, which says so under the chip.
@@ -1004,9 +1005,16 @@ final class GhostShelliPhoneUITests: XCTestCase {
         return app
     }
 
+    private func assertDrawnOnce(_ app: XCUIApplication, _ title: String) {
+        sleep(2)
+        let count = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", title)).count
+        XCTAssertEqual(count, 1, "The card \(title) is drawn once, not \(count) times\n\(app.debugDescription)")
+    }
+
     func testASuggestedTaskNamesItsAccountAndTakesAPick() throws {
         let app = openChipChat("Suggest a task on a named account")
         XCTAssertTrue(contains(app, "Starts on Second, chosen by this chip.").waitForExistence(timeout: 15), "The card names the account\n\(app.debugDescription)")
+        assertDrawnOnce(app, "Add a retry to the upload step")
         XCTAssertTrue(contains(app, "Starts in ~/Projects/site on Opus 5.5 at High effort").waitForExistence(timeout: 5), "The card names the model and the effort\n\(app.debugDescription)")
         XCTAssertFalse(contains(app, "Suggested task from Desktop").exists, "A GhostShell chip does not say it is from Desktop")
         sleep(1)
