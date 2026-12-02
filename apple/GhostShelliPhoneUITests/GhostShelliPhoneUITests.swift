@@ -126,6 +126,15 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frame.width, least, "\(name) is \(frame.width)pt wide", file: file, line: line)
     }
 
+    /// A card's button is reachable when it is on screen, or the prompt stack scrolls it there. A card has no inner scroll, so a short chat leaves its buttons below the fold.
+    private func assertReachable(_ app: XCUIApplication, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let element = app.buttons[name].firstMatch
+        assertTouchable(element, name, file: file, line: line)
+        let dock = app.descendants(matching: .any)["Waiting for your answer"].firstMatch
+        for _ in 0..<4 where !element.isHittable { (dock.exists ? dock : app).swipeUp() }
+        XCTAssertTrue(element.isHittable, "\(name) is reachable by scrolling the prompt stack: \(element.frame)", file: file, line: line)
+    }
+
     private func get(_ path: String, stub: String? = nil) async throws -> [[String: Any]] {
         let base = stub.flatMap { env["GS_ADDRESS_\($0.uppercased())"] } ?? address
         let (data, _) = try await URLSession.shared.data(from: URL(string: base + path)!)
@@ -212,13 +221,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         back(app)
         open(app, "Approve the retry plan", expecting: "ExitPlanMode wants to run")
         shot("07-approval-plan")
-        // The page draws a plan as its generic card, so all three buttons are reachable with the dock grown to the chat's height.
-        for name in ["Allow", "Always allow", "Deny"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        // The page draws a plan as its generic card, so its three buttons must be reachable.
+        for name in ["Allow", "Always allow", "Deny"] { assertReachable(app, name) }
         shot("07b-approval-plan-buttons")
         back(app)
         open(app, "Push the upload fix", expecting: "Bash wants to run a command")
         shot("08-approval-bash")
-        for name in ["Allow", "Always allow", "Deny"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        for name in ["Allow", "Always allow", "Deny"] { assertReachable(app, name) }
         app.buttons["Allow"].firstMatch.tap()
         try await Task.sleep(for: .seconds(2))
         let decisions = try await get("/__decisions")

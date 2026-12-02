@@ -1,10 +1,5 @@
 import GhostShellKit
 import SwiftUI
-#if os(iOS)
-import UIKit
-#else
-import AppKit
-#endif
 
 // Every string a card shows came from the server or the model, so it goes through `Text(verbatim:)` and never as Markdown.
 // No button here takes a keyboard shortcut or the default action, so Return in the composer can never approve anything.
@@ -161,16 +156,7 @@ struct QuestionCard: View {
     let chat: ChatContext
     let model: ApprovalsModel
     @Bindable var state: ApprovalCardState
-    @Environment(\.chatHeight) private var chatHeight
-
-    /// The page's `45dvh`, which is the window's height and not the chat's.
-    private var windowHeight: CGFloat {
-        #if os(iOS)
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.first ?? chatHeight
-        #else
-        NSApp.keyWindow?.contentLayoutRect.height ?? chatHeight
-        #endif
-    }
+    @Environment(\.windowHeight) private var windowHeight
 
     var body: some View {
         let questions = Approvals.questions(of: prompt)
@@ -292,7 +278,7 @@ private struct OptionButton: View {
     }
 }
 
-/// The page's option does not fade while pressed, so the picked border reads at its full ink in the shot taken right after the tap.
+/// The page's option does not fade while pressed.
 private struct OptionPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
@@ -320,18 +306,26 @@ private struct InlineFlow: Layout {
     private func lines(in width: CGFloat, _ subviews: Subviews) -> [Line] {
         var lines = [Line()]
         for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
-            let baseline = subview.dimensions(in: .unspecified)[.firstTextBaseline]
+            var size = subview.sizeThatFits(.unspecified)
+            var baseline = subview.dimensions(in: .unspecified)[.firstTextBaseline]
             let gap = subview[InlineGap.self] ?? space
+            // A word wider than the line, such as a path or CJK text, gets a line of its own and wraps inside it.
+            let tooWide = width.isFinite && size.width > width
+            if tooWide {
+                let fitted = ProposedViewSize(width: width, height: nil)
+                size = subview.sizeThatFits(fitted)
+                baseline = subview.dimensions(in: fitted)[.firstTextBaseline]
+            }
             let last = lines.count - 1
-            if !lines[last].items.isEmpty, lines[last].width + size.width > width { lines.append(Line()) }
+            if !lines[last].items.isEmpty, tooWide || lines[last].width + size.width > width { lines.append(Line()) }
             let at = lines.count - 1
             lines[at].items.append((index, size, baseline, gap))
             lines[at].width += size.width + gap
             lines[at].ascent = max(lines[at].ascent, baseline)
             lines[at].descent = max(lines[at].descent, size.height - baseline)
+            if tooWide { lines.append(Line()) }
         }
-        return lines
+        return lines.filter { !$0.items.isEmpty }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

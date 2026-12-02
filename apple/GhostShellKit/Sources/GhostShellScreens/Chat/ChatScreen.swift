@@ -50,6 +50,8 @@ extension EnvironmentValues {
     /// The height of the chat's column, set by the chat screen. It is measured from the column and not from the prompt stack, because a stack that measured its own
     /// surroundings could change what it measured and never settle.
     @Entry var chatHeight: CGFloat = 560
+    /// The height of the window, which the page's `45dvh` follows. The chat screen measures it behind its content, past the safe areas.
+    @Entry var windowHeight: CGFloat = 800
 }
 
 #if os(iOS)
@@ -75,6 +77,7 @@ private struct ChatLayout: View {
     let title: String
     let archivable: Bool
     @State private var height = EnvironmentValues().chatHeight
+    @State private var windowHeight = EnvironmentValues().windowHeight
     #if os(macOS)
     @State private var paneWidth: CGFloat = 1000
     /// The page's `PANEL`: the panel is 448 wide by default, at least 288, and leaves the thread 320. A pane narrower than 704 has no room for both.
@@ -124,6 +127,8 @@ private struct ChatLayout: View {
         content(chat)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .environment(\.chatHeight, height)
+        .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { windowHeight = $0 } }
+        .environment(\.windowHeight, windowHeight)
         #if os(macOS)
         .toolbar { BareToolbarItems { ToolbarItemGroup { ChatSlots.fileToolbar(chat) } } }
         // The page's header is solid. A clear one lets scrolled messages run under the title.
