@@ -89,7 +89,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let height = app.windows.firstMatch.frame.height
         let bar = app.navigationBars.firstMatch
         let header = app.buttons["New"].firstMatch
-        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists && header.isHittable ? header.frame.maxY : 0) + 8
+        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists ? header.frame.maxY : 0) + 8
         // A chat's thread ends where the composer starts, and the list's footer takes about the last 110pt.
         let thread = app.scrollViews["Messages"].firstMatch
         let bottom = min(height * 0.8, thread.exists ? thread.frame.maxY - 8 : height)
@@ -302,10 +302,15 @@ final class GhostShelliPhoneUITests: XCTestCase {
         who.tap()
         who.typeText("The platform team")
         endEditing(app)
-        reveal(app, app.buttons["Staging"].firstMatch).tap()
+        XCTAssertEqual(who.value as? String, "The platform team", "The typed name stays in its field")
+        let staging = reveal(app, app.buttons["Staging"].firstMatch)
+        staging.tap()
+        XCTAssertTrue(waitForValue(staging, "selected"), "Tapping Staging picks it\n\(app.debugDescription)")
         reveal(app, app.buttons["When should it go out?"].firstMatch).tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5), "Tapping the date field fills today and shows the picker\n\(app.debugDescription)")
         let send = reveal(app, app.buttons["form-send"].firstMatch)
-        XCTAssertTrue(send.isEnabled, "Send answers is ready once the questions are answered")
+        XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: send)], timeout: 10) == .completed,
+                      "Send answers is ready once the questions are answered\n\(app.debugDescription)")
         let before = try await calls("send").count
         send.tap()
         let settled = app.staticTexts["form-settled"].firstMatch
