@@ -193,10 +193,19 @@ private struct FileCardView: View {
     }
 }
 
-/// Wraps its children onto rows, each row to the leading or trailing edge.
+/// Marks a child of a `FlowLayout` that keeps its own width when the layout `fills`, such as a spinner beside buttons.
+private struct FlowKeepsSize: LayoutValueKey { static let defaultValue = false }
+
+extension View {
+    func flowKeepsSize() -> some View { layoutValue(key: FlowKeepsSize.self, value: true) }
+}
+
+/// Wraps its children onto rows, each row to the leading or trailing edge. With `fills` each row's children share its width equally, like a flex row of `flex: 1 1 0`,
+/// except a child whose own width is more than its share, which keeps that width and leaves the rest to the others.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
     var alignment: HorizontalAlignment = .leading
+    var fills = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = rows(in: proposal.width ?? .infinity, subviews)
@@ -230,6 +239,26 @@ struct FlowLayout: Layout {
             rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)
             rows[rows.count - 1].items.append((index, size))
         }
-        return rows
+        guard fills, width.isFinite else { return rows }
+        return rows.map { grown($0, to: width, subviews) }
+    }
+
+    private func grown(_ row: Row, to width: CGFloat, _ subviews: Subviews) -> Row {
+        let fixed = Set(row.items.indices.filter { subviews[row.items[$0].0][FlowKeepsSize.self] })
+        var frozen = fixed
+        var share: CGFloat = 0
+        // A child wider than the share holds its own width, which shrinks what the others share. Repeat until none is wider.
+        while true {
+            let open = row.items.indices.filter { !frozen.contains($0) }
+            guard !open.isEmpty else { return row }
+            let used = frozen.reduce(spacing * CGFloat(row.items.count - 1)) { $0 + row.items[$1].1.width }
+            share = max(0, width - used) / CGFloat(open.count)
+            guard let wide = open.first(where: { row.items[$0].1.width > share }) else { break }
+            frozen.insert(wide)
+        }
+        var out = row
+        for n in row.items.indices where !frozen.contains(n) { out.items[n].1.width = share }
+        out.width = width
+        return out
     }
 }

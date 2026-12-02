@@ -48,7 +48,6 @@ enum ChatStyle {
     static let bubble = AnyShapeStyle(Color.ghost.secondary)
     static let codeBlock = AnyShapeStyle(Color.ghost.secondary)
     static let well = AnyShapeStyle(Color.ghost.secondary)
-    static let planWell = AnyShapeStyle(Color.ghost.secondary)
     static let bashRun = AnyShapeStyle(Color.ghost.card)
     static let inlineCode = Color.ghost.secondary
     static let chip = AnyShapeStyle(Color.ghost.secondary)
@@ -117,8 +116,9 @@ enum ChatStyle {
     static let noticePadding = EdgeInsets(top: 13 * k, leading: 17 * k, bottom: 13 * k, trailing: 17 * k)
     static let noticeLamp: CGFloat = 4 * k
     static let cardPadding: CGFloat = 17 * k
-    /// The height of an approval card around its body: padding, title, gaps and buttons.
-    static let cardChrome: CGFloat = 140 * k
+    /// The page's `max-height` for a card's field wells (10rem) and for its diff and All input (14rem). Each scrolls inside itself.
+    static let wellHeight: CGFloat = 10 * GhostMetrics.current.rem
+    static let openWellHeight: CGFloat = 14 * GhostMetrics.current.rem
     static let questionGap: CGFloat = 8 * k
     static let cardLamp: CGFloat = 4 * k
     static let titleAlignment = VerticalAlignment.top

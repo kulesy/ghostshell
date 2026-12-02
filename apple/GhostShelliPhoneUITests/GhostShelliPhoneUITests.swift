@@ -210,12 +210,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("06-approval-question")
         for name in ["Send answers", "Skip"] { assertTouchable(app.buttons[name].firstMatch, name) }
         back(app)
-        open(app, "Approve the retry plan", expecting: "Claude has a plan")
+        open(app, "Approve the retry plan", expecting: "ExitPlanMode wants to run")
         shot("07-approval-plan")
-        for name in ["Approve plan", "Always allow", "Keep planning"] { assertTouchable(app.buttons[name].firstMatch, name) }
-        // The dock scrolls once it passes half the chat, so the last button must be reachable by a swipe on the SE.
-        app.buttons["Approve plan"].firstMatch.swipeUp()
-        XCTAssertTrue(app.buttons["Keep planning"].firstMatch.isHittable, app.debugDescription)
+        // The page draws a plan as its generic card, so all three buttons are reachable with the dock grown to the chat's height.
+        for name in ["Allow", "Always allow", "Deny"] { assertTouchable(app.buttons[name].firstMatch, name) }
         shot("07b-approval-plan-buttons")
         back(app)
         open(app, "Push the upload fix", expecting: "Bash wants to run a command")
@@ -255,7 +253,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         assertThreadMargin(app, reply: "I need your go-ahead before I go on.", user: "Go ahead and fix it.")
         shot("margin-2-question")
         back(app)
-        open(app, "Approve the retry plan", expecting: "Claude has a plan")
+        open(app, "Approve the retry plan", expecting: "ExitPlanMode wants to run")
         assertThreadMargin(app, reply: "I need your go-ahead before I go on.", user: "Go ahead and fix it.")
         back(app)
         open(app, "Revenue by region", expecting: "Say the word and I will go further on any region.")

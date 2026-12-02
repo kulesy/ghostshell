@@ -1,23 +1,20 @@
 import GhostShellKit
 import SwiftUI
+#if os(iOS)
+import UIKit
+#else
+import AppKit
+#endif
 
-// Every string a card shows came from the server or the model, so it goes through `Text(verbatim:)` and never as Markdown. Only a plan is Markdown.
+// Every string a card shows came from the server or the model, so it goes through `Text(verbatim:)` and never as Markdown.
 // No button here takes a keyboard shortcut or the default action, so Return in the composer can never approve anything.
 
-extension EnvironmentValues {
-    /// How tall a card's body may grow before it scrolls, so the card's buttons stay in the prompt stack's view.
-    @Entry var approvalBodyCap: CGFloat = 280
-}
-
-/// The frame all three cards share: a waiting lamp, a title, the body and the buttons. Only the body scrolls, as on the page.
+/// The frame all three cards share: a waiting lamp, a title, the body and the buttons. The body takes the height it needs and the dock scrolls, as on the page.
 private struct CardFrame<Content: View, Actions: View>: View {
     let title: String
     let state: ApprovalCardState
-    /// A card with notes, such as a nest's consequences, lays its body out in full and lets the stack scroll, so Allow cannot be pressed with a line cut off above it.
-    var uncapped = false
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
-    @Environment(\.approvalBodyCap) private var bodyCap
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -26,20 +23,15 @@ private struct CardFrame<Content: View, Actions: View>: View {
                 Text(verbatim: title).font(ChatStyle.body).fontWeight(.semibold).foregroundStyle(ChatStyle.warningText)
                     .frame(minHeight: ChatStyle.titleHeight).textSelection(.enabled)
             }
-            if uncapped {
-                lines
-            } else {
-                ScrollView(.vertical) { lines }
-                    .frame(maxHeight: state.error == nil ? bodyCap : max(bodyCap - 25, 60))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            VStack(alignment: .leading, spacing: 10) { content }
+                .frame(maxWidth: .infinity, alignment: .leading)
             if let error = state.error {
                 Text(verbatim: error).font(ChatStyle.small).foregroundStyle(ChatStyle.removed).fixedSize(horizontal: false, vertical: true)
             }
-            // Three long labels don't fit side by side on a 375pt phone, so they stack rather than break mid-word.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { actions; busyMark }
-                VStack(alignment: .leading, spacing: 8) { actions; busyMark }
+            // The page's `.approval-actions` is a wrapping flex row. On a phone the buttons of a line share its width.
+            FlowLayout(spacing: 8, fills: GhostMetrics.current.touch) {
+                actions
+                if state.busy { Spinner().flowKeepsSize() }
             }
             .disabled(state.busy)
         }
@@ -51,26 +43,16 @@ private struct CardFrame<Content: View, Actions: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
     }
-
-    private var lines: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder private var busyMark: some View {
-        if state.busy { Spinner() }
-    }
 }
 
 private struct LabelledText: View {
     let label: String
     let text: String
-    var maxHeight: CGFloat = 180
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: label).font(ChatStyle.small).fontWeight(ChatStyle.labelWeight).foregroundStyle(ChatStyle.muted)
-            ToolIO(text: text, maxHeight: maxHeight, command: true)
+            ToolIO(text: text, maxHeight: ChatStyle.wellHeight, command: true)
         }
     }
 }
@@ -80,12 +62,16 @@ private struct DiffBlock: View {
     let diff: ApprovalParts.Diff
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(diff.removed.enumerated()), id: \.offset) { _, line in row("- ", line, ChatStyle.removed) }
-            ForEach(Array(diff.added.enumerated()), id: \.offset) { _, line in row("+ ", line, ChatStyle.added) }
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(diff.removed.enumerated()), id: \.offset) { _, line in row("- ", line, ChatStyle.removed) }
+                ForEach(Array(diff.added.enumerated()), id: \.offset) { _, line in row("+ ", line, ChatStyle.added) }
+            }
+            .padding(.vertical, ChatStyle.diffInset)
+            .textSelection(.enabled)
         }
-        .padding(.vertical, ChatStyle.diffInset)
-        .textSelection(.enabled)
+        .frame(maxHeight: ChatStyle.openWellHeight)
+        .fixedSize(horizontal: false, vertical: true)
         .background(ChatStyle.well, in: GhostCorner(ChatStyle.radiusInner))
         .clipShape(GhostCorner(ChatStyle.radiusInner))
     }
@@ -115,7 +101,7 @@ private struct AllInput: View {
             }
             .buttonStyle(.plain)
             .accessibilityValue(state.inputOpen ? "expanded" : "collapsed")
-            if state.inputOpen { ToolIO(text: Approvals.allInput(of: prompt), maxHeight: 220, command: true) }
+            if state.inputOpen { ToolIO(text: Approvals.allInput(of: prompt), maxHeight: ChatStyle.openWellHeight, command: true) }
         }
         .foregroundStyle(ChatStyle.muted)
     }
@@ -137,7 +123,7 @@ struct PermissionCard: View {
     var body: some View {
         let parts = Approvals.parts(of: prompt, connectors: chat.session.connectors)
         let id = prompt.requestID
-        CardFrame(title: parts.title, state: state, uncapped: !parts.notes.isEmpty) {
+        CardFrame(title: parts.title, state: state) {
             if let path = parts.path, !path.isEmpty {
                 Text(verbatim: path).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled)
             }
@@ -170,46 +156,33 @@ struct PermissionCard: View {
     }
 }
 
-struct PlanCard: View {
-    let prompt: PendingApproval
-    let chat: ChatContext
-    let model: ApprovalsModel
-    let state: ApprovalCardState
-
-    var body: some View {
-        let id = prompt.requestID
-        CardFrame(title: "Claude has a plan", state: state) {
-            MarkdownView(blocks: ChatMarkdown.parse(Approvals.plan(of: prompt) ?? "")).padding(12).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(ChatStyle.planWell, in: GhostCorner(ChatStyle.radiusInner))
-            if let description = prompt.description, !description.isEmpty {
-                Text(verbatim: description).font(ChatStyle.body).foregroundStyle(ChatStyle.muted).textSelection(.enabled)
-            }
-            AllInput(prompt: prompt, state: state)
-        } actions: {
-            Button("Approve plan") { model.decide(.allow, requestID: id, in: chat) }.decisionButton(primary: true)
-            if prompt.always {
-                Button("Always allow") { model.decide(.always, requestID: id, in: chat) }.decisionButton()
-            }
-            Button("Keep planning") { model.decide(.deny, requestID: id, in: chat) }.decisionButton()
-        }
-    }
-}
-
 struct QuestionCard: View {
     let prompt: PendingApproval
     let chat: ChatContext
     let model: ApprovalsModel
     @Bindable var state: ApprovalCardState
+    @Environment(\.chatHeight) private var chatHeight
+
+    /// The page's `45dvh`, which is the window's height and not the chat's.
+    private var windowHeight: CGFloat {
+        #if os(iOS)
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.first ?? chatHeight
+        #else
+        NSApp.keyWindow?.contentLayoutRect.height ?? chatHeight
+        #endif
+    }
 
     var body: some View {
         let questions = Approvals.questions(of: prompt)
         let id = prompt.requestID
         let answers = Approvals.answers(for: questions, picks: picks(questions.count))
         CardFrame(title: "Claude is asking", state: state) {
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(Array(questions.enumerated()), id: \.offset) { n, question in
-                    QuestionBlock(question: question, pick: pickBinding(n, questions.count), busy: state.busy)
+            // The page's `.ask-body`: it scrolls inside min(45% of the window, 28rem) and fades at an edge that has more.
+            HuggingScroll(maxHeight: min(0.45 * windowHeight, 28 * GhostMetrics.current.rem), fades: true) {
+                VStack(alignment: .leading, spacing: 16) {
+                    ForEach(Array(questions.enumerated()), id: \.offset) { n, question in
+                        QuestionBlock(question: question, pick: pickBinding(n, questions.count), busy: state.busy)
+                    }
                 }
             }
         } actions: {
@@ -238,18 +211,29 @@ private struct QuestionBlock: View {
     let question: ApprovalQuestion
     @Binding var pick: ApprovalPick
     let busy: Bool
+    private static let k = GhostMetrics.current.scale
+
+    private static func words(_ text: String) -> [String] { text.split(whereSeparator: \.isWhitespace).map(String.init) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: ChatStyle.questionGap) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            // The page's legend runs inline, so a long question wraps back under the chip to the card's left edge.
+            InlineFlow(lineSpacing: 4 * Self.k, space: 3.8 * Self.k) {
                 if let header = question.header {
                     Text(verbatim: header).font(ChatStyle.chipFont).fontWeight(.medium).foregroundStyle(ChatStyle.chipInk)
                         .padding(ChatStyle.chipPadding)
                         .background(ChatStyle.chip, in: Capsule())
+                        .inlineGap(8 * Self.k)
                 }
-                Text(verbatim: question.question).font(ChatStyle.questionFont).fixedSize(horizontal: false, vertical: true)
-                if question.multiSelect { Text("(pick any)").font(ChatStyle.small).foregroundStyle(ChatStyle.muted) }
+                ForEach(Array(Self.words(question.question).enumerated()), id: \.offset) { _, word in
+                    Text(verbatim: word).font(ChatStyle.questionFont)
+                }
+                if question.multiSelect {
+                    ForEach(["(pick", "any)"], id: \.self) { word in Text(verbatim: word).font(ChatStyle.small).foregroundStyle(ChatStyle.muted) }
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: [question.header, question.question, question.multiSelect ? "(pick any)" : nil].compactMap { $0 }.joined(separator: " ")))
             ForEach(Array(question.options.enumerated()), id: \.offset) { n, option in
                 let chosen = pick.chosen.contains(n)
                 OptionButton(option: option, chosen: chosen, busy: busy) { pick.choose(n, multiSelect: question.multiSelect) }
@@ -300,10 +284,71 @@ private struct OptionButton: View {
             .overlay(GhostCorner(ChatStyle.radiusInner).strokeBorder(chosen ? ChatStyle.selectedBorder : ChatStyle.optionEdge))
             .contentShape(GhostCorner(ChatStyle.radiusInner))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(OptionPressStyle())
         .disabled(busy)
         .accessibilityLabel(Text(verbatim: option.label))
         .accessibilityValue(chosen ? "selected" : "not selected")
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// The page's option does not fade while pressed, so the picked border reads at its full ink in the shot taken right after the tap.
+private struct OptionPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+private struct InlineGap: LayoutValueKey { static let defaultValue: CGFloat? = nil }
+
+private extension View {
+    /// The space after this child in an `InlineFlow`, in place of the width of a space.
+    func inlineGap(_ gap: CGFloat) -> some View { layoutValue(key: InlineGap.self, value: gap) }
+}
+
+/// Lays views out like a line of text: left to right on shared baselines, then a new line from the left edge once the width runs out.
+private struct InlineFlow: Layout {
+    let lineSpacing: CGFloat
+    let space: CGFloat
+
+    private struct Line {
+        var items: [(index: Int, size: CGSize, baseline: CGFloat, gap: CGFloat)] = []
+        var width: CGFloat = 0
+        var ascent: CGFloat = 0
+        var descent: CGFloat = 0
+        var height: CGFloat { ascent + descent }
+    }
+
+    private func lines(in width: CGFloat, _ subviews: Subviews) -> [Line] {
+        var lines = [Line()]
+        for (index, subview) in subviews.enumerated() {
+            let size = subview.sizeThatFits(.unspecified)
+            let baseline = subview.dimensions(in: .unspecified)[.firstTextBaseline]
+            let gap = subview[InlineGap.self] ?? space
+            let last = lines.count - 1
+            if !lines[last].items.isEmpty, lines[last].width + size.width > width { lines.append(Line()) }
+            let at = lines.count - 1
+            lines[at].items.append((index, size, baseline, gap))
+            lines[at].width += size.width + gap
+            lines[at].ascent = max(lines[at].ascent, baseline)
+            lines[at].descent = max(lines[at].descent, size.height - baseline)
+        }
+        return lines
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let all = lines(in: proposal.width ?? .infinity, subviews)
+        let widest = all.map { line in line.width - (line.items.last?.gap ?? 0) }.max() ?? 0
+        return CGSize(width: widest, height: all.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, all.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for line in lines(in: bounds.width, subviews) {
+            var x = bounds.minX
+            for item in line.items {
+                subviews[item.index].place(at: CGPoint(x: x, y: y + line.ascent - item.baseline), proposal: ProposedViewSize(item.size))
+                x += item.size.width + item.gap
+            }
+            y += line.height + lineSpacing
+        }
     }
 }

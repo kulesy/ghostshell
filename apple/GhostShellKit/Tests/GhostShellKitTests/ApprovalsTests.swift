@@ -256,6 +256,13 @@ final class ApprovalsTests: XCTestCase {
         XCTAssertEqual(Approvals.kind(of: try prompt("Bash", "{\"plan\":\"x\"}")), .permission)
     }
 
+    func testAPlanIsDrawnAsTheGenericCard() throws {
+        let parts = Approvals.parts(of: try prompt("ExitPlanMode", "{\"plan\":\"## Steps\\n1. one\"}", label: "ExitPlanMode"), connectors: [:])
+        XCTAssertEqual(parts.title, "ExitPlanMode wants to run")
+        XCTAssertEqual(parts.fields.map(\.label), ["plan"])
+        XCTAssertEqual(parts.fields.first?.value, "## Steps\n1. one", "the plan stays raw text in its well")
+    }
+
     func testAllInputHoldsTheWholeCall() throws {
         XCTAssertEqual(Approvals.allInput(of: PendingApproval(requestID: "r", tool: "Bash")), "{}")
         let text = Approvals.allInput(of: try prompt("Bash", "{\"command\":\"ls\",\"timeout\":5}"))
