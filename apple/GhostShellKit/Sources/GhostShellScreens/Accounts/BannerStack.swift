@@ -1,22 +1,34 @@
 import GhostShellKit
 import SwiftUI
 
-/// The banners at the top of the sidebar: sign-in, out of usage, switched by itself, Chrome, update, in that order.
-/// The page also offers a passkey here, which is made in a browser, so this app leaves it out.
+/// The banners at the top of the sidebar: sign-in, out of usage, switched by itself, Chrome, update, then the one-time passkey offer after a password sign-in.
 public struct BannerStack: View {
     @Environment(AppModel.self) private var model
     @State private var state = BannersState()
     @State private var height: CGFloat = 0
     @State private var shown: CGFloat = 0
+    /// The passkey offer: nil until a password sign-in earns it, then asking, then added for a few seconds.
+    @State private var offer: Offer?
+    @State private var offerBusy = false
+    @State private var offerProblem = ""
+    private enum Offer { case asking, added }
     private let cap: CGFloat = 220
     private var presence = AccountsPresence.shared
 
     public init() {}
 
     private var cards: [BannerCard] {
-        guard !state.absent, let banners = state.banners else { return [] }
         // The Accounts screen shows the Chrome banner itself.
-        return bannerCards(banners).filter { !($0.kind == .chrome && presence.open) }
+        let server = !state.absent ? state.banners.map { bannerCards($0).filter { !($0.kind == .chrome && presence.open) } } ?? [] : []
+        return server + (offerCard.map { [$0] } ?? [])
+    }
+
+    private var offerCard: BannerCard? {
+        switch offer {
+        case nil: nil
+        case .asking?: passkeyOfferCard(busy: offerBusy, problem: offerProblem)
+        case .added?: passkeyAddedCard()
+        }
     }
 
     public var body: some View {
@@ -47,6 +59,12 @@ public struct BannerStack: View {
                 .overlay(alignment: .bottom) { if height > cap { Divider() } }
                 #endif
             }
+        }
+        .task(id: model.passkeyOfferDue) { if await model.takePasskeyOffer() { offer = .asking } }
+        .task(id: offer == .added) {
+            guard offer == .added else { return }
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            offer = nil
         }
         .task(id: model.visible) {
             guard model.visible, let client = model.client else { return }
@@ -90,7 +108,21 @@ public struct BannerStack: View {
                 await state.press(card, client, reload: true) { _ = try await $0.use(account: to.id); return nil }
             case .chrome: await state.press(card, client, reload: true) { _ = try await $0.chromeOpen(); return nil }
             case .auto: break
+            case .passkey: addPasskey()
             }
+        }
+    }
+
+    private func addPasskey() {
+        guard let client = model.client, let support = model.passkeySupport else { return }
+        offerProblem = ""
+        offerBusy = true
+        Task {
+            defer { offerBusy = false }
+            do {
+                _ = try await client.addPasskey(using: support)
+                offer = .added
+            } catch { offerProblem = passkeyFailureWords(error) }
         }
     }
 
@@ -100,6 +132,7 @@ public struct BannerStack: View {
             switch card.kind {
             case .auto: await state.press(card, client, reload: true) { _ = try await $0.seenAutoSwitch(); return nil }
             case .chrome: await state.press(card, client, reload: true) { _ = try await $0.chromeSeen(); return nil }
+            case .passkey: offer = nil
             default: break
             }
         }

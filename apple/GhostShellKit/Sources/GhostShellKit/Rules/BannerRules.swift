@@ -2,7 +2,7 @@ import Foundation
 
 // Ported from public/ui/banner-rules.js and the banner half of account-rules.js. Change them together.
 
-public enum BannerKind: String, Sendable { case login, out, auto, chrome, update }
+public enum BannerKind: String, Sendable { case login, out, auto, chrome, update, passkey }
 
 public struct BannerAction: Hashable, Sendable {
     public var label: String
@@ -60,6 +60,17 @@ public func loginCard(_ login: LoginNotice?, now: Date = Date(), calendar: Calen
     card.title = "\(account.map { "\($0)'s" } ?? "Claude's") sign-in ends \(when)"
     card.text = "It ends on \(endWords(ends, calendar: calendar)). Chats and routines stop until you sign in again. Signing in now starts a fresh four weeks."
     return card
+}
+
+/// The one-time passkey offer after a password sign-in, as public/ui/passkeys.js words it. `busy` is the Add button while the system sheet is up.
+public func passkeyOfferCard(busy: Bool, problem: String) -> BannerCard {
+    BannerCard(kind: .passkey, title: "Sign in with a passkey", text: "Skip the password next time. A passkey signs you in with a fingerprint, face or screen lock.",
+               action: BannerAction(label: busy ? "Adding a passkey" : "Add a passkey", busy: busy), dismiss: "Not now", problem: problem)
+}
+
+/// The line that takes the offer's place for a few seconds once a passkey is added.
+public func passkeyAddedCard() -> BannerCard {
+    BannerCard(kind: .passkey, title: "", text: "Passkey added. It is listed under Passkeys.")
 }
 
 /// What a waiting restart says: the running chats it waits to finish and the idle chats whose background work it waits to end. `busy` counts both.
