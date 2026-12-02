@@ -81,9 +81,10 @@ private struct WorkingLine: View {
 }
 
 #if os(iOS)
-/// The subagents the session has started: a line that counts them, and a list when it is opened. The Mac keeps them behind a button in the chat's head.
+/// The subagents the session has started: a line that counts them, and the page's cards when it is opened. The Mac keeps them behind a button in the chat's head.
 struct AgentStrip: View {
     @Environment(ChatModel.self) private var model
+    @Environment(\.chatHeight) private var chatHeight
     @State private var open = false
 
     var body: some View {
@@ -103,7 +104,9 @@ struct AgentStrip: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityValue(open ? "expanded" : "collapsed")
-                if open { AgentList(agents: agents).padding(.horizontal, 34).padding(.bottom, 8) }
+                if open {
+                    HuggingScroll(maxHeight: chatHeight * 0.5) { AgentCards(agents: agents).padding(.horizontal, 16).padding(.bottom, 12) }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.bar)
