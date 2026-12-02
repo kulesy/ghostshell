@@ -18,7 +18,9 @@ struct ApprovalPrompts: View {
     var body: some View {
         let model = chat.store(ApprovalsModel.self) { ApprovalsModel() }
         let pending = chat.status?.pending ?? []
-        let cap = max(chatHeight * 0.5, 120)
+        // A card with notes, such as a nest's, may take the chat's whole height like the page's dock, so its buttons show under every line.
+        let noted = pending.contains { !Approvals.parts(of: $0, connectors: chat.session.connectors).notes.isEmpty }
+        let cap = max(chatHeight * (noted ? 1 : 0.5), 120)
         if !pending.isEmpty {
             VStack(spacing: 0) {
                 // The floor shows one card's title, a short body and its buttons, so a tall draft and chips cannot squeeze the card out.
