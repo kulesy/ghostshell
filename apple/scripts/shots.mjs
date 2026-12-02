@@ -2266,7 +2266,16 @@ async function terminalStatesFlow(bundle, appearance) {
     const field = await until('input', () => input(), 10) && input();
     check(!!field && app.set(field, 'AXFocused', true) && app.set(field, 'AXValue', 'refuse this command'), 'a command the server refuses is typed');
     check(app.press('Run command'), 'the Run command button is pressed');
-    check(await until('refused', () => shows('The session\'s folder does not exist on this Mac.'), 10), 'a refused run shows the server\'s sentence');
+    const refusal = 'The session\'s folder does not exist on this Mac.';
+    check(await until('run asked', () => stub.requests.some(r => r.route === 'run' && r.body.command === 'refuse this command'), 10), 'the server is asked to run the command');
+    // NOTE: [2 Dec 2026] EK - The Mac draws the sentence in the error line (TerminalPanel.swift:137-147), a combined element whose words are in no value, description or title of the tree, so its Dismiss control shows the line is up. The shot shows the sentence.
+    const dismiss = () => app.tree().some(node => [node.value, node.desc, node.title, node.help].some(part => String(part ?? '') === 'Dismiss'));
+    if (!check(await until('refused', () => shows(refusal) || dismiss(), 10), 'a refused run draws the error line')) {
+      const panel = app.find(node => node.desc === 'Terminal' && node.role !== 'AXButton');
+      const inside = panel ? app.tree().filter(node => node.path.length > panel.path.length && node.path.slice(0, panel.path.length).join() === panel.path.join()) : [];
+      console.log(inside.map(node => `${node.role} | ${node.desc ?? ''} | ${node.title ?? ''} | ${node.help ?? ''} | ${node.value ?? ''} | ${node.path.join('.')}`).join('\n'));
+    }
+    if (!shows(refusal)) console.log('     the error line is up but its sentence is not in the tree');
     await sleep(600);
     await app.both('terminal-error');
     app.signOutFromMenu();

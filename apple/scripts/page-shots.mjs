@@ -429,12 +429,13 @@ const toolViewer = next => async (page, ctx) => {
 const bannerShot = async (page, ctx, name) => { await ctx.go('#/'); await page.getByText(BANNER_STATES[name].text).first().waitFor({ timeout: 15_000 }); };
 
 // A group's chat with its Sub sessions panel open, which the page holds back at this width until the header button is pressed.
+// The sidebar's rows stay in the page but hidden at 640 wide, so a name they share with the panel is waited for in its visible match.
 const groupPanel = (text, after = async () => {}) => async (page, ctx) => {
   await ctx.go('#/g/g1');
   const button = page.getByRole('button', { name: /^Sub sessions/ });
   await button.waitFor({ timeout: 15_000 });
   if (!await page.locator('.subs').count()) await button.click();
-  await page.getByText(text).first().waitFor({ timeout: 15_000 });
+  await visible(page, text).first().waitFor({ timeout: 15_000 });
   await after(page, ctx);
 };
 // A group's stub pane, which draws no chat: what it says is the check.
@@ -644,7 +645,7 @@ const SCREENS = {
     ['11-group-empty', groupPanel('No sessions in this group yet')],
   ],
   groupnosub: [
-    ['11-group-old-server', async (page, ctx) => { await ctx.go('#/g/g1'); await page.getByText('Release').first().waitFor({ timeout: 15_000 }); await sleep(1500); }],
+    ['11-group-old-server', async (page, ctx) => { await ctx.go('#/g/g1'); await visible(page, 'Release').first().waitFor({ timeout: 15_000 }); await sleep(1500); }],
   ],
   groupunloaded: [
     ['11-group-unloaded', groupStub('#/g/g1', 'Sessions did not load')],
@@ -659,7 +660,7 @@ const SCREENS = {
     ['11-group-open-failed', groupStub('#/g/g1', 'Could not open the session')],
   ],
   groupworking: [
-    ['11-group-working', async (page, ctx) => { await ctx.go('#/g/g1'); await page.getByText('Release').first().waitFor({ timeout: 15_000 }); await sleep(1500); }],
+    ['11-group-working', async (page, ctx) => { await ctx.go('#/g/g1'); await visible(page, 'Release').first().waitFor({ timeout: 15_000 }); await sleep(1500); }],
   ],
   // The Mac organise flow's Delete group question, which names the group's sessions and its chat.
   groupedits: [
@@ -905,7 +906,7 @@ const SCREENS = {
     ['6-settings-saved', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Its own project').click(); await page.getByText('Saved.').waitFor({ timeout: 15_000 }); }],
   ],
   settingssaving: [
-    ['6-settings-saving', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Its own family').click(); await page.getByText('Saving', { exact: true }).waitFor({ timeout: 15_000 }); }],
+    ['6-settings-saving', async (page, ctx) => { await ctx.go('#/settings'); await page.getByRole('radio', { name: /^Its own family/ }).click(); await page.getByText('Saving', { exact: true }).waitFor({ timeout: 15_000 }); }],
   ],
   settingsrefused: [
     ['6-settings-refused', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Any session', { exact: true }).click(); await page.getByText('That choice is not allowed.').waitFor({ timeout: 15_000 }); }],
