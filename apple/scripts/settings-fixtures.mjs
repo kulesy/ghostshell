@@ -20,8 +20,8 @@ export function settingsFixture({ sendReach = 'family', mode = 'ok' } = {}) {
 }
 
 // A server for the page's settings sets: a list with no sessions, and the settings route above.
-export async function startSettingsStub(mode) {
-  const settings = settingsFixture({ mode });
+export async function startSettingsStub(mode, sendReach) {
+  const settings = settingsFixture({ mode, sendReach });
   const server = http.createServer((req, res) => {
     const chunks = [];
     req.on('data', chunk => chunks.push(chunk));

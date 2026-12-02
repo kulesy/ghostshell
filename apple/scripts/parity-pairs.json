@@ -113,5 +113,10 @@
   {"mac": "4-status-loading", "page": "4-status-loading"},
   {"mac": "8-terminal-empty", "page": "8-terminal-empty"},
   {"mac": "8-terminal-connecting", "page": "8-terminal-connecting"},
-  {"mac": "8-terminal-error", "page": "8-terminal-error"}
+  {"mac": "8-terminal-error", "page": "8-terminal-error"},
+  {"mac": "5-search-none", "page": "5-search-none"},
+  {"mac": "5-project-view", "page": "5-project-view"},
+  {"mac": "8-new-group-sheet", "page": "8-new-group-sheet"},
+  {"mac": "8-multi-selection", "page": "8-multi-selection"},
+  {"mac": "11-chip-error", "page": "11-chip-error"}
 ]

@@ -253,12 +253,13 @@ const SETS = {
   markorgmenu: () => SETS.marks({ variant: 'routinemenu' }),
   markorgnoedits: () => SETS.marks({}, { ...FEATURES, groupEdits: false, groupRename: false }),
   // The Settings pane against the Mac accounts flow's /api/settings, in the modes its fixture has.
-  async settings(mode) {
-    const stub = await startSettingsStub(mode);
+  async settings(mode, sendReach) {
+    const stub = await startSettingsStub(mode, sendReach);
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
-  settingssaving: () => SETS.settings('hold'),
+  // The Mac holds the save of "Its own family" after an earlier save to project, so the page starts on project.
+  settingssaving: () => SETS.settings('hold', 'project'),
   settingsrefused: () => SETS.settings('refuse'),
   settingsloadfailed: () => SETS.settings('loadfail'),
   async chips() {
@@ -902,7 +903,7 @@ const SCREENS = {
     ['6-settings-saved', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Its own project').click(); await page.getByText('Saved.').waitFor({ timeout: 15_000 }); }],
   ],
   settingssaving: [
-    ['6-settings-saving', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Its own project').click(); await page.getByText('Saving', { exact: true }).waitFor({ timeout: 15_000 }); }],
+    ['6-settings-saving', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Its own family').click(); await page.getByText('Saving', { exact: true }).waitFor({ timeout: 15_000 }); }],
   ],
   settingsrefused: [
     ['6-settings-refused', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Any session', { exact: true }).click(); await page.getByText('That choice is not allowed.').waitFor({ timeout: 15_000 }); }],

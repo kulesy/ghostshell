@@ -195,10 +195,10 @@ function pageScreens() {
   return sets;
 }
 
-// The ledger's rows as { id, mac, page } from the Mac shot and Page shot cells.
+// The ledger's rows as { id, status, mac, page } from the Status, Mac shot and Page shot cells.
 const ledgerRows = ledger.split('\n').flatMap(line => {
   const cells = line.split(/(?<!\\)\|/).slice(1, -1).map(cell => cell.trim());
-  return /^\d+\.\d+$/.test(cells[0] ?? '') && cells.length >= 8 ? [{ id: cells[0], mac: cells[5], page: cells[6] }] : [];
+  return /^\d+\.\d+$/.test(cells[0] ?? '') && cells.length >= 8 ? [{ id: cells[0], status: cells[2], mac: cells[5], page: cells[6] }] : [];
 });
 
 // A Mac cell may end in the size, as `1-session-chosen-min`.
@@ -237,4 +237,11 @@ test('a ledger row that names a Mac shot and a page shot names two shots the pai
     return made.length !== 1;
   });
   assert.deepEqual(notPairs.map(r => `${r.id}: ${r.mac} / ${r.page}`), []);
+});
+
+// Rows the page has no counterpart for (extra, unsupported) or the Mac has none for (missing) may leave the Page cell empty.
+test('a ledger row whose Mac shot has a page partner in the pairs names that page shot', () => {
+  const partnered = new Set([...declaredPairs, ...journeyPairs()].map(p => p.mac));
+  const unnamed = ledgerRows.filter(({ status, mac, page }) => !['extra', 'unsupported', 'missing'].includes(status) && mac !== '-' && page === '-' && partnered.has(splitSize(mac).base));
+  assert.deepEqual(unnamed.map(r => `${r.id}: ${r.mac}`), []);
 });
