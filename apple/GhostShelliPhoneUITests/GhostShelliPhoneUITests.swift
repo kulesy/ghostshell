@@ -147,7 +147,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let app = launch(prefillAddress: false)
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertEqual(field.placeholderValue, "https://your-mac.your-tailnet.ts.net", "A new install shows a generic placeholder and no host.")
+        XCTAssertEqual(field.placeholderValue, "https://mac.tailnet.ts.net", "A new install shows a generic placeholder and no host.")
         dismissKeyboardIntro(app)
         shot("01-sign-in")
         field.typeText(address)
@@ -166,6 +166,23 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // The same session opens again, which only works when Back cleared the navigator.
         open(app, "Fix the flaky upload test", expecting: "Thanks. Can you add a note to the changelog?")
+    }
+
+    /// The page leaves Sign in live with nothing typed and the browser sends the person to the password field. The app does the same and sends nothing.
+    func testSignInWithNoPasswordFocusesTheField() throws {
+        let app = launch()
+        let password = app.secureTextFields.firstMatch
+        XCTAssertTrue(password.waitForExistence(timeout: 15), app.debugDescription)
+        let field = app.textFields.firstMatch
+        field.tap()
+        dismissKeyboardIntro(app)
+        let signIn = app.buttons["Sign in"]
+        XCTAssertTrue(signIn.isEnabled, "Sign in is live with nothing typed")
+        signIn.tap()
+        let focused = NSPredicate { object, _ in (object as? XCUIElement)?.value(forKey: "hasKeyboardFocus") as? Bool == true }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: password)], timeout: 5), .completed, "Sign in moves the focus to the password\n\(app.debugDescription)")
+        XCTAssertFalse(contains(app, "That password did not match.").exists, "Nothing was sent, so nothing was refused")
+        XCTAssertTrue(signIn.exists, "The person is still on the sign-in screen")
     }
 
     /// The chat stub refuses the password "wrong-password" with a 401, as the server does.
@@ -619,10 +636,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
     // MARK: Passkeys
 
     func testSignInWithAPasskey() async throws {
-        // A build with no passkey support never draws the button.
+        // A build with no passkey support never draws the button, and says why under Sign in as the page does.
         let plain = launch()
         XCTAssertTrue(plain.secureTextFields.firstMatch.waitForExistence(timeout: 15), plain.debugDescription)
-        sleep(2)
+        XCTAssertTrue(plain.staticTexts["This app cannot use passkeys."].waitForExistence(timeout: 10), plain.debugDescription)
         XCTAssertFalse(plain.buttons["Sign in with a passkey"].exists, "A build with no passkey support offers none\n\(plain.debugDescription)")
         shot("17-signin-no-passkey")
         plain.terminate()
@@ -631,10 +648,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let button = app.buttons["Sign in with a passkey"]
         XCTAssertTrue(button.waitForExistence(timeout: 15), app.debugDescription)
         assertTouchable(button, "Sign in with a passkey")
+        // The page's order: the password, Sign in, then the outline passkey button.
         let password = app.secureTextFields.firstMatch
-        XCTAssertGreaterThanOrEqual(button.frame.minY, password.frame.maxY, "The passkey button sits under the password field")
-        XCTAssertLessThan(button.frame.minY - password.frame.maxY, 32, "The passkey button follows the password field directly")
-        XCTAssertLessThan(button.frame.maxY, app.buttons["Sign in"].frame.minY, "The passkey button comes before Sign in")
+        let signIn = app.buttons["Sign in"]
+        XCTAssertGreaterThanOrEqual(signIn.frame.minY, password.frame.maxY, "Sign in sits under the password field")
+        XCTAssertGreaterThanOrEqual(button.frame.minY, signIn.frame.maxY, "The passkey button comes after Sign in")
+        XCTAssertLessThan(button.frame.minY - signIn.frame.maxY, 24, "The passkey button follows Sign in directly")
+        XCTAssertFalse(app.staticTexts["This app cannot use passkeys."].exists, "There is a passkey to use, so no reason is given")
         shot("17b-signin-passkey")
         let before = try await passkeyCalls().count
         button.tap()
@@ -666,12 +686,18 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertGreaterThan(asked, before, "The sign-in screen asks the server for passkey options")
         sleep(1)
         XCTAssertFalse(app.buttons["Sign in with a passkey"].exists, "The server has no passkey, so none is offered\n\(app.debugDescription)")
+        // The server's own words go under the buttons, as the page puts them.
+        let hint = app.staticTexts["No passkeys are added yet."]
+        XCTAssertTrue(hint.exists, app.debugDescription)
+        XCTAssertGreaterThan(hint.frame.minY, app.buttons["Sign in"].frame.maxY, "The reason sits under Sign in")
         shot("17c-signin-server-has-none")
     }
 
     func testAddAPasskey() async throws {
         let app = launch(passkeys: true)
         signIn(app)
+        // The offer a password sign-in earns has its own test, and its button shares the label of the one on this screen.
+        if app.buttons["Not now"].waitForExistence(timeout: 5) { app.buttons["Not now"].tap() }
         app.buttons["Account"].tap()
         app.buttons["Passkeys"].tap()
         XCTAssertTrue(app.staticTexts["MacBook Pro, Safari"].waitForExistence(timeout: 15), app.debugDescription)
@@ -684,7 +710,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         add.tap()
         // The reply's list replaces the one on screen, so the new row is the proof that the list was refreshed from it.
         XCTAssertTrue(app.staticTexts["iPhone, GhostShell"].waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Passkey added."].exists, app.debugDescription)
+        let status = app.staticTexts["Passkey added."]
+        XCTAssertTrue(status.exists, app.debugDescription)
+        XCTAssertGreaterThan(status.frame.minY, add.frame.maxY, "The status line sits under the Add button")
         shot("10d-passkeys-added")
         let made = Array(try await passkeyCalls(excluding: ["passkey-options"]).dropFirst(before))
         XCTAssertEqual(made.compactMap { $0["route"] as? String }, ["api/passkeys/options", "api/passkeys"], "\(made)")
@@ -696,14 +724,60 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(response?["attestationObject"] as? String, "c3R1Yi1hdHRlc3RhdGlvbg")
     }
 
-    func testPasskeyPageLinkStaysWithoutPasskeySupport() throws {
+    /// The page always draws Add a passkey, and says under it why it cannot be used.
+    func testAddAPasskeyIsOffWithAReasonWithoutPasskeySupport() throws {
         let app = launch()
         signIn(app)
         app.buttons["Account"].tap()
         app.buttons["Passkeys"].tap()
         XCTAssertTrue(app.staticTexts["MacBook Pro, Safari"].waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertFalse(app.buttons["Add a passkey"].exists, "A build with no passkey support cannot add one")
-        XCTAssertTrue(app.staticTexts["Add a passkey from the page in a browser."].exists, app.debugDescription)
+        let add = app.buttons["Add a passkey"]
+        XCTAssertTrue(add.exists, app.debugDescription)
+        XCTAssertFalse(add.isEnabled, "A build with no passkey support cannot add one")
+        let why = app.staticTexts["This app cannot use passkeys."]
+        XCTAssertTrue(why.exists, app.debugDescription)
+        XCTAssertGreaterThan(why.frame.minY, add.frame.maxY, "The reason sits under the button")
+        XCTAssertFalse(app.staticTexts["Add a passkey from the page in a browser."].exists, "The page link is gone")
+    }
+
+    func testRemovingAPasskeyShowsThePagesStatus() throws {
+        let app = launch()
+        signIn(app)
+        app.buttons["Account"].tap()
+        app.buttons["Passkeys"].tap()
+        XCTAssertTrue(app.staticTexts["MacBook Pro, Safari"].waitForExistence(timeout: 15), app.debugDescription)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove the passkey'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Remove this passkey?"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Remove"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Passkey removed."].waitForExistence(timeout: 10), app.debugDescription)
+        shot("10e-passkeys-removed")
+    }
+
+    /// After a password sign-in the page offers a passkey once. The banner holds the offer, then a line saying it was added.
+    func testThePasskeyOfferAfterAPasswordSignIn() async throws {
+        let app = launch(passkeys: true)
+        signIn(app)
+        XCTAssertTrue(contains(app, "Skip the password next time.").waitForExistence(timeout: 10), "A password sign-in offers a passkey\n\(app.debugDescription)")
+        let add = app.buttons["Add a passkey"], later = app.buttons["Not now"]
+        for (name, element) in [("Add a passkey", add), ("Not now", later)] { assertTouchable(element, name) }
+        shot("17d-passkey-offer")
+        let before = try await passkeyCalls(excluding: ["passkey-options"]).count
+        add.tap()
+        XCTAssertTrue(contains(app, "Passkey added. It is listed under Passkeys.").waitForExistence(timeout: 10), app.debugDescription)
+        shot("17e-passkey-offer-added")
+        let made = Array(try await passkeyCalls(excluding: ["passkey-options"]).dropFirst(before))
+        XCTAssertEqual(made.compactMap { $0["route"] as? String }, ["api/passkeys/options", "api/passkeys"], "\(made)")
+        // The line goes by itself after a few seconds, and the offer does not come back this install.
+        XCTAssertTrue(contains(app, "Passkey added. It is listed under Passkeys.").waitForNonExistence(timeout: 12), "The line goes by itself\n\(app.debugDescription)")
+        XCTAssertFalse(add.exists, "The offer is made once")
+    }
+
+    func testNotNowPutsAwayThePasskeyOffer() throws {
+        let app = launch(passkeys: true)
+        signIn(app)
+        XCTAssertTrue(contains(app, "Skip the password next time.").waitForExistence(timeout: 10), app.debugDescription)
+        app.buttons["Not now"].tap()
+        XCTAssertTrue(contains(app, "Skip the password next time.").waitForNonExistence(timeout: 5), "Not now puts the offer away")
     }
 
     // MARK: Files
