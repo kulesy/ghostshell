@@ -142,7 +142,7 @@ extension EnvironmentValues {
 struct InlineRuns: View {
     @Environment(\.refusedPictures) private var refused
     let inlines: [MDInline]
-    let font: Font
+    let face: GhostFace
     var lineSpacing: CGFloat = 0
 
     var body: some View {
@@ -161,16 +161,16 @@ struct InlineRuns: View {
         }
     }
 
-    private func text(_ run: [MDInline]) -> some View { InlineText(inlines: run, font: font, lineSpacing: lineSpacing) }
+    private func text(_ run: [MDInline]) -> some View { InlineText(inlines: run, face: face, lineSpacing: lineSpacing) }
 }
 
 struct InlineText: View {
     let inlines: [MDInline]
-    let font: Font
+    let face: GhostFace
     var lineSpacing: CGFloat = 0
 
     var body: some View {
-        let text = MarkdownText.attributed(inlines, font: font)
+        let text = MarkdownText.attributed(inlines, face: face)
         Text(text).lineSpacing(lineSpacing).fixedSize(horizontal: false, vertical: true).linkActions(text)
     }
 }
