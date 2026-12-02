@@ -101,7 +101,12 @@ struct ChatThreadView: View {
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.never)
+        #if os(iOS)
+        // Picking part of a message ends when the reader scrolls or taps away from it.
+        .onScrollPhaseChange { _, phase in if phase == .interacting { MessageSelection.of(model.chat).end() } }
+        .simultaneousGesture(TapGesture().onEnded { MessageSelection.of(model.chat).end() })
+        #endif
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             ScrollMetrics(top: geometry.visibleRect.minY, gap: geometry.contentSize.height - geometry.visibleRect.maxY,

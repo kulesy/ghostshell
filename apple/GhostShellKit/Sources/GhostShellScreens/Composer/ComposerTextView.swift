@@ -216,31 +216,168 @@ final class ComposerNSTextView: NSTextView {
     }
 }
 #else
+import UIKit
+import UniformTypeIdentifiers
 
-/// On iPhone a plain growing field. Return makes a new line, because there is no Shift key to tell a send from one, and Send is the button beside it.
-/// A paste of a picture is not caught here, so a photo comes in through the picker. The caret is taken to be at the end, which is where the slash list is typed.
-struct ComposerTextView: View {
+/// On iPhone a growing `UITextView`, so a pasted picture can be taken as an attachment and the caret is the real one, which the slash list reads.
+/// Return makes a new line, because there is no Shift key to tell a send from one, and Send is the button beside it.
+struct ComposerTextView: UIViewRepresentable {
     let model: ComposerModel
     let text: String
     let settle: ComposerModel.Settle
     let focusRequests: Int
-    /// Unused: the keyboard would cover the thread when a chat opens, so a phone's box takes focus only when tapped or asked.
+    /// Only the New Session box takes focus on its own. A chat opens with the keyboard down so it does not cover the thread.
     let autofocus: Bool
-    @FocusState private var focus: Bool
 
-    var body: some View {
-        @Bindable var model = model
-        // The empty title leaves the placeholder to ComposerView, which draws it for both platforms.
-        TextField("", text: $model.text, axis: .vertical)
-            .font(ChatStyle.body)
-            .lineLimit(1...8)
-            .focused($focus)
-            .phoneFieldRow($focus)
-            .autocorrectionDisabled(model.text.hasPrefix("/"))
-            .accessibilityLabel("Message")
-            .onChange(of: model.text, initial: true) { _, now in model.caret = now.utf16.count }
-            .onChange(of: focus) { _, now in model.focused = now }
-            .onChange(of: focusRequests) { focus = true }
+    static let minHeight: CGFloat = 44
+    static let maxLines = 8
+
+    /// Geist at the page's 0.875rem, scaled with Dynamic Type.
+    static let font: UIFont = {
+        GhostFonts.register()
+        let family = UIFontDescriptor(fontAttributes: [.family: GhostFonts.sans])
+        return UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: family, size: 14 * GhostMetrics.current.scale))
+    }()
+
+    func makeCoordinator() -> Coordinator { Coordinator(model) }
+
+    func makeUIView(context: Context) -> ComposerUITextView {
+        let view = ComposerUITextView()
+        view.delegate = context.coordinator
+        view.model = model
+        view.focusOnMount = autofocus && model.chat == nil
+        view.backgroundColor = .clear
+        view.font = Self.font
+        view.adjustsFontForContentSizeCategory = true
+        view.textColor = .label
+        view.textContainerInset = .zero
+        view.textContainer.lineFragmentPadding = 0
+        // The text is code and commands as often as prose, so it is not rewritten as it is typed.
+        view.smartQuotesType = .no
+        view.smartDashesType = .no
+        view.accessibilityLabel = "Message"
+        view.text = model.text
+        context.coordinator.settled = settle.serial
+        context.coordinator.focusRequests = focusRequests
+        return view
+    }
+
+    func updateUIView(_ view: ComposerUITextView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.model = model
+        view.model = model
+        // Text typed through an input method is the box's until the method commits it, and the model's own value decides because `text` can be a keystroke behind.
+        let current = model.text
+        if view.text != current, view.markedTextRange == nil {
+            view.text = current
+            view.selectedRange = NSRange(location: (current as NSString).length, length: 0)
+        }
+        if coordinator.settled != settle.serial {
+            coordinator.settled = settle.serial
+            view.selectedRange = NSRange(location: min(settle.at, (view.text as NSString).length), length: 0)
+        }
+        let correction: UITextAutocorrectionType = current.hasPrefix("/") ? .no : .default
+        if view.autocorrectionType != correction {
+            view.autocorrectionType = correction
+            if view.isFirstResponder { view.reloadInputViews() }
+        }
+        if coordinator.focusRequests != focusRequests {
+            coordinator.focusRequests = focusRequests
+            view.becomeFirstResponder()
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView view: ComposerUITextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? 320
+        let full = ceil(view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+        let most = ceil((view.font ?? Self.font).lineHeight) * CGFloat(Self.maxLines)
+        return CGSize(width: width, height: max(Self.minHeight, min(full, most)))
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var model: ComposerModel
+        var focusRequests = 0
+        var settled = 0
+
+        init(_ model: ComposerModel) { self.model = model }
+
+        func textViewDidChange(_ view: UITextView) {
+            if model.text != view.text { model.text = view.text }
+            track(view)
+        }
+
+        func textViewDidChangeSelection(_ view: UITextView) { track(view) }
+        func textViewDidBeginEditing(_ view: UITextView) { model.focused = true }
+        func textViewDidEndEditing(_ view: UITextView) { model.focused = false }
+
+        private func track(_ view: UITextView) {
+            let composing = view.markedTextRange != nil
+            if model.composing != composing { model.composing = composing }
+            let range = view.selectedRange
+            let caret: Int? = range.length == 0 ? range.location : nil
+            if model.caret != caret { model.caret = caret }
+        }
+    }
+}
+
+/// A `UITextView` that takes pictures and files from a paste as attachments, and everything else as plain text.
+final class ComposerUITextView: UITextView {
+    var model: ComposerModel?
+    var focusOnMount = false
+    /// When a box that held the keyboard left the screen, so the next one to mount within a second takes it over, as the page's `keepFocus` does.
+    private static var leftWithFocus: Date?
+
+    override func willMove(toWindow window: UIWindow?) {
+        super.willMove(toWindow: window)
+        if window == nil, isFirstResponder { Self.leftWithFocus = Date() }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        let handedOver = Self.leftWithFocus.map { Date().timeIntervalSince($0) < 1 } ?? false
+        Self.leftWithFocus = nil
+        if focusOnMount || handedOver { DispatchQueue.main.async { [weak self] in _ = self?.becomeFirstResponder() } }
+    }
+
+    /// The clipboard's pictures and files, which are the items that carry no text or link.
+    private var attachable: [NSItemProvider] {
+        UIPasteboard.general.itemProviders.filter { provider in
+            let types = provider.registeredContentTypes
+            return types.contains { $0.conforms(to: .data) } && !types.contains { $0.conforms(to: .text) || $0.conforms(to: .url) }
+        }
+    }
+
+    // Paste is hidden for a clipboard with only a picture on it unless the box says it can take one.
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(UIResponder.paste(_:)), !attachable.isEmpty { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        let found = attachable
+        guard !found.isEmpty, PasteRules.attaches(files: found.count, text: UIPasteboard.general.string ?? "") else { return super.paste(sender) }
+        guard let model else { return }
+        Task { @MainActor in
+            var items: [Incoming] = []
+            for provider in found { if let item = await Self.read(provider) { items.append(item) } }
+            if items.count < found.count { model.notice = "Some of that could not be pasted." }
+            if !items.isEmpty { model.attach(items) }
+        }
+    }
+
+    private static func read(_ provider: NSItemProvider) async -> Incoming? {
+        let types = provider.registeredContentTypes
+        // A PNG or JPEG is what the upload takes from a picture, so it is preferred to the clipboard's first format.
+        guard let type = types.first(where: { $0.conforms(to: .png) || $0.conforms(to: .jpeg) }) ?? types.first(where: { $0.conforms(to: .data) }) else { return nil }
+        let data: Data? = await withCheckedContinuation { go in
+            _ = provider.loadDataRepresentation(for: type) { data, _ in go.resume(returning: data) }
+        }
+        guard let data else { return nil }
+        let base = provider.suggestedName ?? (type.conforms(to: .image) ? "Pasted image" : "Pasted file")
+        let ext = type.preferredFilenameExtension.map { ".\($0)" } ?? ""
+        return Incoming(name: (base as NSString).pathExtension.isEmpty ? base + ext : base, data: data)
     }
 }
 #endif

@@ -8,9 +8,20 @@ struct SlashMenu: View {
     static func height(for count: Int) -> CGFloat { min(CGFloat(count) * 30 + 8, 248) }
 
     var body: some View {
+        Group {
+            if model.commands == nil { status } else { list }
+        }
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Commands")
+    }
+
+    private var list: some View {
         let list = model.matches
         let at = model.highlighted
-        ScrollViewReader { proxy in
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(list.enumerated()), id: \.offset) { n, command in
@@ -24,11 +35,24 @@ struct SlashMenu: View {
             .onChange(of: at) { _, now in if now >= 0 { proxy.scrollTo(now) } }
         }
         .frame(height: Self.height(for: list.count))
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Commands")
+    }
+
+    /// While the commands load, or when they could not be loaded and why, in the page's centred note.
+    private var status: some View {
+        VStack(spacing: 2) {
+            if let error = model.commandsError {
+                Text("Could not load the commands.")
+                Text(verbatim: error).foregroundStyle(ChatStyle.muted)
+            } else {
+                Text("Loading commands")
+            }
+        }
+        .font(ChatStyle.body)
+        .multilineTextAlignment(.center)
+        .padding(.vertical, 24).padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("slash-status")
     }
 }
 
