@@ -251,6 +251,81 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 messages from Release notes are held"].firstMatch.exists, "A held message has no Dismiss and stays")
     }
 
+    /// The page's subagent cards sit in the chat's Subagents strip on the phone. A running card opens to its steps and a finished one to its reply.
+    func testSubagentCardsOpenToTheirStepsAndReply() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Check the release steps", expecting: "I started three helpers. One is still running.")
+        let strip = app.buttons["agent-strip"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 20), "The chat shows its Subagents strip\n\(app.debugDescription)")
+        strip.tap()
+        func card(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == 'agent-card' AND label CONTAINS %@", title)).firstMatch
+        }
+        // The strip scrolls on its own, so a card below its edge is dragged up from inside it.
+        func revealInStrip(_ element: XCUIElement) {
+            for _ in 0..<4 where !element.isHittable {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0)).withOffset(CGVector(dx: 0, dy: strip.frame.maxY + 70))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -60)))
+            }
+        }
+        let running = card("Compare the changelog")
+        XCTAssertTrue(running.waitForExistence(timeout: 10), "The running helper has a card\n\(app.debugDescription)")
+        running.tap()
+        XCTAssertTrue(app.staticTexts["Read CHANGELOG.md"].firstMatch.waitForExistence(timeout: 10), "An open card lists the helper's steps\n\(app.debugDescription)")
+        sleep(1)
+        shot("chat-subagents")
+        running.tap()
+        let fold = app.buttons["agents-finished"].firstMatch
+        XCTAssertTrue(fold.waitForExistence(timeout: 5), "The finished helpers sit in a fold")
+        fold.tap()
+        let done = card("List the files the release touches")
+        revealInStrip(done)
+        done.tap()
+        let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'None of them is generated'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 10), "A finished card shows the helper's reply\n\(app.debugDescription)")
+        sleep(1)
+        shot("chat-subagents-finished")
+    }
+
+    /// The form card asks the page's four kinds of question and sends the answers as a normal message that names the form.
+    func testTheFormCardSendsItsAnswers() async throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Plan the rollout of 4.2", expecting: "I have four questions before I can write the plan.")
+        let card = app.descendants(matching: .any)["form-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20), "The chat draws the form\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["form-skip"].firstMatch.exists, "The form offers Skip")
+        sleep(1)
+        shot("chat-form")
+        let who = reveal(app, app.textFields["Who should be told when it ships?"].firstMatch)
+        who.tap()
+        who.typeText("The platform team")
+        endEditing(app)
+        reveal(app, app.buttons["Staging"].firstMatch).tap()
+        reveal(app, app.buttons["When should it go out?"].firstMatch).tap()
+        let send = reveal(app, app.buttons["form-send"].firstMatch)
+        XCTAssertTrue(send.isEnabled, "Send answers is ready once the questions are answered")
+        let before = try await calls("send").count
+        send.tap()
+        let settled = app.staticTexts["form-settled"].firstMatch
+        XCTAssertTrue(settled.waitForExistence(timeout: 20), "The card shows it was answered\n\(app.debugDescription)")
+        XCTAssertEqual(settled.label, "Answered")
+        let sent = try await calls("send")
+        XCTAssertEqual(sent.count, before + 1, "One send")
+        let last = sent.last as? [String: Any]
+        let form = last?["form"] as? [String: Any]
+        XCTAssertEqual(form?["id"] as? String, "fm1", "The send names the form: \(String(describing: last))")
+        XCTAssertEqual(form?["skipped"] as? Bool, false)
+        let text = last?["text"] as? String ?? ""
+        XCTAssertTrue(text.hasPrefix("Answers to the form \"Plan the rollout\":"), text)
+        XCTAssertTrue(text.contains("The platform team"), "The typed answer goes in the message: \(text)")
+        XCTAssertTrue(text.contains("Staging"), "The chosen option goes in the message: \(text)")
+        XCTAssertFalse(text.contains("No answer"), "Every question had an answer: \(text)")
+        sleep(1)
+        shot("chat-form-answered")
+    }
+
     func testAWidgetButtonTapSendsOneMessage() async throws {
         let app = launch()
         signIn(app)
