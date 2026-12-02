@@ -57,6 +57,9 @@ public actor GhostShellClient {
             await accept(fresh)
         case 401, 429:
             throw String(decoding: data.prefix(20_000), as: UTF8.self).contains("Too many tries") || response.statusCode == 429 ? GhostShellError.locked : GhostShellError.wrongPassword
+        // The server answers 503 with its setup page until a password is set (server.mjs), and the page's words for it are in setup.html.
+        case 503:
+            throw GhostShellError.refused(status: 503, message: "No password is set yet, so GhostShell is refusing everything. On the Mac, in ~/Projects/agent-chat, run npm run set-password, then try again.")
         default:
             throw GhostShellError.server(status: response.statusCode)
         }

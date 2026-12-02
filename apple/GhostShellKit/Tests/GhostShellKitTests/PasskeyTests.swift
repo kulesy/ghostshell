@@ -184,7 +184,7 @@ final class PasskeyTests: XCTestCase {
         let other = try XCTUnwrap(ServerAddress("https://other.example.com"))
         let (client, _) = client(other)
         let offered = await client.offersPasskey(using: PasskeySupport(ceremony: ceremony, domain: "ghost.example.com"))
-        XCTAssertFalse(offered)
+        XCTAssertEqual(offered, PasskeyOffer(options: false, why: "This app cannot use passkeys."))
         XCTAssertEqual(Routes.requests().count, 0, "A build that may not use passkeys here does not even ask")
     }
 
@@ -223,13 +223,22 @@ final class PasskeyTests: XCTestCase {
         let support = PasskeySupport(ceremony: FixedCeremony(), domain: "ghost.example.com")
         Routes.reset(["/passkey-options": options()])
         var offered = await client().0.offersPasskey(using: support)
-        XCTAssertTrue(offered)
+        XCTAssertTrue(offered.options)
         Routes.reset(["/passkey-options": (200, [:], #"{"options":null,"why":"No passkeys are added yet."}"#)])
         offered = await client().0.offersPasskey(using: support)
-        XCTAssertFalse(offered)
+        XCTAssertEqual(offered, PasskeyOffer(options: false, why: "No passkeys are added yet."), "The server's words come back for the hint")
+        Routes.reset(["/passkey-options": (500, [:], #"{"error":"Passkeys are off."}"#)])
+        offered = await client().0.offersPasskey(using: support)
+        XCTAssertEqual(offered, PasskeyOffer(options: false, why: "Passkeys are off."))
         Routes.reset([:])
         offered = await client().0.offersPasskey(using: support)
-        XCTAssertFalse(offered, "A server without the route offers none")
+        XCTAssertFalse(offered.options, "A server without the route offers none")
+    }
+
+    func testFailureWordsFollowThePagesDescribeFailure() {
+        XCTAssertEqual(passkeyFailureWords(CancellationError()), "", "Backing out says nothing")
+        XCTAssertEqual(passkeyFailureWords(GhostShellError.unreachable), "Could not reach GhostShell.")
+        XCTAssertEqual(passkeyFailureWords(GhostShellError.refused(status: 0, message: "This address cannot use passkeys.")), "This address cannot use passkeys.")
     }
 
     // MARK: Add
