@@ -616,6 +616,20 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("10b-passkeys-empty")
     }
 
+    func testTheBannerStackSitsAboveTheListAndScrolls() throws {
+        let app = launch(stub: "banners")
+        signIn(app)
+        let update = row(app, "7 merged changes are waiting")
+        XCTAssertTrue(update.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.buttons["Sign in on the Mac"].exists, "The sign-in card is first in the stack\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["Fix the flaky upload test"].exists, "The list keeps its share under the stack")
+        shot("12-banners")
+        // The stack scrolls inside itself, so the last card comes into view without the list moving.
+        update.swipeUp()
+        XCTAssertTrue(app.buttons["Dismiss"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        shot("12b-banners-scrolled")
+    }
+
     // MARK: Passkeys
 
     func testSignInWithAPasskey() async throws {

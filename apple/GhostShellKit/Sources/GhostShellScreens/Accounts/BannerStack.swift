@@ -8,7 +8,7 @@ public struct BannerStack: View {
     @State private var state = BannersState()
     @State private var height: CGFloat = 0
     @State private var shown: CGFloat = 0
-    private let cap: CGFloat = 220
+    @State private var atEnd = false
     private var presence = AccountsPresence.shared
 
     public init() {}
@@ -16,7 +16,7 @@ public struct BannerStack: View {
     private var cards: [BannerCard] {
         guard !state.absent, let banners = state.banners else { return [] }
         // The Accounts screen shows the Chrome banner itself.
-        return bannerCards(banners).filter { !($0.kind == .chrome && presence.open) }
+        return shownBanners(bannerCards(banners), accounts: model.index?.features?.accounts == true, accountsOpen: presence.open)
     }
 
     public var body: some View {
@@ -37,15 +37,18 @@ public struct BannerStack: View {
                 .scrollIndicators(.hidden)
                 // The page lets the stack take about half the column, so the cap follows the window.
                 .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, length * 0.5) }
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
-                // The page fades the end of a long stack out and does not cut it with a rule.
-                .overlay(alignment: .bottom) {
-                    if height > shown + 1 { LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: 24).allowsHitTesting(false) }
-                }
                 #else
-                .frame(height: min(height, cap))
-                .overlay(alignment: .bottom) { if height > cap { Divider() } }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 1 } action: { _, end in atEnd = end }
+                // The header and footer rows are not in the column length, so they come off before the list's share does.
+                .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, bannerStackLimit(screen: length, chrome: 2 * GhostMetrics.current.target)) }
                 #endif
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
+                // The page fades the end of a long stack out and does not cut it with a rule. It goes once the stack is scrolled to its end.
+                .overlay(alignment: .bottom) {
+                    if height > shown + 1 && !atEnd {
+                        LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: macOr(24, 64)).allowsHitTesting(false)
+                    }
+                }
             }
         }
         .task(id: model.visible) {

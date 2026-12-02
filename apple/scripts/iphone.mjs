@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { acquire } from '../../lib/lock.mjs';
 import { checkNoHooks } from './build.mjs';
+import { bannersFixture } from './banners-fixture.mjs';
 import { startChatStub } from './chat-fixtures.mjs';
 import { startFilesStub } from './files-fixtures.mjs';
 import { startChipStub } from './chip-fixtures.mjs';
@@ -103,9 +104,10 @@ function boot(udid) {
 
 // The chat stub does not know the accounts, banners, passkeys or settings routes, and answers an approval with 404. This sits in front of it, answers those,
 // forwards the rest, and keeps what the tests need to read: the widget sends, the approval decisions and the settings posts.
-// `empty` serves no accounts and no passkeys, for the empty states. `blank` serves a session list with nothing in it, which `/__project` gives an empty project and `/__problem` a problem line.
+// `empty` serves no accounts and no passkeys, for the empty states. `banners` serves the page shots' banner stack in place of none.
+// `blank` serves a session list with nothing in it, which `/__project` gives an empty project and `/__problem` a problem line.
 // `group` is a blank list with a project that holds one group with no sessions, for starting a session in a group.
-function startFixtures(stub, { empty = false, blank = false, group = false } = {}) {
+function startFixtures(stub, { empty = false, blank = false, group = false, banners = false } = {}) {
   // `/__problem` turns the blank list's problem line on, so a test shoots the list with and without it.
   let problem = false;
   let project = false;
@@ -162,7 +164,7 @@ function startFixtures(stub, { empty = false, blank = false, group = false } = {
       return;
     }
     if (pathname === '/api/accounts' || pathname === '/api/accounts/plan') return req.resume(), json(res, accounts);
-    if (pathname === '/api/banners') return req.resume(), json(res, {});
+    if (pathname === '/api/banners') return req.resume(), json(res, banners ? bannersFixture() : {});
     if (pathname === '/api/passkeys' && req.method === 'GET') return req.resume(), json(res, passkeys);
     if (req.method === 'POST' && ['/passkey-options', '/passkey-login', '/api/passkeys/options', '/api/passkeys'].includes(pathname)) {
       let body = '';
@@ -295,6 +297,7 @@ async function shoot() {
   const stub = await startChatStub();
   const fixtures = await startFixtures(stub);
   const emptyFixtures = await startFixtures(stub, { empty: true });
+  const bannerFixtures = await startFixtures(stub, { banners: true });
   const booted = [];
   let ok = true;
   const release = await acquire(SIMULATOR_LOCK, { what: 'the Simulators', checkout: path.resolve(apple, '..') });
@@ -314,6 +317,7 @@ async function shoot() {
         // Fresh stubs for each run, because a chip started or a file saved in one run would change what the next one sees.
         const stubs = await startStubs();
         stubs.addresses.accountsempty = emptyFixtures.address;
+        stubs.addresses.banners = bannerFixtures.address;
         // Fresh for each run too, because the project and the problem line a test turns on stay on.
         const blankFixtures = await startFixtures(stub, { blank: true });
         stubs.addresses.listempty = blankFixtures.address;
@@ -332,6 +336,7 @@ async function shoot() {
     for (const udid of booted) simctl('shutdown', udid);
     fixtures.stop();
     emptyFixtures.stop();
+    bannerFixtures.stop();
     stub.stop();
     release();
   }
