@@ -87,9 +87,10 @@ struct ChatThreadView: View {
                 LiveArea().padding(.top, 20)
             }
             .scrollTargetLayout()
-            .frame(maxWidth: ChatStyle.column)
-            // A row wider than the column would widen the content, and the scroll to the end then centres it 16pt left (issue 280). minWidth makes the frame take the proposed width.
-            .frame(minWidth: 0, maxWidth: .infinity)
+            // A row wider than the screen would widen the content, and the scroll to the end then centres it 16pt left (issue 280).
+            // minWidth makes the frame take the proposed width, and the leading alignment lets any overflow spill right.
+            .frame(minWidth: 0, maxWidth: ChatStyle.column, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(ChatStyle.threadInset)
             .chatText()
         }
