@@ -237,7 +237,7 @@ private struct FormDateField: View {
                 .accessibilityHint("Chooses today's date")
             }
             if !hint.isEmpty {
-                Text(verbatim: invalid ? "Pick a date from \(hint)" : hint).font(ChatStyle.small).foregroundStyle(invalid ? ChatStyle.removed : ChatStyle.muted)
+                Text(verbatim: invalid ? "Pick a date from \(hint)" : hint).font(ChatStyle.small).foregroundStyle(invalid ? AnyShapeStyle(ChatStyle.removed) : AnyShapeStyle(ChatStyle.muted))
             }
         }
     }
