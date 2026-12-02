@@ -2,18 +2,16 @@ import GhostShellKit
 import SwiftUI
 
 private struct ScrollMetrics: Equatable, Sendable {
-    var top: CGFloat = 0
     var gap: CGFloat = 0
     var content: CGFloat = 0
     var container: CGFloat = 0
 }
 
 /// The rows of a chat in a lazy stack, so a chat of thousands of items only builds what is in view. It follows the end while the reader is at the end,
-/// and loads older items, keeping the row the reader was on, when they scroll near the top.
+/// and loads older items, keeping the row the reader was on, when they press Load earlier.
 struct ChatThreadView: View {
     @Environment(ChatModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.chatHeight) private var chatHeight
     // NOTE: [13 Nov 2026] EK - Do not start at ScrollPosition(edge: .bottom) or scroll to the edge while the rows fit. SwiftUI then leaves the content offset by the thread's inset, 16pt in x and y on iOS 18.6.
     // See https://github.com/kulesy/ghostshell/issues/160
     @State private var position = ScrollPosition()
@@ -26,8 +24,6 @@ struct ChatThreadView: View {
     @State private var restoring: Task<Void, Never>?
 
     private static let near: CGFloat = 40
-    /// Between the smallest window's chat column (about 420) and the default one's (about 588).
-    private static let shortChat: CGFloat = 500
 
     var body: some View {
         switch model.phase {
@@ -47,40 +43,36 @@ struct ChatThreadView: View {
                 Button("Try again") { Task { await model.retry() } }
             }
         case .loaded:
-            if model.isEmpty && model.chat.sending.isEmpty && model.live.isEmpty && model.think == nil && model.turn == .none {
-                ContentUnavailableView("Nothing here yet", systemImage: "bubble.left", description: Text("Messages show up here as the chat goes."))
-            } else {
-                thread
-            }
+            thread
         }
     }
 
-    // The button sits in a strip below the scroll view, not over it, so it never covers a row's text.
+    // The page floats the button over the thread's bottom edge, centred, and fades it in once the reader is away from the end.
     private var thread: some View {
-        VStack(spacing: 0) {
-            scroller
-            // Not in a short chat with prompts waiting: the strip would hold the thread up and push the card's buttons out of view.
-            if away && !(chatHeight < Self.shortChat && model.chat.status?.pending.isEmpty == false) {
-                Button("Scroll to end", systemImage: "arrow.down") {
-                    pinned = true
-                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) }
+        scroller
+            .overlay(alignment: .bottom) {
+                if away {
+                    Button("Scroll to end", systemImage: "arrow.down") {
+                        pinned = true
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) }
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.ghost(.outline, size: .icon))
+                    // The icon button is 32 wide and 44 tall to touch, so the 16 gap is measured from the drawn square.
+                    .padding(.bottom, 16 - 6)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 16)))
+                    .help("Scroll to end")
                 }
-                .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.large)
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .background(Color.ghost.background)
-                .help("Scroll to end")
             }
-        }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: away)
     }
 
     private var scroller: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if model.hasEarlier {
-                    Button(model.loadingEarlier ? "Loading earlier messages" : "Load earlier") { loadEarlier() }
+                    Button("Load earlier") { loadEarlier() }
+                        .buttonStyle(.ghost(.outline, size: .compact))
                         .disabled(model.loadingEarlier)
-                        .controlSize(.small)
                         .frame(maxWidth: .infinity)
                         .padding(.bottom, 16)
                 }
@@ -104,7 +96,7 @@ struct ChatThreadView: View {
         .scrollDismissesKeyboard(.interactively)
         .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-            ScrollMetrics(top: geometry.visibleRect.minY, gap: geometry.contentSize.height - geometry.visibleRect.maxY,
+            ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY,
                           content: geometry.contentSize.height, container: geometry.containerSize.height)
         } action: { old, new in
             overflows = new.content > new.container
@@ -115,7 +107,6 @@ struct ChatThreadView: View {
             } else {
                 pinned = new.gap <= Self.near
                 away = new.gap > Self.near
-                if !pinned, new.top < 400, model.hasEarlier, !model.loadingEarlier { loadEarlier() }
             }
         }
         .onChange(of: model.chat.scrollRequests) {
