@@ -44,8 +44,8 @@ struct ChatNotices: View {
                 .layoutPriority(0.5)
             }
         }
-        .task(id: plan != nil || !spill.isEmpty) {
-            if (plan != nil || !spill.isEmpty), app.accounts == nil, fetched == nil { fetched = try? await model.chat.client.accounts().accounts }
+        .task(id: plan != nil || row?.accountSpill != nil) {
+            if plan != nil || row?.accountSpill != nil, app.accounts == nil, fetched == nil { fetched = try? await model.chat.client.accounts().accounts }
         }
         .task(id: offersSwitch) {
             target = nil
