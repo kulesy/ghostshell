@@ -10,22 +10,6 @@ import UIKit
     #endif
 }
 
-/// What the Mac puts side by side, a phone stacks, because 375pt has no room for a title and its buttons in one row.
-struct SideBySide<Content: View>: View {
-    var alignment: VerticalAlignment = .firstTextBaseline
-    var spacing: CGFloat = 8
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        #if os(iOS)
-        let layout = AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
-        #else
-        let layout = AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
-        #endif
-        layout { content }
-    }
-}
-
 extension View {
     /// The Mac's link button, which iOS does not have. A phone gets a borderless button in the tint.
     func linkStyle() -> some View {

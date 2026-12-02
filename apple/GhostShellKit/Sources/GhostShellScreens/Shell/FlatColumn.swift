@@ -95,11 +95,11 @@ extension View {
 }
 
 extension View {
-    /// The page's prompt box, for a TextEditor: Geist 16pt, at least 256pt tall, boxed like an input.
+    /// The page's prompt box, for a TextEditor: Geist 16pt, boxed like an input. It is 14 rows of 24pt (`rows="14"` at a line height of 1.5) on a phone and 256pt on the Mac.
     func ghostEditor(invalid: Bool = false) -> some View {
         font(.geist(ghostBodySize))
             .foregroundStyle(Color.ghost.foreground)
-            .frame(minHeight: 256)
+            .frame(minHeight: macOr(CGFloat(256), CGFloat(336)))
             .scrollContentBackground(.hidden)
             .padding(8)
             .ghostBox(invalid: invalid)
