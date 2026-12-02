@@ -17,24 +17,37 @@ public struct OutgoingMessage: Sendable, Equatable {
     public var images: [OutgoingImage]
     /// Ids that `uploadFile` returned.
     public var files: [String]
+    /// Set when the message answers or skips a `show_form` card, which the server settles with the send.
+    public var form: OutgoingForm?
 
-    public init(text: String, mode: String? = nil, images: [OutgoingImage] = [], files: [String] = []) {
-        (self.text, self.mode, self.images, self.files) = (text, mode, images, files)
+    public init(text: String, mode: String? = nil, images: [OutgoingImage] = [], files: [String] = [], form: OutgoingForm? = nil) {
+        (self.text, self.mode, self.images, self.files, self.form) = (text, mode, images, files, form)
     }
 
-    fileprivate var body: Body { Body(text: text, mode: mode, images: images.isEmpty ? nil : images, files: files.isEmpty ? nil : files) }
-    fileprivate struct Body: Encodable, Sendable { var text: String; var mode: String?; var images: [OutgoingImage]?; var files: [String]? }
+    fileprivate var body: Body { Body(text: text, mode: mode, images: images.isEmpty ? nil : images, files: files.isEmpty ? nil : files, form: form) }
+    fileprivate struct Body: Encodable, Sendable { var text: String; var mode: String?; var images: [OutgoingImage]?; var files: [String]?; var form: OutgoingForm? }
+}
+
+/// The form a message settles: the `show_form` call's id, and whether the owner skipped it.
+public struct OutgoingForm: Encodable, Hashable, Sendable {
+    public var id: String
+    public var skipped: Bool
+
+    public init(id: String, skipped: Bool) { (self.id, self.skipped) = (id, skipped) }
 }
 
 /// The reply to a send: the chat's status, and whether the send brought the session back from the archive.
 public struct SendReply: Decodable, Sendable {
     public let status: ChatStatus
     public let unarchived: Bool
+    /// The record of the form this send settled.
+    public let form: FormRecord?
 
-    private enum Key: String, CodingKey { case unarchived }
+    private enum Key: String, CodingKey { case unarchived, form }
     public init(from decoder: Decoder) throws {
         status = try ChatStatus(from: decoder)
         let c = try decoder.container(keyedBy: Key.self)
+        form = c.value(.form)
         // The server answers true, or an object describing the move, so anything present that is not false or null counts.
         if let flag = try? c.decode(Bool.self, forKey: .unarchived) { unarchived = flag } else { unarchived = (try? c.decodeNil(forKey: .unarchived)) == false }
     }

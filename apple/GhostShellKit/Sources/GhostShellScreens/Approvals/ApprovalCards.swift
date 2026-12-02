@@ -252,7 +252,7 @@ private struct QuestionBlock: View {
             }
             ForEach(Array(question.options.enumerated()), id: \.offset) { n, option in
                 let chosen = pick.chosen.contains(n)
-                OptionButton(option: option, chosen: chosen, busy: busy) { pick.choose(n, multiSelect: question.multiSelect) }
+                OptionButton(label: option.label, description: option.description, chosen: chosen, busy: busy) { pick.choose(n, multiSelect: question.multiSelect) }
                     .accessibilityHint(Text(verbatim: question.question))
                 if chosen, let preview = option.preview { ToolIO(text: preview, maxHeight: 160) }
             }
@@ -267,7 +267,7 @@ private struct QuestionBlock: View {
 }
 
 /// The "Or write your own answer" field, outlined at 36pt with the input colour as the page has it.
-private struct AnswerField: ViewModifier {
+struct AnswerField: ViewModifier {
     func body(content: Content) -> some View {
         content.textFieldStyle(.plain).font(ChatStyle.fieldFont)
             .padding(.horizontal, 12)
@@ -276,8 +276,9 @@ private struct AnswerField: ViewModifier {
     }
 }
 
-private struct OptionButton: View {
-    let option: ApprovalOption
+struct OptionButton: View {
+    let label: String
+    let description: String?
     let chosen: Bool
     let busy: Bool
     let action: () -> Void
@@ -287,8 +288,8 @@ private struct OptionButton: View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: option.label).font(ChatStyle.body).fontWeight(.medium)
-                    if let description = option.description {
+                    Text(verbatim: label).font(ChatStyle.body).fontWeight(.medium)
+                    if let description {
                         Text(verbatim: description).font(ChatStyle.optionDescription).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.leading)
                     }
                 }
@@ -302,7 +303,7 @@ private struct OptionButton: View {
         }
         .buttonStyle(.plain)
         .disabled(busy)
-        .accessibilityLabel(Text(verbatim: option.label))
+        .accessibilityLabel(Text(verbatim: label))
         .accessibilityValue(chosen ? "selected" : "not selected")
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
