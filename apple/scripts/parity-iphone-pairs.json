@@ -33,7 +33,7 @@
   {"iphone": "composer-6-slash-loading", "page": "composer-6-slash-loading", "note": "The iPhone shows its keyboard"},
   {"iphone": "composer-7-context-mcp", "page": "composer-7-context-mcp", "note": "The iPhone's popover is a card over the chat, the page's a panel over the box"},
   {"iphone": "new-session-1", "page": "new-session-1"},
-  {"iphone": "new-session-2-keyboard", "page": "new-session-2-keyboard", "note": "The page has no keyboard"},
+  {"iphone": "new-session-2-keyboard", "page": "new-session-2-keyboard", "note": "Both focus the box; the page has no on-screen keyboard"},
   {"iphone": "terminal-0-chat", "page": "term-chat"},
   {"iphone": "terminal-1-running", "page": "term-panel", "note": "The iPhone adds a key row (Ctrl+C, Ctrl+D, Tab, Previous and Next command) that the page has no counterpart for"},
   {"iphone": "terminal-1b-stopped", "page": "terminal-1b-stopped", "note": "The iPhone's key row has no page counterpart"},
