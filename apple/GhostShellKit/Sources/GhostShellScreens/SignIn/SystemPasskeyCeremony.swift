@@ -30,6 +30,8 @@ public final class SystemPasskeyCeremony: NSObject, PasskeyCeremony, ASAuthoriza
     private static let failed = GhostShellError.refused(status: 0, message: "The passkey did not work.")
     // The words public/ui/webauthn.js shows for the browser's InvalidStateError.
     private static let alreadyAdded = GhostShellError.refused(status: 0, message: "This device already has a passkey for GhostShell.")
+    // The words it shows for the browser's SecurityError, when the system does not tie this app to the address's domain.
+    private static let wrongAddress = GhostShellError.refused(status: 0, message: "This address cannot use passkeys.")
 
     private func perform(_ request: ASAuthorizationRequest) async throws -> ASAuthorization {
         try await withCheckedThrowingContinuation { continuation in
@@ -57,7 +59,7 @@ public final class SystemPasskeyCeremony: NSObject, PasskeyCeremony, ASAuthoriza
         switch (error as? ASAuthorizationError)?.code {
         case .canceled: finish(.failure(CancellationError()))
         case .matchedExcludedCredential: finish(.failure(Self.alreadyAdded))
-        default: finish(.failure(Self.failed))
+        default: finish(.failure(error.localizedDescription.contains("not associated with domain") ? Self.wrongAddress : Self.failed))
         }
     }
 

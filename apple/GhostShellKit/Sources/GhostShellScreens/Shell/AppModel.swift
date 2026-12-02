@@ -83,11 +83,32 @@ public final class AppModel {
         addressText = text
         defaults.set(text, forKey: Self.addressKey)
         enter(candidate)
+        passkeyOfferDue = true
     }
 
-    /// Whether the sign-in screen offers a passkey for the typed address: this build may use one there and the server has one.
-    public func offersPasskey(address text: String) async -> Bool {
-        guard let support = passkeySupport, let typed = ServerAddress(text) else { return false }
+    /// Set by a password sign-in. The banner stack takes it to make the page's one-time passkey offer (public/ui/passkeys.js `usePasskeyOffer`).
+    public private(set) var passkeyOfferDue = false
+    private static let passkeyOfferedKey = "passkeyOffered"
+
+    /// Whether to show the offer now: once per install, where this build can use passkeys at this address and the server lists none for its host.
+    /// Marks the offer made when it says yes, so it does not come back.
+    public func takePasskeyOffer() async -> Bool {
+        guard passkeyOfferDue else { return false }
+        // Cleared on the way out, because clearing it first would restart the banner stack's task that is waiting on this answer.
+        defer { passkeyOfferDue = false }
+        guard !defaults.bool(forKey: Self.passkeyOfferedKey), let support = passkeySupport, let client, let address, support.allows(address),
+              let list = try? await client.passkeys(origin: address.origin), list.available else { return false }
+        let host = address.baseURL.host?.lowercased()
+        if list.passkeys.contains(where: { $0.rpId.lowercased() == host }) { return false }
+        defaults.set(true, forKey: Self.passkeyOfferedKey)
+        return true
+    }
+
+    /// Whether the sign-in screen offers a passkey for the typed address, and the hint under its buttons. A build without passkey support says so,
+    /// and an address that is not a server address yet says nothing.
+    public func offersPasskey(address text: String) async -> PasskeyOffer {
+        guard let support = passkeySupport else { return PasskeyOffer(options: false, why: passkeyBuildWords) }
+        guard let typed = ServerAddress(text) else { return PasskeyOffer(options: false, why: "") }
         return await GhostShellClient(address: typed, store: store).offersPasskey(using: support)
     }
 
