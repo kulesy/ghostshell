@@ -157,8 +157,8 @@ function startProxy(upstream, { answer = () => undefined, patch = () => undefine
   })));
 }
 
-// The server's system notices carry a `details` list that the chat stub leaves out, and the page reads its length. The files and groups stubs
-// ignore `after`, so the page's poll would append the whole chat again.
+// The server's system notices carry a `details` list that the chat stub leaves out, and the page reads its length.
+// A stub that answered `after` with the whole chat would make the page's poll append it again, so `after` reads are blanked here.
 // A journey sends a message and waits for the reply, so it keeps the stub's `after` answers.
 const forMessages = (query, live = false) => body => ({ ...body, items: query.has('after') && !live ? [] : body.items.map(i => (i.kind === 'system' && !i.details ? { ...i, details: [] } : i)),
   ...(query.has('after') && !live && { start: body.end }) });

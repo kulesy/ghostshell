@@ -57,7 +57,7 @@ export async function startChipStub() {
         if (chat[2] === 'chips') return json(res, { chips: chips[chat[1]] ? [chips[chat[1]]] : [], accountDefault: pinsDefault });
         if (chat[2] === 'messages') {
           const items = itemsOf(chat[1]);
-          return json(res, { items, start: 0, end: items.length * 100, hasEarlier: false, reset: false, fileLinks: false, terminal: false,
+          return json(res, { items: url.searchParams.has('after') ? [] : items, start: 0, end: items.length * 100, hasEarlier: false, reset: false, fileLinks: false, terminal: false,
             session: { id: chat[1], title: 'Release', cwd: input.cwd, branch: 'main', connectors: {} } });
         }
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });

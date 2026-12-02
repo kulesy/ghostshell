@@ -86,7 +86,7 @@ export async function startGroupStub() {
       if (pathname === '/api/layout/archive') return json(res, { id: JSON.parse(body).id, archived: true, stopped: false });
       const m = /^\/api\/sessions\/gchat\/(messages|events)$/.exec(pathname);
       if (m?.[1] === 'messages') {
-        return json(res, { items, start: 0, end: items.length * 100, hasEarlier: false, reset: false, fileLinks: false, terminal: false,
+        return json(res, { items: url.searchParams.has('after') ? [] : items, start: 0, end: items.length * 100, hasEarlier: false, reset: false, fileLinks: false, terminal: false,
           session: { id: 'gchat', title: 'Release', cwd: '/Users/me/Projects/site', branch: 'main', connectors: {} } });
       }
       if (m?.[1] === 'events') {
