@@ -289,11 +289,16 @@ struct ComposerTextView: UIViewRepresentable {
         }
     }
 
+    // NOTE: [3 Dec 2026] EK - Measure a copy of the text, never the live `UITextView`. Sizing it at SwiftUI's trial widths resizes its own container while a layout runs,
+    // which asks for another layout without end, as on the Mac. See https://github.com/kulesy/ghostshell/issues/198.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: ComposerUITextView, context: Context) -> CGSize? {
-        let width = proposal.width ?? 320
-        let full = ceil(view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
-        let most = ceil((view.font ?? Self.font).lineHeight) * CGFloat(Self.maxLines)
-        return CGSize(width: width, height: max(Self.minHeight, min(full, most)))
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 320
+        let font = view.font ?? Self.font
+        // A trailing new line opens an empty last line, which the measure only counts when something follows it.
+        let text = view.text.hasSuffix("\n") ? view.text + " " : view.text
+        let box = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil)
+        let most = ceil(font.lineHeight) * CGFloat(Self.maxLines)
+        return CGSize(width: width, height: max(Self.minHeight, min(ceil(box.height), most)))
     }
 
     @MainActor
