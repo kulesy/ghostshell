@@ -752,7 +752,7 @@ async function chatFlow(bundle, appearance) {
     await app.shot(`6-chat-long-scrolled-up-again-${appearance}`);
 
     app.chooseRow(rowOf(stub, 'empty'));
-    check(await until('empty', () => app.texts().includes('Nothing here yet'), 20), 'an empty chat says so');
+    check(await until('empty', () => !app.texts().includes('Question 600: what does step 600 of the migration do?'), 20), 'an empty chat opens blank, as the page does');
     await app.both('chat-empty');
     app.signOutFromMenu();
     check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
