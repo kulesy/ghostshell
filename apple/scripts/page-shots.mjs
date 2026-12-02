@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Screenshots the web page at phone width, and at the Mac window's default and minimum size, against the same stubs the iPhone run signs in to, so a screen shows the same data on both.
-// Headless Chromium only. Set PLAYWRIGHT_CORE to the playwright-core folder of a checkout that has it. It never opens a browser the owner uses, port 4310 or ~/.config/capcom.
-//   node apple/scripts/page-shots.mjs [--out <folder>] [--size 375|402|960|640] [--scheme light|dark] [--set chat,groups,empty,organise,routines,files,banners,signin|all] [--only <screen prefix>]
+// Headless Chromium, or headless WebKit with --browser webkit. Set PLAYWRIGHT_CORE to the playwright-core folder of a checkout that has it. It never opens a browser the owner uses, port 4310 or ~/.config/capcom.
+// WEBKIT_EXECUTABLE names the WebKit to run when playwright-core does not know the one installed, such as ~/Library/Caches/ms-playwright/webkit-2311/pw_run.sh.
+//   node apple/scripts/page-shots.mjs [--out <folder>] [--size 375|402|960|640] [--scheme light|dark] [--set chat,groups,empty,organise,routines,files,banners,signin|all] [--only <screen prefix>] [--browser webkit|chromium]
 //   node apple/scripts/page-shots.mjs --journeys [--journey <id>] [--out <folder>]
 // Writes <out>/page/<width>/<scheme>/<screen>.png. Screen names follow the iPhone UI tests' shot names where one exists.
 // --journeys plays apple/scripts/journeys.mjs at 960 wide in light with real clicks and keys, a shot after each step as j-<journey>-<n>-<step>.png, and writes <out>/journeys-web.json.
@@ -23,7 +24,7 @@ import { routinesStub } from './routines-fixtures.mjs';
 import { startScratch } from './test-server.mjs';
 
 // NOTE: [12 Nov 2026] EK - playwright-core is not a dependency of this repo, so PLAYWRIGHT_CORE points at a checkout that has it.
-const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const { chromium, webkit } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 const SIZES = { 375: 667, 402: 874, 960: 640, 640: 420 };
@@ -233,7 +234,7 @@ const SETS = {
 
 // MARK: Screens
 
-// Each screen is [name, run(page, ctx)]. `ctx.go(hash)` opens a route and waits for the page to draw, and `ctx.shot()` saves the current look under the screen's name.
+// Each screen is [name, run(page, ctx)], and a third entry of 'phone' keeps it to the phone widths so the Mac run is unchanged. `ctx.go(hash)` opens a route and waits for the page to draw, and `ctx.shot()` saves the current look under the screen's name.
 // The page's own scroll box in a chat, scrolled from its end by `back` pixels.
 const scrollThread = (page, back) => page.evaluate(b => { const t = document.querySelector('.transcript'); t.scrollTop = Math.max(0, t.scrollHeight - t.clientHeight - b); }, back);
 const chatScreen = (id, text, after = async () => {}) => async (page, ctx) => {
@@ -251,12 +252,81 @@ const fileScreen = (link, shown, wait = 600) => async (page, ctx) => {
   await sleep(wait);
 };
 
+// Opens the terminal panel on the `term` chat. The stub's command stays stopped once a screen stops it, so the running screens come first.
+const openTerminal = async page => {
+  await page.getByRole('button', { name: 'Terminal', exact: true }).or(page.locator('#term-input')).first().waitFor({ timeout: 15_000 });
+  if (!await page.locator('#term-input').count()) await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await page.locator('#term-input').waitFor({ timeout: 15_000 });
+};
+const stopTerminal = async page => {
+  await openTerminal(page);
+  const stop = page.getByRole('button', { name: 'Stop command' });
+  if (await stop.count()) await stop.click();
+  await page.getByText('Command in ').first().waitFor({ state: 'attached', timeout: 15_000 });
+};
+
+// The group stub's first group chat, opened on its Sub sessions tab.
+const openGroupChat = async (page, ctx) => {
+  await ctx.go('#/');
+  const panel = page.locator('#panel[aria-label="Sub sessions"]');
+  await page.locator('a.group-head').first().click();
+  await sleep(1500);
+  if (!await panel.count()) await page.getByRole('button', { name: /^Sub sessions/ }).first().click();
+  await panel.waitFor();
+};
+const selectMode = async (page, ctx) => {
+  await ctx.go('#/');
+  await page.locator('button.more[aria-label^="Actions for"]').first().click();
+  await page.getByRole('menuitem', { name: /^Select/ }).first().click();
+  await sleep(600);
+};
+
+// NOTES.md in the files chat, open in the editor, then `after`.
+const editScreen = (after = async () => {}) => async (page, ctx) => {
+  await ctx.go('#/s/files');
+  await page.evaluate(() => localStorage.clear());
+  await fileScreen('NOTES.md:14', 'Upload notes', 0)(page, ctx);
+  await page.getByRole('button', { name: 'Edit file' }).click();
+  await page.getByRole('textbox', { name: 'Edit NOTES.md' }).waitFor();
+  await after(page);
+};
+
+// The routines and scheduled forms, which scroll inside the page's own box.
+const newRoutine = async (page, ctx) => { await ctx.go('#/routines'); await page.getByRole('link', { name: 'New routine' }).locator('visible=true').first().click(); await page.getByLabel('Title', { exact: true }).waitFor(); };
+const editRoutine = async (page, ctx) => {
+  await ctx.go('#/routines');
+  await page.getByRole('button', { name: 'Actions for Nightly check' }).locator('visible=true').first().click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.getByLabel('Title', { exact: true }).waitFor();
+};
+const newScheduled = async (page, ctx) => { await ctx.go('#/scheduled'); await page.getByRole('link', { name: 'Schedule a session' }).locator('visible=true').first().click(); await page.getByLabel('Title', { exact: true }).waitFor(); };
+const scrollToEnd = page => page.evaluate(() => { for (const el of document.querySelectorAll('*')) if (el.scrollHeight > el.clientHeight + 50 && getComputedStyle(el).overflowY !== 'visible') el.scrollTop = el.scrollHeight; });
+
+// The files chat's first tool picture opened in the viewer, then moved on `next` times with the Next button.
+const toolViewer = next => async (page, ctx) => {
+  await ctx.go('#/s/files');
+  await page.getByText('All five match the notes.').first().waitFor({ timeout: 15_000 });
+  await sleep(1200);
+  await page.locator('.tool-images img, .result-images img, .thumb').first().click();
+  for (let i = 0; i < next; i++) await page.getByRole('button', { name: 'Next image' }).click();
+  await sleep(800);
+};
+
 const SCREENS = {
   chips: [
     ['chip-named', chatScreen('chip-named', 'on Opus 5.5 at High effort')],
     ['chip-out', chatScreen('chip-out', 'on Sonnet 5.5')],
     ['chip-pins', chatScreen('chip-pins', 'Starts in ~/Projects/site')],
     ['chip-desktop', chatScreen('chip-desktop', 'Suggested task from Desktop')],
+    ['chip-account-2-menu', chatScreen('chip-named', 'on Opus 5.5 at High effort', async page => {
+      await page.getByRole('button', { name: 'Change account' }).click();
+      await page.locator('[role=menu]').waitFor();
+    }), 'phone'],
+    ['chip-account-3-picked', chatScreen('chip-named', 'on Opus 5.5 at High effort', async page => {
+      await page.getByRole('button', { name: 'Change account' }).click();
+      await page.locator('[role=menu]').getByText('Main', { exact: true }).last().click();
+      await page.getByText('Starts on Main, picked here.').first().waitFor();
+    }), 'phone'],
   ],
   chat: [
     ['01-sign-in', async (page, ctx) => { await page.goto(`${ctx.address}/login`); await sleep(800); }],
@@ -292,10 +362,33 @@ const SCREENS = {
     })],
     ['term-chat', chatScreen('term', 'Both blocks have a Run button')],
     ['term-panel', chatScreen('term', 'Both blocks have a Run button', async page => {
-      await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+      await openTerminal(page);
       await page.getByText('localhost:5173').first().waitFor({ timeout: 15_000 });
       await sleep(1200);
     })],
+    // The screens below are the iPhone's, which the Mac run has no shot of.
+    ['new-session-1', async (page, ctx) => { await ctx.go('#/new'); await page.locator('#text').waitFor(); }, 'phone'],
+    ['new-session-2-keyboard', async (page, ctx) => { await ctx.go('#/new'); await page.locator('#text').fill('Start from the phone'); }, 'phone'],
+    ['composer-1-chat', chatScreen('composer', 'I renamed it in 4 files'), 'phone'],
+    ['composer-3-quote', chatScreen('composer', 'I renamed it in 4 files', async page => {
+      await page.getByText('I renamed it in 4 files').first().selectText();
+      await page.getByRole('button', { name: 'Quote' }).click();
+      await page.getByRole('list', { name: 'Quotes' }).waitFor();
+    }), 'phone'],
+    ['terminal-1b-stopped', chatScreen('term', 'Both blocks have a Run button', async page => {
+      await stopTerminal(page);
+    }), 'phone'],
+    ['terminal-2-keyboard', chatScreen('term', 'Both blocks have a Run button', async page => {
+      await stopTerminal(page);
+      await page.locator('#term-input').fill('echo hi');
+    }), 'phone'],
+    ['14-question-picked', chatScreen('ask-question', 'Which test runner', async page => { await page.getByRole('button', { name: 'node:test' }).first().click(); }), 'phone'],
+    ['16-approval-all-input', chatScreen('ask-edit', 'I need your go-ahead', async page => { await page.getByText('All input', { exact: true }).click(); }), 'phone'],
+    ['10d-settings-saved', async (page, ctx) => {
+      await ctx.go('#/settings');
+      await page.getByText(/^Its own project/).first().click();
+      await page.getByText('Saved.').first().waitFor({ timeout: 15_000 });
+    }, 'phone'],
   ],
   groups: [
     ['groups-1-sidebar', (page, ctx) => ctx.go('#/')],
@@ -322,6 +415,14 @@ const SCREENS = {
     ['organise-new-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.add').click(); await page.locator('[role=menu]').waitFor(); }],
     ['organise-find', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await sleep(600); }],
     ['organise-find-results', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('release'); await sleep(600); }],
+    ['organise-find-empty', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz-no-match'); await sleep(600); }, 'phone'],
+    ['organise-select-2-two-chosen', async (page, ctx) => { await selectMode(page, ctx); await page.locator('a.row:not([data-picked])').first().click({ modifiers: ['ControlOrMeta'] }); }, 'phone'],
+    ['groups-4-sub-sessions', async (page, ctx) => { await openGroupChat(page, ctx); await page.getByRole('button', { name: 'Reply to Draft the release notes' }).waitFor({ timeout: 15_000 }); }, 'phone'],
+    ['groups-5-reply-box', async (page, ctx) => {
+      await openGroupChat(page, ctx);
+      await page.getByRole('button', { name: 'Reply to Draft the release notes' }).click();
+      await page.getByRole('textbox', { name: 'Message to Draft the release notes' }).fill('Hello from the phone');
+    }, 'phone'],
     ['organise-projects-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.projects-toggle').click(); await sleep(600); }],
   ],
   empty: [
@@ -372,6 +473,24 @@ const SCREENS = {
     ['10-file-binary', fileScreen('archive.zip', 'ZIP file')],
     ['10-file-missing', fileScreen('gone.txt', null)],
     ['10-viewer-picture', fileScreen('diagram.png', null, 1500)],
+    ['files-8a-editor-unchanged', editScreen(), 'phone'],
+    ['files-8-editor', editScreen(async page => { await page.getByRole('textbox', { name: 'Edit NOTES.md' }).pressSequentially('Typed on the phone. '); }), 'phone'],
+    ['files-9-saved', editScreen(async page => {
+      await page.getByRole('textbox', { name: 'Edit NOTES.md' }).pressSequentially('Typed on the phone. ');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Saved NOTES.md').first().waitFor({ timeout: 15_000 });
+    }), 'phone'],
+    ['files-10-viewer', toolViewer(0), 'phone'],
+    ['files-11-viewer-next', toolViewer(1), 'phone'],
+    ['files-12-viewer-swiped', toolViewer(2), 'phone'],
+    ['files-14-inline-picture-viewer', async (page, ctx) => {
+      await ctx.go('#/s/pictures');
+      await page.getByText('That is the whole flow.').first().waitFor({ timeout: 15_000 });
+      await sleep(1500);
+      await page.locator('.transcript img').first().click();
+      await page.getByRole('button', { name: 'Close' }).first().waitFor();
+      await sleep(800);
+    }, 'phone'],
   ],
   // Named after the Mac's sign-in shots.
   signin: [
@@ -401,6 +520,29 @@ const SCREENS = {
     ['routines-list', (page, ctx) => ctx.go('#/routines')],
     ['routine-form', async (page, ctx) => { await ctx.go('#/routines'); await page.getByText('Weekly report').locator('visible=true').first().click(); await sleep(1000); }],
     ['scheduled-list', (page, ctx) => ctx.go('#/scheduled')],
+    ['routines-3-form-top', async (page, ctx) => { await newRoutine(page, ctx); await page.getByLabel('Title', { exact: true }).fill('Phone check'); }, 'phone'],
+    ['routines-4-form-bottom', async (page, ctx) => { await newRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
+    ['routines-8-form-delete', async (page, ctx) => { await editRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
+    ['routines-9-delete-question', async (page, ctx) => {
+      await editRoutine(page, ctx);
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await page.getByRole('button', { name: 'Delete routine' }).waitFor();
+    }, 'phone'],
+    ['scheduled-2-form-top', async (page, ctx) => { await newScheduled(page, ctx); await page.getByLabel('Title', { exact: true }).fill('Phone session'); }, 'phone'],
+    ['scheduled-3-form-bottom', async (page, ctx) => { await newScheduled(page, ctx); await scrollToEnd(page); }, 'phone'],
+    ['scheduled-5-delete-question', async (page, ctx) => {
+      await ctx.go('#/scheduled');
+      await page.getByRole('button', { name: 'Actions for Quarterly review' }).locator('visible=true').first().click();
+      await page.getByRole('menuitem', { name: 'Delete' }).click();
+      await page.getByRole('button', { name: 'Delete scheduled session' }).waitFor();
+    }, 'phone'],
+    ['scheduled-6-form-delete', async (page, ctx) => {
+      await ctx.go('#/scheduled');
+      await page.getByRole('button', { name: 'Actions for Quarterly review' }).locator('visible=true').first().click();
+      await page.getByRole('menuitem', { name: 'Edit' }).click();
+      await page.getByLabel('Title', { exact: true }).waitFor();
+      await scrollToEnd(page);
+    }, 'phone'],
   ],
 };
 
@@ -425,8 +567,9 @@ async function runSet(browser, name, width, scheme) {
       await page.fill('#password', server.password);
       await Promise.all([page.waitForURL(/signed-in/), page.click('button[type=submit]')]);
     }
-    for (const [screen, run] of SCREENS[name]) {
+    for (const [screen, run, where] of SCREENS[name]) {
       if (only && !screen.startsWith(only)) continue;
+      if (where === 'phone' && !PHONES.includes(width)) continue;
       const ctx = {
         address: server.address,
         go: async hash => {
@@ -566,9 +709,11 @@ if (option('--serve')) {
   await new Promise(() => {});
 }
 
-const headless = findChromium();
-if (!headless) { console.error(notFound()); process.exit(1); }
-const browser = await chromium.launch({ executablePath: headless });
+const engine = option('--browser') || 'chromium';
+if (!['chromium', 'webkit'].includes(engine)) { console.error('--browser is webkit or chromium.'); process.exit(1); }
+const headless = engine === 'webkit' ? process.env.WEBKIT_EXECUTABLE : findChromium();
+if (engine === 'chromium' && !headless) { console.error(notFound()); process.exit(1); }
+const browser = await { chromium, webkit }[engine].launch({ executablePath: headless });
 if (argv.includes('--journeys')) {
   try { await runJourneys(browser); } finally { await browser.close(); }
   process.exit(0);

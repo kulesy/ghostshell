@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { pairUp, journeySection } from '../apple/scripts/parity.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { pairUp, pngsUnder, journeySection } from '../apple/scripts/parity.mjs';
 import { JOURNEYS, journeyPairs, journeySteps, shotName, verbOf } from '../apple/scripts/journeys.mjs';
 
 const pairs = [{ mac: '1-list-rows', page: 'list-rows' }, { mac: '6-chat-rich-middle', page: '04-chat-scrolled', note: 'scroll positions differ' }];
@@ -44,15 +46,72 @@ test('a Mac shot named size first, as in 6-chat-rich-middle-min-light, pairs and
   assert.deepEqual(result.unpairedMac, []);
 });
 
-test('the ledger header counts match the statuses in its rows', () => {
-  const ledger = fs.readFileSync(new URL('../docs/parity.md', import.meta.url), 'utf8');
-  const counts = {};
-  for (const [, status] of ledger.matchAll(/^\| \d+\.\d+ \| [^|]+ \| (\w+) \|/gm)) counts[status] = (counts[status] ?? 0) + 1;
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  const header = /^- \*\*Rows\.\*\* (\d+): (.+)\.$/m.exec(ledger);
-  assert.ok(header, 'docs/parity.md needs its "- **Rows.** N: status count, ..." line');
-  assert.equal(Number(header[1]), total);
-  assert.deepEqual(Object.fromEntries(header[2].split(', ').map(s => s.split(' ')).map(([k, v]) => [k, Number(v)])), counts);
+for (const file of ['parity.md', 'parity-iphone.md']) {
+  test(`the ledger header counts of docs/${file} match the statuses in its rows`, () => {
+    const ledger = fs.readFileSync(new URL(`../docs/${file}`, import.meta.url), 'utf8');
+    const counts = {};
+    for (const [, status] of ledger.matchAll(/^\| P?\d+\.\d+ \| [^|]+ \| (\w+) \|/gm)) counts[status] = (counts[status] ?? 0) + 1;
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const header = /^- \*\*Rows\.\*\* (\d+): (.+)\.$/m.exec(ledger);
+    assert.ok(header, `docs/${file} needs its "- **Rows.** N: status count, ..." line`);
+    assert.equal(Number(header[1]), total);
+    assert.deepEqual(Object.fromEntries(header[2].split(', ').map(s => s.split(' ')).map(([k, v]) => [k, Number(v)])), counts);
+  });
+}
+
+const iphonePairs = [{ iphone: '02-sidebar', page: '02-sidebar' }, { iphone: 'chip-out', page: 'chip-out', note: 'data differs' }];
+const phones = ['se', '16pro'].flatMap(d => ['light', 'dark'].map(s => `${d}-${s}`));
+const iphoneFiles = base => phones.map(c => `${base}-${c}.png`);
+const pageAt = screen => ['375', '402'].flatMap(w => ['light', 'dark'].map(s => `${w}/${s}/${screen}.png`));
+
+test('an iPhone shot pairs with the page shot at its width and appearance', () => {
+  const result = pairUp({ target: 'iphone', iphoneFiles: iphoneFiles('02-sidebar'), pageFiles: pageAt('02-sidebar'), pairs: iphonePairs });
+  assert.deepEqual(result.pairs.map(p => p.name), ['02-sidebar-se-light.png', '02-sidebar-16pro-light.png', '02-sidebar-se-dark.png', '02-sidebar-16pro-dark.png']);
+  assert.deepEqual(result.pairs.map(p => p.pageFile), ['375/light/02-sidebar.png', '402/light/02-sidebar.png', '375/dark/02-sidebar.png', '402/dark/02-sidebar.png']);
+  assert.deepEqual([result.half, result.lost], [[], []]);
+});
+
+test('iPhone shots and page shots with no partner are half pairs, and the Mac widths are not page shots of the iPhone', () => {
+  const result = pairUp({ target: 'iphone', iphoneFiles: ['02-sidebar-se-light.png'], pageFiles: ['402/dark/02-sidebar.png', '960/light/02-sidebar.png'], pairs: iphonePairs });
+  assert.deepEqual(result.pairs, []);
+  assert.deepEqual(result.half.map(p => [p.size, p.scheme, p.iphoneFile, p.pageFile]), [['se', 'light', '02-sidebar-se-light.png', null], ['16pro', 'dark', null, '402/dark/02-sidebar.png']]);
+  assert.deepEqual(result.unpairedPage, []);
+});
+
+test('iPhone shots and web screens no pair names are listed once each', () => {
+  const result = pairUp({ target: 'iphone', iphoneFiles: [...iphoneFiles('03-extra'), 'notes.txt', 'x-se-sepia.png'], pageFiles: [...pageAt('extra'), '960/light/mac-only.png'], pairs: iphonePairs });
+  assert.deepEqual(result.unpairediPhone, ['03-extra']);
+  assert.deepEqual(result.unpairedPage, ['extra']);
+});
+
+test('an iPhone name that some device or appearance lacks is listed as lost, and one that all lack is not', () => {
+  const result = pairUp({ target: 'iphone', iphoneFiles: ['02-sidebar-se-light.png', '02-sidebar-16pro-light.png', '02-sidebar-16pro-dark.png', ...iphoneFiles('chip-out')], pageFiles: [], pairs: iphonePairs });
+  assert.deepEqual(result.lost, [{ base: '02-sidebar', missing: ['se dark'] }]);
+  assert.equal(pairUp({ pageFiles: [], macFiles: [], pairs: [] }).lost, undefined);
+});
+
+test('shots are found in a folder of artifact folders as in a flat one', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-parity-'));
+  fs.mkdirSync(path.join(root, 'iphone-screenshots-se-light'));
+  fs.writeFileSync(path.join(root, 'iphone-screenshots-se-light', '02-sidebar-se-light.png'), '');
+  fs.writeFileSync(path.join(root, '02-sidebar-16pro-dark.png'), '');
+  fs.writeFileSync(path.join(root, 'notes.txt'), '');
+  assert.deepEqual(pngsUnder(root).sort(), ['02-sidebar-16pro-dark.png', path.join('iphone-screenshots-se-light', '02-sidebar-se-light.png')]);
+  fs.rmSync(root, { recursive: true });
+});
+
+const iphoneMap = JSON.parse(fs.readFileSync(new URL('../apple/scripts/parity-iphone-pairs.json', import.meta.url), 'utf8'));
+const namesIn = (file, pattern) => new Set([...fs.readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(pattern)].map(m => m[1]));
+
+test('every page screen the iPhone pairs file names is a screen of page-shots.mjs', () => {
+  const screens = namesIn('../apple/scripts/page-shots.mjs', /^\s+\['([^']+)',/gm);
+  assert.deepEqual(iphoneMap.map(p => p.page).filter(n => !screens.has(n)), []);
+});
+
+test('every iPhone shot the pairs file names is a shot of the iPhone UI tests, and no shot is named twice', () => {
+  const shots = namesIn('../apple/GhostShelliPhoneUITests/GhostShelliPhoneUITests.swift', /\bshot(?:\(|: )"([^"]+)"/g);
+  assert.deepEqual(iphoneMap.map(p => p.iphone).filter(n => !shots.has(n)), []);
+  assert.equal(new Set(iphoneMap.map(p => p.iphone)).size, iphoneMap.length);
 });
 
 const VERBS = ['open', 'type', 'key', 'press', 'pick', 'link', 'search', 'choose', 'route', 'fill', 'menu', 'item'];
