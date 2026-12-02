@@ -402,16 +402,18 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
     public var lastError: String?
     public var pending: [PendingApproval]
     public var holds: [ChatHold]
+    /// What the chat's pin blocks it with. The index's row says the same, and wins when the chat has one.
+    public var blocked: SessionBlock?
     /// A turn run by another app, which the line under the thread also shows.
     public var outside: ChatWork?
 
     public init(state: ChatState = .idle, running: Bool = false, mode: String? = nil, model: String? = nil, live: String = "", think: ChatThink? = nil,
                 work: ChatWork? = nil, pending: [PendingApproval] = [], holds: [ChatHold] = [], outside: ChatWork? = nil) {
         (self.state, self.running, self.mode, self.model, self.live, self.think, self.work, self.pending, self.holds, self.outside) = (state, running, mode, model, live, think, work, pending, holds, outside)
-        (self.account, self.shownModel, self.effort, self.fast, self.lastError) = (nil, nil, nil, false, nil)
+        (self.account, self.shownModel, self.effort, self.fast, self.lastError, self.blocked) = (nil, nil, nil, false, nil, nil)
     }
 
-    private enum Key: String, CodingKey { case state, running, account, mode, model, shownModel, effort, fast, live, think, work, lastError, pending, holds, outside }
+    private enum Key: String, CodingKey { case state, running, account, mode, model, shownModel, effort, fast, live, think, work, lastError, pending, holds, blocked, outside }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         state = (try? c.decode(ChatState.self, forKey: .state)) ?? .idle
@@ -428,6 +430,7 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
         lastError = try? c.decode(String.self, forKey: .lastError)
         pending = ((try? c.decode([LossyItem<PendingApproval>].self, forKey: .pending)) ?? []).compactMap(\.value)
         holds = ((try? c.decode([LossyItem<ChatHold>].self, forKey: .holds)) ?? []).compactMap(\.value)
+        blocked = try? c.decode(SessionBlock.self, forKey: .blocked)
         outside = try? c.decode(ChatWork.self, forKey: .outside)
     }
 }
@@ -485,12 +488,14 @@ public enum ChatEvent: Sendable, Equatable {
     case approval(PendingApproval)
     case approvalResolved(requestID: String)
     case hold(ChatHold)
-    case holdEnded(id: String)
+    /// `state` is `released` or `dropped`, and `outcome` says why a dropped hold ended.
+    case holdEnded(id: String, from: String = "", state: String = "", outcome: String = "")
     case mode(String)
     case model(String)
     case effort(String)
     case fast(Bool)
-    case turnEnd(error: Bool, message: String?)
+    /// `usageOut` is set when the turn failed because the account ran out of usage.
+    case turnEnd(error: Bool, message: String?, usageOut: Bool = false)
     case terminal(JSONValue)
     case error(String)
     case exit
@@ -519,7 +524,9 @@ public enum ChatEvent: Sendable, Equatable {
         case "approval": return (try? event.decode(PendingApproval.self)).map(ChatEvent.approval)
         case "approval-resolved": return obj()?["requestId"]?.string.map { .approvalResolved(requestID: $0) }
         case "hold": return (try? event.decode(ChatHold.self)).map(ChatEvent.hold)
-        case "hold-ended": return obj()?["id"]?.string.map { .holdEnded(id: $0) }
+        case "hold-ended":
+            guard let o = obj(), let id = o["id"]?.string else { return nil }
+            return .holdEnded(id: id, from: o["from"]?.string ?? "", state: o["state"]?.string ?? "", outcome: o["outcome"]?.string ?? "")
         case "mode": return obj()?["mode"]?.string.map(ChatEvent.mode)
         case "model": return obj()?["model"]?.string.map(ChatEvent.model)
         case "effort": return obj()?["effort"]?.string.map(ChatEvent.effort)
@@ -527,7 +534,7 @@ public enum ChatEvent: Sendable, Equatable {
         case "turn-end":
             let o = obj()
             let failed: Bool = switch o?["error"] { case .bool(let b)?: b; case .string(let s)?: !s.isEmpty; case .object?: true; default: false }
-            return .turnEnd(error: failed, message: o?["message"]?.string)
+            return .turnEnd(error: failed, message: o?["message"]?.string, usageOut: o?["usageOut"]?.bool ?? false)
         case "terminal": return obj().map(ChatEvent.terminal)
         case "error": return .error(obj()?["message"]?.string ?? "")
         case "exit": return .exit

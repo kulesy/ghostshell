@@ -2,6 +2,13 @@ import GhostShellKit
 import Observation
 import SwiftUI
 
+/// A hold the CLI let through and then discarded, which the holds card keeps until the reader dismisses it.
+struct EndedHold: Hashable, Identifiable {
+    let id: String
+    let from: String
+    let outcome: String
+}
+
 /// Everything one open chat shows: the loaded thread, the reply as it is written and the line under it. It owns the chat's event stream, so the stream
 /// is open only while this chat is on screen.
 @Observable @MainActor
@@ -24,6 +31,10 @@ final class ChatModel {
     private(set) var outsideStart: Date?
     private(set) var agents: [HeardAgent] = []
     private(set) var notice = ""
+    /// The notice is a turn that ran out of usage, which is when the switch-and-continue button can show under it.
+    private(set) var usageOut = false
+    /// Held messages that ended undelivered, oldest first, kept for this visit to the chat.
+    private(set) var endedHolds: [EndedHold] = []
     /// Counts up each time older items are put in front, so the thread can put the reader back where they were.
     private(set) var earlierCount = 0
     /// Changes at each local midnight, which is when the words of a message time can change.
@@ -55,6 +66,7 @@ final class ChatModel {
     init(chat: ChatContext) {
         self.chat = chat
         chat.refreshHandler = { [weak self] in self?.fetchNew() }
+        chat.sendHandler = { [weak self] in self?.say("") }
     }
 
     // MARK: Running
@@ -76,18 +88,26 @@ final class ChatModel {
         closed = true
         fetchTask?.cancel()
         chat.refreshHandler = nil
+        chat.sendHandler = nil
         chat.close()
     }
 
     /// Re-reads the history after it failed. The stream is already open, and a reply that finished meanwhile is a row now.
     func retry() async {
         guard case .failed = phase else { return }
-        notice = ""
+        say("")
         await load()
         if phase == .loaded { live = ""; think = nil; fetchNew() }
     }
 
-    func dismissNotice() { notice = "" }
+    /// Sets the notice above the prompt box, or clears it with an empty text. Any new notice ends the usage flag unless it is passed again.
+    func say(_ text: String, usageOut: Bool = false) {
+        notice = text
+        self.usageOut = usageOut
+    }
+
+    /// The page's dismissHold: only this app's own list changes, and nothing is sent to the server.
+    func dismissHolds(_ ids: [String]) { endedHolds.removeAll { ids.contains($0.id) } }
 
     func toggle(_ key: String) {
         if opened.contains(key) { opened.remove(key) } else { opened.insert(key) }
@@ -160,7 +180,7 @@ final class ChatModel {
             if page.reset || !page.items.isEmpty { rebuild() }
         } catch {
             guard !closed, !Task.isCancelled else { return }
-            notice = Self.words(error)
+            say(Self.words(error))
         }
     }
 
@@ -185,7 +205,7 @@ final class ChatModel {
             earlierCount += 1
         } catch {
             guard !closed, !Task.isCancelled else { return }
-            notice = Self.words(error)
+            say(Self.words(error))
         }
     }
 
@@ -232,7 +252,7 @@ final class ChatModel {
             turnStart = Self.began(status.work)
             outside = status.outside
             outsideStart = Self.began(status.outside)
-            notice = ""
+            say("")
             // A fresh stream after a failed read means the server is reachable again.
             if case .failed = phase { Task { await retry() } } else { fetchNew() }
         case .state(let state):
@@ -266,15 +286,17 @@ final class ChatModel {
             agents = ChatAgents.heard(before: agents, list: list)
         case .changed:
             fetchNew()
-        case .turnEnd(let failed, let message):
+        case .turnEnd(let failed, let message, let usageOut):
             ended = true
-            if failed { notice = message ?? "The last turn ended with an error." }
+            if failed { say(message ?? "The last turn ended with an error.", usageOut: usageOut) }
             fetchNew()
+        case .holdEnded(let id, let from, let state, let outcome):
+            if state == "dropped" { endedHolds = Array((endedHolds.filter { $0.id != id } + [EndedHold(id: id, from: from, outcome: outcome)]).suffix(100)) }
         case .error(let message):
-            notice = message
+            say(message)
         case .exit:
             (work, turnStart) = (nil, nil)
-        case .approval, .approvalResolved, .hold, .holdEnded, .mode, .model, .effort, .fast, .terminal, .other:
+        case .approval, .approvalResolved, .hold, .mode, .model, .effort, .fast, .terminal, .other:
             break
         }
     }

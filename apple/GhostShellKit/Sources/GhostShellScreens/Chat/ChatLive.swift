@@ -154,23 +154,3 @@ private struct AgentLine: View {
         }
     }
 }
-
-/// A line the chat could not read, or a turn that ended badly, until it is dismissed.
-struct NoticeBar: View {
-    @Environment(ChatModel.self) private var model
-
-    var body: some View {
-        if !model.notice.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(verbatim: model.notice).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                Button("Dismiss", systemImage: "xmark") { model.dismissNotice() }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-            }
-            .font(ChatStyle.small)
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(.bar)
-            .accessibilityElement(children: .contain)
-        }
-    }
-}
