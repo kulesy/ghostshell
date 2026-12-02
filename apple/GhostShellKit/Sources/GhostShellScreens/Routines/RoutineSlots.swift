@@ -1,16 +1,29 @@
 import GhostShellKit
 import SwiftUI
 
-/// Manage routines, and Scheduled sessions when this GhostShell has them, in the view picker's menu. The sidebar's toolbar has no room left.
-struct RoutineMenuItems: View {
+/// The page's Manage icon in the Routines and Scheduled headings, which opens the screen for them.
+struct RoutineHeadingTool: View {
     @Environment(AppModel.self) private var model
+    let heading: SidebarHeading
 
     var body: some View {
-        Divider()
-        Button("Manage routines", systemImage: "calendar.badge.clock") { model.navigator.show { RoutinesScreen() } }
-        if model.routines.features.scheduled {
-            Button("Manage scheduled sessions", systemImage: "clock") { model.navigator.show { ScheduledScreen() } }
+        if heading.kind == .routines {
+            tool("Manage routines", icon: "calendar.badge.clock", page: "routines") { model.navigator.show(page: "routines") { RoutinesScreen() } }
+        } else if heading.id == "scheduled" {
+            tool("Manage scheduled sessions", icon: "calendar.badge.plus", page: "scheduled") { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
         }
+    }
+
+    private func tool(_ label: String, icon: String, page: String, action: @escaping () -> Void) -> some View {
+        let current = macOr(model.navigator.page == page, false)
+        let size = GhostMetrics.current.button
+        return Button(action: action) {
+            Image(systemName: icon).font(.system(size: 13)).foregroundStyle(current ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
+                .frame(width: size.width, height: size.height).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .help(label)
+        .accessibilityLabel(label)
     }
 }
 
@@ -35,6 +48,12 @@ struct ScheduledSection: View {
     @Environment(SidebarState.self) private var state
     private let id = "scheduled"
 
+    /// True when the section is drawn at the top of Home, which gives the Routines heading under it the page's rule.
+    static func isShown(_ model: AppModel, project: String?) -> Bool {
+        guard let index = model.index, SidebarOutline.view(project, in: index) == nil else { return false }
+        return model.routines.features.scheduled && !inSidebar(model.routines.scheduled ?? []).isEmpty
+    }
+
     var body: some View {
         let shown = ordered(inSidebar(model.routines.scheduled ?? []))
         if model.routines.features.scheduled, !shown.isEmpty {
@@ -50,15 +69,18 @@ private struct ScheduledSidebarRow: View {
 
     var body: some View {
         let note = noteOf(entry)
-        Button {
-            let id = entry.id
-            if entry.isPending { model.navigator.show { ScheduledFormScreen(id: id) } } else { model.navigator.show { ScheduledScreen() } }
-        } label: {
-            QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? .orange : nil)
+        HStack(spacing: 0) {
+            Button {
+                let id = entry.id
+                if entry.isPending { model.navigator.show { ScheduledFormScreen(id: id) } } else { model.navigator.show { ScheduledScreen() } }
+            } label: {
+                QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? .orange : nil)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(entry.title), \(note.text)")
+            .help("\(entry.title): \(note.text)")
+            if GhostMetrics.current.touch { QuietRowMore(name: entry.title) { ScheduledMenu(entry: entry) } }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(entry.title), \(note.text)")
-        .help("\(entry.title): \(note.text)")
         .contextMenu { ScheduledMenu(entry: entry) }
         .sidebarListRow().selectionDisabled()
     }
@@ -83,18 +105,39 @@ struct IdleRoutineRow: View {
     var body: some View {
         if let full = model.routines.routine(routine.id) {
             let words = idleWords(full)
-            Button {
-                let id = full.id
-                if model.routines.features.routineEdits { model.navigator.show(page: "routine:\(id)") { RoutineFormScreen(id: id) } } else { model.navigator.show { RoutinesScreen() } }
-            } label: {
-                QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == "routine:\(full.id)", false))
+            HStack(spacing: 0) {
+                Button {
+                    let id = full.id
+                    if model.routines.features.routineEdits { model.navigator.show(page: "routine:\(id)") { RoutineFormScreen(id: id) } } else { model.navigator.show { RoutinesScreen() } }
+                } label: {
+                    QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == "routine:\(full.id)", false))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(full.title), \(words)")
+                .help("\(full.title): \(words)")
+                if GhostMetrics.current.touch { QuietRowMore(name: full.title) { RoutineMenu(routine: full, withRun: true, askDelete: nil) } }
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(full.title), \(words)")
-            .help("\(full.title): \(words)")
             .contextMenu { RoutineMenu(routine: full, withRun: true, askDelete: nil) }
             .sidebarListRow().selectionDisabled()
         }
+    }
+}
+
+/// The page's more button at the end of a quiet row. A phone has no hover, so it shows on every row.
+private struct QuietRowMore<Items: View>: View {
+    let name: String
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        let size = GhostMetrics.current.button
+        Menu {
+            items()
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted).frame(width: size.width, height: size.height).contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Actions for \(name)")
     }
 }
 
