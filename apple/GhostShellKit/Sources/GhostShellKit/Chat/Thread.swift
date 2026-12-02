@@ -120,17 +120,25 @@ public enum ChatRow: Hashable, Sendable, Identifiable {
 
 public enum ChatFold {
     private static let widgetName = Rx(#"__show_widget$"#)
+    private static let formName = Rx(#"__show_form$"#)
     private static let excluded = Rx(#"__(spawn_task|dismiss_task|mark_chapter)$"#)
 
     public static func isWidget(_ tool: ToolCall) -> Bool {
         widgetName.matches(tool.name) && !(tool.input["widget_code"]?.string ?? "").isEmpty
     }
 
-    /// Thinking and any tool call fold into a run. Questions, chips, chapters and widgets end a run and draw as themselves.
+    /// A `show_form` call, which the page draws as a form from the server's record and not from the call's input.
+    public static func isForm(_ tool: ToolCall) -> Bool { formName.matches(tool.name) }
+
+    /// Thinking and any tool call fold into a run. Questions, chips, chapters, widgets and forms end a run and draw as themselves.
+    /// A form that failed or was denied made no record and has nothing to draw, so it joins the run.
     static func groupable(_ item: ChatItem) -> Bool {
         switch item.body {
         case .thinking: return true
-        case .tool(let call): return call.name != "AskUserQuestion" && !excluded.matches(call.name) && !isWidget(call)
+        case .tool(let call):
+            if call.name == "AskUserQuestion" || excluded.matches(call.name) { return false }
+            if isForm(call) { return call.status == .failed || call.status == .denied }
+            return !isWidget(call)
         default: return false
         }
     }
