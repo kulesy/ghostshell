@@ -14,7 +14,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { findChromium, notFound } from '../../test/browser.mjs';
-import { startChatStub } from './chat-fixtures.mjs';
+import { meterRoutes, startChatStub, STALL } from './chat-fixtures.mjs';
 import { makePng } from './png.mjs';
 import { startFilesStub } from './files-fixtures.mjs';
 import { startChipStub } from './chip-fixtures.mjs';
@@ -138,6 +138,8 @@ function startProxy(upstream, { answer = () => undefined, patch = () => undefine
     req.on('end', () => {
       const body = Buffer.concat(chunks);
       const mine = answer(pathname, req, body);
+      // A stalled request gets no reply, as a server that is slow to answer.
+      if (mine === STALL) return;
       if (mine !== undefined) return json(res, mine);
       const change = patch(pathname, new URL(req.url, 'http://page').searchParams);
       const up = http.request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers: { ...req.headers, host: target.host } }, reply => {
@@ -175,7 +177,7 @@ const SETS = {
     const stub = await startChatStub({ decisions: journey });
     const fixtures = accountsFixture();
     const proxy = await startProxy(stub.address, {
-      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? {} : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/settings' ? { sendReach: 'family' } : undefined),
+      answer: (p, req, body) => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? {} : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/settings' ? { sendReach: 'family' } : meterRoutes(p, body)),
       patch: forList(FEATURES, journey),
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
@@ -531,6 +533,27 @@ const SCREENS = {
       await page.getByText('I renamed it in 4 files').first().selectText();
       await page.getByRole('button', { name: 'Quote' }).click();
       await page.getByRole('list', { name: 'Quotes' }).waitFor();
+    }), 'phone'],
+    // The quote button the page shows over a selection, which the iPhone reaches with Select text in the long-press menu.
+    ['composer-4-quote-button', chatScreen('composer', 'I renamed it in 4 files', async page => {
+      await page.getByText('I renamed it in 4 files').first().selectText();
+      await page.getByRole('button', { name: 'Quote' }).waitFor();
+    }), 'phone'],
+    // A chat with a terminal: a leading ! turns the box into a command line, with its hint under the box.
+    ['composer-5-bang', chatScreen('term', 'Both blocks have a Run button', async page => {
+      await page.locator('#text').fill('!ls');
+      await page.locator('#bang-hint').waitFor();
+    }), 'phone'],
+    // The / list while the commands have not arrived. The stub never answers for this chat.
+    ['composer-6-slash-loading', chatScreen('other', 'The release has three headline', async page => {
+      await page.locator('#text').fill('/');
+      await page.getByText('Loading commands').waitFor();
+    }), 'phone'],
+    // The context ring's popover with the chat's MCP servers, one of them failed.
+    ['composer-7-context-mcp', chatScreen('other', 'The release has three headline', async page => {
+      await page.getByRole('button', { name: /^Context:/ }).click();
+      await page.getByText('MCP servers').first().waitFor({ timeout: 15_000 });
+      await page.getByText('Could not reach the server.').waitFor({ timeout: 15_000 });
     }), 'phone'],
     ['terminal-1b-stopped', chatScreen('term', 'Both blocks have a Run button', async page => {
       await stopTerminal(page);

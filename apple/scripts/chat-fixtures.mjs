@@ -399,6 +399,32 @@ function terminalRoute(route, body, res, requests, chat) {
     exitCode: 0, signal: null, stopped: false, running: false, truncated: false, delivered: null, output: [{ stream: 'out', text: `\x1b[32mran\x1b[0m ${body.command}\n` }] } });
 }
 
+// The one chat whose context ring, plan bars, MCP servers and command list the phone shots ask about. Every other chat answers none of these, so its shots keep the look they had.
+export const METER_CHAT = 'other';
+export const STALL = Symbol('stall');
+
+// What a proxy in front of the chat stub answers for `meter` routes, or undefined to pass the request on. `STALL` is a request that never gets a reply,
+// which is how the slash list stays on "Loading commands". The context reads 84,000 of 200,000 tokens, with two MCP servers, one of them failed.
+export function meterRoutes(pathname, body) {
+  const asked = (() => { try { return JSON.parse(body.toString() || '{}'); } catch { return {}; } })();
+  if (pathname === '/api/commands' && asked.id === METER_CHAT) return STALL;
+  const m = /^\/api\/sessions\/([^/]+)\/(context|plan|mcp|mcp-reload)$/.exec(pathname);
+  if (!m || m[1] !== METER_CHAT) return undefined;
+  const now = Date.now();
+  if (m[2] === 'context') {
+    return { source: 'process', total: 84_000, window: 200_000, autoCompactAt: 160_000, model: 'claude-opus-4-5',
+      ...(asked.detail === 'full' ? { categories: [{ id: 'sys', name: 'System prompt', tokens: 3200 }, { id: 'tools', name: 'Tools', tokens: 14_800 }, { id: 'msgs', name: 'Messages', tokens: 66_000 }],
+        free: { name: 'Free space', tokens: 116_000 }, buffer: { name: 'Autocompact buffer', tokens: 40_000 } } : {}) };
+  }
+  if (m[2] === 'plan') {
+    return { limits: [{ kind: 'session', percent: 62, resetsAt: new Date(now + 95 * 60_000).toISOString(), severity: 'normal' }] };
+  }
+  return { running: true, servers: [
+    { name: 'docs', status: 'connected', scope: 'project', reloadable: true },
+    { name: 'tickets', status: 'failed', scope: 'user', error: 'Could not reach the server.', reloadable: true },
+  ] };
+}
+
 // With `decisions`, an approve call is accepted: the prompt leaves the chat's `pending` and the open streams hear `approval-resolved`, as the real server sends it.
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
