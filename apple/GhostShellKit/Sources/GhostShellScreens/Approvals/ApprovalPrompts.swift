@@ -5,7 +5,6 @@ import SwiftUI
 struct ApprovalPrompts: View {
     let chat: ChatContext
     @Environment(\.chatHeight) private var chatHeight
-    @State private var firstCard: CGFloat = 0
 
     #if os(macOS)
     // The page's 0.5rem over the cards and, with the composer's own 0.5rem, its 0.75rem under them.
@@ -22,12 +21,11 @@ struct ApprovalPrompts: View {
         let cap = max(chatHeight, 120)
         if !pending.isEmpty {
             VStack(spacing: 0) {
-                // The floor keeps the oldest card whole, buttons included, against a tall draft and chips. A tall card stops at 15rem so it cannot push the composer off.
-                HuggingScroll(minHeight: min(firstCard + Self.topPadding + Self.bottomPadding, 15 * GhostMetrics.current.rem), maxHeight: cap) {
+                // The floor shows a card's title and the start of its body, so a tall draft and chips cannot squeeze the card out. The composer keeps its room and the stack scrolls.
+                HuggingScroll(minHeight: 180 * GhostMetrics.current.scale, maxHeight: cap) {
                     VStack(spacing: 10) {
                         ForEach(pending) { prompt in
                             ApprovalCard(prompt: prompt, chat: chat, model: model).id(prompt.requestID)
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if prompt.requestID == pending.first?.requestID { firstCard = $0 } }
                         }
                     }
                     .frame(maxWidth: ChatStyle.column)
