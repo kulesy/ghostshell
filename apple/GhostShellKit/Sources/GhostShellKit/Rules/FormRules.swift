@@ -3,7 +3,7 @@ import Foundation
 // Ported from public/ui/ask-form-rules.js. If the page changes what a form holds or says, change it here too.
 
 /// What the owner has put in one question of a form. `pick` holds a choice question's options and own answer, `text` a text or date answer, `value` a slider.
-public struct FormAnswer: Hashable, Sendable {
+public struct FormAnswer: Equatable, Sendable {
     public var pick = ApprovalPick()
     public var text = ""
     public var value = 0.0
