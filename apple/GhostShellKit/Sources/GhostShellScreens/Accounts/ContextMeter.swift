@@ -155,13 +155,14 @@ private struct ContextPopover: View {
             if let fill = readout.fill { gauge(fill) }
             if let line = readout.line { Text(line).font(.callout).foregroundStyle(readout.warning ? Color.orange : Color.secondary) }
             parts
+            // The page lists the servers before the plan.
+            mcpSection
             let rows = planRows(state.plan?.limits)
             if !rows.isEmpty {
                 Divider()
-                Text(state.plan?.account.map { "Plan usage, \($0)" } ?? "Plan usage").font(.headline)
+                Self.title(state.plan?.account.map { "Plan usage, \($0)" } ?? "Plan usage")
                 PlanBars(rows: rows)
             }
-            mcpSection
         }
         .padding(14)
         .frame(width: 300)
@@ -210,7 +211,7 @@ private struct ContextPopover: View {
     @ViewBuilder private var mcpSection: some View {
         if hasMcp(state.mcp), let mcp = state.mcp {
             Divider()
-            Text("MCP servers").font(.headline)
+            Self.title("MCP servers")
             if mcp.running {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(mcpRows(mcp.servers)) { row in server(row) }
@@ -242,13 +243,18 @@ private struct ContextPopover: View {
                             Text("Reload")
                         }
                     }
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .buttonStyle(.ghost(.outline, size: .compact))
                     .disabled(state.reloading != nil)
                     .accessibilityLabel("Reload \(row.name)")
                 }
             }
             if let words { Text(verbatim: words).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
         }
+    }
+
+    /// The page's `.context-mcp-title` and `.context-plan-title`: small, medium and muted.
+    private static func title(_ text: String) -> some View {
+        Text(text).font(.caption.weight(.medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
     }
 
     private static func tint(_ tone: McpRow.Tone) -> Color {
