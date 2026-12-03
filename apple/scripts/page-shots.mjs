@@ -21,6 +21,10 @@ import { startChipStub } from './chip-fixtures.mjs';
 import { startGroupStub } from './group-fixtures.mjs';
 import { JOURNEYS, shotName, verbOf } from './journeys.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
+import { startSettingsStub } from './settings-fixtures.mjs';
+import { startSidebarStub } from './sidebar-fixtures.mjs';
+import { BANNER_STATES, bannerState } from './banner-fixtures.mjs';
+import { CHROME_CLOSED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { startScratch } from './test-server.mjs';
 
 // NOTE: [12 Nov 2026] EK - playwright-core is not a dependency of this repo, so PLAYWRIGHT_CORE points at a checkout that has it.
@@ -107,7 +111,7 @@ function meterAnswer(pathname, body) {
   return undefined;
 }
 
-// What the page gets where a stub has no route, so a screen draws its empty state and not an error.
+// What the page gets where a stub has no route, so a screen draws its empty state and not an error. The approve route is the exception: the chat stub leaves it out on purpose, so a decision fails.
 const empty = pathname => (pathname === '/api/routines' ? { routines: [] } : pathname === '/api/scheduled' ? { scheduled: [] } : /\/chips$/.test(pathname) ? { chips: [] }
   : pathname === '/renew' ? { ok: true } : {});
 
@@ -137,8 +141,8 @@ function startProxy(upstream, { answer = () => undefined, patch = () => undefine
       if (mine !== undefined) return json(res, mine);
       const change = patch(pathname, new URL(req.url, 'http://page').searchParams);
       const up = http.request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers: { ...req.headers, host: target.host } }, reply => {
-        if (reply.statusCode === 404 && (pathname.startsWith('/api/') || pathname === '/renew')) { reply.resume(); return void json(res, empty(pathname)); }
-        if (!change) { res.writeHead(reply.statusCode, reply.headers); return void reply.pipe(res); }
+        if (reply.statusCode === 404 && (pathname.startsWith('/api/') || pathname === '/renew') && !pathname.endsWith('/approve')) { reply.resume(); return void json(res, empty(pathname)); }
+        if (!change || reply.statusCode >= 400) { res.writeHead(reply.statusCode, reply.headers); return void reply.pipe(res); }
         const parts = [];
         reply.on('data', chunk => parts.push(chunk));
         reply.on('end', () => {
@@ -176,6 +180,27 @@ const SETS = {
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
+  // The chat set with the chats only the page draws: sent quotes, thread dividers and a thread that fails to load.
+  async chatmore() {
+    const stub = await startChatStub({ more: true });
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
+  // The prompt box in one of the chat stub's `composer` variants, with the chats only the page draws (a long reply to quote, terminals with no runs).
+  async composer(variant = '') {
+    const stub = await startChatStub({ more: true, composer: variant });
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
+  termstates: () => SETS.composer(),
+  composermax: () => SETS.composer('maxeffort'),
+  composernostatus: () => SETS.composer('nostatus'),
+  composermodelsloading: () => SETS.composer('modelsloading'),
+  composermodelsfail: () => SETS.composer('modelsfail'),
+  composercommandsloading: () => SETS.composer('commandsloading'),
+  composercommandsfail: () => SETS.composer('commandsfail'),
+  composerlimits: () => SETS.composer('limits'),
+  composerupload: () => SETS.composer('uploadheld'),
   async banners() {
     const stub = await startChatStub();
     const fixtures = accountsFixture();
@@ -186,30 +211,97 @@ const SETS = {
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
+  // One banner on its own, from the banner fixtures the Mac flow reads too.
+  async bannerstate(name) {
+    const stub = await startChatStub();
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? bannerState(name) : undefined), patch: forList(FEATURES) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
+  bannersignedout: () => SETS.bannerstate('signedout'),
+  bannerwaiting: () => SETS.bannerstate('waiting'),
+  bannerfailed: () => SETS.bannerstate('failed'),
+  bannerblocked: () => SETS.bannerstate('blocked'),
+  bannerupdating: () => SETS.bannerstate('updating'),
+  // The Accounts and Passkeys screens in the variants the Mac flow stages too.
+  async accountstate(variant) {
+    const stub = await startAccountsStub(variant);
+    const proxy = await startProxy(stub.address, { patch: forList(FEATURES) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
+  accountrows: () => SETS.accountstate('rows'),
+  accountchrome: () => SETS.accountstate('chrome'),
+  accountrename: () => SETS.accountstate('rename'),
+  accountloading: () => SETS.accountstate('loading'),
+  accountloadfail: () => SETS.accountstate('loadfail'),
+  accountpasskeys: () => SETS.accountstate('passkeys'),
   async files() {
     const stub = await startFilesStub();
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList() });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
+  // The Mac marks flow's index: every mark, a family, a routine with earlier runs, groups, a project and an index problem. An archive is accepted and recorded.
+  async marks(options, features = FEATURES) {
+    const stub = await startSidebarStub(options);
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(features) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
+  marksempty: () => SETS.marks({ pinned: false }),
+  // The marks index with one change each, for the organise menus and their refusals.
+  markorg: () => SETS.marks({}),
+  markorgfail: () => SETS.marks({ variant: 'layoutfail' }),
+  markorgroutine: () => SETS.marks({ variant: 'projectroutine' }),
+  markorgmenu: () => SETS.marks({ variant: 'routinemenu' }),
+  markorgnoedits: () => SETS.marks({}, { ...FEATURES, groupEdits: false, groupRename: false }),
+  // The Settings pane against the Mac accounts flow's /api/settings, in the modes its fixture has.
+  async settings(mode, sendReach) {
+    const stub = await startSettingsStub(mode, sendReach);
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
+  // The Mac holds the save of "Its own family" after an earlier save to project, so the page starts on project.
+  settingssaving: () => SETS.settings('hold', 'project'),
+  settingsrefused: () => SETS.settings('refuse'),
+  settingsloadfailed: () => SETS.settings('loadfail'),
   async chips() {
     const stub = await startChipStub();
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
-  async groups() {
-    const stub = await startGroupStub();
+  async groups(variant = '') {
+    const stub = await startGroupStub(variant);
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList() });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
+  // The groups stub with one change each, so the default group shots keep their data.
+  groupempty: () => SETS.groups('empty'),
+  groupnosub: () => SETS.groups('nosub'),
+  groupunloaded: () => SETS.groups('unloaded'),
+  groupnogroups: () => SETS.groups('nogroups'),
+  groupopening: () => SETS.groups('opening'),
+  groupopenfail: () => SETS.groups('openfail'),
+  groupworking: () => SETS.groups('working'),
+  groupsumfail: () => SETS.groups('summariesfail'),
+  groupedits: () => SETS.groups('edits'),
+  groupworkedits: () => SETS.groups('workingedits'),
+  groupreplies: () => SETS.groups('replystates'),
+  groupsendok: () => SETS.groups('sendok'),
+  grouparchivefail: () => SETS.groups('archivefail'),
   async routines(extra = {}) {
-    const stub = routinesStub({ accept: extra.accept });
+    const stub = routinesStub({ accept: extra.accept, variant: extra.variant });
     await new Promise(resolve => stub.server.listen(0, '127.0.0.1', resolve));
     const proxy = await startProxy(`http://localhost:${stub.server.address().port}`, {
       answer: p => (p === '/api/banners' ? {} : extra.answer?.(p)),
-      patch: forList(FEATURES),
+      patch: forList(extra.features ?? FEATURES),
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.server.closeAllConnections(); stub.server.close(); } };
   },
+  // The routines stub with one extra state each, so the default routines shots keep their data.
+  routinenotes: () => SETS.routines({ variant: 'notes' }),
+  routinelong: () => SETS.routines({ variant: 'long' }),
+  routineproblem: () => SETS.routines({ variant: 'problem' }),
+  routinefailing: () => SETS.routines({ variant: 'failing' }),
+  routineloading: () => SETS.routines({ variant: 'loading' }),
+  routinereadonly: () => SETS.routines({ variant: 'readonly', features: { ...FEATURES, routineEdits: false } }),
   // The scratch server serves the real page, so the browser signs in to it with its password.
   async organise() {
     const scratch = await startScratch();
@@ -243,10 +335,32 @@ const chatScreen = (id, text, after = async () => {}) => async (page, ctx) => {
   await after(page, ctx);
 };
 
+// The prompt box's states. `openModels` opens the model button's menu.
+const COMPOSER_WAIT = 'I renamed it in 4 files';
+const openModels = async page => { await page.locator('#model').click(); await page.getByText('More models').waitFor({ timeout: 15_000 }); };
+// A file of `bytes` bytes in a folder of its own, for the upload limits.
+const fileOf = (name, bytes) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-page-composer-'));
+  fs.writeFileSync(path.join(dir, name), 'x'.repeat(bytes));
+  return path.join(dir, name);
+};
+// Opens the terminal tab of a terminal chat, unless an earlier screen left it open, and waits for `shown` in it.
+const terminalScreen = (chat, shown, after = async () => {}) => chatScreen(chat, chat === 'term' ? 'Both blocks have a Run button' : 'It is open and waiting for a command.', async (page, ctx) => {
+  if (!await page.locator('#term-input').isVisible()) await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+  await page.getByText(shown).first().waitFor({ timeout: 15_000 });
+  await after(page, ctx);
+});
+
+// A chat whose widget asks the owner before it sends or opens anything.
+const widgetAsk = (id, text, after = async () => {}) => chatScreen(id, 'Show me a widget', async (page, ctx) => {
+  await page.getByText(text).first().waitFor({ timeout: 15_000 });
+  await after(page, ctx);
+});
+
 // Opens a link in the files chat and waits for `shown` in the panel, or `wait` ms when the file has no text to wait for.
-const fileScreen = (link, shown, wait = 600) => async (page, ctx) => {
-  await ctx.go('#/s/files');
-  await page.getByText('All five match the notes.').first().waitFor({ timeout: 15_000 });
+const fileScreen = (link, shown, wait = 600, chat = 'files', last = 'All five match the notes.') => async (page, ctx) => {
+  await ctx.go(`#/s/${chat}`);
+  await page.getByText(last).first().waitFor({ timeout: 15_000 });
   await page.getByText(link, { exact: true }).first().click();
   if (shown) await page.getByText(shown).first().waitFor({ timeout: 15_000 });
   await sleep(wait);
@@ -311,6 +425,23 @@ const toolViewer = next => async (page, ctx) => {
   for (let i = 0; i < next; i++) await page.getByRole('button', { name: 'Next image' }).click();
   await sleep(800);
 };
+// The page draws the banner's own text, which is the one thing the fixture's state adds to the list.
+const bannerShot = async (page, ctx, name) => { await ctx.go('#/'); await page.getByText(BANNER_STATES[name].text).first().waitFor({ timeout: 15_000 }); };
+
+// A group's chat with its Sub sessions panel open, which the page holds back at this width until the header button is pressed.
+// The sidebar's rows stay in the page but hidden at 640 wide, so a name they share with the panel is waited for in its visible match.
+const groupPanel = (text, after = async () => {}) => async (page, ctx) => {
+  await ctx.go('#/g/g1');
+  const button = page.getByRole('button', { name: /^Sub sessions/ });
+  await button.waitFor({ timeout: 15_000 });
+  if (!await page.locator('.subs').count()) await button.click();
+  await visible(page, text).first().waitFor({ timeout: 15_000 });
+  await after(page, ctx);
+};
+// A group's stub pane, which draws no chat: what it says is the check.
+// The rail stays open between screens in a set, so it is opened only when Website is not in it yet.
+const openProjects = async page => { if (!(await page.locator('button.more[aria-label="Actions for Website"]').count())) await page.locator('button.projects-toggle').click(); };
+const groupStub = (hash, text) => async (page, ctx) => { await ctx.go(hash); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
 
 const SCREENS = {
   chips: [
@@ -347,9 +478,23 @@ const SCREENS = {
     ['10b-settings', async (page, ctx) => { await ctx.go('#/settings'); await page.locator('input[name=send-reach]:checked').waitFor(); }],
     ['11-account-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('.foot-account').click(); await page.locator('[role=menu]').waitFor(); }],
     ['chat-empty', async (page, ctx) => { await ctx.go('#/s/empty'); await sleep(800); }],
+    // The Mac chats flow's long chat, scrolled to its top, where the older messages load.
+    ['6-chat-long-scrolled-up', chatScreen('long', 'Question 600: what does step 600 of the migration do?', async page => { await scrollThread(page, 1e9); await sleep(2500); })],
     ['chat-streaming', chatScreen('stream', 'Go on, I am ready', () => sleep(4000))],
     ['approval-edit', chatScreen('ask-edit', 'I need your go-ahead')],
     ['approval-nest', chatScreen('ask-nest', 'Claude wants to nest a session under another')],
+    // The Mac approvals flow's failed decision, which the stub answers with a 404, and its stack of three cards.
+    ['7-approval-bash-error', chatScreen('ask-bash', 'git push', async page => {
+      await page.getByRole('button', { name: 'Deny' }).click();
+      await page.locator('#notice:not([hidden])').waitFor({ timeout: 15_000 });
+    })],
+    ['7-approval-stacked', chatScreen('ask-two', 'Bash wants to run a command')],
+    // The Mac approvals flow's picks: the runner, then two checks.
+    ['7-approval-question-picked', chatScreen('ask-question', 'Which test runner', async page => {
+      const pick = (question, ...options) => options.reduce((done, o) => done.then(() => page.locator('fieldset.ask').filter({ hasText: question }).locator(`button.option[data-o="${o}"]`).click()), Promise.resolve());
+      await pick('Which test runner should the new tests use?', 0);
+      await pick('Which checks should run before each commit?', 0, 1);
+    })],
     // The Mac composer flow's last state: a picture and a file attached, then a two-line draft.
     ['composer-draft', chatScreen('composer', 'I renamed it in 4 files', async page => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-page-composer-'));
@@ -390,6 +535,177 @@ const SCREENS = {
       await page.getByText('Saved.').first().waitFor({ timeout: 15_000 });
     }, 'phone'],
   ],
+  composer: [
+    ['4-model-menu', chatScreen('composer', COMPOSER_WAIT, async page => { await openModels(page); await page.getByText('Enable fast mode').first().waitFor({ timeout: 15_000 }).catch(() => {}); })],
+    ['4-slash-menu', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.keyboard.press('Escape');
+      await page.locator('#text').fill('/');
+      await page.locator('[data-slot="command-item"]').first().waitFor({ timeout: 15_000 });
+    })],
+    ['4-composer-error', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.locator('#text').fill('Please reject this one');
+      await page.locator('#text').press('Enter');
+      await page.locator('#notice:not([hidden])').waitFor({ timeout: 15_000 });
+    })],
+    ['4-quote-chip', chatScreen('longreply', 'Fourth, publish the notes.', async page => {
+      await page.evaluate(() => {
+        const paragraphs = [...document.querySelectorAll('.transcript p')].filter(p => /^(First|Fourth),/.test(p.textContent));
+        const range = document.createRange();
+        range.setStart(paragraphs[0].firstChild, 0);
+        range.setEnd(paragraphs[1].lastChild, paragraphs[1].lastChild.length);
+        document.getSelection().removeAllRanges();
+        document.getSelection().addRange(range);
+      });
+      await page.locator('button[data-tip="Add to your message"]').click({ timeout: 15_000 });
+      await page.locator('ul.quotes li.quote').waitFor({ timeout: 15_000 });
+    })],
+    ['4-bang-mode', chatScreen('term', 'Both blocks have a Run button', async page => {
+      await page.locator('#text').fill('!ls');
+      await page.locator('form.composer[data-bang]').waitFor({ timeout: 15_000 });
+    })],
+  ],
+  composermax: [
+    ['4-effort-max', chatScreen('composer', COMPOSER_WAIT, async page => { await page.locator('#model').getByText('max').waitFor({ timeout: 15_000 }); })],
+  ],
+  composernostatus: [
+    ['4-status-loading', chatScreen('composer', COMPOSER_WAIT, async page => { await page.locator('#model:disabled').waitFor({ timeout: 15_000 }); await sleep(800); })],
+  ],
+  composermodelsloading: [
+    ['4-models-loading', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.locator('#model').click();
+      await page.getByText('More models').click();
+      await page.getByText('Loading models').waitFor({ timeout: 15_000 });
+    })],
+  ],
+  composermodelsfail: [
+    ['4-models-failed', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.locator('#model').click();
+      await page.getByText('More models').click();
+      await page.getByText('The model list could not be read.').waitFor({ timeout: 15_000 });
+    })],
+  ],
+  composercommandsloading: [
+    ['4-slash-loading', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.locator('#text').fill('/');
+      await page.getByText('Loading commands').waitFor({ timeout: 15_000 });
+    })],
+  ],
+  composercommandsfail: [
+    ['4-slash-failed', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.locator('#text').fill('/');
+      await page.getByText('Could not load the commands.').waitFor({ timeout: 15_000 });
+    })],
+  ],
+  composerlimits: [
+    ['4-upload-too-big', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.locator('input[type=file]').setInputFiles([fileOf('server.log', 1_300_000)]);
+      await page.getByText('server.log is over the 1 MB limit.').waitFor({ timeout: 15_000 });
+    })],
+    ['4-upload-too-many', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.locator('input[type=file]').setInputFiles([fileOf('one.txt', 40), fileOf('two.txt', 40), fileOf('three.txt', 40)]);
+      await page.getByText('A message can hold up to 2 files.').waitFor({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Remove two.txt' }).waitFor({ timeout: 15_000 });
+    })],
+  ],
+  composerupload: [
+    ['4-upload-held', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await page.locator('input[type=file]').setInputFiles([fileOf('release-notes.txt', 40)]);
+      await page.getByRole('button', { name: 'Remove release-notes.txt' }).waitFor({ timeout: 15_000 });
+      await sleep(600);
+    })],
+  ],
+  termstates: [
+    ['8-terminal-empty', terminalScreen('termempty', 'Commands start in')],
+    ['8-terminal-connecting', terminalScreen('termconnecting', 'Connecting to the terminal')],
+    ['8-terminal-error', terminalScreen('termempty', 'Commands start in', async page => {
+      await page.locator('#term-input').fill('refuse this command');
+      await page.locator('#term-input').press('Enter');
+      await page.locator('.term-error').waitFor({ timeout: 15_000 });
+    })],
+    ['8-terminal-copy-failed', terminalScreen('term', 'npm run build', async page => {
+      // A browser that refuses the clipboard, as one does without permission.
+      await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); document.execCommand = () => false; });
+      await page.getByRole('group', { name: 'Command npm test' }).getByRole('button', { name: 'Copy output' }).click();
+      await page.getByText('Could not copy the output').waitFor({ timeout: 15_000 });
+    })],
+    // Last in its set, because it widens the window until the terminal sits beside the chat, and nothing after it restores the size.
+    ['8-terminal-esc-beside', async (page, ctx) => {
+      await page.setViewportSize({ width: 1400, height: 800 });
+      await ctx.go('#/s/term');
+      await page.getByText('Both blocks have a Run button').first().waitFor({ timeout: 15_000 });
+      if (!await page.locator('#term-input').isVisible()) await page.getByRole('button', { name: 'Terminal', exact: true }).click();
+      await page.getByText('npm run build').first().waitFor({ timeout: 15_000 });
+      await page.locator('#text').waitFor({ state: 'visible', timeout: 15_000 });
+      await page.locator('#term-input').focus();
+      await page.locator('#term-input').press('Escape');
+      await page.waitForFunction(() => document.activeElement?.id === 'text', null, { timeout: 15_000 });
+    }],
+  ],
+  groupempty: [
+    ['11-group-empty', groupPanel('No sessions in this group yet')],
+  ],
+  groupnosub: [
+    ['11-group-old-server', async (page, ctx) => { await ctx.go('#/g/g1'); await visible(page, 'Release').first().waitFor({ timeout: 15_000 }); await sleep(1500); }],
+  ],
+  groupunloaded: [
+    ['11-group-unloaded', groupStub('#/g/g1', 'Sessions did not load')],
+  ],
+  groupnogroups: [
+    ['11-group-restart', groupStub('#/g/g1', 'Restart GhostShell to talk to a group')],
+  ],
+  groupopening: [
+    ['11-group-opening', groupStub('#/g/g1', 'Opening the session')],
+  ],
+  groupopenfail: [
+    ['11-group-open-failed', groupStub('#/g/g1', 'Could not open the session')],
+  ],
+  groupworking: [
+    ['11-group-working', async (page, ctx) => { await ctx.go('#/g/g1'); await visible(page, 'Release').first().waitFor({ timeout: 15_000 }); await sleep(1500); }],
+  ],
+  // The Mac organise flow's Delete group question, which names the group's sessions and its chat.
+  groupedits: [
+    ['8-delete-group-confirm', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Release"]').click();
+      await page.getByRole('menuitem', { name: /^Delete group/ }).click();
+      await page.getByText(/Its chat is hidden/).first().waitFor({ timeout: 15_000 });
+    }],
+  ],
+  groupworkedits: [
+    ['8-delete-group-working', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Release"]').click();
+      await page.getByRole('menuitem', { name: /^Delete group/ }).click();
+      await page.getByText(/so it stops/).first().waitFor({ timeout: 15_000 });
+    }],
+  ],
+  groupsumfail: [
+    ['11-summaries-failed', groupPanel('Could not read what these sessions last said.', async page => {
+      await page.getByText('Could not read what these sessions last said.').scrollIntoViewIfNeeded();
+      await sleep(600);
+    })],
+  ],
+  groupreplies: [
+    ['11-reply-states', groupPanel('Draft the release notes', async page => {
+      for (const name of ['Draft the release notes', 'Add the audit log', 'Ship the release']) await page.getByRole('button', { name: `Details of ${name}` }).click();
+      await page.getByText('No reply yet.').first().waitFor({ timeout: 15_000 });
+      await page.getByText(/Could not load the reply/).first().waitFor({ timeout: 15_000 });
+    })],
+  ],
+  groupsendok: [
+    ['11-reply-sent', groupPanel('Add the audit log', async page => {
+      await page.getByRole('button', { name: 'Reply to Add the audit log' }).click();
+      await page.getByRole('textbox', { name: 'Message to Add the audit log' }).fill('Looks good, merge it.');
+      await page.locator('.sub-send button[type=submit]').click();
+      await page.getByText('Sent to Add the audit log').first().waitFor({ timeout: 15_000 });
+    })],
+  ],
+  grouparchivefail: [
+    ['11-archive-failed', groupPanel('Fix the flaky build', async page => {
+      await page.getByRole('button', { name: 'Archive Fix the flaky build' }).click();
+      await page.getByText('That session could not be archived.').first().waitFor({ timeout: 15_000 });
+    })],
+  ],
   groups: [
     ['groups-1-sidebar', (page, ctx) => ctx.go('#/')],
     ['groups-2-group-chat', async (page, ctx) => { await ctx.go('#/'); await page.locator('a.group-head').first().click(); await sleep(1500); }],
@@ -413,6 +729,22 @@ const SCREENS = {
       await sleep(600);
     }],
     ['organise-new-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.add').click(); await page.locator('[role=menu]').waitFor(); }],
+    // The Mac organise flow's New group, typed as "Release work", and its three selected rows.
+    ['8-new-group-sheet', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.add').click();
+      await page.getByRole('menuitem', { name: /^New group/ }).click();
+      await page.locator('form input:focus').fill('Release work');
+    }],
+    ['8-multi-selection', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label^="Actions for"]').first().click();
+      await page.getByRole('menuitem', { name: /^Select/ }).first().click();
+      await page.locator('a.row').nth(2).click({ modifiers: ['Shift'] });
+      await sleep(600);
+    }],
+    // The Mac marks flow's search with no match.
+    ['5-search-none', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz'); await sleep(600); }],
     ['organise-find', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await sleep(600); }],
     ['organise-find-results', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('release'); await sleep(600); }],
     ['organise-find-empty', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz-no-match'); await sleep(600); }, 'phone'],
@@ -424,6 +756,181 @@ const SCREENS = {
       await page.getByRole('textbox', { name: 'Message to Draft the release notes' }).fill('Hello from the phone');
     }, 'phone'],
     ['organise-projects-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.projects-toggle').click(); await sleep(600); }],
+    // The Mac groups flow's cards, last in the set because the panel stays open in the browser once a screen opens it.
+    ['11-chip-error', async (page, ctx) => {
+      await ctx.go('#/g/g1');
+      await page.getByRole('button', { name: 'Start session' }).first().click();
+      await page.getByText('This chip has no prompt or folder to start from.').first().waitFor({ timeout: 15_000 });
+    }],
+    ['11-details', groupPanel('Fix the flaky build', async page => {
+      await page.getByRole('button', { name: 'Details of Fix the flaky build' }).click();
+      await page.getByText('npm run build && npm test').first().waitFor({ timeout: 15_000 });
+      await page.locator('#pane-subs').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    })],
+    ['11-reply-error', groupPanel('Draft the release notes', async page => {
+      await page.getByRole('button', { name: 'Reply to Draft the release notes' }).click();
+      await page.getByRole('textbox', { name: 'Message to Draft the release notes' }).fill('Go ahead with the tests.');
+      await page.locator('.sub-send button[type=submit]').click();
+      await page.getByText('Not sent: That session is busy with another reply.').first().waitFor({ timeout: 15_000 });
+    })],
+    ['11-nested-opened', groupPanel('Ship the release', async page => {
+      await page.getByRole('button', { name: 'Details of Ship the release' }).click();
+      await page.getByRole('button', { name: 'Details of Check the build' }).click();
+      await page.getByText('Still checking.').first().waitFor({ timeout: 15_000 });
+    })],
+    ['11-archive-stop', groupPanel('Write the changelog', async page => {
+      await page.getByRole('button', { name: 'Stop and archive Write the changelog' }).click();
+      await page.getByText(/Archiving stops Claude's turn/).first().waitFor({ timeout: 15_000 });
+    })],
+    ['11-archived-note', groupPanel('Fix the flaky build', async page => {
+      await page.getByRole('button', { name: 'Archive Fix the flaky build' }).click();
+      await page.getByText(/Archived .Fix the flaky build/).first().waitFor({ timeout: 15_000 });
+    })],
+    ['11-group-missing', groupStub('#/g/nowhere', 'Group not found')],
+  ],
+  // Named after the Mac marks flow's shots, which read the same index, so each pairs by name.
+  marks: [
+    ['5-list-marks', async (page, ctx) => { await ctx.go('#/'); await page.getByText('Could not read the Desktop list').first().waitFor({ timeout: 15_000 }); }],
+    ['5-archive-ask', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.getByText('Ship the release').first().waitFor({ timeout: 15_000 });
+      await page.locator('button.more[aria-label="Actions for Ship the release"]').click();
+      await page.getByRole('menuitem', { name: /^Stop and archive/ }).first().click();
+      await page.getByRole('button', { name: 'Stop and archive' }).first().waitFor({ timeout: 15_000 });
+    }],
+    ['5-archived-toast', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.getByText('Nothing to look at').first().waitFor({ timeout: 15_000 });
+      await page.locator('li', { has: page.locator('a.row', { hasText: 'Nothing to look at' }) }).locator('button.more').first().click();
+      await page.getByRole('menuitem', { name: /^Archive/ }).first().click();
+      await page.getByText('Archived “Nothing to look at”.').first().waitFor({ timeout: 15_000 });
+    }],
+    // The fold and the view are kept between screens, so these two go last.
+    ['5-fold-kept', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.getByText('Write the changelog').first().waitFor({ timeout: 15_000 });
+      await page.locator('button[aria-label="Sessions in Release"]').click();
+      await page.getByText('Write the changelog').first().waitFor({ state: 'hidden' });
+    }],
+    ['5-project-view', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.projects-toggle').click();
+      await page.locator('button.scope', { hasText: 'Website' }).click();
+      // Release is in no project, so its fold leaves the list once the view is Website.
+      await page.locator('button[aria-label="Sessions in Release"]').waitFor({ state: 'detached' });
+      await page.getByText('Redo the landing page').first().waitFor();
+    }],
+  ],
+  // Named after the Mac organise flow's shots (tag 8), which can't run on CI, so each is page only.
+  markorg: [
+    ['8-row-menu-nested', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Draft the notes"]').click();
+      await page.getByRole('menuitem', { name: /^Move out of/ }).waitFor({ timeout: 15_000 });
+    }],
+    ['8-row-menu-pinned', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Pinned checklist"]').click();
+      await page.locator('[role=menu]').waitFor({ timeout: 15_000 });
+    }],
+    ['8-project-menu', async (page, ctx) => {
+      await ctx.go('#/');
+      await openProjects(page);
+      await page.locator('button.more[aria-label="Actions for Website"]').click();
+      await page.getByRole('menuitem', { name: /^Delete project/ }).waitFor({ timeout: 15_000 });
+    }],
+    ['8-project-rename', async (page, ctx) => {
+      await ctx.go('#/');
+      await openProjects(page);
+      await page.locator('button.more[aria-label="Actions for Website"]').click();
+      await page.getByRole('menuitem', { name: /^Rename/ }).click();
+      await page.locator('form input:focus').waitFor({ timeout: 15_000 });
+    }],
+    ['8-project-delete-ask', async (page, ctx) => {
+      await ctx.go('#/');
+      await openProjects(page);
+      await page.locator('button.more[aria-label="Actions for Website"]').click();
+      await page.getByRole('menuitem', { name: /^Delete project/ }).click();
+      await page.getByText('No group, routine or session is deleted.').first().waitFor({ timeout: 15_000 });
+    }],
+  ],
+  markorgmenu: [
+    ['8-row-menu-routine', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Nightly check"]').first().click();
+      await page.getByRole('menuitem', { name: /^Run now/ }).waitFor({ timeout: 15_000 });
+    }],
+  ],
+  markorgroutine: [
+    ['8-project-delete-routine', async (page, ctx) => {
+      await ctx.go('#/');
+      await openProjects(page);
+      await page.locator('button.more[aria-label="Actions for Website"]').click();
+      await page.getByRole('menuitem', { name: /^Delete project/ }).click();
+      await page.getByText(/routine move to Home/).first().waitFor({ timeout: 15_000 });
+    }],
+  ],
+  markorgfail: [
+    ['8-organise-failed', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Nothing to look at"]').click();
+      const moveTo = page.getByRole('menuitem', { name: /^Move to/ });
+      const from = await moveTo.boundingBox();
+      await moveTo.click();
+      // A straight move to Release would cross the rows under Move to and close the submenu, so go in beside it first.
+      const release = page.getByRole('option', { name: 'Release', exact: true });
+      const to = await release.boundingBox();
+      await page.mouse.move(to.x + 20, from.y + from.height / 2);
+      await release.click();
+      await page.getByText('That change could not be saved.').first().waitFor({ timeout: 15_000 });
+    }],
+  ],
+  markorgnoedits: [
+    ['8-group-menu-no-edits', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Move Release"]').click();
+      await page.locator('[role=menu]').waitFor({ timeout: 15_000 });
+    }],
+  ],
+  // The Mac drops the pinned row before it opens the Empty project, since pinned rows show in every view.
+  marksempty: [
+    ['5-empty-project', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.projects-toggle').click();
+      await page.locator('button.scope', { hasText: 'Empty' }).click();
+      await page.getByText('No groups yet').first().waitFor({ timeout: 15_000 });
+    }],
+  ],
+  // Named after the Mac accounts flow's settings shots, which read the same fixture.
+  settings: [
+    ['6-settings-saved', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Its own project').click(); await page.getByText('Saved.').waitFor({ timeout: 15_000 }); }],
+  ],
+  settingssaving: [
+    ['6-settings-saving', async (page, ctx) => { await ctx.go('#/settings'); await page.getByRole('radio', { name: /^Its own family/ }).click(); await page.getByText('Saving', { exact: true }).waitFor({ timeout: 15_000 }); }],
+  ],
+  settingsrefused: [
+    ['6-settings-refused', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Any session', { exact: true }).click(); await page.getByText('That choice is not allowed.').waitFor({ timeout: 15_000 }); }],
+  ],
+  settingsloadfailed: [
+    ['6-settings-load-failed', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Could not load the settings: HTTP 500').waitFor({ timeout: 15_000 }); }],
+  ],
+  chatmore: [
+    ['6-chat-quotes', chatScreen('quotes', 'The second read is left over from the old retry loop', async page => { await page.getByText('What does the rest of this log say?').scrollIntoViewIfNeeded(); })],
+    ['6-chat-dividers', chatScreen('dividers', 'Starting on the release notes now.')],
+    ['6-chat-failed', async (page, ctx) => { await ctx.go('#/s/broken'); await page.getByText('Could not open this chat.').waitFor({ timeout: 15_000 }); }],
+    ['7-approval-capcom', chatScreen('ask-capcom', 'Claude wants to start a session in this group')],
+    ['7-approval-tools', chatScreen('ask-tools', 'Read wants to open')],
+    ['7-widget-ask-long', widgetAsk('widget-long', 'A widget wants to send this to Claude')],
+    ['7-widget-ask-link', widgetAsk('widget-link', 'A widget wants to open a link')],
+    ['7-widget-send-failed', widgetAsk('widget-fail', 'A widget wants to send this to Claude', async page => {
+      await sleep(800);
+      await page.locator('button[data-ask=confirm]').click();
+      await page.locator('.widget-ask-error').waitFor({ timeout: 15_000 });
+    })],
+    ['7-widget-closed', chatScreen('widget-closed', 'This widget tried to open another page, so GhostShell closed it.')],
+    ['7-widget-icon', chatScreen('widget-icon', 'Show me a widget that shows an icon.', () => sleep(2000))],
+    // A widget call that has started and not ended, which the page holds a place for.
+    ['7-widget-drawing', chatScreen('widget-drawing', 'Draw me a chart of Q4 revenue.', async page => { await page.locator('.widget-wait').waitFor({ timeout: 15_000 }); })],
   ],
   empty: [
     ['list-empty', (page, ctx) => ctx.go('#/')],
@@ -431,6 +938,60 @@ const SCREENS = {
     ['scheduled-empty', (page, ctx) => ctx.go('#/scheduled')],
     ['accounts-empty', (page, ctx) => ctx.go('#/accounts')],
     ['passkeys-empty', (page, ctx) => ctx.go('#/passkeys')],
+  ],
+  bannersignedout: [
+    ['6-banner-signed-out', (page, ctx) => bannerShot(page, ctx, 'signedout')],
+  ],
+  bannerwaiting: [
+    ['6-banner-sign-in-waiting', (page, ctx) => bannerShot(page, ctx, 'waiting')],
+  ],
+  bannerfailed: [
+    ['6-banner-sign-in-failed', (page, ctx) => bannerShot(page, ctx, 'failed')],
+  ],
+  bannerblocked: [
+    ['6-banner-update-blocked', (page, ctx) => bannerShot(page, ctx, 'blocked')],
+  ],
+  bannerupdating: [
+    ['6-banner-updating', (page, ctx) => bannerShot(page, ctx, 'updating')],
+  ],
+  accountrows: [
+    ['6-accounts-states', async (page, ctx) => { await ctx.go('#/accounts'); await page.getByText('Out of usage: Resets at 3:00 pm').waitFor({ timeout: 15_000 }); }],
+  ],
+  accountchrome: [
+    ['6-banner-chrome-closed', async (page, ctx) => { await ctx.go('#/'); await page.getByText(CHROME_CLOSED).first().waitFor({ timeout: 15_000 }); }],
+  ],
+  accountrename: [
+    ['6-accounts-rename', async (page, ctx) => {
+      await ctx.go('#/accounts');
+      await page.getByRole('button', { name: 'Rename Work' }).click();
+      await page.getByRole('textbox', { name: 'Rename Work' }).waitFor({ timeout: 15_000 });
+    }],
+    ['6-accounts-rename-refused', async (page, ctx) => {
+      await ctx.go('#/accounts');
+      await page.getByRole('button', { name: 'Rename Work' }).click();
+      await page.getByRole('textbox', { name: 'Rename Work' }).fill('Personal');
+      await page.keyboard.press('Enter');
+      await page.getByText(RENAME_REFUSED).first().waitFor({ timeout: 15_000 });
+    }],
+  ],
+  accountloading: [
+    ['6-accounts-loading', async (page, ctx) => { await ctx.go('#/accounts'); await page.getByText('Loading accounts').waitFor({ timeout: 15_000 }); }],
+  ],
+  accountloadfail: [
+    ['6-accounts-load-failed', async (page, ctx) => { await ctx.go('#/accounts'); await page.getByText('Could not load the accounts').first().waitFor({ timeout: 15_000 }); }],
+  ],
+  accountpasskeys: [
+    ['6-passkey-remove-question', async (page, ctx) => {
+      await ctx.go('#/passkeys');
+      await page.getByRole('button', { name: /^Remove the passkey for iPhone/ }).click();
+      await page.getByText('Remove this passkey?').waitFor({ timeout: 15_000 });
+    }],
+    ['6-passkey-removed', async (page, ctx) => {
+      await ctx.go('#/passkeys');
+      await page.getByRole('button', { name: /^Remove the passkey for iPhone/ }).click();
+      await page.getByRole('group', { name: 'Remove this passkey?' }).getByRole('button', { name: 'Remove' }).click();
+      await page.getByText('Passkey removed.').waitFor({ timeout: 15_000 });
+    }],
   ],
   // Named after the Mac accounts flow's shots.
   banners: [
@@ -465,8 +1026,20 @@ const SCREENS = {
       await page.locator('.tool-images img, .result-images img, .thumb').last().click();
       await page.getByText(/\d of 7/).first().waitFor();
     }],
+    // The message the person sent, with two pictures and a file.
+    ['10-attachments', async (page, ctx) => {
+      await ctx.go('#/s/files');
+      await page.getByText('All five match the notes.').first().waitFor({ timeout: 15_000 });
+      await scrollThread(page, 1e9);
+      await sleep(1000);
+    }],
     ['10-inline-pictures', async (page, ctx) => { await ctx.go('#/s/pictures'); await page.getByText('That is the whole flow.').first().waitFor({ timeout: 15_000 }); await sleep(1500); }],
     ['10-file-markdown', fileScreen('NOTES.md:14', 'Upload notes')],
+    ['10-file-markdown-rendered', async (page, ctx) => {
+      await fileScreen('NOTES.md:14', 'Upload notes')(page, ctx);
+      await page.getByRole('button', { name: 'Show rendered' }).click();
+      await sleep(800);
+    }],
     ['10-file-text-line', fileScreen('server.js:42', 'const RETRIES = 5;')],
     ['10-file-pdf', fileScreen('report.pdf', null, 2500)],
     ['10-file-audio', fileScreen('intro.wav', null, 1000)],
@@ -491,6 +1064,24 @@ const SCREENS = {
       await page.getByRole('button', { name: 'Close' }).first().waitFor();
       await sleep(800);
     }, 'phone'],
+    ['10-file-empty', fileScreen('empty.txt', 'This file is empty.', 600, 'notes', 'That is everything it left.')],
+    ['10-file-truncated', async (page, ctx) => {
+      await fileScreen('build.log', 'Showing the first 240 lines', 600, 'notes', 'That is everything it left.')(page, ctx);
+      await page.locator('.file-end').scrollIntoViewIfNeeded();
+      await sleep(400);
+    }],
+    ['10-file-too-large', fileScreen('dump.bin', 'This file is too large to open here.', 600, 'notes', 'That is everything it left.')],
+    // A save after the file changed on disk meets the server's 409.
+    ['10-file-conflict', async (page, ctx) => {
+      await fileScreen('NOTES.md:14', 'Upload notes')(page, ctx);
+      await page.getByRole('button', { name: 'Edit file' }).click();
+      const box = page.locator('textarea.file-editor');
+      await box.fill(`${await box.inputValue()}x`);
+      await fetch(`${ctx.address}/touch`);
+      await page.getByRole('button', { name: 'Save' }).click();
+      await page.getByText('This file changed on disk after you opened it, so nothing was saved.').first().waitFor({ timeout: 15_000 });
+      await sleep(600);
+    }],
   ],
   // Named after the Mac's sign-in shots.
   signin: [
@@ -543,6 +1134,30 @@ const SCREENS = {
       await page.getByLabel('Title', { exact: true }).waitFor();
       await scrollToEnd(page);
     }, 'phone'],
+  ],
+  // Named after the Mac routines flow's extra shots, which read the same stub variants.
+  routinenotes: [
+    ['9-routines-notes', (page, ctx) => ctx.go('#/routines')],
+    ['9-scheduled-notes', (page, ctx) => ctx.go('#/scheduled')],
+    ['9-sidebar-routine-notes', (page, ctx) => ctx.go('#/')],
+  ],
+  routinelong: [
+    ['9-routines-long-title', (page, ctx) => ctx.go('#/routines')],
+  ],
+  routineproblem: [
+    ['9-routines-problem', (page, ctx) => ctx.go('#/routines')],
+    ['9-scheduled-problem', (page, ctx) => ctx.go('#/scheduled')],
+  ],
+  routinefailing: [
+    ['9-routines-failed', async (page, ctx) => { await ctx.go('#/routines'); await page.getByText('Could not load routines: boom').first().waitFor(); }],
+    ['9-scheduled-failed', async (page, ctx) => { await ctx.go('#/scheduled'); await page.getByText('Could not load scheduled sessions: boom').first().waitFor(); }],
+  ],
+  routineloading: [
+    ['9-routines-loading', async (page, ctx) => { await ctx.go('#/routines'); await page.getByText('Loading routines').first().waitFor(); }],
+    ['9-scheduled-loading', async (page, ctx) => { await ctx.go('#/scheduled'); await page.getByText('Loading scheduled sessions').first().waitFor(); }],
+  ],
+  routinereadonly: [
+    ['9-routines-readonly', async (page, ctx) => { await ctx.go('#/routines'); await page.getByText('Routines are listed here once they are in routines.json').first().waitFor(); }],
   ],
 };
 

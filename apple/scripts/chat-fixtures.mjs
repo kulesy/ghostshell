@@ -282,18 +282,21 @@ const send = (res, name, data) => res.write(`event: ${name}\ndata: ${JSON.string
 function stream(chat, res, timers) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   // The page reads the terminal's runs from the stream; the Mac app asks the terminal route.
-  if (chat.terminal) send(res, 'terminal', { type: 'state', cwd: '/work/example', home: '/Users/example', runs: termRuns() });
+  if (chat.terminal && !chat.noTerminal) send(res, 'terminal', { type: 'state', cwd: '/work/example', home: '/Users/example', runs: chat.noRuns ? [] : termRuns() });
+  // A chat that never gets its status leaves the pickers off, as one does before the server has answered.
+  if (chat.noStatus) return;
+  const effort = chat.effort ?? 'high';
   if (!chat.streaming) {
-    send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high', mode: 'manual', live: '', pending: chat.pending || [] });
+    send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort, mode: 'manual', live: '', pending: chat.pending || [] });
     return;
   }
   let at = 0;
   const began = Date.now() - 14_000;
-  const work = () => ({ writing: true, thinking: false, tools: [], tokens: 1240, turnMs: Date.now() - began, startedAt: began });
-  send(res, 'status', { state: 'working', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high', mode: 'manual', live: 'The fix has three parts, and I am writing', work: work(),
+  const work = () => ({ writing: true, thinking: false, tools: chat.workTools ?? [], tokens: 1240, turnMs: Date.now() - began, startedAt: began });
+  send(res, 'status', { state: 'working', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort, mode: 'manual', live: 'The fix has three parts, and I am writing', work: work(),
     think: { id: 't1', text: 'The user wants the whole fix laid out. I will start with the helper, then the retry, then the clean up.', done: true } });
   timers.push(setInterval(() => {
-    if (at >= STREAM_TEXT.length) return;
+    if (at >= STREAM_TEXT.length || chat.workTools) return;
     send(res, 'delta', { text: ' ' + STREAM_TEXT[at++] });
   }, 350));
 }
@@ -313,23 +316,100 @@ const MODELS = [
 const json = (res, status, body) => void res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 const idleStatus = (extra = {}) => ({ state: 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high', mode: 'manual', live: '', fast: false, ...extra });
 
+// Chats only the page's `chatmore` set asks for, so the Mac's list and the existing shots keep their rows. `broken` has a thread that fails to load.
+function moreChats() {
+  const long = Array.from({ length: 8 }, (_, i) => `> Line ${i + 1} of a long quote from the failing log`).join('\n');
+  return {
+    quotes: { title: 'Quote the failing line', items: [
+      user('> const body = await fs.readFile(path);\n\nWhy does this read the file twice?', 6),
+      reply('q1', 'The second read is left over from the old retry loop, so it can go.', 5),
+      user(`From the session "Plan the retry change":\n> Retry up to three times, then stop.\n\nUse that wait here too.`, 4),
+      user(`${long}\n\nWhat does the rest of this log say?`, 3),
+      reply('q2', 'It ends with the same timeout, three times in a row.', 2),
+    ] },
+    dividers: { title: 'Where the turns came from', items: [
+      user('Run the nightly check and tell me what changed.', 20),
+      { kind: 'routine', name: 'Nightly check', at: iso(19) },
+      reply('d1', 'Two tests were skipped and one was renamed.', 18),
+      { kind: 'scheduled', name: 'Weekly report', at: iso(10) },
+      { kind: 'divider', text: 'Model set to Opus 5.5', at: iso(9) },
+      ...tool('d2', 'mcp__capcom__mark_chapter', 'Release prep', { title: 'Release prep' }, 'Chapter marked.'),
+      reply('d3', 'Starting on the release notes now.', 8),
+    ] },
+    broken: { title: 'A chat that will not open', items: [], broken: true },
+    // A reply of several lines to select and quote, and three terminal chats: no runs yet, a panel still connecting, and a plain one for a refused run.
+    longreply: { title: 'Steps for the release', items: [
+      user('What are the steps for the release?', 6),
+      reply('lr1', 'First, bump the version in package.json.\n\nSecond, run the tests and wait for them to pass.\n\nThird, tag the commit and push the tag.\n\nFourth, publish the notes.', 5),
+    ] },
+    termempty: { title: 'A terminal with no commands yet', items: [user('Open the terminal for me.', 3), reply('te1', 'It is open and waiting for a command.', 2)], terminal: true, noRuns: true },
+    termconnecting: { title: 'A terminal still connecting', items: [user('Open the terminal for me.', 3), reply('tc1', 'It is open and waiting for a command.', 2)], terminal: true, noTerminal: true },
+    ...moreApprovals(),
+    ...moreWidgets(),
+  };
+}
+
+// Cards for the tools the first approval chats leave out: Capcom's own, the read, subagent and message ones, and Chrome's.
+function moreApprovals() {
+  const chat = (title, pending) => ({ title, pending, items: [user('Go ahead and fix it.', 6), reply('p1', 'I need your go-ahead before I go on.', 5)] });
+  return {
+    'ask-capcom': chat('Ask to start a session', [
+      ask('req-start', 'mcp__capcom__start_group_session', { cwd: '/work/example/site', title: 'Write the changelog', prompt: 'Read the pull requests merged since the last release and write the changelog entry for them.' }),
+      ask('req-archive', 'mcp__capcom__archive_session', { session: 'plan-retry' }, { summary: 'Plan the retry change' }),
+      ask('req-rename', 'mcp__capcom__set_session_title', { session: 'plan-retry', title: 'Retry plan' }, { summary: 'Plan the retry change to Retry plan' }),
+    ]),
+    'ask-tools': chat('Ask to read and message', [
+      ask('req-read', 'Read', { file_path: '/work/example/NOTES.md' }, { summary: '/work/example/NOTES.md' }),
+      ask('req-agent', 'Agent', { description: 'Look for other races', prompt: 'Find other tests that start work before the server is ready.' }),
+      ask('req-send', 'mcp__capcom__send_session', { session: 'plan-retry', message: 'Use five attempts, not three.' }, { summary: 'Plan the retry change' }),
+      ask('req-chrome', 'mcp__claude-in-chrome__navigate', { url: 'https://example.com/report', tabId: 42 }),
+    ]),
+  };
+}
+
+// Widgets that ask the owner before they send or open anything, one that fails, one that leaves its page, and one that is still being drawn.
+const WIDGET_TEXT = 'Rename every file in the build folder to lower case, rebuild the site, deploy it to the staging server, then tell me the address so I can check it by hand. Keep the old build folder as a backup in case anything goes wrong during the deploy. Tell me when it is done.';
+const onItsOwn = call => `<div style="padding:16px"><h3 style="margin:0;font-size:16px">A widget that asks first</h3></div>\n<script>setTimeout(() => ${call}, 900);</script>`;
+function moreWidgets() {
+  const widget = (title, id, name, code) => ({ title, items: [user(`Show me a widget that ${name}.`, 6), ...showWidget(id, name.replace(/ /g, '_'), code)] });
+  const drawing = { id: 'wd-draw', name: 'mcp__capcom__show_widget', loading: ['Sketching the chart', 'Choosing the colours', 'Labelling the axes'] };
+  return {
+    'widget-long': widget('A widget with a long request', 'wl1', 'sends a long request', onItsOwn(`sendPrompt(${JSON.stringify(WIDGET_TEXT)})`)),
+    'widget-link': widget('A widget that opens a link', 'wk1', 'opens a link', onItsOwn("openLink('https://example.com/report')")),
+    'widget-fail': widget('A widget whose send fails', 'wf1', 'sends a message that fails', onItsOwn("sendPrompt('Please reject this one')")),
+    'widget-closed': widget('A widget that leaves its page', 'wc1', 'goes to another page', '<div style="padding:16px">Leaving now.</div>\n<script>setTimeout(() => { location.href = "data:text/html,gone"; }, 500);</script>'),
+    'widget-icon': widget('A widget with an icon', 'wi1', 'shows an icon', '<div style="padding:16px;font-size:18px"><i class="ti ti-chart-bar"></i> Revenue is up</div>'),
+    'widget-drawing': { title: 'A widget still being drawn', items: [user('Draw me a chart of Q4 revenue.', 1)], streaming: true, workTools: [drawing] },
+  };
+}
+
 // The terminal routes of the chat that has one. A run answers as finished, because the pictures only need to see it land.
-function terminalRoute(route, body, res, requests) {
-  if (!route) return void json(res, 200, { cwd: '/work/example', home: '/Users/example', runs: termRuns() });
+function terminalRoute(route, body, res, requests, chat) {
+  // The snapshot of a chat that is still connecting never arrives, so the Mac's panel stays on Connecting as the page's does without its stream event.
+  if (!route && chat.noTerminal) return;
+  if (!route) return void json(res, 200, { cwd: '/work/example', home: '/Users/example', runs: chat.noRuns ? [] : termRuns() });
   requests.push({ route, body });
   if (route === 'stop') {
     const run = termRuns().find(r => r.id === body.run) ?? termRuns()[2];
     return void json(res, 200, { run: { ...run, running: false, stopped: true, endedAt: Date.now(), exitCode: null, signal: 'SIGTERM' } });
   }
   if (route !== 'run') return void json(res, 200, route === 'clear' ? { cwd: '/work/example', runs: [] } : { ok: true });
+  if (/refuse/.test(body.command || '')) return void json(res, 409, { error: 'The session\'s folder does not exist on this Mac.' });
   json(res, 200, { run: { id: `r${requests.length + 10}`, command: body.command, cwd: '/work/example', source: body.source, startedAt: Date.now() - 1200, endedAt: Date.now(),
     exitCode: 0, signal: null, stopped: false, running: false, truncated: false, delivered: null, output: [{ stream: 'out', text: `\x1b[32mran\x1b[0m ${body.command}\n` }] } });
 }
 
 // With `decisions`, an approve call is accepted: the prompt leaves the chat's `pending` and the open streams hear `approval-resolved`, as the real server sends it.
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
-export async function startChatStub({ decisions = false } = {}) {
-  const all = chats();
+// `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
+// `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB) and `uploadheld` (an upload that never answers).
+export async function startChatStub({ decisions = false, more = false, composer = '' } = {}) {
+  const all = more ? { ...chats(), ...moreChats() } : chats();
+  for (const chat of Object.values(all)) {
+    if (composer === 'maxeffort') chat.effort = 'max';
+    if (composer === 'nostatus') chat.noStatus = true;
+  }
+  const held = res => void setTimeout(() => { if (!res.destroyed) json(res, 200, {}); }, 45_000).unref();
   const streams = new Map();
   const rows = Object.entries(all).map(([id, chat], i) => ({ id, title: chat.title, dot: null, state: 'idle', sortAt: Date.now() - i * 60_000 }));
   const timers = [];
@@ -353,21 +433,30 @@ export async function startChatStub({ decisions = false } = {}) {
       }
       if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true } });
       if (url.pathname === '/api/uploads') {
-        if (req.method === 'GET') return json(res, 200, { maxBytes: 20_000_000, maxFiles: 5 });
+        if (req.method === 'GET') return json(res, 200, composer === 'limits' ? { maxBytes: 1_048_576, maxFiles: 2 } : { maxBytes: 20_000_000, maxFiles: 5 });
+        if (composer === 'uploadheld') return held(res);
         const name = decodeURIComponent(String(req.headers['x-file-name'] || 'file'));
         calls.upload.push({ name, size: raw.length, type: req.headers['content-type'] });
         return json(res, 200, { id: `up-${calls.upload.length}`, name, type: req.headers['content-type'], size: raw.length });
       }
       const t = /^\/api\/sessions\/([^/]+)\/terminal(?:\/(run|input|stop|clear))?$/.exec(url.pathname);
-      if (t && all[t[1]]?.terminal) return void terminalRoute(t[2], body(), res, requests);
+      if (t && all[t[1]]?.terminal) return void terminalRoute(t[2], body(), res, requests, all[t[1]]);
       // The terminal chat links one file, so its file panel can be open beside the terminal.
       if (/^\/api\/sessions\/term\/preview$/.test(url.pathname) && url.searchParams.get('path') === '/work/example/NOTES.md') {
         const text = '# Notes\n\nRun the upload test, then the build.\n';
         return json(res, 200, { name: 'NOTES.md', path: '/work/example/NOTES.md', real: '/work/example/NOTES.md', size: text.length, kind: 'markdown', type: 'text/markdown',
           text, truncated: false, version: 'v1', readOnly: 'This is a fixture.' });
       }
-      if (url.pathname === '/api/commands') return json(res, 200, { commands: COMMANDS });
-      if (url.pathname === '/api/models') return json(res, 200, { models: MODELS });
+      if (url.pathname === '/api/commands') {
+        if (composer === 'commandsloading') return held(res);
+        if (composer === 'commandsfail') return json(res, 500, { error: 'The commands could not be read.' });
+        return json(res, 200, { commands: COMMANDS });
+      }
+      if (url.pathname === '/api/models') {
+        if (composer === 'modelsloading') return held(res);
+        if (composer === 'modelsfail') return json(res, 500, { error: 'The model list could not be read.' });
+        return json(res, 200, { models: MODELS });
+      }
       if (url.pathname === '/api/defaults') return json(res, 200, { mode: 'manual', model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high' });
       if (url.pathname === '/api/folders') return json(res, 200, { folders: ['/Users/example', '/work/example', '/work/example/site', '/work/other'] });
       if (url.pathname === '/api/new') {
@@ -405,6 +494,7 @@ export async function startChatStub({ decisions = false } = {}) {
         return json(res, 200, idleStatus({ [m[2]]: value, ...(m[2] === 'model' ? { shownModel: value } : {}) }));
       }
       if (m[2] === 'messages') {
+        if (chat.broken) return json(res, 500, {});
         const page = pageOf(chat, url);
         page.session.id = m[1];
         return json(res, 200, page);

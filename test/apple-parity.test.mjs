@@ -158,3 +158,90 @@ test('the Journeys section gives each step its status on both sides, its side-by
   assert.match(text, /\| chat \| 2 send \| failed \| not run \|  \|/);
   assert.match(text, /- Mac chat\/send: no reply/);
 });
+
+// The shot names the scripts declare, read from their text because both scripts start a run when imported.
+const script = name => fs.readFileSync(new URL(`../apple/scripts/${name}`, import.meta.url), 'utf8');
+const ledger = fs.readFileSync(new URL('../docs/parity.md', import.meta.url), 'utf8');
+const declaredPairs = JSON.parse(script('parity-pairs.json'));
+
+// Mac shot bases such as `6-chat-rich`: the tag of the app being driven, then the state `both()` or `settingsShot()` saves or the name `shot()` saves.
+// NOTE: [1 Dec 2026] EK - chipsFlow passes `both` a variable, so its four ids are read from its list. A state named any other way at run time is not found here.
+function macShotBases() {
+  const bases = new Set();
+  let tag = '';
+  for (const line of script('shots.mjs').split('\n')) {
+    tag = /tag: '([^']+)'|appOn\(stub, bundle, appearance, '([^']+)'\)/.exec(line)?.slice(1).find(Boolean) ?? tag;
+    for (const [, both, settings] of line.matchAll(/\.both\('([^']+)'\)|settingsShot\(app, '([^']+)'\)/g)) bases.add(`${tag}-${both ?? settings}`);
+    for (const [, literal, template] of line.matchAll(/\.shot\((?:'([^']+)'|`([^`]+)`)\)/g)) {
+      const base = (literal ?? template).replace('${app.tag}', tag).split('-${')[0];
+      if (!base.includes('${')) bases.add(base);
+    }
+    for (const [, id] of line.matchAll(/\['(chip-[\w-]+)',/g)) bases.add(`${tag}-${id}`);
+  }
+  for (const { name } of journeySteps()) bases.add(name);
+  return bases;
+}
+
+// The web page screens by set, from the SCREENS table of page-shots.mjs.
+function pageScreens() {
+  const source = script('page-shots.mjs');
+  const sets = {};
+  let set;
+  for (const line of source.slice(source.indexOf('const SCREENS = {'), source.indexOf('// MARK: Run')).split('\n')) {
+    set = /^  (\w+): \[$/.exec(line)?.[1] ?? set;
+    const screen = /^    \['([^']+)',/.exec(line)?.[1];
+    if (screen) (sets[set] ??= []).push(screen);
+  }
+  return sets;
+}
+
+// The ledger's rows as { id, status, mac, page } from the Status, Mac shot and Page shot cells.
+const ledgerRows = ledger.split('\n').flatMap(line => {
+  const cells = line.split(/(?<!\\)\|/).slice(1, -1).map(cell => cell.trim());
+  return /^\d+\.\d+$/.test(cells[0] ?? '') && cells.length >= 8 ? [{ id: cells[0], status: cells[2], mac: cells[5], page: cells[6] }] : [];
+});
+
+// A Mac cell may end in the size, as `1-session-chosen-min`.
+const splitSize = mac => ({ base: mac.replace(/-(?:min|default)$/, ''), size: mac.endsWith('-min') ? 'min' : 'default' });
+
+test('every shot the ledger names exists in its script', () => {
+  const macBases = macShotBases();
+  const screens = pageScreens();
+  const missing = [];
+  for (const { id, mac, page } of ledgerRows) {
+    if (mac !== '-' && !macBases.has(mac) && !macBases.has(splitSize(mac).base)) missing.push(`${id}: Mac shot ${mac}`);
+    if (page === '-') continue;
+    const [set, screen] = page.includes('/') ? page.split('/') : [undefined, page];
+    const found = set ? screens[set]?.includes(screen) : macBases.has(screen) && /^j-/.test(screen);
+    if (!found) missing.push(`${id}: page shot ${page}`);
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('every line of parity-pairs.json names a Mac shot and a page screen that exist, and no Mac shot is named twice', () => {
+  const macBases = macShotBases();
+  const screens = new Set(Object.values(pageScreens()).flat());
+  assert.deepEqual(declaredPairs.filter(p => !macBases.has(p.mac) || !screens.has(p.page)).map(p => `${p.mac} / ${p.page}`), []);
+  const macs = declaredPairs.map(p => p.mac);
+  assert.deepEqual(macs.filter((m, i) => macs.indexOf(m) !== i), []);
+  const pages = declaredPairs.map(p => p.page);
+  assert.deepEqual(pages.filter((m, i) => pages.indexOf(m) !== i), []);
+});
+
+test('a ledger row that names a Mac shot and a page shot names two shots the pair run puts side by side', () => {
+  const pairs = [...declaredPairs, ...journeyPairs()];
+  const notPairs = ledgerRows.filter(({ mac, page }) => mac !== '-' && page !== '-').filter(({ mac, page }) => {
+    const { base, size } = splitSize(mac);
+    const width = size === 'min' ? 640 : 960;
+    const { pairs: made } = pairUp({ macFiles: [`${base}-light-${size}.png`], pageFiles: [`${width}/light/${page.split('/').pop()}.png`], pairs });
+    return made.length !== 1;
+  });
+  assert.deepEqual(notPairs.map(r => `${r.id}: ${r.mac} / ${r.page}`), []);
+});
+
+// Rows the page has no counterpart for (extra, unsupported) or the Mac has none for (missing) may leave the Page cell empty.
+test('a ledger row whose Mac shot has a page partner in the pairs names that page shot', () => {
+  const partnered = new Set([...declaredPairs, ...journeyPairs()].map(p => p.mac));
+  const unnamed = ledgerRows.filter(({ status, mac, page }) => !['extra', 'unsupported', 'missing'].includes(status) && mac !== '-' && page === '-' && partnered.has(splitSize(mac).base));
+  assert.deepEqual(unnamed.map(r => `${r.id}: ${r.mac}`), []);
+});

@@ -20,7 +20,11 @@ import { startFilesStub } from './files-fixtures.mjs';
 import { startChipStub } from './chip-fixtures.mjs';
 import { startGroupStub } from './group-fixtures.mjs';
 import { JOURNEYS, shotName, verbOf } from './journeys.mjs';
+import { BANNER_STATES, bannerState } from './banner-fixtures.mjs';
+import { CHROME_CLOSED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
+import { settingsFixture } from './settings-fixtures.mjs';
+import { marksData } from './sidebar-fixtures.mjs';
 import { copyTranscript, startScratch, TEST_CWD } from './test-server.mjs';
 
 const argv = process.argv.slice(2);
@@ -758,6 +762,33 @@ async function chatFlow(bundle, appearance) {
   }
 }
 
+// The chats only `more` adds: sent quotes, thread dividers and a thread that fails to load.
+async function chatsMoreFlow(bundle, appearance) {
+  const stub = await startChatStub({ more: true });
+  console.log(`\n== ${appearance}: quotes, dividers and a chat that will not open`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
+  try {
+    await signInToChatStub(app, stub);
+    app.chooseRow(rowOf(stub, 'quotes'));
+    check(await until('quotes', () => app.hasText('It ends with the same timeout, three times in a row.'), 20), 'a chat with sent quotes shows its last reply');
+    await sleep(800);
+    await app.both('chat-quotes');
+    app.chooseRow(rowOf(stub, 'dividers'));
+    check(await until('dividers', () => app.hasText('Starting on the release notes now.'), 20), 'a chat with dividers shows its last reply');
+    await sleep(800);
+    await app.both('chat-dividers');
+    app.chooseRow(rowOf(stub, 'broken'));
+    check(await until('failed', () => app.tree().some(node => [node.value, node.desc, node.title].some(text => String(text ?? '').includes('Could not open this chat'))), 20), 'a thread that fails to load says so');
+    await sleep(800);
+    await app.both('chat-failed');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // Chats that stop on a prompt. The stub holds each chat's `pending` list, so the cards can be drawn without a model.
 async function approvalsFlow(bundle, appearance) {
   const stub = await startChatStub();
@@ -855,6 +886,69 @@ async function widgetFlow(bundle, appearance) {
     check(await until('probe', () => app.texts().includes('webkit: undefined, top: blocked'), 20), 'the widget sees no bridge and cannot reach the app page');
     app.signOutFromMenu();
     check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
+// The chats `more` adds to the stub that hold the tools the first approval chats leave out. The Mac list shows the same extra chats as the page's chatmore set.
+async function approvalsMoreFlow(bundle, appearance) {
+  const stub = await startChatStub({ more: true });
+  console.log(`\n== ${appearance}: more approval cards`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '7' });
+  try {
+    await signInToChatStub(app, stub);
+    const shown = async (id, title) => {
+      app.chooseRow(rowOf(stub, id));
+      check(await until(title, () => app.texts().includes(title), 20), `the card "${title}" is drawn`);
+      await sleep(800);
+    };
+    await shown('ask-capcom', 'Claude wants to start a session in this group');
+    await app.both('approval-capcom');
+    await shown('ask-tools', 'Read wants to open');
+    await app.both('approval-tools');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the approvals stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
+// The widgets `more` adds: a long request, a link, a send the server refuses, a widget that leaves its page and one with an icon.
+async function widgetsMoreFlow(bundle, appearance) {
+  const stub = await startChatStub({ more: true });
+  console.log(`\n== ${appearance}: more widgets`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '7' });
+  const asked = (id, text) => async () => {
+    app.chooseRow(rowOf(stub, id));
+    return check(await until(id, () => app.texts().toLowerCase().includes(text), 20), `${id} is asked about`);
+  };
+  try {
+    await signInToChatStub(app, stub);
+    await asked('widget-long', 'a widget wants to send this to claude')();
+    await sleep(800);
+    await app.both('widget-ask-long');
+    await asked('widget-link', 'a widget wants to open a link')();
+    await sleep(800);
+    await app.both('widget-ask-link');
+    await asked('widget-fail', 'a widget wants to send this to claude')();
+    await sleep(800);
+    app.press('Send');
+    check(await until('refused', () => app.texts().includes('That message is too long for this session.'), 10), 'a send the server refuses shows its reason in the bar');
+    await sleep(500);
+    await app.both('widget-send-failed');
+    app.chooseRow(rowOf(stub, 'widget-closed'));
+    check(await until('closed', () => app.texts().includes('This widget tried to open another page, so GhostShell closed it.'), 20), 'a widget that leaves its page is closed with a note');
+    await sleep(500);
+    await app.both('widget-closed');
+    app.chooseRow(rowOf(stub, 'widget-icon'));
+    check(await until('icon', () => app.texts().includes('Revenue is up'), 20), 'a widget with an icon is drawn');
+    await sleep(1500);
+    await app.both('widget-icon');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the widgets stub');
   } finally {
     await app.quit();
     stub.stop();
@@ -986,6 +1080,55 @@ async function composerFlow(bundle, appearance) {
     await app.quit();
     stub.stop();
   }
+}
+
+// The composer in the stub variants the page's composer sets stage: Max effort, a status that never loads, an upload that never answers and the two upload limits.
+async function composerStatesFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: composer states, max effort, no status, uploads`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-composer-states-'));
+  fs.writeFileSync(path.join(dir, 'server.log'), Buffer.alloc(1_300_000, 'a'));
+  for (const name of ['one.txt', 'two.txt', 'three.txt', 'release-notes.txt']) fs.writeFileSync(path.join(dir, name), `${name}\n`);
+  const withStub = async (variant, work) => {
+    const stub = await startChatStub({ more: true, composer: variant });
+    const app = new App(bundle, { address: stub.address, appearance, tag: '4' });
+    try {
+      await signInToChatStub(app, stub);
+      app.chooseRow(rowOf(stub, 'composer'));
+      check(await until('composer chat', () => app.hasText('renamed it in 4 files'), 20), `the composer chat opens (${variant})`);
+      await sleep(800);
+      await work(app);
+    } finally {
+      await app.quit();
+      stub.stop();
+    }
+  };
+  await withStub('maxeffort', async app => {
+    check(app.hasButtonLike('Effort: ') && !app.hasButtonLike('Effort: Effort'), 'the effort button names the effort that is set');
+    await app.both('effort-max');
+  });
+  await withStub('nostatus', async app => {
+    await app.both('status-loading');
+  });
+  await withStub('uploadheld', async app => {
+    app.attachFile(path.join(dir, 'release-notes.txt'));
+    check(await until('chip', () => app.hasButtonLike('Remove release-notes.txt'), 10), 'a file that is still uploading shows its chip');
+    await sleep(600);
+    await app.both('upload-held');
+  });
+  await withStub('limits', async app => {
+    app.attachFile(path.join(dir, 'server.log'));
+    check(await until('too big', () => app.hasText('server.log is over the 1 MB limit.'), 10), 'a file over the limit is refused with a notice');
+    await sleep(600);
+    await app.both('upload-too-big');
+    for (const name of ['one.txt', 'two.txt']) {
+      app.attachFile(path.join(dir, name));
+      check(await until(name, () => app.hasButtonLike(`Remove ${name}`), 10), `${name} becomes a chip`);
+    }
+    app.attachFile(path.join(dir, 'three.txt'));
+    check(await until('too many', () => app.hasText('A message can hold up to 2 files.'), 10), 'a third file is refused with a notice');
+    await sleep(600);
+    await app.both('upload-too-many');
+  });
 }
 
 async function mainFlow(bundle, appearance, withChat) {
@@ -1189,27 +1332,10 @@ async function badAddresses(bundle, appearance) {
 }
 
 // A chat waiting on an approval or a failed turn can't be had on demand from a scratch server, so a stub answers the routes the list uses.
-// Its index has a pinned row, a family, a routine with earlier runs, two groups (one in a project) and every mark.
+// Its index, from apple/scripts/sidebar-fixtures.mjs, has a pinned row, a family, a routine with earlier runs, two groups (one in a project) and every mark.
 async function marks(bundle, appearance) {
   console.log(`\n== ${appearance}: every status mark, sections, project, search, fold kept`);
-  const now = Date.now();
-  const row = (id, title, extra = {}) => ({ id, title, state: 'idle', cwd: '/Users/me/Projects/site', branch: 'main', lastActivityAt: now - 600_000, sortAt: now - 600_000, ...extra });
-  const rows = [['Waiting on an approval', 'awaiting'], ['This turn failed', 'error'], ['Finished and unread', 'ready'], ['Still working', 'running'], ['Nothing to look at'],
-    ['Work out why the nightly build of the shared design system fails on the third Tuesday of every month, but only on the runner with the older toolchain']]
-    .map(([title, dot], i) => row(`mark-${i}`, title, { dot, sortAt: now - i * 60_000 }));
-  const index = {
-    station: 'stub', problem: 'Could not read the Desktop list', projects: [{ id: 'p1', name: 'Website' }, { id: 'p2', name: 'Empty' }],
-    pinned: [row('pin-1', 'Pinned checklist')],
-    groups: [
-      { id: 'g1', name: 'Release', project: null, sessions: [
-        row('fam', 'Ship the release', { dot: 'ready', children: [row('kid-1', 'Draft the notes', { parent: 'fam', dot: 'awaiting', state: 'waiting' }), row('kid-2', 'Check the build', { parent: 'fam' })] }),
-        row('rel-2', 'Write the changelog', { state: 'working', dot: 'running', turnMs: 125_000 })] },
-      { id: 'g2', name: 'Site', project: 'p1', sessions: [row('site-1', 'Redo the landing page', { cwd: '/Users/me/Projects/web' })] },
-    ],
-    routines: [{ name: 'nightly', title: 'Nightly check', latest: row('run-3', 'Run', { routine: 'nightly' }), earlier: [row('run-2', 'Run', { lastActivityAt: now - 86_400_000 }), row('run-1', 'Run', { lastActivityAt: now - 172_800_000 })] }],
-    ungrouped: rows,
-  };
-  const archived = [row('arch-1', 'Old release rehearsal', { archived: true, cwd: '/Users/me/Projects/old' })];
+  const { index, archived, rows } = marksData();
   // The login reply is held until the signing-in shot is taken.
   let hold = true;
   const held = [];
@@ -1270,6 +1396,7 @@ async function marks(bundle, appearance) {
     await app.both('search-archived');
     app.search('zzzz');
     check(await until('no hits', () => app.sessionRows().length === 0), 'a search with no match lists nothing');
+    await app.both('search-none');
 
     // Two rows wait at the start, which is the Dock count. A row that then starts waiting raises one alert and moves the count to three.
     check(app.alerts().includes('badge 2') && !app.alerts().some(line => line.startsWith('post ')), 'the first list sets the Dock count to 2 and raises no alert');
@@ -1330,7 +1457,7 @@ async function accountsFlow(bundle, appearance) {
     { id: 'pk-1', device: 'MacBook Pro, Safari', rpId: 'localhost', created: new Date(now - 40 * day).toISOString(), used: new Date(now - 2 * day).toISOString() },
     { id: 'pk-2', device: 'iPhone, Safari', rpId: 'localhost', created: new Date(now - 9 * day).toISOString() },
   ] };
-  const settings = { sendReach: 'family' };
+  const settings = settingsFixture();
   const calls = [];
   const send = (res, body) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
   const stub = http.createServer((req, res) => {
@@ -1345,10 +1472,7 @@ async function accountsFlow(bundle, appearance) {
       if (pathname === '/api/banners') return send(res, banners);
       if (pathname === '/api/banners/force-restart') return send(res, { ...banners, update: { ...update, stage: 'restarting', busy: 3, jobs: ['Write the release notes'] } });
       if (pathname === '/api/passkeys') return send(res, passkeys);
-      if (pathname === '/api/settings') {
-        if (req.method === 'POST') settings.sendReach = JSON.parse(Buffer.concat(chunks).toString() || '{}').sendReach;
-        return send(res, settings);
-      }
+      if (pathname === '/api/settings') return settings.handle(req, Buffer.concat(chunks).toString(), res);
       if (pathname.endsWith('/context')) return send(res, context(JSON.parse(Buffer.concat(chunks).toString() || '{}').detail));
       if (pathname.endsWith('/plan')) return send(res, { limits });
       // The same mode, model and effort as the page's shot of this chat, so the row under the box is laid against it with its real words.
@@ -1405,8 +1529,31 @@ async function accountsFlow(bundle, appearance) {
     await app.both('settings');
     check(app.press('Its own project', { prefix: true }), 'the Its own project row can be pressed');
     check(await until('saved', () => sees('Saved.'), 10), 'choosing a row saves it and says so');
-    check(calls.filter(call => call === '/api/settings').length === 1 && settings.sendReach === 'project', 'the choice is posted once, to the stub');
+    check(calls.filter(call => call === '/api/settings').length === 1 && settings.state.sendReach === 'project', 'the choice is posted once, to the stub');
     await app.both('settings-saved');
+
+    // The stub holds the next save, so the screen shows the tapped row and says Saving until the answer comes.
+    settings.state.mode = 'hold';
+    check(app.press('Its own family', { prefix: true }), 'the Its own family row can be pressed');
+    check(await until('saving', () => sees('Saving'), 10), 'a choice the server has not answered says Saving');
+    await app.both('settings-saving');
+    settings.state.mode = 'ok';
+    settings.release();
+    check(await until('saved again', () => sees('Saved.'), 10), 'the held save lands and says Saved.');
+
+    // A refused save puts the row back and shows the server's words.
+    settings.state.mode = 'refuse';
+    check(app.press('Any session', { prefix: true }), 'the Any session row can be pressed');
+    check(await until('refused', () => sees('That choice is not allowed.'), 10), 'a refused save shows the refusal');
+    await app.both('settings-refused');
+
+    // Leaving Settings and coming back loads it again, against a server that answers 500.
+    settings.state.mode = 'loadfail';
+    app.chooseFirstRow();
+    check(app.pick(['Account', 'account'], 'Settings'), 'the account menu opens Settings again');
+    check(await until('load failed', () => sees('Could not load the settings: The server answered with an error (500). Try again.'), 15), 'a failed load says so');
+    await app.both('settings-load-failed');
+    settings.state.mode = 'ok';
 
     app.chooseFirstRow();
     check(await until('meter', () => app.hasButton('Context: 84,000 of 200,000 tokens, 42% used'), 15), 'choosing a session shows the context meter');
@@ -1460,6 +1607,96 @@ async function accountsFlow(bundle, appearance) {
     stub.closeAllConnections();
     stub.close();
   }
+}
+
+// One banner at a time, from the banner fixtures the page's banner sets read too: an account that is signed out, a sign-in that waits on the Mac or failed, and an update held by the quiet window or under way.
+async function bannerStatesFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: sidebar banners, signed out, sign-in waiting and failed, update blocked and updating`);
+  const rows = ['Fix the flaky upload test', 'Write the release notes', 'Tidy the sidebar'].map((title, i) => ({ id: `banner-${i}`, title, state: 'idle', sortAt: Date.now() - i * 60_000 }));
+  const withBanner = async (name, work) => {
+    const send = (res, body) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
+    const stub = http.createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        const { pathname } = new URL(req.url, 'http://stub');
+        if (pathname === '/login') return res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
+        if (pathname === '/api/banners') return send(res, bannerState(name));
+        return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true } });
+      });
+    });
+    const app = await appOn(stub, bundle, appearance, '6');
+    try {
+      await app.launch();
+      app.type('whatever');
+      app.submit();
+      check(await until(`${name} rows`, () => app.rows() === rows.length), `the ${name} stub shows its sessions`);
+      check(await until(`${name} banner`, () => app.texts().includes(BANNER_STATES[name].text), 20), `the ${name} banner says its words`);
+      await work(app);
+    } finally {
+      await app.quit();
+      stub.closeAllConnections();
+      stub.close();
+    }
+  };
+  await withBanner('signedout', app => app.both('banner-signed-out'));
+  await withBanner('waiting', app => app.both('banner-sign-in-waiting'));
+  await withBanner('failed', app => app.both('banner-sign-in-failed'));
+  await withBanner('blocked', app => app.both('banner-update-blocked'));
+  await withBanner('updating', app => app.both('banner-updating'));
+}
+
+// The Accounts and Passkeys screens in the variants the page's account sets stage: out of usage, the same account, a failed and a signed out account, Chrome closed, a refused rename, a list that loads slowly or fails, and the remove question.
+async function accountStatesFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: account states, Chrome closed, rename, loading, passkey remove`);
+  const withStub = async (variant, work) => {
+    const stub = await startAccountsStub(variant);
+    const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
+    try {
+      await signInToChatStub(app, stub);
+      await work(app, text => app.texts().includes(text));
+    } finally {
+      await app.quit();
+      stub.stop();
+    }
+  };
+  await withStub('rows', async (app, sees) => {
+    check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
+    check(await until('account rows', () => sees('Out of usage: Resets at 3:00 pm') && sees('Old'), 20), 'the Accounts screen shows the out of usage and signed out rows');
+    check(sees('This is the same Claude account as Work. The browser approved the sign-in page with the account it already had. Sign in again and approve it with a different account.'), 'the same account row says so');
+    check(sees('The sign-in page was closed before it finished.'), 'the failed sign-in shows its problem');
+    await app.both('accounts-states');
+  });
+  await withStub('chrome', async (app, sees) => {
+    check(await until('chrome banner', () => sees(CHROME_CLOSED), 20), 'the Chrome closed banner says to check Chrome');
+    await app.both('banner-chrome-closed');
+  });
+  await withStub('rename', async (app, sees) => {
+    check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
+    check(await until('accounts', () => sees('Personal'), 20), 'the Accounts screen shows the accounts');
+    check(app.press('Rename Work', { prefix: true }), 'the Work row has a Rename button');
+    await sleep(600);
+    await app.both('accounts-rename');
+    check(app.replaceField('Work', 'Personal') && app.press('Save'), 'a name is typed and sent');
+    check(await until('refused', () => sees(RENAME_REFUSED), 10), 'a refused rename shows the server words');
+    await app.both('accounts-rename-refused');
+  });
+  await withStub('loading', async (app, sees) => {
+    check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
+    check(await until('loading', () => sees('Loading accounts'), 20), 'a list that has not answered says Loading accounts');
+    await app.both('accounts-loading');
+  });
+  await withStub('loadfail', async (app, sees) => {
+    check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
+    check(await until('load failed', () => sees('The server answered with an error (500). Try again.'), 20), 'a failed load says so');
+    await app.both('accounts-load-failed');
+  });
+  await withStub('passkeys', async (app, sees) => {
+    check(app.menu('View', 'Passkeys'), 'the View menu has Passkeys');
+    check(await until('passkeys', () => sees('iPhone, Safari'), 20), 'the Passkeys screen lists each passkey');
+    check(app.press('Remove the passkey for iPhone', { prefix: true }), 'a passkey has a Remove button');
+    check(await until('question', () => sees('Remove this passkey?'), 10), 'Remove asks first');
+    await app.both('passkey-remove-question');
+  });
 }
 
 // Organising from the sidebar: a new group, a row's menu, a rename field, a selection of three, a move into the group, and deleting the group.
@@ -1621,6 +1858,79 @@ async function routinesEmptyFlow(bundle, appearance) {
   }
 }
 
+// The routines stub's other states, each from a stub of its own so the shots above keep their data: notes on the rows, the server's problem line,
+// a failed and a slow load, a server without routineEdits and a long title. The page shots of the same names read the same stub variants.
+async function routinesStatesFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: routines and scheduled sessions, notes, problems, failed and slow loads, read only, long title`);
+  const withRoutines = async (variant, work) => {
+    const { server: stub } = routinesStub({ variant });
+    const app = await appOn(stub, bundle, appearance, '9');
+    const sees = text => app.texts().includes(text);
+    try {
+      await app.launch();
+      app.type('whatever');
+      app.submit();
+      check(await until(`${variant} sidebar`, () => app.rows() >= 1), `the ${variant} stub lists its sessions`);
+      await work(app, sees);
+    } finally {
+      await app.quit();
+      stub.closeAllConnections();
+      stub.close();
+    }
+  };
+  await withRoutines('notes', async (app, sees) => {
+    check(await until('notes rows', () => app.headings() >= 2 && app.sessionRows().some(([, help]) => help.startsWith('Send the invoices:'))), 'Home lists the pending scheduled session that has a retry');
+    await sleep(1000);
+    await app.both('sidebar-routine-notes');
+    check(app.press('Routines'), 'Routines is a link in the sidebar footer');
+    check(await until('routine notes', () => sees('The last try said') && sees('Skipped the run due') && sees('The last run did not start') && sees('Running')), 'the Routines page shows the retry, skip and failed-start notes and the running mark');
+    await app.both('routines-notes');
+    check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
+    check(await until('scheduled notes', () => sees('Close the sprint') && sees('The prompt is empty.') && sees('The last try said')), 'the Scheduled page shows the retry and problem notes and a started entry with no session');
+    await app.both('scheduled-notes');
+  });
+  await withRoutines('problem', async (app, sees) => {
+    check(app.press('Routines'), 'Routines is a link in the sidebar footer');
+    check(await until('routines problem', () => sees('routines.json could not be read.')), 'the Routines page shows the server\'s problem line');
+    await app.both('routines-problem');
+    check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
+    check(await until('scheduled problem', () => sees('scheduled.json could not be read.')), 'the Scheduled page shows the server\'s problem line');
+    await app.both('scheduled-problem');
+  });
+  await withRoutines('failing', async (app, sees) => {
+    check(app.press('Routines'), 'Routines is a link in the sidebar footer');
+    check(await until('routines failed', () => sees('Could not load routines')), 'the Routines page says it could not load');
+    await app.both('routines-failed');
+    check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
+    // Row 11.32a: the Mac swallows a failed scheduled load and keeps spinning, so this shot holds that state and asserts no error text.
+    await sleep(3000);
+    await app.both('scheduled-failed');
+  });
+  await withRoutines('loading', async (app, sees) => {
+    check(app.press('Routines'), 'Routines is a link in the sidebar footer');
+    await sleep(1500);
+    check(!sees('No routines yet.') && !sees('Could not load routines'), 'the Routines page is still waiting for its list');
+    await app.both('routines-loading');
+  });
+  // Leaving Routines cancels its held request and the store keeps that as a failure, so Scheduled loads on an app of its own.
+  await withRoutines('loading', async (app, sees) => {
+    check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
+    await sleep(1500);
+    check(!sees('No scheduled sessions.') && !sees('Could not load scheduled sessions'), 'the Scheduled page is still waiting for its list');
+    await app.both('scheduled-loading');
+  });
+  await withRoutines('readonly', async (app, sees) => {
+    check(app.press('Routines'), 'Routines is a link in the sidebar footer');
+    check(await until('routines read only', () => sees('Routines are listed here once they are in routines.json')), 'a server without routineEdits says where routines come from');
+    await app.both('routines-readonly');
+  });
+  await withRoutines('long', async (app, sees) => {
+    check(app.press('Routines'), 'Routines is a link in the sidebar footer');
+    check(await until('long title', () => sees('Never run')), 'the Routines page lists the routine with the long title');
+    await app.both('routines-long-title');
+  });
+}
+
 async function filesFlow(bundle, appearance) {
   const stub = await startFilesStub();
   console.log(`\n== ${appearance}: linked files and pictures`);
@@ -1708,6 +2018,26 @@ async function filesFlow(bundle, appearance) {
     await sleep(600);
     await app.both('file-missing');
     check(!app.hasText('Cannot open this file'), 'a missing file is a note in the panel, not an alert');
+
+    // The notes the panel draws for an empty file, a long log cut short and a file past the size limit. Written blind: no Mac run has shot these yet.
+    if (panel) { app.press('Close'); await sleep(600); panel = false; }
+    app.chooseRow(rowOf(stub, 'notes'));
+    check(await until('notes chat', () => app.hasText('That is everything it left.'), 20), 'the notes chat shows its last line');
+    await sleep(800);
+    await opens('an empty file', 'empty.txt', 'This file is empty.');
+    await sleep(600);
+    await app.both('file-empty');
+    await opens('a long log', 'build.log', 'Showing the first 240 lines');
+    await sleep(600);
+    await app.both('file-truncated');
+    await opens('a file past the size limit', 'dump.bin', 'This file is too large to open here.');
+    await sleep(600);
+    await app.both('file-too-large');
+
+    if (panel) { app.press('Close'); await sleep(600); panel = false; }
+    app.chooseRow(rowOf(stub, 'files'));
+    check(await until('files chat again', () => app.hasText('All five match the notes.'), 20), 'the files chat shows its last message again');
+    await sleep(800);
 
     // A save after the file changed on disk meets the server's 409.
     await opens('a markdown file again', 'NOTES.md:14', 'Upload notes');
@@ -1899,6 +2229,55 @@ async function terminalFlow(bundle, appearance) {
     check(!toggle(), 'the Terminal toggle is not there in a chat that has no terminal');
     await sleep(800);
     await app.both('term-toggle-off');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
+// The terminal panel in the states the page's `termstates` set stages: no commands yet, a panel still connecting and a command the server refuses.
+async function terminalStatesFlow(bundle, appearance) {
+  const stub = await startChatStub({ more: true });
+  console.log(`\n== ${appearance}: terminal states`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '8' });
+  const input = () => app.find(node => ['AXTextField', 'AXTextArea'].includes(node.role) && /^(Send to|Command in|That command)/.test(node.desc ?? ''));
+  // Text in the panel, which the panel's combined elements report as a description or value rather than a line of text.
+  const shows = text => app.tree().some(node => [node.value, node.desc, node.title].some(part => String(part ?? '').includes(text)));
+  // NOTE: [2 Dec 2026] EK - The Mac draws neither the page's "Connecting to the terminal" nor its "Commands start in" line here (ledger 8.2a, 8.3a), so the shots are taken once the panel is open.
+  const open = async id => {
+    app.chooseRow(rowOf(stub, id));
+    // A panel left open covers the chat, so either the chat's reply or the panel's Close button shows the chat is open.
+    check(await until(id, () => app.hasText('It is open and waiting for a command.') || app.hasButton('Close terminal'), 20), `the ${id} chat opens`);
+    if (!app.hasButton('Close terminal')) check(app.press('Terminal'), 'the chat head has a Terminal button');
+    check(await until(`${id} panel`, () => app.hasButton('Close terminal'), 20), `the ${id} panel opens`);
+    await sleep(800);
+  };
+  try {
+    await signInToChatStub(app, stub);
+    await open('termconnecting');
+    await app.both('terminal-connecting');
+    // Closed first, so the next chat's wait can't pass on this panel's Close terminal button.
+    check(app.press('Close terminal'), 'the connecting panel closes');
+    check(await until('panel closed', () => !app.hasButton('Close terminal'), 10), 'the connecting panel is gone');
+    await open('termempty');
+    await app.both('terminal-empty');
+    const field = await until('input', () => input(), 10) && input();
+    check(!!field && app.set(field, 'AXFocused', true) && app.set(field, 'AXValue', 'refuse this command'), 'a command the server refuses is typed');
+    check(app.press('Run command'), 'the Run command button is pressed');
+    const refusal = 'The session\'s folder does not exist on this Mac.';
+    check(await until('run asked', () => stub.requests.some(r => r.route === 'run' && r.body.command === 'refuse this command'), 10), 'the server is asked to run the command');
+    // NOTE: [2 Dec 2026] EK - The Mac draws the sentence in the error line (TerminalPanel.swift:137-147), a combined element whose words are in no value, description or title of the tree, so its Dismiss control shows the line is up. The shot shows the sentence.
+    const dismiss = () => app.tree().some(node => [node.value, node.desc, node.title, node.help].some(part => String(part ?? '') === 'Dismiss'));
+    if (!check(await until('refused', () => shows(refusal) || dismiss(), 10), 'a refused run draws the error line')) {
+      const panel = app.find(node => node.desc === 'Terminal' && node.role !== 'AXButton');
+      const inside = panel ? app.tree().filter(node => node.path.length > panel.path.length && node.path.slice(0, panel.path.length).join() === panel.path.join()) : [];
+      console.log(inside.map(node => `${node.role} | ${node.desc ?? ''} | ${node.title ?? ''} | ${node.help ?? ''} | ${node.value ?? ''} | ${node.path.join('.')}`).join('\n'));
+    }
+    if (!shows(refusal)) console.log('     the error line is up but its sentence is not in the tree');
+    await sleep(600);
+    await app.both('terminal-error');
     app.signOutFromMenu();
     check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
   } finally {
@@ -2109,16 +2488,24 @@ try {
     }
     if (flows.includes('marks')) await marks(bundle, appearance);
     if (flows.includes('chats')) await chatFlow(bundle, appearance);
+    if (flows.includes('chats')) await chatsMoreFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetFlow(bundle, appearance);
+    if (flows.includes('widgets')) await widgetsMoreFlow(bundle, appearance);
     if (flows.includes('accounts')) await accountsFlow(bundle, appearance);
+    if (flows.includes('accounts')) await bannerStatesFlow(bundle, appearance);
+    if (flows.includes('accounts')) await accountStatesFlow(bundle, appearance);
     if (flows.includes('approvals')) await approvalsFlow(bundle, appearance);
+    if (flows.includes('approvals')) await approvalsMoreFlow(bundle, appearance);
     if (flows.includes('organise')) await organiseFlow(bundle, appearance);
     if (flows.includes('routines')) await routinesFlow(bundle, appearance);
     if (flows.includes('routines')) await routinesEmptyFlow(bundle, appearance);
+    if (flows.includes('routines')) await routinesStatesFlow(bundle, appearance);
     if (flows.includes('files')) await filesFlow(bundle, appearance);
     if (flows.includes('groups')) await groupsFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalFlow(bundle, appearance);
+    if (flows.includes('terminal')) await terminalStatesFlow(bundle, appearance);
     if (flows.includes('composer')) await composerFlow(bundle, appearance);
+    if (flows.includes('composer')) await composerStatesFlow(bundle, appearance);
     if (flows.includes('chips')) await chipsFlow(bundle, appearance);
     if (flows.includes('journeys') && appearance === 'light') await journeysFlow(bundle, appearance);
   }

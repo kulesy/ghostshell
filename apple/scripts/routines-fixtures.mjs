@@ -5,7 +5,9 @@ import http from 'node:http';
 
 // Returns the server without listening, so the caller picks the port. `writes` holds each write, and GET /__writes returns them to a test.
 // `empty` serves no routines and no scheduled sessions, for the empty states.
-export function routinesStub({ accept = false, empty = false } = {}) {
+// `variant` serves one other state and leaves the default data alone: `notes` has only routines and scheduled sessions that carry a retry, a skip, a failed start, a running mark or a problem, `long` has one routine with a very long title,
+// `problem` makes both lists carry the server's own problem line, `failing` answers both lists with a 500, `loading` holds both lists for 45 seconds, `readonly` is a server without routineEdits and no routines.
+export function routinesStub({ accept = false, empty = false, variant = '' } = {}) {
   const now = Date.now();
   const day = 86_400_000;
   const iso = ms => {
@@ -50,10 +52,27 @@ export function routinesStub({ accept = false, empty = false } = {}) {
   const scheduledList = { scheduled: [
     scheduled('notes', 'Draft the release notes', { group: 'g1', groupName: 'Release' }),
     scheduled('review', 'Quarterly review', { at: iso(at(3, 14, 30)), cwd: '/Users/me/Projects/web' }),
-    scheduled('keys', 'Rotate the keys', { at: iso(at(-1, 8)), status: 'skipped', lastError: 'The folder /Users/me/gone is not there.' }),
+    scheduled('keys', 'Rotate the keys', { at: iso(at(-1, 8)), status: 'skipped', lastError: 'The folder /srv/gone is not there.' }),
     scheduled('done', 'Archive the old logs', { at: iso(at(-2, 18)), status: 'started', sessionId: 'u-1', startedAt: iso(at(-2, 18)) }),
   ] };
-  if (empty) { routineList.routines = []; scheduledList.scheduled = []; }
+  if (empty || variant === 'readonly') { routineList.routines = []; scheduledList.scheduled = []; }
+  if (variant === 'readonly') index.features.routineEdits = false;
+  if (variant === 'notes') {
+    const gone = 'The folder /srv/gone is not there.';
+    routineList.routines = [
+      routine('retrying', 'Index the docs', { cron: '30 7 * * 1-5', lastRunAt: iso(now - 300_000), lastError: gone, retry: { nextAt: iso(now + 25 * 60_000) }, next: iso(at(1, 7, 30)) }),
+      routine('stuck', 'Send the digest', { cron: '0 8 * * 1-5', lastRunAt: iso(now - 7_200_000), lastError: gone, next: iso(at(1, 8)) }),
+      routine('skipper', 'Prune the branches', { cron: '0 3 * * *', skipped: { fireAt: iso(now - 3_600_000), reason: 'the last run was still going' }, next: iso(at(1, 3)) }),
+      routine('busy', 'Rebuild the search index', { cron: '0 * * * *', running: true, lastRunAt: iso(now - 60_000), lastSessionId: 'run-3', next: iso(now + 3_600_000) }),
+    ];
+    scheduledList.scheduled = [
+      scheduled('retry', 'Send the invoices', { at: iso(at(1, 10)), lastError: gone, retry: { nextAt: iso(now + 20 * 60_000) } }),
+      scheduled('blank', 'Post the notes', { at: iso(at(2, 10)), problem: 'The prompt is empty.' }),
+      scheduled('lost', 'Close the sprint', { at: iso(at(-1, 10)), status: 'started', sessionId: null, startedAt: iso(at(-1, 10)) }),
+    ];
+  }
+  if (variant === 'long') routineList.routines = [routine('long', 'Collect every merged pull request from the last week, group them by area, and write the summary for the release notes', { cron: '0 17 * * 5', next: iso(at(monday, 17)) })];
+  if (variant === 'problem') { routineList.problem = 'routines.json could not be read.'; scheduledList.problem = 'scheduled.json could not be read.'; }
   const writes = [];
   const send = (res, status, body) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
   // Accept mode: the same lists the GET routes serve, changed the way the real server changes them.
@@ -96,6 +115,10 @@ export function routinesStub({ accept = false, empty = false } = {}) {
           ? { title: 'Give it a title.', cwd: 'That folder is not there.' } : { cron: 'Use five fields, such as 30 7 * * 1-5.', cwd: 'That folder is not there.' } });
       }
       if (pathname === '/__writes') return send(res, 200, writes);
+      if (variant === 'failing' && (pathname === '/api/routines' || pathname === '/api/scheduled')) return send(res, 500, { error: 'boom' });
+      if (variant === 'loading' && (pathname === '/api/routines' || pathname === '/api/scheduled')) {
+        return void setTimeout(() => { if (!res.destroyed) send(res, 200, pathname === '/api/routines' ? routineList : scheduledList); }, 45_000).unref();
+      }
       if (pathname === '/api/routines') return send(res, 200, routineList);
       if (/^\/api\/routines\/[\w-]+\/prompt$/.test(pathname)) return send(res, 200, { file: '/Users/me/.ghostshell/routines/weekly.md', text: 'Write the weekly report from the merged pull requests.\n', ours: true });
       if (pathname === '/api/scheduled') return send(res, 200, scheduledList);
