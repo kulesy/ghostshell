@@ -320,7 +320,8 @@ final class OrganiseModel {
         if let refusal = OrganiseRules.refuseNest(index, ids, under: parent) { say(refusal, problem: true); return }
         if OrganiseRules.changesNothing(index, ids, .parent(root.id)) { return }
         state?.setUnfolded(root.id, true)
-        placeMany(ids, .parent(root.id)) { OrganiseRules.nestedNote($0, under: titled(root)) }
+        let name = titled(root)
+        placeMany(ids, .parent(root.id)) { OrganiseRules.nestedNote($0, under: name) }
     }
 
     /// One write for several sessions, with one Undo on the note.
@@ -330,7 +331,9 @@ final class OrganiseModel {
             if let failure = await attempt({ reply = try await $0.placeSessions(ids, to: to) }) { return say(failure, problem: true) }
             if state?.editing == true { clearSelection() }
             guard let reply, reply.count > 0 else { return }
-            say(note(reply.count), undo: reply.undo.map { token in { [self] in undoPlace(token, count: reply.count) } })
+            var undo: (@MainActor () -> Void)?
+            if let token = reply.undo { undo = { [self] in undoPlace(token, count: reply.count) } }
+            say(note(reply.count), undo: undo)
         }
     }
 
@@ -385,7 +388,9 @@ final class OrganiseModel {
             if let failure {
                 var refused = false
                 if case .refused(let status, _, _, _)? = failure as? GhostShellError { refused = status < 500 }
-                say("Not undone: \(failure.localizedDescription)", problem: true, undo: refused ? nil : { [self] in undoParent(made) })
+                var retry: (@MainActor () -> Void)?
+                if !refused { retry = { [self] in undoParent(made) } }
+                say("Not undone: \(failure.localizedDescription)", problem: true, undo: retry)
             } else if let back {
                 say(OrganiseRules.parentUndoNote(made.title, removed: back.removed, stopped: back.stopped))
             }
@@ -449,7 +454,9 @@ final class OrganiseModel {
             let sayNote: @MainActor () -> Void = { [self] in
                 guard let note else { return }
                 let gone = tally.done
-                say(note, problem: partial, undo: gone.isEmpty ? nil : { [self] in unarchive(gone) })
+                var undo: (@MainActor () -> Void)?
+                if !gone.isEmpty { undo = { [self] in unarchive(gone) } }
+                say(note, problem: partial, undo: undo)
             }
             guard !busy.isEmpty else { sayNote(); return }
             // The question comes first. The note follows once it is answered.
