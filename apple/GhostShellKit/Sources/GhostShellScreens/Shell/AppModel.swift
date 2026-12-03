@@ -80,6 +80,8 @@ public final class AppModel {
         guard let typed = ServerAddress(text) else { throw GhostShellError.badAddress }
         let candidate = GhostShellClient(address: typed, store: store)
         try await candidate.signIn(password: password)
+        // A passkey picked from AutoFill may have signed in while this waited.
+        guard phase != .signedIn else { return }
         addressText = text
         defaults.set(text, forKey: Self.addressKey)
         enter(candidate)
@@ -88,8 +90,6 @@ public final class AppModel {
 
     /// Set by a password sign-in. The banner stack takes it to make the page's one-time passkey offer (public/ui/passkeys.js `usePasskeyOffer`).
     public private(set) var passkeyOfferDue = false
-    // Per server, as the page keeps it per origin (public/ui/passkeys.js).
-    private static func passkeyOfferedKey(_ address: ServerAddress) -> String { "passkeyOffered:" + address.origin }
 
     /// Whether to show the offer now: once per server, where this build can use passkeys at this address and the server lists none for its host.
     /// Marks the offer made when it says yes, so it does not come back.
@@ -97,11 +97,11 @@ public final class AppModel {
         guard passkeyOfferDue else { return false }
         // Cleared on the way out, because clearing it first would restart the banner stack's task that is waiting on this answer.
         defer { passkeyOfferDue = false }
-        guard let support = passkeySupport, let client, let address, support.allows(address), !defaults.bool(forKey: Self.passkeyOfferedKey(address)),
+        guard let support = passkeySupport, let client, let address, support.allows(address), !PasskeyOfferFlag(defaults: defaults).isMade(at: address),
               let list = try? await client.passkeys(origin: address.origin), list.available else { return false }
         let host = address.baseURL.host?.lowercased()
         if list.passkeys.contains(where: { $0.rpId.lowercased() == host }) { return false }
-        defaults.set(true, forKey: Self.passkeyOfferedKey(address))
+        PasskeyOfferFlag(defaults: defaults).markMade(at: address)
         return true
     }
 
@@ -120,6 +120,7 @@ public final class AppModel {
         guard let typed = ServerAddress(text) else { throw GhostShellError.badAddress }
         let candidate = GhostShellClient(address: typed, store: store)
         try await candidate.signIn(passkeyUsing: support, fromAutoFill: fromAutoFill)
+        guard phase != .signedIn else { return }
         addressText = text
         defaults.set(text, forKey: Self.addressKey)
         enter(candidate)

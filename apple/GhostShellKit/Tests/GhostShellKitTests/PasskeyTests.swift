@@ -204,6 +204,42 @@ final class PasskeyTests: XCTestCase {
         XCTAssertEqual(Routes.requests().count, 0, "A build that may not use passkeys here does not even ask")
     }
 
+    func testAPasskeySignInOutsideTheDomainSendsNothing() async throws {
+        Routes.reset([:])
+        let (client, _) = client(try XCTUnwrap(ServerAddress("https://other.example.com")))
+        do {
+            try await client.signIn(passkeyUsing: PasskeySupport(ceremony: FixedCeremony(), domain: "ghost.example.com"), fromAutoFill: true)
+            XCTFail("Expected a refusal")
+        } catch {
+            XCTAssertEqual(Routes.requests().count, 0, "The options request waits for the address check")
+        }
+    }
+
+    func testAutoFillWithNoOptionsIsNotReadyAndShowsNoFailure() async {
+        Routes.reset(["/passkey-options": (200, [:], #"{"options":null,"why":"none"}"#)])
+        let (client, _) = client()
+        do {
+            try await client.signIn(passkeyUsing: PasskeySupport(ceremony: FixedCeremony(), domain: "ghost.example.com"), fromAutoFill: true)
+            XCTFail("Expected not ready")
+        } catch { XCTAssertTrue(error is PasskeyAutoFillNotReady) }
+    }
+
+    func testTheOfferFlagIsPerServerAndTakesOverTheOldOne() throws {
+        let suite = "PasskeyOfferFlagTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let other = try XCTUnwrap(ServerAddress("https://other.example.com"))
+        let flag = PasskeyOfferFlag(defaults: defaults)
+        XCTAssertFalse(flag.isMade(at: address))
+        flag.markMade(at: address)
+        XCTAssertTrue(flag.isMade(at: address))
+        XCTAssertFalse(flag.isMade(at: other), "Another server has its own offer")
+        defaults.set(true, forKey: "passkeyOffered")
+        XCTAssertTrue(flag.isMade(at: other), "An install that already had the offer does not get it again")
+        XCTAssertNil(defaults.object(forKey: "passkeyOffered"))
+        XCTAssertTrue(flag.isMade(at: other))
+    }
+
     func testBackingOutOfTheSheetIsACancellationAndSignsNothing() async {
         Routes.reset(["/passkey-options": options()])
         let ceremony = FixedCeremony()

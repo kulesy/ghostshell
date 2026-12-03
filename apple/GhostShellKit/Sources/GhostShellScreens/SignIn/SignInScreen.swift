@@ -66,8 +66,8 @@ public struct SignInScreen: View {
             if !Task.isCancelled { offer = answer }
         }
         #if os(iOS)
-        // The passkey is listed in the keyboard's suggestions, as the page lists it in the password field's autofill. The button's own request pauses it.
-        .task(id: offer.options && !passkeyWorking ? address : nil) { await listenForAutoFill() }
+        // The passkey is listed in the keyboard's suggestions, as the page lists it in the password field's autofill. A sign-in under way pauses it.
+        .task(id: offer.options && !passkeyWorking && !working ? address : nil) { await listenForAutoFill() }
         #endif
     }
 
@@ -235,7 +235,7 @@ public struct SignInScreen: View {
 
     // The server forgets a challenge after five minutes, so the request starts over every four, as public/login.js does.
     private func listenForAutoFill() async {
-        guard offer.options, !address.isEmpty else { return }
+        guard offer.options, !passkeyWorking, !working, !address.isEmpty else { return }
         let (model, address) = (model, address)
         while !Task.isCancelled {
             let end = await withTaskGroup(of: AutoFillEnd.self) { group in
@@ -246,9 +246,13 @@ public struct SignInScreen: View {
                 defer { group.cancelAll() }
                 return await group.next() ?? .renew
             }
+            guard !Task.isCancelled else { return }
             switch end {
-            case .signedIn, .failed(is CancellationError): return
+            case .signedIn: return
             case .renew: continue
+            // The person backed out of Face ID, or the server had no options this time. AutoFill stays quiet and asks again.
+            case .failed(let error) where error is CancellationError || error is PasskeyAutoFillNotReady:
+                try? await Task.sleep(for: .seconds(error is CancellationError ? 5 : 30))
             case .failed(let error):
                 failure = error as? GhostShellError ?? .unreachable
                 return
