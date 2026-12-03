@@ -69,7 +69,8 @@ private struct AgentCard: View {
 
     private var failed: Bool { heard.agent.state == .failed }
     private var tint: Color { failed ? Color.ghost.destructive : Color.ghost.foreground }
-    private var shape: GhostCorner { GhostCorner(ChatStyle.radiusCard) }
+    /// The page's `--radius-xl` as the phone draws it, 11, where the 4 in `ChatStyle.radiusCard` is the fallback used when the corner shape is unsupported.
+    private var shape: GhostCorner { GhostCorner(11) }
 
     var body: some View {
         let agent = heard.agent
@@ -79,8 +80,8 @@ private struct AgentCard: View {
                     HStack(spacing: 8) {
                         Text(verbatim: agent.type.isEmpty ? "Agent" : agent.type)
                             .font(ChatStyle.chipFont).lineLimit(1).truncationMode(.tail)
-                            .padding(.horizontal, 8).padding(.vertical, 2)
-                            .overlay(GhostCorner(ChatStyle.radiusSummary).strokeBorder(ChatStyle.border))
+                            .padding(.horizontal, 9).padding(.vertical, 3)
+                            .overlay(Capsule().strokeBorder(ChatStyle.border))
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(ChatStyle.muted)
                     }
@@ -132,14 +133,17 @@ private struct AgentCard: View {
                     Text("No steps yet.").font(ChatStyle.small).foregroundStyle(ChatStyle.muted)
                 } else {
                     HuggingScroll(maxHeight: 14 * GhostMetrics.current.rem) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(detail.steps.enumerated()), id: \.offset) { _, step in
+                                // The page's step is a 1.25rem line with 0.125rem above and below, so rows sit 1.5rem apart.
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                                     Text(step.at.map { $0.formatted(.dateTime.hour().minute().second()) } ?? "").font(ChatStyle.small).monospacedDigit().foregroundStyle(ChatStyle.muted)
                                     Text(verbatim: step.label)
                                         .font(step.kind == .tool ? ChatStyle.monoSmall : Font.geist(13 * GhostMetrics.current.scale))
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
+                                .frame(minHeight: 1.25 * GhostMetrics.current.rem, alignment: .top)
+                                .padding(.vertical, 2)
                             }
                         }
                     }
