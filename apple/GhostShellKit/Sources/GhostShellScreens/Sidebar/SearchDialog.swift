@@ -362,7 +362,7 @@ private struct HitPress: ButtonStyle {
     }
 }
 
-/// The page's `.lamp`: a small dot, grey at rest, glowing for working and waiting.
+/// The page's `.lamp` in its ghost look: a hollow ring at rest, and a core in a dark socket while a session works or waits.
 private enum Lamp {
     case idle, working, active, waiting
 
@@ -379,18 +379,22 @@ private enum Lamp {
 
 private struct LampDot: View {
     let lamp: Lamp
+    private let size: CGFloat = 8
 
     var body: some View {
-        let fill: Color = switch lamp {
-        case .idle: Color.ghost.mutedForeground.opacity(0.3)
-        case .working, .active: Color.ghost.successForeground
-        case .waiting: Color.ghost.warning
+        Group {
+            if lamp == .idle {
+                Circle().strokeBorder(Color.ghost.mutedForeground, lineWidth: 1)
+            } else {
+                let core = lamp == .waiting ? Color.ghost.warning : Color.ghost.eye
+                Circle().fill(Color.ghost.socket)
+                    .overlay(Circle().fill(core).frame(width: size * 0.58, height: size * 0.58))
+                    .overlay(Circle().strokeBorder(Color.ghost.foreground.opacity(0.16), lineWidth: 1).padding(-1))
+                    .shadow(color: lamp == .active ? .clear : core.opacity(0.45), radius: lamp == .waiting ? 4 : 2)
+            }
         }
-        Circle().fill(fill)
-            .overlay(Circle().strokeBorder(Color.ghost.foreground.opacity(0.12), lineWidth: 1))
-            .shadow(color: lamp == .working || lamp == .waiting ? fill.opacity(0.4) : .clear, radius: 3)
-            .frame(width: 8, height: 8)
-            .accessibilityHidden(true)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
