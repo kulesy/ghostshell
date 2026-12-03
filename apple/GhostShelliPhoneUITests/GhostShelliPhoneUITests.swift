@@ -251,7 +251,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 messages from Release notes are held"].firstMatch.exists, "A held message has no Dismiss and stays")
     }
 
-    /// The page's subagent cards sit in the chat's Subagents strip on the phone. A running card opens to its steps and a finished one to its reply.
+    /// The chat's Subagents strip opens the page's subagent cards in a sheet on the phone. A running card opens to its steps and a finished one to its reply.
     func testSubagentCardsOpenToTheirStepsAndReply() throws {
         let app = launch()
         signIn(app)
@@ -262,11 +262,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
         func card(_ title: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "identifier == 'agent-card' AND label CONTAINS %@", title)).firstMatch
         }
-        // The strip scrolls on its own, so a card below its edge is dragged up from inside it.
-        func revealInStrip(_ element: XCUIElement) {
+        XCTAssertTrue(app.navigationBars["Subagents"].waitForExistence(timeout: 10), "The strip opens the Subagents sheet\n\(app.debugDescription)")
+        // A card below the sheet's fold is dragged up by the left margin, which belongs to the sheet's own scroll and not to a card's step list.
+        func revealInSheet(_ element: XCUIElement) {
             for _ in 0..<4 where !element.isHittable {
-                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0)).withOffset(CGVector(dx: 0, dy: strip.frame.maxY + 70))
-                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -60)))
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -240)))
             }
         }
         let running = card("Compare the changelog")
@@ -280,7 +281,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(fold.waitForExistence(timeout: 5), "The finished helpers sit in a fold")
         fold.tap()
         let done = card("List the files the release touches")
-        revealInStrip(done)
+        revealInSheet(done)
         done.tap()
         let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'None of them is generated'")).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 10), "A finished card shows the helper's reply\n\(app.debugDescription)")
