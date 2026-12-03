@@ -431,6 +431,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let status = app.descendants(matching: .any).matching(identifier: "slash-status").firstMatch
         XCTAssertTrue(status.waitForExistence(timeout: 10), "The stub never answers this chat's commands\n\(app.debugDescription)")
         XCTAssertTrue(status.label.contains("Loading commands"), status.label)
+        XCTAssertLessThanOrEqual(status.frame.maxY, message(app).frame.minY, "The list hangs above the box, as on the page, and leaves the field clear")
         shot("composer-6-slash-loading")
     }
 
@@ -445,6 +446,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["docs"].firstMatch.exists, "A server is listed by name")
         XCTAssertTrue(app.staticTexts["Could not reach the server."].firstMatch.waitForExistence(timeout: 5), "A failed server says why")
         XCTAssertTrue(app.buttons["Reload docs"].firstMatch.exists, "Each server has a Reload button")
+        let plan = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Plan usage'")).firstMatch
+        if plan.exists { XCTAssertLessThan(app.staticTexts["MCP servers"].firstMatch.frame.minY, plan.frame.minY, "The page lists the servers before the plan") }
         shot("composer-7-context-mcp")
     }
 
