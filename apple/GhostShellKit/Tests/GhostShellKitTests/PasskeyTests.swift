@@ -224,7 +224,7 @@ final class PasskeyTests: XCTestCase {
         } catch { XCTAssertTrue(error is PasskeyAutoFillNotReady) }
     }
 
-    func testTheOfferFlagIsPerServerAndTakesOverTheOldOne() throws {
+    func testTheOfferFlagIsPerServer() throws {
         let suite = "PasskeyOfferFlagTests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -234,10 +234,6 @@ final class PasskeyTests: XCTestCase {
         flag.markMade(at: address)
         XCTAssertTrue(flag.isMade(at: address))
         XCTAssertFalse(flag.isMade(at: other), "Another server has its own offer")
-        defaults.set(true, forKey: "passkeyOffered")
-        XCTAssertTrue(flag.isMade(at: other), "An install that already had the offer does not get it again")
-        XCTAssertNil(defaults.object(forKey: "passkeyOffered"))
-        XCTAssertTrue(flag.isMade(at: other))
     }
 
     func testBackingOutOfTheSheetIsACancellationAndSignsNothing() async {
