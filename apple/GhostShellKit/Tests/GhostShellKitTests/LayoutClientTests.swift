@@ -226,4 +226,30 @@ final class LayoutClientTests: XCTestCase {
             XCTAssertTrue(LayoutStub.requests().isEmpty)
         }
     }
+
+    func testANewParentSendsItsPlaceOnlyWhenGiven() async throws {
+        LayoutStub.reset { _ in (200, #"{"id":"n1","title":"Fix","count":2,"group":null,"pinned":false}"#) }
+        let client = await client()
+        let made = try await client.newParent(ids: ["a", "b"], title: "Fix")
+        XCTAssertEqual([made.id, made.title, "\(made.count)"], ["n1", "Fix", "2"])
+        _ = try await client.newParent(ids: ["a", "b"], title: "Fix", place: ParentPlace(group: nil, pinned: true))
+        XCTAssertEqual(try lines(), [
+            #"POST /api/layout/parent {"ids":["a","b"],"title":"Fix"}"#,
+            #"POST /api/layout/parent {"ids":["a","b"],"place":{"group":null,"pinned":true},"title":"Fix"}"#,
+        ])
+    }
+
+    func testUndoCallsAndProjectOrder() async throws {
+        LayoutStub.reset { _ in (200, #"{"removed":true,"count":3}"#) }
+        let client = await client()
+        let back = try await client.undoParent("n1")
+        XCTAssertTrue(back.removed)
+        XCTAssertEqual(try await client.undoPlace("tok").count, 3)
+        try await client.orderProject("p1", .after, beside: "p2")
+        XCTAssertEqual(try lines(), [
+            #"POST /api/layout/parent/undo {"id":"n1"}"#,
+            #"POST /api/layout/many/undo {"undo":"tok"}"#,
+            #"POST /api/layout/project/order {"after":"p2","id":"p1"}"#,
+        ])
+    }
 }

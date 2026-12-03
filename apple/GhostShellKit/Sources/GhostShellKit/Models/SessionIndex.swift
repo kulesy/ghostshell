@@ -182,8 +182,10 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
     public var pullStatus: Bool
     public var routineProjects: Bool
     public var sendReach: Bool
+    public var projectOrder: Bool
+    public var newParent: Bool
 
-    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach }
+    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         many = (try? c.decode(Bool.self, forKey: .many)) ?? false
@@ -196,12 +198,16 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
         pullStatus = (try? c.decode(Bool.self, forKey: .pullStatus)) ?? false
         routineProjects = (try? c.decode(Bool.self, forKey: .routineProjects)) ?? false
         sendReach = (try? c.decode(Bool.self, forKey: .sendReach)) ?? false
+        projectOrder = (try? c.decode(Bool.self, forKey: .projectOrder)) ?? false
+        newParent = (try? c.decode(Bool.self, forKey: .newParent)) ?? false
     }
     public init(many: Bool = false, groupEdits: Bool = false, groupRename: Bool = false, accountPins: Bool = false,
-                groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, routineProjects: Bool = false, sendReach: Bool = false) {
+                groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, routineProjects: Bool = false, sendReach: Bool = false,
+                projectOrder: Bool = false, newParent: Bool = false) {
         (self.many, self.groupEdits, self.groupRename, self.accountPins) = (many, groupEdits, groupRename, accountPins)
         (self.groupSessions, self.sectionSessions, self.subStatus, self.pullStatus) = (groupSessions, sectionSessions, subStatus, pullStatus)
         (self.routineProjects, self.sendReach) = (routineProjects, sendReach)
+        (self.projectOrder, self.newParent) = (projectOrder, newParent)
     }
 }
 

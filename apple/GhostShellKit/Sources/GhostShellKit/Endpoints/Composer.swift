@@ -116,7 +116,7 @@ public struct SessionDefaults: Hashable, Sendable, Decodable {
 }
 
 /// The first message of a new session, in the shape of `POST api/new`. Model, effort, fast and account go only when the person changed them.
-/// `group` is a group the server starts the session in, and nil starts it in Home.
+/// `group` is a group the server starts the session in, and nil starts it in Home. `parent` nests the new session under that session.
 public struct NewSessionRequest: Sendable, Equatable {
     /// The folder to start in. Nil leaves the server to start in the home folder.
     public var cwd: String?
@@ -126,17 +126,18 @@ public struct NewSessionRequest: Sendable, Equatable {
     public var fast: Bool?
     public var group: String?
     public var account: String?
+    public var parent: String?
 
-    public init(cwd: String?, message: OutgoingMessage, model: String? = nil, effort: String? = nil, fast: Bool? = nil, group: String? = nil, account: String? = nil) {
-        (self.cwd, self.message, self.model, self.effort, self.fast, self.group, self.account) = (cwd, message, model, effort, fast, group, account)
+    public init(cwd: String?, message: OutgoingMessage, model: String? = nil, effort: String? = nil, fast: Bool? = nil, group: String? = nil, account: String? = nil, parent: String? = nil) {
+        (self.cwd, self.message, self.model, self.effort, self.fast, self.group, self.account, self.parent) = (cwd, message, model, effort, fast, group, account, parent)
     }
 
     fileprivate var body: Body {
-        Body(cwd: cwd, text: message.text, mode: message.mode, model: model, effort: effort, fast: fast, group: group, account: account,
+        Body(cwd: cwd, text: message.text, mode: message.mode, model: model, effort: effort, fast: fast, group: group, account: account, parent: parent,
              images: message.images.isEmpty ? nil : message.images, files: message.files.isEmpty ? nil : message.files)
     }
     fileprivate struct Body: Encodable, Sendable {
-        var cwd: String?; var text: String; var mode: String?; var model: String?; var effort: String?; var fast: Bool?; var group: String?; var account: String?
+        var cwd: String?; var text: String; var mode: String?; var model: String?; var effort: String?; var fast: Bool?; var group: String?; var account: String?; var parent: String?
         var images: [OutgoingImage]?; var files: [String]?
     }
 }

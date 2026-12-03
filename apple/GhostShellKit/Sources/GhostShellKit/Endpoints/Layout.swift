@@ -106,6 +106,66 @@ private struct GroupOrderBody: Encodable, Sendable {
 
 public enum OrderSide: Hashable, Sendable { case before, after }
 
+private struct ParentBody: Encodable, Sendable {
+    var ids: [String]
+    var title: String
+    var place: ParentPlace?
+    private enum Key: String, CodingKey { case ids, title, place }
+    private enum Where: String, CodingKey { case group, pinned }
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        try c.encode(ids, forKey: .ids)
+        try c.encode(title, forKey: .title)
+        guard let place else { return }
+        var w = c.nestedContainer(keyedBy: Where.self, forKey: .place)
+        try w.encode(Maybe(value: place.group), forKey: .group)
+        try w.encode(place.pinned, forKey: .pinned)
+    }
+}
+
+private struct UndoToken: Encodable, Sendable { var undo: String }
+
+/// Where a new parent goes when the picked sessions sit in different places: a group, or Pinned.
+public struct ParentPlace: Hashable, Sendable {
+    public var group: String?
+    public var pinned: Bool
+    public init(group: String?, pinned: Bool) { (self.group, self.pinned) = (group, pinned) }
+}
+
+public struct MadeParent: Hashable, Sendable, Decodable {
+    public var id: String
+    public var title: String
+    public var count: Int
+    private enum Key: String, CodingKey { case id, title, count }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = (try? c.decode(String.self, forKey: .title)) ?? ""
+        count = (try? c.decode(Int.self, forKey: .count)) ?? 0
+    }
+}
+
+/// `removed` is true when the parent had no messages and is gone, and `stopped` when it was working and was stopped as it was archived.
+public struct TakenBackParent: Hashable, Sendable, Decodable {
+    public var removed: Bool
+    public var stopped: Bool
+    private enum Key: String, CodingKey { case removed, stopped }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        removed = (try? c.decode(Bool.self, forKey: .removed)) ?? false
+        stopped = (try? c.decode(Bool.self, forKey: .stopped)) ?? false
+    }
+}
+
+public struct UndoneMany: Hashable, Sendable, Decodable {
+    public var count: Int
+    private enum Key: String, CodingKey { case count }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        count = (try? c.decode(Int.self, forKey: .count)) ?? 0
+    }
+}
+
 /// Where several sessions go in one write: a group (nil for the loose list of each session's own app), Pinned, or under a parent (nil takes them out).
 public enum ManyTarget: Hashable, Sendable {
     case group(String?)
@@ -143,7 +203,7 @@ public struct ArchiveReply: Hashable, Sendable, Decodable {
     }
 }
 
-/// `undo` is the token `api/layout/many/undo` takes, which this app does not use yet.
+/// `undo` is the token `api/layout/many/undo` takes.
 public struct ManyReply: Hashable, Sendable, Decodable {
     public var undo: String?
     public var count: Int
@@ -210,6 +270,21 @@ extension GhostShellClient {
         try await post("api/layout/many", json: ManyBody(ids: ids, to: target))
     }
 
+    /// Undoes one `placeSessions` write with the token it returned. The server refuses after ten minutes.
+    @discardableResult
+    public func undoPlace(_ undo: String) async throws -> UndoneMany {
+        try await post("api/layout/many/undo", json: UndoToken(undo: undo))
+    }
+
+    /// Makes a session the parent of two or more. `place` is needed only when they sit in different places.
+    public func newParent(ids: [String], title: String, place: ParentPlace? = nil) async throws -> MadeParent {
+        try await post("api/layout/parent", json: ParentBody(ids: ids, title: title, place: place))
+    }
+
+    public func undoParent(_ id: String) async throws -> TakenBackParent {
+        try await post("api/layout/parent/undo", json: IDOnly(id: id))
+    }
+
     /// The server refuses an account that is signed out. `overflow` is where the pin spills to when it is out of usage: left out it sends no key, a value sets it and nil clears it.
     public func pinAccount(_ kind: PinKind = .session, id: String, account: String?, overflow: String?? = nil) async throws {
         try await send("api/layout/account", json: AccountBody(kind: kind, id: id, account: account, overflow: overflow))
@@ -248,6 +323,10 @@ extension GhostShellClient {
 
     public func renameProject(_ id: String, name: String) async throws {
         try await send("api/layout/project/rename", json: IDName(id: id, name: name))
+    }
+
+    public func orderProject(_ id: String, _ side: OrderSide, beside: String) async throws {
+        try await send("api/layout/project/order", json: GroupOrderBody(id: id, beside: beside, side: side))
     }
 
     public func removeProject(_ id: String) async throws {
