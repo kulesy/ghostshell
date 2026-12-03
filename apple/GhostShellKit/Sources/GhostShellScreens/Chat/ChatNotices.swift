@@ -28,7 +28,16 @@ struct ChatNotices: View {
         let plan = ChatNoticeRules.blockedPlan(blocked)
         let spill = ChatNoticeRules.spillLine(row, accounts ?? [])
         let shown = !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0 || plan != nil || !spill.isEmpty || !model.notice.isEmpty
-        Group {
+        // The tasks sit on a view that always exists, since a modifier on an empty Group never fires and the accounts that fill the spill line would never load.
+        VStack(spacing: 0) {
+            Color.clear.frame(height: 0).accessibilityHidden(true)
+                .task(id: plan != nil || row?.accountSpill != nil) {
+                    if plan != nil || row?.accountSpill != nil, app.accounts == nil, fetched == nil { fetched = try? await model.chat.client.accounts().accounts }
+                }
+                .task(id: offersSwitch) {
+                    target = nil
+                    if offersSwitch { target = try? await model.chat.client.banners().accounts?.out?.to }
+                }
             if shown {
                 VStack(alignment: .leading, spacing: 8) {
                     if !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0 { holds(held, ended) }
@@ -43,13 +52,6 @@ struct ChatNotices: View {
                 .background(ChatStyle.dock)
                 .layoutPriority(0.5)
             }
-        }
-        .task(id: plan != nil || row?.accountSpill != nil) {
-            if plan != nil || row?.accountSpill != nil, app.accounts == nil, fetched == nil { fetched = try? await model.chat.client.accounts().accounts }
-        }
-        .task(id: offersSwitch) {
-            target = nil
-            if offersSwitch { target = try? await model.chat.client.banners().accounts?.out?.to }
         }
         .onChange(of: blocked?.message) { problem = "" }
     }
