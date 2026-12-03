@@ -282,8 +282,7 @@ private struct SearchHit: View {
         case .view(let view): "\(view.name), \(view.meta)\(view.count.map { ", \($0)" } ?? "")"
         case .group(let group): "\(group.name), \(group.meta), \(group.count)"
         case .session(let found):
-            let row = found.row
-            [row.title.isEmpty ? SidebarOutline.untitled : row.title, row.archived ? nil : stateWords(row.state), found.pulls.isEmpty ? nil : "Pull request \(found.pulls.joined(separator: ", "))"].compactMap { $0 }.joined(separator: ", ")
+            [found.row.title.isEmpty ? SidebarOutline.untitled : found.row.title, found.row.archived ? nil : stateWords(found.row.state), found.pulls.isEmpty ? nil : "Pull request \(found.pulls.joined(separator: ", "))"].compactMap { $0 }.joined(separator: ", ")
         }
     }
 

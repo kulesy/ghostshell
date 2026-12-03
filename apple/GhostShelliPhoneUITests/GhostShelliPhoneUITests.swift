@@ -1505,7 +1505,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         search.tap()
         let box = app.textFields["Search"]
         XCTAssertTrue(box.waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertTrue(app.staticTexts["Recents"].waitForExistence(timeout: 5), "An empty search shows the recents\n\(app.debugDescription)")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Recents'")).firstMatch.waitForExistence(timeout: 5), "An empty search shows the recents\n\(app.debugDescription)")
         shot("organise-search-open")
         box.typeText("release")
         let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Plan the release notes'")).firstMatch
@@ -1513,13 +1513,14 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("organise-search-results")
         app.buttons["Clear search"].tap()
         app.buttons["Groups"].tap()
-        XCTAssertTrue(app.staticTexts["Groups"].waitForExistence(timeout: 5), "A chip narrows the search to its sections\n\(app.debugDescription)")
+        // The earlier New group was cancelled, so the Groups chip shows its empty text.
+        XCTAssertTrue(app.staticTexts["No groups yet."].waitForExistence(timeout: 5), "A chip narrows the search to its sections\n\(app.debugDescription)")
         app.buttons["All"].tap()
         box.typeText("zzzz-no-match")
         XCTAssertTrue(app.staticTexts["Nothing matches."].waitForExistence(timeout: 5), app.debugDescription)
         shot("organise-empty-list")
-        // The backdrop is the dismiss control, so a tap on its top edge lands outside the card.
-        app.buttons["Close search"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
+        // The backdrop is the dismiss control, so a tap above the card and below the status bar closes it.
+        app.buttons["Close search"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09)).tap()
         XCTAssertTrue(box.waitForNonExistence(timeout: 5), "Close hides the dialog")
     }
 

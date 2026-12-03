@@ -222,8 +222,7 @@ public enum SearchRules {
         case .routines:
             let manage = hasWords("Manage routines", words) ? [block("actions", "Actions", [action("manage-routines", "Manage routines", "calendar.badge.clock", .routines)])] : []
             let runs = index.routines.compactMap { run -> (SessionRow, Int)? in
-                guard var latest = run.latest else { return nil }
-                latest.title = run.title ?? latest.title
+                guard let latest = run.latest else { return nil }
                 return (latest, run.earlier.count + 1)
             }.filter { keep($0.0) }.map { item($0.0, runs: $0.1, links: links, words: words) }
             return manage + [block("routines", "Routines", runs)]
