@@ -13,14 +13,17 @@ struct ComposerTextView: NSViewRepresentable {
     let settle: ComposerModel.Settle
     let focusRequests: Int
     let autofocus: Bool
+    /// A `!` command, which the page sets in mono.
+    let mono: Bool
 
     /// Geist at the page's 0.875rem, or the system font if the bundled files did not load.
-    static let font: NSFont = {
+    static let font = named(GhostFonts.sans)
+    static let monoFont = named(GhostFonts.mono)
+    private static func named(_ name: String) -> NSFont {
         let size = 14 * GhostMetrics.current.scale
         GhostFonts.register()
-        let family = NSFontDescriptor(fontAttributes: [.family: GhostFonts.sans])
-        return NSFont(descriptor: family, size: size) ?? .systemFont(ofSize: size)
-    }()
+        return NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: size) ?? .systemFont(ofSize: size)
+    }
     static let maxHeight: CGFloat = 220
     static var oneLine: CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: font)) }
 
@@ -75,6 +78,8 @@ struct ComposerTextView: NSViewRepresentable {
             context.coordinator.settled = settle.serial
             view.setSelectedRange(NSRange(location: min(settle.at, (view.string as NSString).length), length: 0))
         }
+        let font = mono ? Self.monoFont : Self.font
+        if view.font != font { view.font = font }
         if context.coordinator.focusRequests != focusRequests {
             context.coordinator.focusRequests = focusRequests
             view.window?.makeFirstResponder(view)
@@ -228,16 +233,20 @@ struct ComposerTextView: UIViewRepresentable {
     let focusRequests: Int
     /// Only the New Session box takes focus on its own. A chat opens with the keyboard down so it does not cover the thread.
     let autofocus: Bool
+    /// A `!` command, which the page sets in mono.
+    let mono: Bool
 
     static let minHeight: CGFloat = 44
     static let maxLines = 8
 
     /// Geist at the page's 0.875rem, scaled with Dynamic Type.
-    static let font: UIFont = {
+    static let font = named(GhostFonts.sans)
+    static let monoFont = named(GhostFonts.mono)
+    private static func named(_ name: String) -> UIFont {
         GhostFonts.register()
-        let family = UIFontDescriptor(fontAttributes: [.family: GhostFonts.sans])
+        let family = UIFontDescriptor(fontAttributes: [.family: name])
         return UIFontMetrics(forTextStyle: .body).scaledFont(for: UIFont(descriptor: family, size: 14 * GhostMetrics.current.scale))
-    }()
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(model) }
 
@@ -247,7 +256,7 @@ struct ComposerTextView: UIViewRepresentable {
         view.model = model
         view.focusOnMount = autofocus && model.chat == nil
         view.backgroundColor = .clear
-        view.font = Self.font
+        view.font = mono ? Self.monoFont : Self.font
         view.adjustsFontForContentSizeCategory = true
         view.textColor = .label
         view.textContainerInset = .zero
@@ -259,6 +268,7 @@ struct ComposerTextView: UIViewRepresentable {
         view.text = model.text
         context.coordinator.settled = settle.serial
         context.coordinator.focusRequests = focusRequests
+        context.coordinator.mono = mono
         return view
     }
 
@@ -277,6 +287,11 @@ struct ComposerTextView: UIViewRepresentable {
         if coordinator.settled != settle.serial {
             coordinator.settled = settle.serial
             view.selectedRange = NSRange(location: min(settle.at, (view.text as NSString).length), length: 0)
+        }
+        // Set only when the mode changes, so Dynamic Type's own rescaling of the font is kept.
+        if coordinator.mono != mono {
+            coordinator.mono = mono
+            view.font = mono ? Self.monoFont : Self.font
         }
         let correction: UITextAutocorrectionType = current.hasPrefix("/") ? .no : .default
         if view.autocorrectionType != correction {
@@ -308,6 +323,7 @@ struct ComposerTextView: UIViewRepresentable {
         var model: ComposerModel
         var focusRequests = 0
         var settled = 0
+        var mono = false
 
         init(_ model: ComposerModel) { self.model = model }
 

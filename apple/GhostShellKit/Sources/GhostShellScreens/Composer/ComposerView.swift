@@ -139,7 +139,7 @@ struct ComposerView: View {
             if !model.hint.isEmpty {
                 (Text(verbatim: model.text).foregroundStyle(.clear) + Text(verbatim: model.hint).foregroundStyle(Self.hintInk)).lineLimit(1).allowsHitTesting(false)
             }
-            ComposerTextView(model: model, text: model.text, settle: model.settle, focusRequests: model.focusRequests, autofocus: autofocus)
+            ComposerTextView(model: model, text: model.text, settle: model.settle, focusRequests: model.focusRequests, autofocus: autofocus, mono: model.bang != nil)
         }
         .font(ChatStyle.body)
     }
