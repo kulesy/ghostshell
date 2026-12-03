@@ -8,7 +8,7 @@ public struct BannerStack: View {
     @State private var state = BannersState()
     @State private var height: CGFloat = 0
     @State private var shown: CGFloat = 0
-    @State private var atEnd = false
+    @State private var remaining: CGFloat = .infinity
     private var presence = AccountsPresence.shared
     private let limit: CGFloat
 
@@ -40,14 +40,15 @@ public struct BannerStack: View {
                 // The page lets the stack take about half the column, so the cap follows the window.
                 .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, length * 0.5) }
                 #else
-                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 1 } action: { _, end in atEnd = end }
+                .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height) } action: { _, left in remaining = left }
                 .frame(height: min(height, limit))
                 #endif
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
-                // The page fades the end of a long stack out and does not cut it with a rule. It goes once the stack is scrolled to its end.
+                // The page fades the end of a long stack out rather than cutting it with a rule: min(12%, 2.5rem), shrinking to nothing over the last 4rem of scroll (public/app.css:1992, :3374).
                 .overlay(alignment: .bottom) {
-                    if height > shown + 1 && !atEnd {
-                        LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: macOr(24, 64)).allowsHitTesting(false)
+                    let fade = macOr(24, min(shown * 0.12, 40) * min(1, remaining / 64))
+                    if height > shown + 1 && fade > 0.5 {
+                        LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: fade).allowsHitTesting(false)
                     }
                 }
             }

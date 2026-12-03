@@ -9,6 +9,8 @@ public struct SettingsScreen: View {
 
     public init() {}
 
+    private var progress: String { state.saving ? "Saving" : state.status }
+
     public var body: some View {
         FlatForm(spacing: 0) {
             if let shown = state.shown {
@@ -28,7 +30,7 @@ public struct SettingsScreen: View {
             } else if state.problem.isEmpty {
                 Text("Loading settings").ghostMuted()
             }
-            if state.saving || !state.status.isEmpty { Text(state.saving ? "Saving" : state.status).ghostMuted(13).padding(.top, 8) }
+            if !progress.isEmpty { Text(progress).ghostMuted(13).padding(.top, 8) }
             if !state.problem.isEmpty { Notice(text: state.problem).padding(.top, 14) }
         }
         .pageHeader("Settings")
@@ -38,7 +40,8 @@ public struct SettingsScreen: View {
             focused = nil
             Task { @MainActor in focused = state.shown }
         }
-        .onChange(of: state.status) { if !state.status.isEmpty { AccessibilityNotification.Announcement(state.status).post() } }
+        // The page's line is role="status", so Saving is announced as well as Saved. (public/ui/settings.js:82).
+        .onChange(of: progress) { if !progress.isEmpty { AccessibilityNotification.Announcement(progress).post() } }
     }
 
     // SwiftUI has no radio trait, so a row is a button that reads as selected, with its words after its name.
