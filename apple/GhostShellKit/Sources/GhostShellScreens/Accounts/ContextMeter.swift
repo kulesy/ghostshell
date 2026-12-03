@@ -159,7 +159,6 @@ private struct ContextPopover: View {
             mcpSection
             let rows = planRows(state.plan?.limits)
             if !rows.isEmpty {
-                Divider()
                 Self.title(state.plan?.account.map { "Plan usage, \($0)" } ?? "Plan usage")
                 PlanBars(rows: rows)
             }
@@ -210,7 +209,6 @@ private struct ContextPopover: View {
     /// The chat's MCP servers, each with its state in words and a button that reloads it. A chat with no process lists none.
     @ViewBuilder private var mcpSection: some View {
         if hasMcp(state.mcp), let mcp = state.mcp {
-            Divider()
             Self.title("MCP servers")
             if mcp.running {
                 VStack(alignment: .leading, spacing: 10) {
@@ -253,8 +251,9 @@ private struct ContextPopover: View {
     }
 
     /// The page's `.context-mcp-title` and `.context-plan-title`: small, medium and muted.
+    /// With the stack's spacing, its top padding makes the page's 1.25rem gap above the section, which has no rule.
     private static func title(_ text: String) -> some View {
-        Text(text).font(.caption.weight(.medium)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+        Text(text).font(.caption.weight(.medium)).foregroundStyle(.secondary).padding(.top, 10).accessibilityAddTraits(.isHeader)
     }
 
     private static func tint(_ tone: McpRow.Tone) -> Color {
