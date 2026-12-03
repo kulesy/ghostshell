@@ -71,8 +71,13 @@ struct ComposerView: View {
             bangHint
             // The ring sits outside the choice so it is built once and keeps its popover open.
             HStack(spacing: 0) {
+                // With the ring in the row the words seldom fit on one line, so the pickers drop to their own line before they shrink to icons.
                 ViewThatFits(in: .horizontal) {
                     footer(compact: false)
+                    VStack(alignment: .leading, spacing: 0) {
+                        footer(compact: false, pickers: false)
+                        ComposerPickers(model: model, compact: false)
+                    }
                     footer(compact: true)
                 }
                 if let chat = model.chat { ContextMeter(sessionID: chat.sessionID) }
@@ -145,7 +150,7 @@ struct ComposerView: View {
         if model.bang != nil, let chat = model.chat {
             let cwd = chat.session.cwd
             Text(verbatim: "Runs in \(cwd.isEmpty ? "the session folder" : TerminalRules.inHome(cwd, home: chat.terminal.state.home)). Claude sees the result.")
-                .font(ChatStyle.small).foregroundStyle(Self.hintInk)
+                .font(ChatStyle.small).foregroundStyle(ChatStyle.muted)
                 .accessibilityIdentifier("bang-hint")
         }
     }
@@ -172,7 +177,7 @@ struct ComposerView: View {
     }()
 
     #if os(iOS)
-    private func footer(compact: Bool) -> some View {
+    private func footer(compact: Bool, pickers: Bool = true) -> some View {
         HStack(spacing: 4) {
             Button { importing = true } label: { Image(systemName: "plus").font(.system(size: 13, weight: .medium)).frame(width: Self.hit, height: Self.hit).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)
@@ -191,7 +196,7 @@ struct ComposerView: View {
                 Task { await attach(picked) }
             }
             #endif
-            ComposerPickers(model: model, compact: compact)
+            if pickers { ComposerPickers(model: model, compact: compact) }
             Spacer(minLength: 8)
             SendButton(model: model)
         }

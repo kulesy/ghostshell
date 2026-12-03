@@ -56,7 +56,7 @@ private struct MeterBody: View {
                     .buttonStyle(.plain)
                     .help(r.tip)
                     .accessibilityLabel(r.label)
-                    .popover(isPresented: $open, arrowEdge: Self.edge) { ContextPopover(figure: figure, readout: r, state: state, reload: reload) }
+                    .popover(isPresented: $open, arrowEdge: Self.edge) { ContextPopover(figure: figure, readout: r, state: state, reload: reload).presentationCompactAdaptation(.popover) }
             } else {
                 // The tasks below hang on this view, so it stays in the row and takes no room.
                 Color.clear.frame(width: 0, height: 0).accessibilityHidden(true)
