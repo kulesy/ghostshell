@@ -285,7 +285,8 @@ struct ComposerTextView: UIViewRepresentable {
         }
         if coordinator.focusRequests != focusRequests {
             coordinator.focusRequests = focusRequests
-            view.becomeFirstResponder()
+            // Raising the keyboard inside an update resizes the screen mid-layout, which hung the app after a quote.
+            DispatchQueue.main.async { [weak view] in _ = view?.becomeFirstResponder() }
         }
     }
 
