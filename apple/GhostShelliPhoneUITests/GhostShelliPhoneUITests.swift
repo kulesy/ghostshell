@@ -103,6 +103,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         }
     }
 
+    /// Taps an element once it is clear of the bars. The tap goes left of centre, where the thread's floating "Scroll to end" button never sits, since that button
+    /// takes a centred tap and the test runner still counts the element beneath it as hittable.
+    private func tapClearOfTheBars(_ app: XCUIApplication, _ element: XCUIElement) {
+        clearOfTheBars(app, element)
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
+    }
+
     private func back(_ app: XCUIApplication) {
         let bar = app.navigationBars.firstMatch
         bar.buttons.firstMatch.tap()
@@ -307,20 +314,21 @@ final class GhostShelliPhoneUITests: XCTestCase {
         sleep(1)
         shot("chat-form")
         let who = reveal(app, app.textFields["Who should be told when it ships?"].firstMatch)
-        who.tap()
+        tapClearOfTheBars(app, who)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Tapping the text question raises the keyboard\n\(app.debugDescription)")
         who.typeText("The platform team")
         endEditing(app)
         XCTAssertEqual(who.value as? String, "The platform team", "The typed name stays in its field")
         let staging = reveal(app, app.buttons["Staging"].firstMatch)
-        staging.tap()
+        tapClearOfTheBars(app, staging)
         XCTAssertTrue(waitForValue(staging, "selected"), "Tapping Staging picks it\n\(app.debugDescription)")
-        reveal(app, app.buttons["When should it go out?"].firstMatch).tap()
+        tapClearOfTheBars(app, reveal(app, app.buttons["When should it go out?"].firstMatch))
         XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5), "Tapping the date field fills today and shows the picker\n\(app.debugDescription)")
         let send = reveal(app, app.buttons["form-send"].firstMatch)
         XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: send)], timeout: 10) == .completed,
                       "Send answers is ready once the questions are answered\n\(app.debugDescription)")
         let before = try await calls("send").count
-        send.tap()
+        tapClearOfTheBars(app, send)
         let settled = app.staticTexts["form-settled"].firstMatch
         XCTAssertTrue(settled.waitForExistence(timeout: 20), "The card shows it was answered\n\(app.debugDescription)")
         XCTAssertEqual(settled.label, "Answered")
