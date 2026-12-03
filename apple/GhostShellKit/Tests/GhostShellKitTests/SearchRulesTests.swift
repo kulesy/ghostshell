@@ -69,8 +69,9 @@ final class SearchRulesTests: XCTestCase {
         XCTAssertEqual(ids(SearchRules.sections(.sessions, index: ix, archived: [], query: "")), [["z", "kid", "b", "a"]])
         XCTAssertEqual(SearchRules.sections(.sessions, index: ix, archived: [], query: "release").map(\.title), ["Sessions", "Sub sessions"])
         let routines = SearchRules.sections(.routines, index: ix, archived: [], query: "")
-        XCTAssertEqual(routines.map(\.title), ["Routines"])
-        if case .session(let s) = routines[0].items[0].content { XCTAssertEqual(s.runs, 2); XCTAssertEqual(s.row.title, "Nightly") } else { XCTFail("not a session") }
+        // With no words the Manage routines action matches too, as on the page.
+        XCTAssertEqual(routines.map(\.title), ["Actions", "Routines"])
+        if case .session(let s) = routines[1].items[0].content { XCTAssertEqual(s.runs, 2); XCTAssertEqual(s.row.title, "x") } else { XCTFail("not a session") }
         XCTAssertEqual(SearchRules.sections(.routines, index: ix, archived: [], query: "manage").map(\.title), ["Actions", "Routines"])
         XCTAssertEqual(SearchRules.sections(.archived, index: ix, archived: [SessionRow(id: "x", archived: true)], query: "").map { $0.items.count }, [1])
     }
