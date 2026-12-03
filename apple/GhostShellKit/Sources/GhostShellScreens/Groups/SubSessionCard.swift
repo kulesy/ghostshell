@@ -23,7 +23,7 @@ struct SubSessionCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Button { app.navigator.openSession(row.id) } label: {
-                        Text(verbatim: name).font(.system(size: 14, weight: .semibold)).multilineTextAlignment(.leading).lineLimit(3)
+                        Text(verbatim: name).font(.system(size: CardType.name, weight: .semibold)).multilineTextAlignment(.leading).lineLimit(3)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(name), \(pill.label)")
@@ -34,9 +34,9 @@ struct SubSessionCard: View {
                 Pill(pill: pill)
                 if let step {
                     if step.source == .said {
-                        Text(verbatim: step.text).font(.callout).lineLimit(3)
+                        Text(verbatim: step.text).font(CardType.line).lineLimit(3)
                     } else {
-                        Text(verbatim: step.text).font(.callout.weight(.medium)).foregroundStyle(GroupTint.color(step.tone)).lineLimit(3)
+                        Text(verbatim: step.text).font(CardType.line.weight(.medium)).foregroundStyle(GroupTint.color(step.tone)).lineLimit(3)
                     }
                 }
                 if let main, step?.source != .pending { PullView(pull: main, row: row, said: step?.source == .pull) }
@@ -44,7 +44,7 @@ struct SubSessionCard: View {
             if !roll.isEmpty { Words(text: roll).font(.caption).foregroundStyle(.secondary) }
             HStack(spacing: 4) {
                 Spacer(minLength: 4)
-                CardButton(title: "Reply", icon: "arrowshape.turn.up.left", label: "Reply to \(name)") { cards.flipBox(row.id) }
+                CardButton(title: "Reply", icon: "bubble.left", label: "Reply to \(name)", pressed: cards.box(row.id).open) { if cards.box(row.id).open { dismissKeyboard() }; cards.flipBox(row.id) }
                 CardButton(title: "Archive", icon: "archivebox", label: "\(running || GroupRules.runningBelow(rows, row.id) > 0 ? "Stop and archive" : "Archive") \(name)") {
                     Task { await cards.archive(row, running: running, rows: rows) }
                 }
@@ -56,8 +56,9 @@ struct SubSessionCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary))
+        // The page's card: the muted grey mixed 55% into the panel's background, with its border, at the page's xl radius.
+        .background(Color.ghost.background.mix(with: Color.ghost.muted, by: 0.55), in: GhostShape(GhostRadius.xl))
+        .overlay(GhostShape(GhostRadius.xl).strokeBorder(Color.ghost.border))
         .accessibilityElement(children: .contain)
         if open, !node.subs.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
@@ -69,25 +70,35 @@ struct SubSessionCard: View {
     }
 }
 
+/// The page's card type, 15px for the name and 14px for the lines under it. The Mac keeps its own smaller scale.
+enum CardType {
+    #if os(iOS)
+    static let name: CGFloat = 15
+    static let line = Font.system(size: 14)
+    #else
+    static let name: CGFloat = 14
+    static let line = Font.callout
+    #endif
+}
+
+/// The page's `.sub-pill`: a bordered capsule, tinted by tone.
 private struct Pill: View {
     let pill: StatePill
 
     var body: some View {
         Text(pill.label).font(.caption.weight(.medium)).foregroundStyle(GroupTint.color(pill.tone))
-            .padding(.horizontal, 9).padding(.vertical, 2)
-            .background {
-                Capsule().fill(GroupTint.fill(pill.tone))
-                if pill.tone == .idle { CapsuleRing().fill(Color.secondary.opacity(0.35), style: FillStyle(eoFill: true)) }
-            }
+            .padding(.horizontal, 10).padding(.vertical, 1)
+            .background(GroupTint.fill(pill.tone), in: Capsule())
+            .overlay(Capsule().strokeBorder(border))
     }
-}
 
-/// A one point ring drawn as a fill, because a stroked Capsule leaves small nubs at its ends.
-private struct CapsuleRing: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Capsule().path(in: rect)
-        path.addPath(Capsule().path(in: rect.insetBy(dx: 1, dy: 1)))
-        return path
+    private var border: Color {
+        switch pill.tone {
+        case .needs: Color.ghost.warning.mix(with: Color.ghost.warningMuted, by: 0.45)
+        case .ready: Color.green.opacity(0.4)
+        case .error: Color.ghost.destructive.opacity(0.4)
+        default: Color.ghost.border
+        }
     }
 }
 
@@ -100,7 +111,7 @@ private struct PullView: View {
     var body: some View {
         let line = GroupRules.pullLine(pull, row)
         VStack(alignment: .leading, spacing: 2) {
-            if !said { Text(verbatim: line.text).font(.callout.weight(.medium)).foregroundStyle(GroupTint.color(line.tone)) }
+            if !said { Text(verbatim: line.text).font(CardType.line.weight(.medium)).foregroundStyle(GroupTint.color(line.tone)) }
             if let url = URL(string: pull.url) {
                 Link(destination: url) { Text(verbatim: pull.url).font(.caption).underline().lineLimit(2).multilineTextAlignment(.leading) }
                     .foregroundStyle(.secondary)
@@ -115,6 +126,7 @@ private struct CardButton: View {
     let icon: String
     let label: String
     var expanded: Bool?
+    var pressed = false
     let action: () -> Void
 
     var body: some View {
@@ -126,6 +138,8 @@ private struct CardButton: View {
             }
             .font(.caption)
             .padding(.horizontal, 6).padding(.vertical, 3)
+            // The page's ghost button holds its accent fill while its box or details are open.
+            .background(pressed || expanded == true ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

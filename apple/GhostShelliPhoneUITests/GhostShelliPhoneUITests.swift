@@ -966,10 +966,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("groups-2-group-chat")
 
         // The first Start is refused by the stub, which says so under the chip.
-        XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 5), "A suggested task has Start\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Start session"].firstMatch.waitForExistence(timeout: 5), "A suggested task has Start session\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Dismiss"].firstMatch.exists)
-        for name in ["Start", "Dismiss"] { assertTouchable(app.buttons[name].firstMatch, name) }
-        app.buttons["Start"].firstMatch.tap()
+        for name in ["Start session", "Dismiss"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        app.buttons["Start session"].firstMatch.tap()
         sleep(2)
         shot("groups-3-chip-start")
 
@@ -984,10 +984,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         reply.tap()
         let box = app.textViews["Message to Draft the release notes"].firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 5), app.debugDescription)
-        assertTouchable(app.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertFalse(app.buttons["Cancel"].firstMatch.exists, "The reply box has no Cancel, as on the page")
         assertTouchable(app.buttons["Send"].firstMatch, "Send")
-        app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertFalse(box.waitForExistence(timeout: 2), "Cancel puts the reply box away")
+        reply.tap()
+        XCTAssertFalse(box.waitForExistence(timeout: 2), "Reply puts the reply box away")
         reply.tap()
         XCTAssertTrue(box.waitForExistence(timeout: 5), app.debugDescription)
         box.tap()
@@ -1024,7 +1024,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         sleep(1)
         shot("chip-account-1-named")
         let change = app.buttons["Change account"].firstMatch
-        for name in ["Start", "Change account", "Dismiss"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        for name in ["Start session", "Change account", "Dismiss"] { assertTouchable(app.buttons[name].firstMatch, name) }
         change.tap()
         let main = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Main'")).firstMatch
         XCTAssertTrue(main.waitForExistence(timeout: 5), "The menu lists the accounts\n\(app.debugDescription)")
@@ -1038,7 +1038,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     func testASuggestedTaskOnASignedOutAccountCannotStart() throws {
         let app = openChipChat("Suggest a task on a signed out account")
         XCTAssertTrue(contains(app, "Third, chosen by this chip, is signed out.").waitForExistence(timeout: 15), "The card says the account is signed out\n\(app.debugDescription)")
-        XCTAssertFalse(app.buttons["Start"].firstMatch.isEnabled, "Start stays off")
+        XCTAssertFalse(app.buttons["Start session"].firstMatch.isEnabled, "Start session stays off")
         assertTouchable(app.buttons["Sign in to Third"].firstMatch, "Sign in to Third")
         sleep(1)
         shot("chip-account-4-signed-out")

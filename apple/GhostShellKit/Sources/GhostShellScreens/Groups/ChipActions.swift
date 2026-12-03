@@ -120,7 +120,7 @@ final class ChipStore {
     }
 }
 
-/// Start and Dismiss under a suggested task, and once it is settled what became of it. With more than one account listed an open card also says which account
+/// Start session and Dismiss under a suggested task, and once it is settled what became of it. With more than one account listed an open card also says which account
 /// Start uses and where that comes from, and offers Change account and Sign in.
 struct ChipActions: View {
     @Environment(AppModel.self) private var app
@@ -146,18 +146,20 @@ struct ChipActions: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("chip-starts-in")
+            if let opens = record?.opensIn, !opens.isEmpty {
+                Text(verbatim: opens).font(ChatStyle.monoSmall).foregroundStyle(Color.secondary).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            }
             switch record?.status {
             case .started?:
-                HStack(spacing: 8) {
-                    Label("Started", systemImage: "checkmark.circle").font(.callout.weight(.medium)).foregroundStyle(GroupTint.color(.ready))
-                    if let id = record?.startedId, !id.isEmpty { Button("Open") { app.navigator.openSession(id) }.phoneTouch(boxed: true).compactOnMac() }
+                if let id = record?.startedId, !id.isEmpty {
+                    Button("Open the session") { app.navigator.openSession(id) }.buttonStyle(.ghost(.outline, size: .compact))
                 }
             case .dismissed?:
-                Label("Dismissed", systemImage: "xmark.circle").font(.callout).foregroundStyle(.secondary)
+                Text("Dismissed").font(CardType.line).foregroundStyle(.secondary)
             default:
                 if let line { ChipAccountLineView(line: line) }
                 ChipFlow(spacing: 8) {
-                    Button("Start") { Task { await store.press(start: true, call, folder: folder, line: line) } }
+                    Button("Start session") { Task { await store.press(start: true, call, folder: folder, line: line) } }
                         .buttonStyle(.ghost(.primary, size: .compact))
                         .disabled(busy || (line.map { !$0.ok } ?? false))
                     if let line, let card, let accounts = store.accounts {
@@ -170,12 +172,11 @@ struct ChipActions: View {
                         ChipAccountMenu(accounts: accounts, card: card, line: line) { store.pick($0, for: call.id) }
                     }
                     Button("Dismiss") { Task { await store.press(start: false, call, folder: folder) } }
-                        .buttonStyle(.ghost(.outline, size: .compact))
+                        .buttonStyle(.ghost(.ghost, size: .compact))
                         .disabled(busy)
                     if busy { ProgressView().controlSize(.small) }
                 }
             }
-            if let opens = record?.opensIn, !opens.isEmpty { Text(verbatim: opens).font(ChatStyle.small).foregroundStyle(.secondary) }
             if let problem {
                 Text(verbatim: problem).font(ChatStyle.small).foregroundStyle(GroupTint.color(.error)).accessibilityLabel("Not done: \(problem)")
             }
@@ -222,8 +223,8 @@ private struct ChipAccountMenu: View {
     var body: some View {
         Menu {
             ForEach(chipAccountItems(accounts: accounts, card: card, line: line)) { item in
-                Toggle(item.value.map { "\(item.label) (\($0))" } ?? item.label, isOn: Binding(get: { item.checked }, set: { _ in if let choice = item.pick { pick(choice) } }))
-                    .disabled(!item.picks)
+                Toggle(item.value.map { "\(item.label) (\($0))" } ?? item.label, isOn: Binding(get: { item.checked }, set: { _ in if item.picks, let choice = item.pick { pick(choice) } }))
+                    .disabled(item.disabled)
             }
         } label: {
             Text("Change account")

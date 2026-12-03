@@ -65,7 +65,9 @@ struct ChipFlow: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let placed = arrange(in: proposal.width ?? .infinity, subviews)
-        return CGSize(width: placed.size.width, height: placed.size.height)
+        // Takes the whole width it was offered. Placed back in only its widest row, rounding can wrap one more chip than the height allowed for.
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? placed.size.width
+        return CGSize(width: width, height: placed.size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
