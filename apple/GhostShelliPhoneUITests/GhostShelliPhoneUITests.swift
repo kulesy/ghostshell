@@ -297,6 +297,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let card = app.descendants(matching: .any)["form-card"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 20), "The chat draws the form\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["form-skip"].firstMatch.exists, "The form offers Skip")
+        // The thread opens scrolled to its end, so the card's header sits above the screen. It is dragged down the margin, clear of the nav bar, for the shot.
+        let header = app.staticTexts["Form from Claude"].firstMatch
+        let top = app.navigationBars.firstMatch.frame.maxY + 8
+        for _ in 0..<8 where !header.exists || header.frame.minY < top {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.3)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.8)))
+        }
+        XCTAssertTrue(header.exists && header.frame.minY >= top, "The shot shows the card's header\n\(app.debugDescription)")
         sleep(1)
         shot("chat-form")
         let who = reveal(app, app.textFields["Who should be told when it ships?"].firstMatch)
