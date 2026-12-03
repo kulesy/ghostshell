@@ -180,13 +180,8 @@ struct SearchDialog: View {
 
     // The card fits its content, as the page's does, and scrolls only past `room`.
     private func results(_ sections: [SearchSection], room: CGFloat) -> some View {
-        ViewThatFits(in: .vertical) {
-            list(sections)
-            ScrollView { list(sections) }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollDismissesKeyboard(.interactively)
-        }
-        .frame(maxHeight: room)
+        HuggingScroll(maxHeight: room) { list(sections) }
+            .scrollDismissesKeyboard(.interactively)
     }
 
     private func list(_ sections: [SearchSection]) -> some View {
