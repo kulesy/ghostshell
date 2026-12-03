@@ -19,12 +19,11 @@ import { makePng } from './png.mjs';
 import { startFilesStub } from './files-fixtures.mjs';
 import { startChipStub } from './chip-fixtures.mjs';
 import { startGroupStub } from './group-fixtures.mjs';
-import { bannersFixture } from './banners-fixture.mjs';
 import { JOURNEYS, shotName, verbOf } from './journeys.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
 import { startSettingsStub } from './settings-fixtures.mjs';
 import { startSidebarStub } from './sidebar-fixtures.mjs';
-import { BANNER_STATES, bannerState } from './banner-fixtures.mjs';
+import { BANNER_STATES, bannerState, bannersFixture } from './banner-fixtures.mjs';
 import { CHROME_CLOSED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { startScratch } from './test-server.mjs';
 

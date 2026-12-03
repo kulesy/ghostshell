@@ -1621,7 +1621,7 @@ async function bannerStatesFlow(bundle, appearance) {
         const { pathname } = new URL(req.url, 'http://stub');
         if (pathname === '/login') return res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
         if (pathname === '/api/banners') return send(res, bannerState(name));
-        return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true } });
+        return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true, accounts: true } });
       });
     });
     const app = await appOn(stub, bundle, appearance, '6');

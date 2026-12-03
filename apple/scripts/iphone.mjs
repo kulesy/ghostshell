@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { acquire } from '../../lib/lock.mjs';
 import { checkNoHooks } from './build.mjs';
-import { bannersFixture } from './banners-fixture.mjs';
+import { bannersFixture } from './banner-fixtures.mjs';
 import { startChatStub } from './chat-fixtures.mjs';
 import { startFilesStub } from './files-fixtures.mjs';
 import { startChipStub } from './chip-fixtures.mjs';

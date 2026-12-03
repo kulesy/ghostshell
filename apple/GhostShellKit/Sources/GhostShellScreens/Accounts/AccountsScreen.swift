@@ -102,8 +102,8 @@ struct AccountRow: View {
                 HStack(alignment: .top, spacing: 8) { details; Spacer(minLength: 8); actions(waiting: waiting) }
                 VStack(alignment: .leading, spacing: 8) { details; actions(waiting: waiting) }
             }
-            if let out = account.out { Notice(text: outWords(out)) }
-            if !same.isEmpty { Notice(text: same) }
+            if let out = account.out { WarningNote(text: outWords(out)) }
+            if !same.isEmpty { WarningNote(text: same) }
             if waiting { Text(waitingWords(account)).ghostMuted().fixedSize(horizontal: false, vertical: true) }
             if let words = state.refused[account.id] ?? (account.stage == .failed && !account.problem.isEmpty ? account.problem : nil) { Notice(text: words) }
             if !plan.isEmpty, let at = account.plan?.at {

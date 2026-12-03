@@ -15,3 +15,19 @@ struct Notice: View {
 
     private func announce() { if !text.isEmpty { AccessibilityNotification.Announcement(text).post() } }
 }
+
+/// The page's warning `Alert` (public/ui/form-parts.js:8): a triangle and 13pt words in the warning text colour, not announced.
+struct WarningNote: View {
+    let text: String
+    var body: some View {
+        Label {
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle")
+        }
+        .font(.geist(13))
+        .foregroundStyle(Color.ghost.warningForeground)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
