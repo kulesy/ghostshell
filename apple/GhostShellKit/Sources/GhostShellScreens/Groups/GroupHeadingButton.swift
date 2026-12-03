@@ -11,9 +11,9 @@ struct GroupHeadingButton: View {
     var body: some View {
         if hasChat(heading, app, state) {
             let icon = Image(systemName: "bubble.left.and.text.bubble.right").font(.caption2).frame(width: 22, height: 20).phoneIconTouch().contentShape(Rectangle())
-                .onTapGesture { open(heading, in: app) }
+                .onTapGesture { openGroupChat(heading, in: app) }
                 .help("Open the \(heading.title) chat")
-                .accessibilityAction(named: "Open the \(heading.title) chat") { open(heading, in: app) }
+                .accessibilityAction(named: "Open the \(heading.title) chat") { openGroupChat(heading, in: app) }
             #if os(iOS)
             // A phone has no hover, so the icon needs a name and a role of its own, which a person or a test can find and press.
             icon.accessibilityLabel("Open the \(heading.title) chat").accessibilityAddTraits(.isButton)
@@ -32,7 +32,7 @@ struct GroupHeadingMenuItem: View {
 
     var body: some View {
         if hasChat(heading, app, state) {
-            Button(heading.kind == .group ? "Open group chat" : "Open section chat") { open(heading, in: app) }
+            Button(heading.kind == .group ? "Open group chat" : "Open section chat") { openGroupChat(heading, in: app) }
         }
     }
 }
@@ -43,6 +43,6 @@ struct GroupHeadingMenuItem: View {
     return heading.kind != .routineHeading
 }
 
-@MainActor private func open(_ heading: SidebarHeading, in app: AppModel) {
+@MainActor func openGroupChat(_ heading: SidebarHeading, in app: AppModel) {
     app.navigator.show { GroupScreen(id: heading.id).id(heading.id) }
 }

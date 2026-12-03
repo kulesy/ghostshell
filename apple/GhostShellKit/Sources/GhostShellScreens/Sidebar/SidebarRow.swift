@@ -12,6 +12,7 @@ struct RowFold {
 /// right, and a fold chevron when it has sessions nested under it. A nested row sits 19pt in, with a thin line back to its parent.
 struct SidebarSessionRow: View {
     @Environment(SidebarState.self) private var state
+    @Environment(AppModel.self) private var app
     @State private var hovered = false
     let row: SessionRow
     let title: String
@@ -19,6 +20,7 @@ struct SidebarSessionRow: View {
     var fold: RowFold?
     var nested = false
     var last = false
+    var startsUnder = false
     private let metrics = GhostMetrics.current
 
     var body: some View {
@@ -36,6 +38,16 @@ struct SidebarSessionRow: View {
                 .padding(.leading, 6)
                 Spacer(minLength: 4)
                 if let start = row.turnStart { TurnTimer(start: start) }
+                #if os(iOS)
+                if startsUnder, !state.editing {
+                    Button { app.navigator.show { NewSessionScreen(parent: row.id) } } label: {
+                        Image(systemName: "square.and.pencil").font(.system(size: 15)).foregroundStyle(Color.ghost.sidebarMuted)
+                            .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("New session under \(name)")
+                }
+                #endif
                 if let fold { FoldButton(fold: fold) }
                 StatusDot(dot: dot)
                 if metrics.touch || hovered || picked { RowMore(row: row, name: name) } else if !metrics.touch { Color.clear.frame(width: metrics.button.width, height: metrics.button.height) }
@@ -85,6 +97,7 @@ private struct NestLine: Shape {
 
 /// The row's ⋯ button. It holds the same items as the row's right-click or long press.
 private struct RowMore: View {
+    @Environment(SidebarState.self) private var state
     let row: SessionRow
     let name: String
 
@@ -95,8 +108,17 @@ private struct RowMore: View {
             Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted).frame(width: GhostMetrics.current.button.width, height: GhostMetrics.current.button.height).contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
-        .buttonStyle(.borderless)
+        .buttonStyle(MenuOpenStyle { state.menuRow = $0 ? row.id : (state.menuRow == row.id ? nil : state.menuRow) })
         .accessibilityLabel("Actions for \(name)")
+    }
+}
+
+/// A menu button stays pressed while its menu is up, which tells the list to draw the row as chosen.
+private struct MenuOpenStyle: ButtonStyle {
+    let open: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.onChange(of: configuration.isPressed) { _, now in open(now) }
     }
 }
 

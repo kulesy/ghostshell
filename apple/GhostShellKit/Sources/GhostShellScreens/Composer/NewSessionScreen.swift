@@ -2,15 +2,16 @@ import GhostShellKit
 import SwiftUI
 
 /// Starts a session in the home folder, in a group or outside one: the first message goes in the same box a chat has. The server makes the session and the chat opens on it.
-/// `group` is the group it starts in, and nil starts it in Home.
+/// `group` is the group it starts in, and nil starts it in Home. `parent` is a session it nests under, which also gives it the parent's folder.
 public struct NewSessionScreen: View {
     @Environment(AppModel.self) private var app
     private let group: String?
+    private let parent: String?
 
-    public init(group: String? = nil) { self.group = group }
+    public init(group: String? = nil, parent: String? = nil) { (self.group, self.parent) = (group, parent) }
 
     public var body: some View {
-        if let client = app.client { NewSessionBody(client: client, app: app, group: group) } else { Color.clear }
+        if let client = app.client { NewSessionBody(client: client, app: app, group: group, parent: parent) } else { Color.clear }
     }
 }
 
@@ -18,20 +19,29 @@ private struct NewSessionBody: View {
     let client: GhostShellClient
     let app: AppModel
     let group: String?
+    let parent: String?
     @State private var model: ComposerModel
     @State private var folders: [String] = []
 
-    init(client: GhostShellClient, app: AppModel, group: String?) {
+    /// The page names the top of the family a new session nests under, and starts in its folder.
+    private var parentRoot: SessionRow? {
+        guard let index = app.index, let row = parent.flatMap({ OrganiseRules.find(index, $0) }) else { return nil }
+        return row.parent.flatMap { OrganiseRules.find(index, $0) } ?? row
+    }
+
+    init(client: GhostShellClient, app: AppModel, group: String?, parent: String?) {
         self.client = client
         self.app = app
         self.group = group
-        _model = State(initialValue: ComposerModel.newSession(client: client, group: group, refreshIndex: { [app] in await app.refreshIndex() }) { app.navigator.openSession($0) })
+        self.parent = parent
+        _model = State(initialValue: ComposerModel.newSession(client: client, group: group, parent: parent, refreshIndex: { [app] in await app.refreshIndex() }) { app.navigator.openSession($0) })
     }
 
     private static let rem = GhostMetrics.current.rem
 
-    /// The group, or the pin, the session starts in, as the page's chip names it.
+    /// The parent, the group, or the pin, the session starts in, as the page's chip names it.
     private var startName: String? {
+        if model.parent != nil, let root = parentRoot { return root.title.isEmpty ? "Untitled" : root.title }
         guard let id = model.group else { return nil }
         return app.index?.groups.first { $0.id == id }?.name ?? (id == "pinned" ? "Pinned" : nil)
     }
@@ -41,7 +51,7 @@ private struct NewSessionBody: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
                 if let name = startName {
-                    StartGroupChip(name: name, pinning: model.group == "pinned") { model.group = nil }
+                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == "pinned", nested: model.parent != nil) { model.group = nil; model.parent = nil }
                 }
             }
             .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
@@ -63,10 +73,15 @@ private struct NewSessionBody: View {
         #endif
         .task {
             folders = (try? await client.folders()) ?? []
+            if model.folder.isEmpty, let cwd = parentRoot?.cwd, !cwd.isEmpty { model.folder = cwd }
             if model.folder.isEmpty, let first = folders.first { model.folder = first }
         }
         // The screen is reused when it is shown again, so the state above keeps the folder and picks, and the group follows the new request.
         .onChange(of: group) { model.group = group }
+        .onChange(of: parent) {
+            model.parent = parent
+            if let cwd = parentRoot?.cwd, !cwd.isEmpty { model.folder = cwd }
+        }
         .task(id: model.folder) {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
@@ -85,6 +100,8 @@ private struct NewSessionBody: View {
 private struct StartGroupChip: View {
     let name: String
     let pinning: Bool
+    /// The chip names the parent the session nests under, not a group.
+    var nested = false
     let clear: () -> Void
 
     private static let rem = GhostMetrics.current.rem
@@ -93,7 +110,7 @@ private struct StartGroupChip: View {
 
     var body: some View {
         HStack(spacing: 0.375 * Self.rem) {
-            PageIcon(pinning ? .pin : .folder, size: 0.75 * Self.rem).foregroundStyle(Color.ghost.mutedForeground)
+            PageIcon(nested ? .indentIncrease : pinning ? .pin : .folder, size: 0.75 * Self.rem).foregroundStyle(Color.ghost.mutedForeground)
             Text(verbatim: name).foregroundStyle(Color.ghost.foreground).lineLimit(1).truncationMode(.tail)
             Button(action: clear) {
                 PageIcon(.x, size: 0.75 * Self.rem).foregroundStyle(Color.ghost.mutedForeground)
@@ -104,7 +121,7 @@ private struct StartGroupChip: View {
             // The page's coarse-pointer button is 2rem square with a negative block margin, so it takes 2rem by 1.25rem of the chip. The touch hit area is the 44pt minimum, which spills past that box.
             .frame(width: Self.slot, height: GhostMetrics.current.touch ? 1.25 * Self.rem : Self.slot)
             .accessibilityLabel(pinning ? "Start without pinning" : "Start outside \(name)")
-            .help(pinning ? "Start without pinning" : "Start outside the group")
+            .help(pinning ? "Start without pinning" : nested ? "Start outside the parent" : "Start outside the group")
         }
         .font(.geist(0.75 * Self.rem))
         .padding(.leading, 0.5 * Self.rem).padding(.trailing, 0.25 * Self.rem)

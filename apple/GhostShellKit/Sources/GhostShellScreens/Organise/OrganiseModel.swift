@@ -34,7 +34,28 @@ final class OrganiseModel {
         var inline: Bool { target != .sheet }
     }
 
-    var problem: String?
+    /// The line at the foot of the sidebar saying what just happened, or why it did not. The page calls it a toast.
+    struct Note: Identifiable {
+        let id = UUID()
+        var text: String
+        var problem = false
+        var undo: (@MainActor () -> Void)?
+    }
+
+    /// The new parent form the selection turns into, with the title it starts with and the places the picked sessions are in.
+    struct Making: Equatable {
+        var ids: [String]
+        var title: String
+        var places: [ParentPlaceOption]
+    }
+
+    var note: Note?
+    var making: Making?
+    /// What a drag in progress carries: sessions or a group's heading. A drag that ends away from every target leaves it set until the next one or the strip's wait is over.
+    var carrying: [String] = []
+    var carryingGroup: String?
+    var dragStamp = UUID()
+    private var noteTask: Task<Void, Never>?
     var asking: Question?
     var naming: Naming?
     var namingProblem: String?
@@ -56,6 +77,23 @@ final class OrganiseModel {
 
     func loadAccounts() async { await app?.loadAccounts() }
 
+    // MARK: Notes
+
+    /// Shows `text`, replacing any note on screen. A note with an Undo lasts longer, as on the page, so the person can reach it.
+    func say(_ text: String, problem: Bool = false, undo: (@MainActor () -> Void)? = nil) {
+        let fresh = Note(text: text, problem: problem, undo: undo)
+        note = fresh
+        noteTask?.cancel()
+        noteTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(undo == nil ? 6 : 10))
+            if !Task.isCancelled, self?.note?.id == fresh.id { self?.note = nil }
+        }
+    }
+
+    func dismissNote() { noteTask?.cancel(); note = nil }
+
+    private func titled(_ row: SessionRow) -> String { row.title.isEmpty ? "Untitled" : row.title }
+
     // MARK: Sending
 
     /// Runs `work`, reads the index again, and returns the server's words when it failed.
@@ -69,9 +107,13 @@ final class OrganiseModel {
     }
 
     /// `endsEditing` leaves a phone's edit mode once a bulk write has gone through, and keeps it on a failure so the choice can be retried.
-    private func run(endsEditing: Bool = false, _ work: @escaping @MainActor (GhostShellClient) async throws -> Void) {
+    /// `said` is the note once the write has gone through.
+    private func run(endsEditing: Bool = false, said: String? = nil, _ work: @escaping @MainActor (GhostShellClient) async throws -> Void) {
         Task {
-            if let failure = await attempt(work) { problem = failure } else if endsEditing, state?.editing == true { clearSelection() }
+            if let failure = await attempt(work) { say(failure, problem: true) } else {
+                if let said { say(said) }
+                if endsEditing, state?.editing == true { clearSelection() }
+            }
         }
     }
 
@@ -109,28 +151,34 @@ final class OrganiseModel {
         }
     }
 
-    func pin(_ row: SessionRow) { endSelection(unless: row.id); run { try await $0.pinSession(row.id) } }
+    func pin(_ row: SessionRow) { endSelection(unless: row.id); run(said: OrganiseRules.pinnedOneNote(titled(row))) { try await $0.pinSession(row.id) } }
 
     /// Moves a session into a section: Pinned, a group, or a loose list. A drop that leaves it where it is sends nothing.
     func place(_ row: SessionRow, section: String) {
         endSelection(unless: row.id)
         if OrganiseRules.staysPut(index, row, section: section) { return }
-        if section == "pinned" { return run { try await $0.pinSession(row.id) } }
+        if section == "pinned" { return run(said: OrganiseRules.pinnedOneNote(titled(row))) { try await $0.pinSession(row.id) } }
         let group = index.groups.contains { $0.id == section } ? section : nil
-        run { try await $0.moveSession(row.id, group: group) }
+        run(said: OrganiseRules.movedOneNote(titled(row), to: OrganiseRules.placeName(index, [row], section: section))) { try await $0.moveSession(row.id, group: group) }
     }
 
     func nest(_ row: SessionRow, under parent: String?) {
         endSelection(unless: row.id)
-        guard let parent else { return run { try await $0.nestSession(row.id, parent: nil) } }
+        guard let parent else {
+            let from = OrganiseRules.find(index, row.parent).map(titled) ?? "its parent"
+            return run(said: OrganiseRules.unnestedOneNote(titled(row), from: from)) { try await $0.nestSession(row.id, parent: nil) }
+        }
         guard let root = OrganiseRules.root(index, parent) else { return }
         if OrganiseRules.nestsNothing(index, row, under: parent) { return }
         state?.setUnfolded(root.id, true)
-        run { try await $0.nestSession(row.id, parent: root.id) }
+        run(said: OrganiseRules.nestedOneNote(titled(row), under: titled(root))) { try await $0.nestSession(row.id, parent: root.id) }
     }
 
     /// Pins a session to an account, or with nil clears the pin. The server refuses an account that is signed out.
     func pinAccount(_ row: SessionRow, to account: String?) { endSelection(unless: row.id); run { try await $0.pinAccount(id: row.id, account: account) } }
+
+    /// The page's pin menu on a group or project: a choice, or the account a pin spills to when it is out of usage.
+    func pinAccount(_ kind: PinKind, id: String, to account: String?, overflow: String?? = nil) { run { try await $0.pinAccount(kind, id: id, account: account, overflow: overflow) } }
 
     func stop(_ row: SessionRow) { endSelection(unless: row.id); run { try await $0.stopSession(row.id) } }
 
@@ -147,28 +195,31 @@ final class OrganiseModel {
         ask("Stop and archive \u{201C}\(row.title)\u{201D}?", OrganiseRules.stopQuestion(subs: subs, itself: itself), action: "Stop and archive") { [self] in archiveOne(row, stop: true) }
     }
 
-    /// Without `stop` the server refuses with a 409 when a chat is running, which turns into the question.
+    /// Without `stop` the server refuses with a 409, which turns into the question.
     private func archiveOne(_ row: SessionRow, stop: Bool) {
         Task {
             do {
-                try await archiveAndLand(row, stop: stop)
+                let reply = try await archiveAndLand(row, stop: stop)
+                say("\(reply.stopped ? "Stopped and archived" : "Archived") \u{201C}\(titled(row))\u{201D}\(OrganiseRules.withSubs(reply.subs)).", undo: { [self] in unarchive([row.id], name: titled(row)) })
                 return
             } catch GhostShellError.running(let itself, let subs, _) {
                 confirmStop(row, subs: subs, itself: itself)
             } catch {
-                problem = error.localizedDescription
+                say(error.localizedDescription, problem: true)
             }
             await app?.refreshIndex()
         }
     }
 
     /// Archives `row` and, when it was the open chat, opens the next session. The chat header calls this and asks about a running chat itself.
-    func archiveAndLand(_ row: SessionRow, stop: Bool) async throws {
+    @discardableResult
+    func archiveAndLand(_ row: SessionRow, stop: Bool) async throws -> ArchiveReply {
         guard let client = app?.client else { throw GhostShellError.signedOut }
         let lands = landing(after: [row])
-        try await client.archiveSession(row.id, stop: stop)
+        let reply = try await client.archiveSession(row.id, stop: stop)
         await app?.refreshIndex()
         land(lands)
+        return reply
     }
 
     /// The rows the list draws now, section by section: a folded family, a closed routine and a collapsed section hide theirs.
@@ -200,6 +251,28 @@ final class OrganiseModel {
     private func land(_ landing: (open: String, next: String?)?) {
         guard let landing, let navigator = app?.navigator, navigator.selectedSessionID == landing.open, OrganiseRules.find(index, landing.open) == nil else { return }
         if let next = landing.next, OrganiseRules.find(index, next) != nil { navigator.openSession(next) } else { navigator.clear() }
+    }
+
+    /// Takes an archive back, one session at a time as the page does. A session that did not come back keeps the Undo on its note to try again.
+    private func unarchive(_ ids: [String], name: String? = nil) {
+        Task {
+            guard let client = app?.client else { return }
+            var restored: [String] = [], failed: [String] = []
+            var subs = 0
+            var reason = ""
+            for id in ids {
+                do { subs += try await client.archiveSession(id, archived: false).subs; restored.append(id) } catch {
+                    failed.append(id)
+                    if reason.isEmpty { reason = error.localizedDescription }
+                }
+            }
+            await app?.refreshIndex()
+            if failed.isEmpty {
+                say(ids.count == 1 && name != nil ? "Unarchived \u{201C}\(name!)\u{201D}\(OrganiseRules.withSubs(subs))." : OrganiseRules.unarchiveNote(restored: restored.count, total: ids.count, subs: subs))
+            } else {
+                say(ids.count == 1 ? reason : OrganiseRules.unarchiveNote(restored: restored.count, total: ids.count, subs: subs, reason: reason), problem: true, undo: { [self] in unarchive(failed, name: name) })
+            }
+        }
     }
 
     // MARK: Several sessions
@@ -237,16 +310,86 @@ final class OrganiseModel {
     func moveMany(_ ids: [String], section: String) {
         let to = OrganiseRules.target(index, section: section)
         if OrganiseRules.changesNothing(index, ids, to) { return }
-        run(endsEditing: true) { try await $0.placeSessions(ids, to: to) }
+        let place = OrganiseRules.placeName(index, OrganiseRules.carried(index, ids), section: section)
+        placeMany(ids, to) { section == "pinned" ? OrganiseRules.pinnedNote($0) : OrganiseRules.movedNote($0, to: place) }
     }
 
     func nestMany(_ ids: [String], under parent: String?) {
-        guard let parent else { return run(endsEditing: true) { try await $0.placeSessions(ids, to: .parent(nil)) } }
-        guard let root = OrganiseRules.root(index, parent) else { problem = "Not nested: that session is no longer in the list."; return }
-        if let refusal = OrganiseRules.refuseNest(index, ids, under: parent) { problem = refusal; return }
+        guard let parent else { return placeMany(ids, .parent(nil), OrganiseRules.unnestedNote) }
+        guard let root = OrganiseRules.root(index, parent) else { say("Not nested: that session is no longer in the list.", problem: true); return }
+        if let refusal = OrganiseRules.refuseNest(index, ids, under: parent) { say(refusal, problem: true); return }
         if OrganiseRules.changesNothing(index, ids, .parent(root.id)) { return }
         state?.setUnfolded(root.id, true)
-        run(endsEditing: true) { try await $0.placeSessions(ids, to: .parent(root.id)) }
+        placeMany(ids, .parent(root.id)) { OrganiseRules.nestedNote($0, under: titled(root)) }
+    }
+
+    /// One write for several sessions, with one Undo on the note.
+    private func placeMany(_ ids: [String], _ to: ManyTarget, _ note: @escaping (Int) -> String) {
+        Task {
+            var reply: ManyReply?
+            if let failure = await attempt({ reply = try await $0.placeSessions(ids, to: to) }) { return say(failure, problem: true) }
+            if state?.editing == true { clearSelection() }
+            guard let reply, reply.count > 0 else { return }
+            say(note(reply.count), undo: reply.undo.map { token in { [self] in undoPlace(token, count: reply.count) } })
+        }
+    }
+
+    /// The server spends the token before it restores, so a failed Undo has nothing to retry and shows no button.
+    private func undoPlace(_ token: String, count: Int) {
+        Task {
+            var failure: String?
+            do { _ = try await app?.client?.undoPlace(token) } catch { failure = error.localizedDescription }
+            await app?.refreshIndex()
+            if let failure { say("Not undone: \(failure)", problem: true) } else { say(OrganiseRules.manyUndoNote(count)) }
+        }
+    }
+
+    // MARK: New parent
+
+    /// Opens the form that names a new parent for the picked sessions, where the selection bar was.
+    func startParent(_ ids: [String]) {
+        let rows = ids.compactMap { OrganiseRules.find(index, $0) }
+        guard rows.count > 1 else { return }
+        making = Making(ids: rows.map(\.id), title: OrganiseRules.parentTitle(rows.map(titled)), places: OrganiseRules.parentPlaces(index, rows.map(\.id)))
+    }
+
+    func cancelParent() { making = nil }
+
+    /// A new parent takes two sessions or more, and only a server that has them.
+    func makesParent(_ ids: [String]) -> Bool { ids.count > 1 && features.newParent }
+
+    /// Makes the parent. A refusal says why and keeps the form and the selection, so the choice can be tried again.
+    func makeParent(title: String, place: ParentPlace?) async -> Bool {
+        guard let making else { return false }
+        var made: MadeParent?
+        let name = OrganiseRules.clean(title)
+        if let failure = await attempt({ made = try await $0.newParent(ids: making.ids, title: name, place: place) }) {
+            say(failure, problem: true)
+            return false
+        }
+        guard let made else { return false }
+        self.making = nil
+        clearSelection()
+        state?.setUnfolded(made.id, true)
+        say(OrganiseRules.parentNote(made.title, count: making.ids.count), undo: { [self] in undoParent(made) })
+        return true
+    }
+
+    /// A failed Undo keeps its button only when the server could not do it, and not when it refused, as after the ten minutes.
+    private func undoParent(_ made: MadeParent) {
+        Task {
+            var back: TakenBackParent?
+            var failure: Error?
+            do { back = try await app?.client?.undoParent(made.id) } catch { failure = error }
+            await app?.refreshIndex()
+            if let failure {
+                var refused = false
+                if case .refused(let status, _, _, _)? = failure as? GhostShellError { refused = status < 500 }
+                say("Not undone: \(failure.localizedDescription)", problem: true, undo: refused ? nil : { [self] in undoParent(made) })
+            } else if let back {
+                say(OrganiseRules.parentUndoNote(made.title, removed: back.removed, stopped: back.stopped))
+            }
+        }
     }
 
     /// Archives the topmost chosen sessions, which take the ones below them along. Several with a chat running are asked about once.
@@ -269,7 +412,7 @@ final class OrganiseModel {
 
     private struct Tally {
         var total: Int
-        var done = 0, stopped = 0, subs = 0
+        var done: [String] = [], stopped = 0, subs = 0
         var refused: [String] = []
     }
 
@@ -286,7 +429,7 @@ final class OrganiseModel {
                 do {
                     let reply = try await client.archiveSession(row.id, stop: stop)
                     archived.append(row)
-                    tally.done += 1
+                    tally.done.append(row.id)
                     tally.stopped += reply.stoppedCount
                     tally.subs += reply.subs
                 } catch GhostShellError.running(let isRunning, let subs, _) {
@@ -300,12 +443,18 @@ final class OrganiseModel {
             await app?.refreshIndex()
             if !archived.isEmpty { land(lands) }
             let settled = tally.total - busy.count
-            let note = tally.done < settled
-                ? OrganiseRules.archiveNote(archived: tally.done, total: settled, stopped: tally.stopped, subs: tally.subs, reason: tally.refused.first ?? "") : nil
-            guard !busy.isEmpty else { if let note { problem = note }; return }
+            // The note carries one Undo for the sessions that went. A failure comes first when some were refused.
+            let note = settled > 0 ? OrganiseRules.archiveNote(archived: tally.done.count, total: settled, stopped: tally.stopped, subs: tally.subs, reason: tally.refused.first ?? "") : nil
+            let partial = tally.done.count < settled
+            let sayNote: @MainActor () -> Void = { [self] in
+                guard let note else { return }
+                let gone = tally.done
+                say(note, problem: partial, undo: gone.isEmpty ? nil : { [self] in unarchive(gone) })
+            }
+            guard !busy.isEmpty else { sayNote(); return }
             // The question comes first. The note follows once it is answered.
             let carried = tally
-            ask("Stop and archive \(OrganiseRules.sessions(busy.count))?", OrganiseRules.batchStopDetail(running: itself, subs: below), action: "Stop and archive", cancel: { [self] in if let note { problem = note } }) { [self] in
+            ask("Stop and archive \(OrganiseRules.sessions(busy.count))?", OrganiseRules.batchStopDetail(running: itself, subs: below), action: "Stop and archive", cancel: sayNote) { [self] in
                 archiveBatch(busy, stop: true, tally: carried)
             }
         }
@@ -321,21 +470,44 @@ final class OrganiseModel {
         }
     }
 
+    /// The page's "New group here": the project comes on show, and the field opens at the top of its list.
+    func newGroup(in project: SessionProject) {
+        state?.project = project.id
+        newGroup()
+    }
+
     func rename(_ group: SessionGroup) {
         askName("Rename group", prompt: "Name", text: group.name, limit: OrganiseRules.nameMax, target: .group(group.id)) { [self] text in
             await attempt { try await $0.renameGroup(group.id, name: text) }
         }
     }
 
-    func move(_ group: SessionGroup, toProject project: String?) { run { try await $0.moveGroup(group.id, project: project) } }
+    func move(_ group: SessionGroup, toProject project: String?) {
+        let to = index.projects.first { $0.id == project }?.name ?? "Home"
+        run(said: OrganiseRules.movedGroupNote(group.name, to: to)) { try await $0.moveGroup(group.id, project: project) }
+    }
 
-    func order(_ group: SessionGroup, _ side: OrderSide, beside: String) { run { try await $0.orderGroup(group.id, side, beside: beside) } }
+    /// A step up or down from the menu, noted as the page does.
+    func order(_ group: SessionGroup, _ side: OrderSide, beside: String) {
+        run(said: OrganiseRules.orderedNote(group.name, up: side == .before)) { try await $0.orderGroup(group.id, side, beside: beside) }
+    }
+
+    /// A drop on another group's heading, which says where the group went.
+    func order(_ group: SessionGroup, dropOn other: SessionGroup, _ side: OrderSide) {
+        run(said: OrganiseRules.orderedBesideNote(group.name, beside: other.name, side: side)) { try await $0.orderGroup(group.id, side, beside: other.id) }
+    }
+
+    func order(_ project: SessionProject, _ side: OrderSide, beside: String) {
+        run(said: OrganiseRules.orderedNote(project.name, up: side == .before)) { try await $0.orderProject(project.id, side, beside: beside) }
+    }
 
     func delete(_ group: SessionGroup) {
         ask("Delete \u{201C}\(group.name)\u{201D}?", OrganiseRules.deleteDetail(group), action: "Delete group") { [self] in
             Task {
-                let failure = await attempt { _ = try await $0.removeGroup(group.id) }
-                if let failure { return problem = failure }
+                var removed: RemovedGroup?
+                let failure = await attempt { removed = try await $0.removeGroup(group.id) }
+                if let failure { return say(failure, problem: true) }
+                say("Deleted \u{201C}\(group.name)\u{201D}\(removed?.stopped == true ? " and stopped its chat" : "").")
                 if let chat = group.session?.id, app?.navigator.selectedSessionID == chat { app?.navigator.clear() }
             }
         }

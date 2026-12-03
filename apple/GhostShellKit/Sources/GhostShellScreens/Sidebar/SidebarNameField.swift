@@ -19,6 +19,29 @@ struct SidebarNameField: View {
         _text = State(initialValue: naming.text)
     }
 
+    // The page's phone field is as tall as a row, with a 2px ring (its border and an inset ring) and rounded corners.
+    private var box: RoundedRectangle {
+        #if os(iOS)
+        RoundedRectangle(cornerRadius: 6)
+        #else
+        RoundedRectangle(cornerRadius: GhostRadius.md)
+        #endif
+    }
+    private var ringWidth: CGFloat {
+        #if os(iOS)
+        2
+        #else
+        1
+        #endif
+    }
+    private var boxHeight: CGFloat {
+        #if os(iOS)
+        metrics.target
+        #else
+        metrics.input
+        #endif
+    }
+
     /// Runs a turn after Return or the focus loss, so the row is not removed from the list while the keyboard is still resigning.
     private func commit() {
         Task { @MainActor in organise.submitName(text) }
@@ -39,9 +62,9 @@ struct SidebarNameField: View {
                     if now { hadFocus = true } else if hadFocus { commit() }
                 }
                 .padding(.horizontal, 8)
-                .frame(minHeight: metrics.input)
-                .background(Color.ghost.background, in: RoundedRectangle(cornerRadius: GhostRadius.md))
-                .overlay(RoundedRectangle(cornerRadius: GhostRadius.md).strokeBorder(Color.ghost.ring, lineWidth: 1))
+                .frame(minHeight: boxHeight)
+                .background(Color.ghost.background, in: box)
+                .overlay(box.strokeBorder(Color.ghost.ring, lineWidth: ringWidth))
                 .accessibilityLabel(naming.prompt)
             if let problem = organise.namingProblem {
                 Text(problem).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.destructive)

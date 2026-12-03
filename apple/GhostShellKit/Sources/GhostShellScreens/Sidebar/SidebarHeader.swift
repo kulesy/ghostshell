@@ -57,6 +57,9 @@ struct SidebarHeader: View {
             }
         }
         .background(Color.ghost.sidebar)
+        #if os(iOS)
+        .overlay(alignment: .top) { MoveStrip() }
+        #endif
     }
 }
 
@@ -68,22 +71,39 @@ struct SidebarTopBar: View {
     @Binding var searching: Bool
     private let k = GhostMetrics.current.rem / 16
 
+    private func projectsIcon(_ others: ViewLamp?) -> some View {
+        PageIcon(.panelLeft).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+            .overlay(alignment: .topTrailing) {
+                if let others { Circle().fill(others.color).frame(width: 8, height: 8).padding(9) }
+            }
+    }
+
+    /// A phone opens the projects panel, a left sheet. The Mac keeps a menu.
+    @ViewBuilder private func projectsButton(_ others: ViewLamp?) -> some View {
+        let value = others.map { $0 == .waiting ? "Another view needs you" : "Another view is working" } ?? ""
+        #if os(iOS)
+        Button { state.projectsOpen = true } label: { projectsIcon(others) }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Projects")
+            .accessibilityValue(value)
+        #else
+        Menu {
+            ViewMenuContent()
+        } label: {
+            projectsIcon(others)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Projects")
+        .accessibilityValue(value)
+        #endif
+    }
+
     var body: some View {
         let index = model.index ?? SessionIndex()
         let others = SidebarOutline.othersLamp(shown: SidebarOutline.view(state.project, in: index), in: index)
         HStack(spacing: 0) {
-            Menu {
-                ViewMenuContent()
-            } label: {
-                PageIcon(.panelLeft).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
-                    .overlay(alignment: .topTrailing) {
-                        if let others { Circle().fill(others.color).frame(width: 8, height: 8).padding(9) }
-                    }
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .accessibilityLabel("Projects")
-            .accessibilityValue(others.map { $0 == .waiting ? "Another view needs you" : "Another view is working" } ?? "")
+            projectsButton(others)
             HStack(spacing: 8) {
                 ShellMark().frame(width: 24 * k, height: 24 * k).foregroundStyle(Color.ghost.sidebarForeground)
                 // The page's .brand h1: 32pt tall, two lines of regular caps on an 18.4pt pitch.

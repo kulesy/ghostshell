@@ -32,6 +32,8 @@ final class ComposerModel {
     @ObservationIgnored private let started: (String) -> Void
     /// The group a new session starts in, or nil for Home. The New Session screen updates it when it is shown again for another one.
     var group: String?
+    /// The session a new session is nested under, set from the row's New session under button.
+    var parent: String?
     /// Reads the session list again after a write, so the sidebar does not wait for the next poll.
     @ObservationIgnored private let refreshIndex: @MainActor () async -> Void
 
@@ -53,10 +55,11 @@ final class ComposerModel {
     private var dismissed: String?
     private var chosen: (query: String?, at: Int) = (nil, 0)
 
-    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void) {
+    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void) {
         self.client = client
         self.chat = chat
         self.group = group
+        self.parent = parent
         self.refreshIndex = refreshIndex
         self.started = started
         text = ComposerStore.shared.text(for: chat?.sessionID ?? DraftTexts.new)
@@ -67,9 +70,9 @@ final class ComposerModel {
         chat.store(ComposerModel.self) { ComposerModel(client: chat.client, chat: chat, refreshIndex: refreshIndex, started: { _ in }) }
     }
 
-    /// The composer of the New Session screen. `started` hears the id of the session the server made, and `group` is where it starts.
-    static func newSession(client: GhostShellClient, group: String?, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void) -> ComposerModel {
-        ComposerModel(client: client, chat: nil, group: group, refreshIndex: refreshIndex, started: started)
+    /// The composer of the New Session screen. `started` hears the id of the session the server made, `group` is where it starts and `parent` the session it nests under.
+    static func newSession(client: GhostShellClient, group: String?, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void) -> ComposerModel {
+        ComposerModel(client: client, chat: nil, group: group, parent: parent, refreshIndex: refreshIndex, started: started)
     }
 
     var draftID: String { chat?.sessionID ?? DraftTexts.new }
@@ -212,7 +215,7 @@ final class ComposerModel {
                                         model: fresh.touched.contains("model") ? fresh.model : nil,
                                         effort: fresh.touched.contains("effort") ? fresh.effort : nil,
                                         fast: fresh.touched.contains("fast") ? fresh.fast : nil, group: group,
-                                        account: fresh.touched.contains("account") ? fresh.account : nil)
+                                        account: fresh.touched.contains("account") ? fresh.account : nil, parent: parent)
         do {
             let id = try await client.startSession(request)
             await refreshIndex()

@@ -88,5 +88,10 @@
   {"iphone": "organise-0-empty-list", "page": "list-empty"},
   {"iphone": "organise-0-empty-project", "page": "list-empty-project"},
   {"iphone": "organise-0-problem-line", "page": "list-problem"},
-  {"iphone": "new-session-3-group", "page": "new-session-3-group"}
+  {"iphone": "new-session-3-group", "page": "new-session-3-group"},
+  {"iphone": "organise-projects-sheet", "page": "organise-projects-menu", "note": "The page's sheet is the pair, and the phone's has the same rows"},
+  {"iphone": "organise-project-menu", "page": "organise-project-menu"},
+  {"iphone": "organise-groups-heading-more-menu", "page": "organise-group-menu"},
+  {"iphone": "organise-toast-undo", "page": "organise-toast-undo"},
+  {"iphone": "organise-parent-form", "page": "organise-parent-form"}
 ]

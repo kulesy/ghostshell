@@ -1223,9 +1223,21 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("routine-projects-1-home")
 
         app.buttons["Projects"].tap()
-        let website = app.buttons["Website (2)"]
-        XCTAssertTrue(website.waitForExistence(timeout: 5), "The Website project counts its group session and its routine once\n\(app.debugDescription)")
+        let website = app.buttons["Website"]
+        XCTAssertTrue(website.waitForExistence(timeout: 5), "The projects sheet lists Website\n\(app.debugDescription)")
+        XCTAssertEqual(website.value as? String, "2 sessions", "The Website project counts its group session and its routine once\n\(app.debugDescription)")
+        assertTouchable(website, "Website")
+        assertTouchable(app.buttons["Actions for Website"], "Actions for Website")
+        shot("organise-projects-sheet")
+        app.buttons["Actions for Website"].tap()
+        for item in ["New group here", "Rename", "Delete project"] {
+            XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The project menu has \(item)\n\(app.debugDescription)")
+        }
+        shot("organise-project-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(website.waitForExistence(timeout: 5), "A tap off the menu leaves the sheet open")
         website.tap()
+        XCTAssertTrue(website.waitForNonExistence(timeout: 5), "A pick closes the sheet\n\(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Site deploy"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.staticTexts["Nightly check"].exists, "Home's routine is not in the project")
         // The footer also has a Routines link, so the heading is the highest element with that name.
@@ -1382,7 +1394,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         assertTouchable(app.buttons["New"], "New")
 
         // Rename.
-        menu(app, "Plan the release notes", "Rename\u{2026}")
+        menu(app, "Plan the release notes", "Rename")
         name(app, as: "Release plan", prompt: "Title", shot: "organise-inline-rename")
         XCTAssertTrue(rowStarting(app, "Release plan").waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(rowStarting(app, "Plan the release notes").exists)
@@ -1429,7 +1441,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // Rename, from the long-press menu.
         heading(app, "Heading one").press(forDuration: 1.0)
-        let rename = app.buttons["Rename\u{2026}"].firstMatch
+        let rename = app.buttons["Rename"].firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 5), "A heading's long press opens its menu\n\(app.debugDescription)")
         shot("organise-groups-2-heading-menu")
         rename.tap()
@@ -1449,9 +1461,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // Delete, with the question.
         uno.press(forDuration: 1.0)
-        let remove = app.buttons["Delete group\u{2026}"].firstMatch
+        let remove = app.buttons["Delete group"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
         remove.tap()
+        XCTAssertTrue(remove.waitForNonExistence(timeout: 5), "The menu closes before the question opens")
         let confirm = app.buttons["Delete group"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
         shot("organise-groups-4-delete-question")
@@ -1460,13 +1473,69 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(heading(app, "Heading two").exists)
     }
 
+    func testAGroupHeadingHasItsNameNewSessionMoreAndChevron() throws {
+        let app = organiseApp()
+        newGroup(app)
+        name(app, as: "Heading three")
+        XCTAssertTrue(heading(app, "Heading three").waitForExistence(timeout: 10), app.debugDescription)
+        newGroup(app)
+        name(app, as: "Heading four")
+        let start = app.buttons["New session in Heading three"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 10), "A group heading has New session in the group\n\(app.debugDescription)")
+        for button in ["Open the Heading three chat", "New session in Heading three", "Actions for Heading three", "Fold Heading three"] {
+            assertTouchable(app.buttons.matching(NSPredicate(format: "label ==[c] %@", button)).firstMatch, button)
+        }
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Open the Heading three chat")).count, 1, "The heading has one chat button")
+        shot("organise-groups-heading-buttons")
+        app.buttons["Actions for Heading three"].firstMatch.tap()
+        for item in ["Rename", "New session", "Move down", "Delete group"] {
+            XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The group's more menu has \(item)\n\(app.debugDescription)")
+        }
+        shot("organise-groups-heading-more-menu")
+        app.buttons["New session"].firstMatch.tap()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 10) || app.buttons["Start"].firstMatch.exists || app.staticTexts["New session"].firstMatch.exists, "The menu opens the new session screen\n\(app.debugDescription)")
+        back(app)
+        start.tap()
+        XCTAssertTrue(app.staticTexts["Heading three"].firstMatch.waitForExistence(timeout: 10), "New session in a group names the group\n\(app.debugDescription)")
+    }
+
+    func testAnArchiveSaysSoWithAnUndoThatPutsTheSessionBack() throws {
+        let app = organiseApp()
+        menu(app, "Investigate slow startup", "Archive")
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "An archive offers Undo\n\(app.debugDescription)")
+        XCTAssertEqual(app.alerts.count, 0, "The note is a toast, not an alert")
+        shot("organise-toast-undo")
+        undo.tap()
+        XCTAssertTrue(rowStarting(app, "Investigate slow startup").waitForExistence(timeout: 10), "Undo puts the session back\n\(app.debugDescription)")
+    }
+
+    func testANewParentFromASelectionAndANewSessionUnderAFamily() throws {
+        let app = organiseApp()
+        menu(app, "Write the migration guide", "Select")
+        reveal(app, rowStarting(app, "Check the nightly build")).tap()
+        XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Actions"].tap()
+        let item = app.buttons["New parent session"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "A selection of several offers New parent session\n\(app.debugDescription)")
+        item.tap()
+        let field = app.textFields.matching(NSPredicate(format: "label CONTAINS[c] 'parent'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "The parent form has a title field\n\(app.debugDescription)")
+        shot("organise-parent-form")
+        field.typeText("Release work\n")
+        XCTAssertTrue(rowStarting(app, "Release work").waitForExistence(timeout: 10), "The new parent has a row\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 10), "The new parent offers Undo\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["New session under Release work"].firstMatch.waitForExistence(timeout: 10), "A family row can start a session under it\n\(app.debugDescription)")
+        shot("organise-family-new-session")
+    }
+
     func testTheRowMoreMenuRenamesInline() throws {
         let app = organiseApp()
         // Edit mode archives the nightly build row earlier in the same run, and a pinned row stays on screen.
         let more = reveal(app, app.buttons["Actions for Add dark mode to the chart"])
         assertTouchable(more, "Actions for Add dark mode to the chart")
         more.tap()
-        let rename = app.buttons["Rename\u{2026}"].firstMatch
+        let rename = app.buttons["Rename"].firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 5), "The row's menu has the long press's items\n\(app.debugDescription)")
         shot("organise-row-more-menu")
         rename.tap()

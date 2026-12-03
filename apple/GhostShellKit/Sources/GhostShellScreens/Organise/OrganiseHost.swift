@@ -7,7 +7,7 @@ private struct AccountPoll: Hashable {
     var pins: Bool
 }
 
-/// Gives the sidebar its organising state and shows what that state asks: a failure, a question, or a name to type.
+/// Gives the sidebar its organising state and shows what that state asks: a note, a question, or a name to type.
 struct OrganiseHost: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(SidebarState.self) private var state
@@ -24,11 +24,10 @@ struct OrganiseHost: ViewModifier {
                     try? await Task.sleep(for: .seconds(10))
                 }
             }
-            .alert("That did not work", isPresented: Binding(get: { organise.problem != nil }, set: { if !$0 { organise.problem = nil } })) {
-                Button("OK") {}
-            } message: {
-                Text(organise.problem ?? "")
+            .overlay(alignment: .bottom) {
+                if let note = organise.note { OrganiseToast(note: note) { organise.dismissNote() }.id(note.id) }
             }
+            .animation(.easeOut(duration: 0.2), value: organise.note?.id)
             .alert(organise.asking?.title ?? "", isPresented: Binding(get: { organise.asking != nil }, set: { if !$0 { organise.asking = nil } }), presenting: organise.asking) { ask in
                 Button("Cancel", role: .cancel) { ask.cancel?() }
                 Button(ask.action, role: .destructive) { ask.run() }
