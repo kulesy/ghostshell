@@ -57,7 +57,7 @@ struct ChatNotices: View {
     // MARK: Held messages
 
     private func holds(_ held: (groups: [HoldGroup], hidden: Int), _ ended: (groups: [HoldGroup], hidden: Int)) -> some View {
-        HuggingScroll(maxHeight: chatHeight * 0.4) {
+        HuggingScroll(maxHeight: chatHeight * 0.4, anchor: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
                 more(held.hidden, "earlier held message")
                 ForEach(held.groups) { group in
@@ -88,7 +88,7 @@ struct ChatNotices: View {
                 Text(verbatim: title).font(ChatStyle.body).fontWeight(.medium).tracking(ChatStyle.noticeTracking).foregroundStyle(ChatStyle.text)
                 Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.muted)
                 if let dismiss {
-                    Button("Dismiss") { model.dismissHolds(dismiss) }.buttonStyle(.ghost(.ghost, size: .compact)).padding(.leading, -8).padding(.top, 4)
+                    Button("Dismiss") { model.dismissHolds(dismiss) }.buttonStyle(.ghost(.ghost, size: .xs)).padding(.leading, -8).padding(.top, 4)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
