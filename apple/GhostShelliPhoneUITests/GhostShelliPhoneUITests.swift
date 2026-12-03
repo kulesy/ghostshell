@@ -1508,7 +1508,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Recents'")).firstMatch.waitForExistence(timeout: 5), "An empty search shows the recents\n\(app.debugDescription)")
         shot("organise-search-open")
         box.typeText("release")
-        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Release plan, '")).firstMatch
+        // An earlier test may have renamed Plan the release notes, so any hit with the word will do.
+        let hit = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'release' AND label CONTAINS ', '")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search finds the row\n\(app.debugDescription)")
         shot("organise-search-results")
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "release".count))
