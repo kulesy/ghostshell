@@ -474,7 +474,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         dismissKeyboardIntro(app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "A new session's box has the focus\n\(app.debugDescription)")
         shot("new-session-1")
-        focusByEdge(message(app), "Message")
         message(app).typeText("Start from the phone")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         shot("new-session-2-keyboard")
