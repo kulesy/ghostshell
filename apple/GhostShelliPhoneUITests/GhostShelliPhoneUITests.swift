@@ -339,6 +339,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         open(app, "Revenue by region", expecting: "Say the word and I will go further on any region.")
         let button = app.buttons["Show Q4 by region"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20), app.debugDescription)
+        // The widgets' web views paint after the thread, so the shot waits for the chart's title or its icon is missing.
+        _ = app.staticTexts["Q4 revenue by region"].firstMatch.waitForExistence(timeout: 10)
         shot("05-chat-widgets")
         let untouched = try await get("/__sends").count
         XCTAssertEqual(untouched, before, "Nothing is sent before a tap.")
