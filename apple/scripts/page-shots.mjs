@@ -541,6 +541,9 @@ const SCREENS = {
     }), 'phone'],
     // A chat with a terminal: a leading ! turns the box into a command line, with its hint under the box.
     ['composer-5-bang', chatScreen('term', 'Both blocks have a Run button', async page => {
+      // The page keeps term-panel's terminal open, and at phone width it covers the box.
+      const close = page.getByRole('button', { name: 'Close panel' });
+      if (await close.count()) await close.click();
       await page.locator('#text').fill('!ls');
       await page.locator('#bang-hint').waitFor();
     }), 'phone'],
