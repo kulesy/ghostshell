@@ -220,6 +220,8 @@ class App {
   label(node) { return node.desc || node.help || ''; }
   hasButton(name, value) { return !!this.find(node => node.role === 'AXButton' && this.label(node) === name && (value === undefined || node.value === value)); }
   hasText(text) { return this.texts().split('\n').some(line => line.includes(text)); }
+  // A title marked as a heading is an AXHeading, which texts() leaves out.
+  hasHeading(text) { return !!this.find(node => node.role === 'AXHeading' && [node.value, node.title, node.desc].some(name => typeof name === 'string' && name.includes(text))); }
   // What the app would have shown, one line per alert: "post <id> <kind> <title>", "withdraw <id>" or "badge <count|none>".
   alerts() {
     try { return fs.readFileSync(this.alertLog, 'utf8').split('\n').filter(Boolean); } catch { return []; }
@@ -1583,7 +1585,7 @@ async function accountsFlow(bundle, appearance) {
       await sleep(700);
       checkRow(name);
       check(app.press('Context:', { prefix: true }), `the meter opens its popover at the ${name} size`);
-      const shown = () => sees('Plan usage') && sees('Messages');
+      const shown = () => (sees('Plan usage') || app.hasHeading('Plan usage')) && sees('Messages');
       // On macOS 27.2 the first press at the default size leaves the popover shut, for a reason not yet found, so it is pressed once more.
       if (!(await until('popover', shown, 5))) app.press('Context:', { prefix: true });
       check(await until('popover', shown, 10), `the popover shows the parts and the plan at the ${name} size`);
