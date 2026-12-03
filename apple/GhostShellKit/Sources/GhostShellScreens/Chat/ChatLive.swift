@@ -81,10 +81,9 @@ private struct WorkingLine: View {
 }
 
 #if os(iOS)
-/// The subagents the session has started: a line that counts them, and the page's cards when it is opened. The Mac keeps them behind a button in the chat's head.
+/// The subagents the session has started: a line that counts them, and the page's cards in a sheet when it is tapped. The Mac keeps them behind a button in the chat's head.
 struct AgentStrip: View {
     @Environment(ChatModel.self) private var model
-    @Environment(\.chatHeight) private var chatHeight
     @State private var open = false
 
     var body: some View {
@@ -93,7 +92,7 @@ struct AgentStrip: View {
             VStack(alignment: .leading, spacing: 0) {
                 Button { open.toggle() } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
                         Text("Subagents").fontWeight(.medium)
                         Text(ChatAgents.summaryLine(agents)).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -103,15 +102,32 @@ struct AgentStrip: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(open ? "expanded" : "collapsed")
                 .accessibilityIdentifier("agent-strip")
-                if open {
-                    HuggingScroll(maxHeight: chatHeight * 0.5) { AgentCards(agents: agents).padding(.horizontal, 16).padding(.bottom, 12) }
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.bar)
+            .sheet(isPresented: $open) { AgentSheet() }
         }
+    }
+}
+
+/// The page's Subagents panel at phone width: a titled sheet with a close button over the cards.
+private struct AgentSheet: View {
+    @Environment(ChatModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                AgentCards(agents: model.agents).padding(.horizontal, 16).padding(.vertical, 12)
+            }
+            .navigationTitle("Subagents")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly) }
+            }
+        }
+        .presentationDetents([.large])
     }
 }
 #endif
