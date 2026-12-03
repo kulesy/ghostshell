@@ -31,9 +31,9 @@ private final class ApprovalStub: URLProtocol, @unchecked Sendable {
 }
 
 final class ApprovalsTests: XCTestCase {
-    private let address = ServerAddress("https://ghost.example.com")!
+    private static let address = ServerAddress("https://ghost.example.com")!
 
-    @MainActor private func client() async -> GhostShellClient {
+    private static func client() async -> GhostShellClient {
         let store = MemoryTokenStore()
         await store.save(String(repeating: "ab12", count: 16), for: address)
         return GhostShellClient(address: address, store: store, protocols: [ApprovalStub.self])
@@ -52,7 +52,7 @@ final class ApprovalsTests: XCTestCase {
     // MARK: The request
 
     func testEachDecisionPostsItsWordAndTheRequestID() async throws {
-        let client = await client()
+        let client = await Self.client()
         let cases: [(ApprovalDecision, String)] = [(.allow, "allow"), (.always, "always"), (.deny, "deny")]
         for (decision, word) in cases {
             ApprovalStub.reset(status: 200)
@@ -70,7 +70,7 @@ final class ApprovalsTests: XCTestCase {
     }
 
     func testAnAnswerCarriesItsAnswers() async throws {
-        let client = await client()
+        let client = await Self.client()
         ApprovalStub.reset(status: 200)
         _ = try await client.decide(sessionID: "abc", requestID: "r2", .answer(["Which one?": "A, B"]))
         let sent = try body(try XCTUnwrap(ApprovalStub.requests().first))
@@ -79,7 +79,7 @@ final class ApprovalsTests: XCTestCase {
     }
 
     func testA410IsAnsweredElsewhereAndOtherFailuresThrow() async throws {
-        let client = await client()
+        let client = await Self.client()
         ApprovalStub.reset(status: 410)
         let outcome = try await client.decide(sessionID: "abc", requestID: "r1", .allow)
         XCTAssertEqual(outcome, .answeredElsewhere)
@@ -96,7 +96,7 @@ final class ApprovalsTests: XCTestCase {
     }
 
     func testABadSessionIDIsRefusedBeforeAnyRequest() async {
-        let client = await client()
+        let client = await Self.client()
         ApprovalStub.reset(status: 200)
         for id in ["", "a/b", "../x"] {
             do { _ = try await client.decide(sessionID: id, requestID: "r", .allow); XCTFail("sent for \(id)") } catch {
@@ -111,7 +111,7 @@ final class ApprovalsTests: XCTestCase {
     @MainActor
     private func decide(answering status: Int) async throws -> (ApprovalCardState, ChatContext) {
         ApprovalStub.reset(status: status)
-        let chat = ChatContext(sessionID: "abc", client: await client())
+        let chat = ChatContext(sessionID: "abc", client: await Self.client())
         chat.apply(status: ChatStatus(pending: [PendingApproval(requestID: "r1", tool: "Bash")]))
         let model = ApprovalsModel()
         model.decide(.allow, requestID: "r1", in: chat)
