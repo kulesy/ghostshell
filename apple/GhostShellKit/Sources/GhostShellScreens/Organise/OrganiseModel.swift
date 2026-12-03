@@ -165,7 +165,8 @@ final class OrganiseModel {
     private func drawn() -> [OpenSection] {
         SidebarOutline.sections(index, view: state?.project, idleRoutines: state?.idleRoutines ?? []).map { section in
             guard state?.isOpen(section.id) != false else { return OpenSection(id: section.id, rows: []) }
-            func family(_ row: SessionRow) -> [String] { [row.id] + (state?.isUnfolded(row.id) != false ? row.children.map(\.id) : []) }
+            // A closure and not a local function, because a local function inside this closure is not on the main actor.
+            let family: (SessionRow) -> [String] = { row in [row.id] + (self.state?.isUnfolded(row.id) != false ? row.children.map(\.id) : []) }
             if section.kind == .routines {
                 let open = section.buckets.filter { $0.heading == nil || state?.isOpen($0.id) != false }
                 return OpenSection(id: section.id, rows: open.flatMap(\.routines).flatMap { [$0.latest.id] + (state?.openEarlier.contains($0.id) == true ? $0.earlier.map(\.id) : []) })
