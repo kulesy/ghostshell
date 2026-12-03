@@ -264,8 +264,8 @@ private struct SearchHit: View {
     @ViewBuilder private var content: some View {
         switch item.content {
         case .action(let action): actionRow(action)
-        case .view(let view): placeRow(lamp: view.lamp.map { Lamp($0) } ?? .idle, name: view.name, meta: view.meta, count: view.count)
-        case .group(let group): placeRow(lamp: group.lamp.map { Lamp($0) } ?? .idle, name: group.name, meta: group.meta, count: group.count)
+        case .view(let view): placeRow(lamp: lampState(view.lamp), name: view.name, meta: view.meta, count: view.count)
+        case .group(let group): placeRow(lamp: lampState(group.lamp), name: group.name, meta: group.meta, count: group.count)
         case .session(let found): sessionRow(found)
         }
     }
@@ -298,10 +298,10 @@ private struct SearchHit: View {
         }
     }
 
-    private func placeRow(lamp: Lamp, name: String, meta: String, count: Int?) -> some View {
+    private func placeRow(lamp: String?, name: String, meta: String, count: Int?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                LampDot(lamp: lamp)
+                ChatLamp(state: lamp).accessibilityHidden(true)
                 Text(name).font(.geist(14, relativeTo: .body)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
                 Spacer(minLength: 0)
                 if let count { Text("\(count)").font(.geist(12, relativeTo: .caption)).monospacedDigit().foregroundStyle(Color.ghost.mutedForeground) }
@@ -317,7 +317,7 @@ private struct SearchHit: View {
         let time = SidebarOutline.when(row.archived ? row.archivedAt : row.lastActivityAt)
         let runs = found.runs.map { "\($0) run\($0 > 1 ? "s" : "")" }
         return HStack(alignment: .top, spacing: 8) {
-            LampDot(lamp: Lamp(row.state)).frame(height: 20)
+            ChatLamp(state: lampState(row.state)).accessibilityHidden(true).frame(height: 20)
             VStack(alignment: .leading, spacing: 2) {
                 // The time shows only while the whole title fits, as on the page.
                 ViewThatFits(in: .horizontal) {
@@ -362,39 +362,15 @@ private struct HitPress: ButtonStyle {
     }
 }
 
-/// The page's `.lamp` in its ghost look: a hollow ring at rest, and a core in a dark socket while a session works or waits.
-private enum Lamp {
-    case idle, working, active, waiting
+/// The page's `data-state` word for a lamp, which `ChatLamp` draws.
+private func lampState(_ lamp: ViewLamp?) -> String? { lamp.map { $0 == .waiting ? "waiting" : "working" } }
 
-    init(_ lamp: ViewLamp) { self = lamp == .waiting ? .waiting : .working }
-    init(_ state: SessionState) {
-        switch state {
-        case .working: self = .working
-        case .waiting: self = .waiting
-        case .active: self = .active
-        default: self = .idle
-        }
-    }
-}
-
-private struct LampDot: View {
-    let lamp: Lamp
-    private let size: CGFloat = 8
-
-    var body: some View {
-        Group {
-            if lamp == .idle {
-                Circle().strokeBorder(Color.ghost.mutedForeground, lineWidth: 1)
-            } else {
-                let core = lamp == .waiting ? Color.ghost.warning : Color.ghost.eye
-                Circle().fill(Color.ghost.socket)
-                    .overlay(Circle().fill(core).frame(width: size * 0.58, height: size * 0.58))
-                    .overlay(Circle().strokeBorder(Color.ghost.foreground.opacity(0.16), lineWidth: 1).padding(-1))
-                    .shadow(color: lamp == .active ? .clear : core.opacity(0.45), radius: lamp == .waiting ? 4 : 2)
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+private func lampState(_ state: SessionState) -> String? {
+    switch state {
+    case .working: "working"
+    case .waiting: "waiting"
+    case .active: "active"
+    default: nil
     }
 }
 
