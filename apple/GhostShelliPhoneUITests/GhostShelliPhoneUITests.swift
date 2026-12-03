@@ -1192,7 +1192,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         try await Task.sleep(for: .milliseconds(1500))
         shot("routines-3-form-top")
         let folder = reveal(app, app.textFields["Folder"])
-        XCTAssertTrue(waitForValue(folder, "/Users/me/Projects/site"), "The folder is the server's home, not the phone's: \(folder.value ?? "")\n\(app.debugDescription)")
+        XCTAssertTrue(waitForValue(folder, "/Users/me"), "The folder is the server's home, not the phone's: \(folder.value ?? "")\n\(app.debugDescription)")
         focusByEdge(folder, "Folder")
         endEditing(app)
         for (name, element) in [("Cancel", app.buttons["Cancel"]), ("Save", app.buttons["Save"])] { assertTouchable(element, name) }
@@ -1214,7 +1214,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("routines-5-after-save")
         XCTAssertEqual(body(made)["title"] as? String, "Phone check")
         XCTAssertEqual(body(made)["cron"] as? String, "0 8 * * 1-5")
-        XCTAssertEqual(body(made)["cwd"] as? String, "/Users/me/Projects/site")
+        XCTAssertEqual(body(made)["cwd"] as? String, "/Users/me")
         XCTAssertEqual(body(made)["prompt"] as? String, "Check the build")
 
         // The switch.
@@ -1321,7 +1321,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         endEditing(app)
         shot("scheduled-2-form-top")
         let folder = reveal(app, app.textFields["Folder"])
-        XCTAssertTrue(waitForValue(folder, "/Users/me/Projects/site"), "The folder is the server's home, not the phone's: \(folder.value ?? "")\n\(app.debugDescription)")
+        XCTAssertTrue(waitForValue(folder, "/Users/me"), "The folder is the server's home, not the phone's: \(folder.value ?? "")\n\(app.debugDescription)")
         focusByEdge(folder, "Folder")
         endEditing(app)
         for (name, element) in [("Cancel", app.buttons["Cancel"]), ("Save", app.buttons["Save"]), ("Date and time", app.datePickers.firstMatch)] { assertTouchable(element, name) }
@@ -1335,7 +1335,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("scheduled-4-after-save")
         let made = try await writes("POST", "/api/scheduled").last
         XCTAssertEqual(body(made)["title"] as? String, "Phone session")
-        XCTAssertEqual(body(made)["cwd"] as? String, "/Users/me/Projects/site")
+        XCTAssertEqual(body(made)["cwd"] as? String, "/Users/me")
         XCTAssertEqual(body(made)["prompt"] as? String, "Say hello")
         XCTAssertNotNil(body(made)["at"] as? String)
 
