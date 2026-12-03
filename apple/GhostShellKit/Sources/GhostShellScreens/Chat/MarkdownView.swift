@@ -116,7 +116,7 @@ enum ChatStyle {
     static let noticePadding = EdgeInsets(top: 13 * k, leading: 17 * k, bottom: 13 * k, trailing: 17 * k)
     static let noticeLamp: CGFloat = 4 * k
     static let cardPadding: CGFloat = 17 * k
-    /// The page's `max-height` for a card's field wells (10rem) and for its diff and All input (14rem). Each scrolls inside itself.
+    /// The page's `max-height` for a card's field wells and diff (10rem, `.approval pre` wins over `.diff`) and for its All input (14rem). Each scrolls inside itself.
     static let wellHeight: CGFloat = 10 * GhostMetrics.current.rem
     static let openWellHeight: CGFloat = 14 * GhostMetrics.current.rem
     static let questionGap: CGFloat = 8 * k

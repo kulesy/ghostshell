@@ -65,7 +65,7 @@ private struct DiffBlock: View {
             .padding(.vertical, ChatStyle.diffInset)
             .textSelection(.enabled)
         }
-        .frame(maxHeight: ChatStyle.openWellHeight)
+        .frame(maxHeight: ChatStyle.wellHeight)
         .fixedSize(horizontal: false, vertical: true)
         .background(ChatStyle.well, in: GhostCorner(ChatStyle.radiusInner))
         .clipShape(GhostCorner(ChatStyle.radiusInner))
@@ -215,7 +215,7 @@ private struct QuestionBlock: View {
                     Text(verbatim: word).font(ChatStyle.questionFont)
                 }
                 if question.multiSelect {
-                    ForEach(["(pick", "any)"], id: \.self) { word in Text(verbatim: word).font(ChatStyle.small).foregroundStyle(ChatStyle.muted) }
+                    ForEach(["(pick", "any)"], id: \.self) { word in Text(verbatim: word).font(ChatStyle.questionFont).foregroundStyle(ChatStyle.muted) }
                 }
             }
             .accessibilityElement(children: .ignore)
