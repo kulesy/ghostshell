@@ -12,6 +12,7 @@ public struct SignInScreen: View {
     @FocusState private var focus: Field?
 
     private enum Field { case address, password }
+    private static let top = "top"
 
     #if os(iOS)
     private static let addressPrompt = "https://mac.tailnet.ts.net"
@@ -32,13 +33,21 @@ public struct SignInScreen: View {
     public var body: some View {
         GeometryReader { screen in
             // The card sits in the middle of the screen, and the keyboard lifts it as it lifts the page's.
-            ScrollView {
-                card
-                    .frame(maxWidth: 384)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, minHeight: screen.size.height, alignment: .center)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    card
+                        .frame(maxWidth: 384)
+                        .padding(24)
+                        .frame(maxWidth: .infinity, minHeight: screen.size.height, alignment: .center)
+                        .id(Self.top)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                // On the phone the keyboard scrolls the card up under the status bar, so it goes back to the middle once the keyboard leaves or a sign-in fails. The Mac stays where it is.
+                #if os(iOS)
+                .onChange(of: focus) { if focus == nil { scroll.scrollTo(Self.top, anchor: .top) } }
+                .onChange(of: failure == nil) { scroll.scrollTo(Self.top, anchor: .top) }
+                #endif
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
         .background(Self.ground.ignoresSafeArea())
         .onAppear {
@@ -56,6 +65,10 @@ public struct SignInScreen: View {
             let answer = await model.offersPasskey(address: address)
             if !Task.isCancelled { offer = answer }
         }
+        #if os(iOS)
+        // The passkey is listed in the keyboard's suggestions, as the page lists it in the password field's autofill. The button's own request pauses it.
+        .task(id: offer.options && !passkeyWorking ? address : nil) { await listenForAutoFill() }
+        #endif
     }
 
     private var card: some View {
@@ -216,6 +229,33 @@ public struct SignInScreen: View {
             working = false
         }
     }
+
+    #if os(iOS)
+    private enum AutoFillEnd: Sendable { case signedIn, renew, failed(any Error) }
+
+    // The server forgets a challenge after five minutes, so the request starts over every four, as public/login.js does.
+    private func listenForAutoFill() async {
+        guard offer.options, !address.isEmpty else { return }
+        let (model, address) = (model, address)
+        while !Task.isCancelled {
+            let end = await withTaskGroup(of: AutoFillEnd.self) { group in
+                group.addTask {
+                    do { try await model.signInWithPasskey(address: address, fromAutoFill: true); return .signedIn } catch { return .failed(error) }
+                }
+                group.addTask { try? await Task.sleep(for: .seconds(240)); return .renew }
+                defer { group.cancelAll() }
+                return await group.next() ?? .renew
+            }
+            switch end {
+            case .signedIn, .failed(is CancellationError): return
+            case .renew: continue
+            case .failed(let error):
+                failure = error as? GhostShellError ?? .unreachable
+                return
+            }
+        }
+    }
+    #endif
 
     private func signInWithPasskey() {
         guard !working, !passkeyWorking else { return }
