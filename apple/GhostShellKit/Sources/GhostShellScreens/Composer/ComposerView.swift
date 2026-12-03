@@ -81,9 +81,7 @@ struct ComposerView: View {
         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
         .background(.background, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator), lineWidth: targeted ? 2 : 1))
-        .overlay(alignment: .topLeading) {
-            if model.menuOpen { SlashMenu(model: model).alignmentGuide(.top) { $0[.bottom] + 6 } }
-        }
+        .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model) } }
     }
     #else
     @Environment(\.colorScheme) private var scheme
@@ -112,9 +110,7 @@ struct ComposerView: View {
             .background(targeted ? Color.ghost.accent : (scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear), in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(targeted || model.focused ? Color.ghost.ring : Color.ghost.input, style: StrokeStyle(lineWidth: 1, dash: targeted ? [4, 3] : [])))
             .overlay { if model.focused { GhostCorner(GhostMetrics.current.xl).inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3) } }
-            .overlay(alignment: .topLeading) {
-                if model.menuOpen { SlashMenu(model: model).alignmentGuide(.top) { $0[.bottom] + 6 } }
-            }
+            .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model) } }
             // As on the page, the row wraps when it does not fit: the mode on one line, the account, model and effort under it at the right.
             // The ring sits outside the choice so it is built once and keeps its popover open.
             HStack(alignment: .bottom, spacing: 0.1 * rem) {

@@ -7,6 +7,13 @@ struct SlashMenu: View {
 
     static func height(for count: Int) -> CGFloat { min(CGFloat(count) * 30 + 8, 248) }
 
+    /// The list hung above the box from a line along its top edge. An alignment guide on an overlay was ignored on iOS, which laid the list over the field.
+    static func above(_ model: ComposerModel) -> some View {
+        Color.clear.frame(height: 0).overlay(alignment: .bottom) {
+            SlashMenu(model: model).fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
+        }
+    }
+
     var body: some View {
         Group {
             if model.commands == nil { status } else { list }
