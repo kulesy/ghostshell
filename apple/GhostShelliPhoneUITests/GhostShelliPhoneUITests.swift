@@ -148,8 +148,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertEqual(field.placeholderValue, "https://mac.tailnet.ts.net", "A new install shows a generic placeholder and no host.")
-        dismissKeyboardIntro(app)
         shot("01-sign-in")
+        field.tap()
+        dismissKeyboardIntro(app)
         field.typeText(address)
         signIn(app)
         shot("02-sidebar")
