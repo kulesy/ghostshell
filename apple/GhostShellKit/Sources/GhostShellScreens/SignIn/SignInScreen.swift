@@ -43,7 +43,10 @@ public struct SignInScreen: View {
         .background(Self.ground.ignoresSafeArea())
         .onAppear {
             address = model.addressText
+            // Safari on iOS does not raise the keyboard on autofocus, so the phone opens centred without it.
+            #if !os(iOS)
             focus = address.isEmpty ? .address : .password
+            #endif
         }
         // Waits for the typing to settle before asking the typed address whether it has a passkey.
         .task(id: address) {
