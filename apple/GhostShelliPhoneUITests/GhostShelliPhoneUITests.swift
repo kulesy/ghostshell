@@ -1511,7 +1511,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Plan the release notes'")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search finds the row\n\(app.debugDescription)")
         shot("organise-search-results")
-        app.buttons["Clear search"].tap()
+        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "release".count))
         app.buttons["Groups"].tap()
         // The earlier New group was cancelled, so the Groups chip shows its empty text.
         XCTAssertTrue(app.staticTexts["No groups yet."].waitForExistence(timeout: 5), "A chip narrows the search to its sections\n\(app.debugDescription)")
@@ -1519,8 +1519,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         box.typeText("zzzz-no-match")
         XCTAssertTrue(app.staticTexts["Nothing matches."].waitForExistence(timeout: 5), app.debugDescription)
         shot("organise-empty-list")
-        // The backdrop is the dismiss control, so a tap above the card and below the status bar closes it.
-        app.buttons["Close search"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09)).tap()
+        app.buttons["Close search"].tap()
         XCTAssertTrue(box.waitForNonExistence(timeout: 5), "Close hides the dialog")
     }
 
