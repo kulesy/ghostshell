@@ -158,7 +158,7 @@ The app ships with passkeys off. A passkey needs the Associated Domains entitlem
 2. Set `appleTeamId` in `config.local.json` to the same team ID (10 uppercase letters or digits) and restart. The server then answers `GET /.well-known/apple-app-site-association` with `{"webcredentials":{"apps":["<teamId>.com.kulesy.ghostshell.iphone"]}}` as `application/json`, before sign-in and with no redirect. With the key unset or malformed it answers as it does for any unknown path.
 3. Apple fetches that file at the root of the host, so the host's root path must reach the server. The owner adds that route to his own setup. Nothing in this repo runs a `tailscale` command.
 4. On the phone, turn on Settings, Developer, Associated Domains Development. The `?mode=developer` entitlement makes the phone fetch the file from the host itself and not Apple's cache.
-5. Sign in at `https://<domain>` exactly. The system signs `https://<rpId>` as the origin with no port, so the app refuses any other address, and a server whose passkeys belong to another host, before the sheet opens. Backing out of the sheet does nothing.
+5. Sign in at `https://<domain>` exactly. The system signs `https://<rpId>` as the origin with no port, so the app refuses any other address, and a server whose passkeys belong to another host, before the sheet opens. Backing out of the sheet does nothing. The sign-in screen also lists the passkey in the keyboard's AutoFill suggestions, which only a real phone with the paid team can show.
 
 ## The test method
 
