@@ -418,6 +418,24 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     // MARK: Terminal
 
+    func testTerminalBlockStopStopsTheRunningCommand() async throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Check the build output", expecting: "Run the upload test and show me what the build says.")
+        let toggle = app.buttons["Terminal"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+        toggle.tap()
+        let stop = app.buttons["Stop command"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 15), "Stop command is on the running block\n\(app.debugDescription)")
+        let requests = try await terminalRequests().count
+        tapBesideGlyph(stop)
+        try await Task.sleep(for: .seconds(2))
+        let stopped = try await terminalRequests()
+        XCTAssertEqual(stopped.count, requests + 1, "One request: \(stopped)")
+        XCTAssertEqual(stopped.last?["route"] as? String, "stop")
+        XCTAssertEqual((stopped.last?["body"] as? [String: Any])?["run"] as? String, "r3")
+    }
+
     func testTerminalRunsStopsAndRecalls() async throws {
         let app = launch()
         signIn(app)
@@ -463,8 +481,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(ended.last?["route"] as? String, "input")
         XCTAssertEqual((ended.last?["body"] as? [String: Any])?["eof"] as? Bool, true)
 
-        // Stop on the block, tapped beside its glyph, stops the running command.
-        tapBesideGlyph(stop)
+        // Ctrl-C stops the running command. The block's own Stop is proved in testTerminalBlockStopStopsTheRunningCommand.
+        app.buttons["Ctrl+C"].firstMatch.tap()
         try await Task.sleep(for: .seconds(2))
         let stopped = try await terminalRequests()
         XCTAssertEqual(stopped.count, requests + 2, "One more request: \(stopped)")

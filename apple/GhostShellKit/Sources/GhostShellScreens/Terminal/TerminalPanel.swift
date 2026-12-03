@@ -63,6 +63,7 @@ struct TerminalPanel: View {
             .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(Color.ghost.border))
             .padding(GhostMetrics.current.rem).transition(.opacity)
             .accessibilityElement(children: .combine)
+            .allowsHitTesting(false)
     }
 
     private var runs: some View {

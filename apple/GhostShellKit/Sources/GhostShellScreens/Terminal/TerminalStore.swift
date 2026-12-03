@@ -148,6 +148,8 @@ final class TerminalStore {
 
     func say(_ words: String) {
         toast = words
+        state.announce = words
+        state.announceCount += 1
         toastTask?.cancel()
         toastTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
