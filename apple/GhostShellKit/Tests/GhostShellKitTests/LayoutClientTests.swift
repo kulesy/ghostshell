@@ -244,7 +244,8 @@ final class LayoutClientTests: XCTestCase {
         let client = await client()
         let back = try await client.undoParent("n1")
         XCTAssertTrue(back.removed)
-        XCTAssertEqual(try await client.undoPlace("tok").count, 3)
+        let undone = try await client.undoPlace("tok")
+        XCTAssertEqual(undone.count, 3)
         try await client.orderProject("p1", .after, beside: "p2")
         XCTAssertEqual(try lines(), [
             #"POST /api/layout/parent/undo {"id":"n1"}"#,

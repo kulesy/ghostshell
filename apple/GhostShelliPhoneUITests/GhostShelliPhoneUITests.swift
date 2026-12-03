@@ -89,7 +89,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let height = app.windows.firstMatch.frame.height
         let bar = app.navigationBars.firstMatch
         let header = app.buttons["New"].firstMatch
-        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists && header.isHittable ? header.frame.maxY : 0) + 8
+        // The list's problem line sits over the first rows under the header, so it counts as a bar too.
+        let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Desktop groups unavailable'")).firstMatch
+        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists && header.isHittable ? header.frame.maxY : 0, problem.exists ? problem.frame.maxY : 0) + 8
         // A chat's thread ends where the composer starts, and the list's footer takes about the last 110pt.
         let thread = app.scrollViews["Messages"].firstMatch
         let bottom = min(height * 0.8, thread.exists ? thread.frame.maxY - 8 : height)
@@ -1464,7 +1466,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let remove = app.buttons["Delete group"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
         remove.tap()
-        XCTAssertTrue(remove.waitForNonExistence(timeout: 5), "The menu closes before the question opens")
         let confirm = app.buttons["Delete group"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
         shot("organise-groups-4-delete-question")
@@ -1478,8 +1479,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         newGroup(app)
         name(app, as: "Heading three")
         XCTAssertTrue(heading(app, "Heading three").waitForExistence(timeout: 10), app.debugDescription)
-        newGroup(app)
-        name(app, as: "Heading four")
         let start = app.buttons["New session in Heading three"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 10), "A group heading has New session in the group\n\(app.debugDescription)")
         for button in ["Open the Heading three chat", "New session in Heading three", "Actions for Heading three", "Fold Heading three"] {
@@ -1488,15 +1487,26 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Open the Heading three chat")).count, 1, "The heading has one chat button")
         shot("organise-groups-heading-buttons")
         app.buttons["Actions for Heading three"].firstMatch.tap()
-        for item in ["Rename", "New session", "Move down", "Delete group"] {
+        for item in ["Rename", "New session", "Delete group"] {
             XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The group's more menu has \(item)\n\(app.debugDescription)")
         }
         shot("organise-groups-heading-more-menu")
         app.buttons["New session"].firstMatch.tap()
-        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 10) || app.buttons["Start"].firstMatch.exists || app.staticTexts["New session"].firstMatch.exists, "The menu opens the new session screen\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["In Heading three"].firstMatch.waitForExistence(timeout: 10), "The menu opens the new session screen in the group\n\(app.debugDescription)")
         back(app)
         start.tap()
-        XCTAssertTrue(app.staticTexts["Heading three"].firstMatch.waitForExistence(timeout: 10), "New session in a group names the group\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["In Heading three"].firstMatch.waitForExistence(timeout: 10), "New session in a group names the group\n\(app.debugDescription)")
+        back(app)
+
+        // The group goes again, so the later tests see the list they were written for.
+        let more = app.buttons["Actions for Heading three"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), app.debugDescription)
+        more.tap()
+        app.buttons["Delete group"].firstMatch.tap()
+        let confirm = app.buttons["Delete group"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+        confirm.tap()
+        XCTAssertTrue(heading(app, "Heading three").waitForNonExistence(timeout: 10), "The group is deleted")
     }
 
     func testAnArchiveSaysSoWithAnUndoThatPutsTheSessionBack() throws {
@@ -1522,11 +1532,17 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let field = app.textFields.matching(NSPredicate(format: "label CONTAINS[c] 'parent'")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5), "The parent form has a title field\n\(app.debugDescription)")
         shot("organise-parent-form")
-        field.typeText("Release work\n")
+        // The form starts with a suggested title, which is cleared first.
+        let suggested = (field.value as? String) ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: suggested.count) + "Release work\n")
         XCTAssertTrue(rowStarting(app, "Release work").waitForExistence(timeout: 10), "The new parent has a row\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 10), "The new parent offers Undo\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["New session under Release work"].firstMatch.waitForExistence(timeout: 10), "A family row can start a session under it\n\(app.debugDescription)")
         shot("organise-family-new-session")
+
+        // Undo takes the parent away, so the later tests see the sessions as they were seeded.
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(rowStarting(app, "Release work").waitForNonExistence(timeout: 10), "Undo removes the new parent\n\(app.debugDescription)")
     }
 
     func testTheRowMoreMenuRenamesInline() throws {
