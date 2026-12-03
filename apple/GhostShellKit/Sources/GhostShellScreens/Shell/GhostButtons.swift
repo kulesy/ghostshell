@@ -3,7 +3,7 @@ import SwiftUI
 /// The page's button looks, `.btn`, `.btn[data-variant="outline"]`, `.btn[data-variant="destructive"]` and `.btn[data-variant="ghost"]` in `public/app.css`, at phone width.
 public struct GhostButtonStyle: ButtonStyle {
     public enum Kind: Sendable { case primary, outline, destructive, ghost }
-    public enum Size: Sendable { case regular, compact, icon }
+    public enum Size: Sendable { case regular, compact, xs, icon }
 
     let kind: Kind
     let size: Size
@@ -49,14 +49,14 @@ public struct GhostButtonStyle: ButtonStyle {
         let shape = GhostShape(radius ?? GhostRadius.sm)
         #endif
         configuration.label
-            .font(.geist(0.875 * Self.rem, weight: .medium))
+            .font(.geist((size == .xs ? 0.75 : 0.875) * Self.rem, weight: .medium))
             // The label keeps its width, as the page's flex buttons do, so a row shares out the rest and no label wraps or truncates.
             .fixedSize(horizontal: true, vertical: false)
             // The button's height is fixed, so its label stops growing at the largest standard text size rather than spilling out.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(foreground)
-            .padding(.horizontal, size == .icon ? 0 : (size == .compact ? 0.75 : 1) * Self.rem)
-            .frame(width: size == .icon ? 2 * Self.rem : nil, height: size == .regular ? Self.touch : 2 * Self.rem)
+            .padding(.horizontal, (size == .icon ? 0 : size == .xs ? 0.5 : size == .compact ? 0.75 : 1) * Self.rem)
+            .frame(width: size == .icon ? 2 * Self.rem : nil, height: size == .regular ? Self.touch : (size == .xs ? 1.5 : 2) * Self.rem)
             .frame(maxWidth: fills ? .infinity : nil)
             .background(fill, in: shape)
             .overlay { if kind == .outline { shape.strokeBorder(Color.ghost.input, lineWidth: 1) } }

@@ -243,7 +243,7 @@ private struct ContextPopover: View {
                             Text("Reload")
                         }
                     }
-                    .buttonStyle(.ghost(.outline, size: .compact))
+                    .buttonStyle(.ghost(.outline, size: .xs))
                     .disabled(state.reloading != nil)
                     .accessibilityLabel("Reload \(row.name)")
                 }
