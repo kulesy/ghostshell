@@ -521,6 +521,8 @@ export async function startChatStub({ decisions = false, more = false, composer 
         const to = { id: 'personal', name: 'Personal' };
         return json(res, 200, outOfUsage > 0 ? { accounts: { out: { name: 'Work', text: 'Resets at 5:00 pm', at: NOW, to } } } : {});
       }
+      // The spill notice names both accounts from this list, as the page's shots get it from page-shots.mjs.
+      if (url.pathname === '/api/accounts') return json(res, 200, { autoSwitch: true, waiting: false, accounts: [{ id: 'work', name: 'Work' }, { id: 'personal', name: 'Personal' }] });
       const use = /^\/api\/accounts\/([^/]+)\/use$/.exec(url.pathname);
       if (use && req.method === 'POST') {
         // The real server switches the account and sends "Continue." to the chat that ran out, which then has no error left.

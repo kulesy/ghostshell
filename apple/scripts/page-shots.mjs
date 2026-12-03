@@ -568,7 +568,8 @@ const SCREENS = {
       await sleep(500);
     }), 'phone'],
     ['chat-subagents-finished', chatScreen('subagents', 'I started three helpers', async page => {
-      await page.getByRole('button', { name: /^Subagents:/ }).click();
+      // The page remembers the open panel from the shot before, and a second press would close it.
+      if (!await page.locator('.status-fold').isVisible()) await page.getByRole('button', { name: /^Subagents:/ }).click();
       await page.locator('.status-fold').click();
       await page.locator('[data-agent="ag-done"] .agent-card').click();
       await page.locator('[data-agent="ag-done"] .agent-reply').waitFor({ timeout: 15_000 });
