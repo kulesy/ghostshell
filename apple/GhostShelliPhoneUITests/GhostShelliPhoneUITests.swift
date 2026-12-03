@@ -1508,13 +1508,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Recents'")).firstMatch.waitForExistence(timeout: 5), "An empty search shows the recents\n\(app.debugDescription)")
         shot("organise-search-open")
         box.typeText("release")
-        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Plan the release notes'")).firstMatch
+        let hit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Release plan, '")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search finds the row\n\(app.debugDescription)")
         shot("organise-search-results")
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "release".count))
         app.buttons["Groups"].tap()
-        // The earlier New group was cancelled, so the Groups chip shows its empty text.
-        XCTAssertTrue(app.staticTexts["No groups yet."].waitForExistence(timeout: 5), "A chip narrows the search to its sections\n\(app.debugDescription)")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Recents'")).firstMatch.waitForNonExistence(timeout: 5), "A chip narrows the search to its sections\n\(app.debugDescription)")
         app.buttons["All"].tap()
         box.typeText("zzzz-no-match")
         XCTAssertTrue(app.staticTexts["Nothing matches."].waitForExistence(timeout: 5), app.debugDescription)

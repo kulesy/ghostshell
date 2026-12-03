@@ -200,19 +200,20 @@ struct SearchDialog: View {
                 VStack(spacing: 0) {
                     Text(section.title).font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
                         .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                    ForEach(section.items) { item in hit(item) }
+                    ForEach(section.items) { item in hit(item, selected: at == 0 && item.id == section.items.first?.id) }
                 }
                 .padding(.horizontal, 8).padding(.top, at == 0 ? 4 : 0).padding(.bottom, 4)
             }
         }
     }
 
-    @ViewBuilder private func hit(_ item: SearchItem) -> some View {
+    // The first hit is the one Return opens, so it carries the page's selected look.
+    @ViewBuilder private func hit(_ item: SearchItem, selected: Bool) -> some View {
         if case .session(let found) = item.content, found.row.archived {
-            SwipeToTake(onTake: { unarchive(found.row) }) { SearchHit(item: item) { open(item) } }
+            SwipeToTake(onTake: { unarchive(found.row) }) { SearchHit(item: item, selected: selected) { open(item) } }
                 .accessibilityAction(named: "Unarchive") { unarchive(found.row) }
         } else {
-            SearchHit(item: item) { open(item) }
+            SearchHit(item: item, selected: selected) { open(item) }
         }
     }
 
@@ -249,12 +250,16 @@ struct SearchDialog: View {
 /// One result: a 44pt row that fills the card's width, with the second line of a view or group under its name.
 private struct SearchHit: View {
     let item: SearchItem
+    var selected = false
     let open: () -> Void
     private let metrics = GhostMetrics.current
 
     var body: some View {
         Button(action: open) {
-            content.padding(.horizontal, 8).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading).background(Color.ghost.popover).contentShape(Rectangle())
+            content.padding(.horizontal, 8).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                .background(selected ? Color.ghost.accent : Color.ghost.popover, in: RoundedRectangle(cornerRadius: metrics.sm))
+                .overlay { if selected { RoundedRectangle(cornerRadius: metrics.sm).strokeBorder(Color.ghost.border, lineWidth: 1) } }
+                .contentShape(Rectangle())
         }
         .buttonStyle(HitPress(radius: metrics.sm))
         .accessibilityElement(children: .ignore)
