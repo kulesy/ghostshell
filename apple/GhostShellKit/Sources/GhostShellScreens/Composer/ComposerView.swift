@@ -283,9 +283,10 @@ private struct QuoteSelectionButton: View {
                 ComposerStore.shared.addQuote(picked, fromID: chat.sessionID, fromTitle: chat.session.title)
                 selection.end()
                 model.requestFocus()
-            } label: { Label("Quote", systemImage: "quote.opening") }
-                .buttonStyle(.bordered).buttonBorderShape(.capsule).largeOnPhone()
-                .background(.background, in: Capsule())
+            } label: { Label("Quote", systemImage: "quote.closing") }
+                // The page's `.btn.quote-pick`: an outline button with a raised shadow.
+                .buttonStyle(.ghost(.outline, size: .compact))
+                .shadow(color: .black.opacity(0.1), radius: 6, y: 4)
                 .padding(.trailing, 12)
                 .help("Add to your message")
                 .accessibilityIdentifier("quote-selection")
