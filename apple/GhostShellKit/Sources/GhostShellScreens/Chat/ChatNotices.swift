@@ -50,9 +50,9 @@ struct ChatNotices: View {
                 .padding(.horizontal, ChatStyle.threadInset).padding(.top, 8)
                 .frame(maxWidth: .infinity)
                 .background(ChatStyle.dock)
-                .layoutPriority(0.5)
             }
         }
+        .layoutPriority(0.5)
         .onChange(of: blocked?.message) { problem = "" }
     }
 
