@@ -91,13 +91,38 @@ public struct PasskeySupport: Sendable {
     }
 
     /// Refuses a ceremony the server would only fail later with a vague word: the address is not the one this build is entitled for, or the
-    /// server's relying party is another host than the address.
-    public func check(rpId: String, address: ServerAddress) throws {
+    /// server's relying party is another host than the address. The address-only form runs before any request is sent.
+    public func check(address: ServerAddress) throws {
         guard allows(address) else {
             throw GhostShellError.refused(status: 0, message: "This app can use passkeys only at \(domain ?? ""). Sign in at that address.")
         }
+    }
+
+    public func check(rpId: String, address: ServerAddress) throws {
+        try check(address: address)
         guard rpId.lowercased() == address.baseURL.host?.lowercased() else {
             throw GhostShellError.refused(status: 0, message: "The server's passkeys belong to another address than this one.")
         }
     }
+}
+
+/// Whether the one-time passkey offer was made at a server, kept per origin as the page keeps it (public/ui/passkeys.js).
+public struct PasskeyOfferFlag {
+    private let defaults: UserDefaults
+    private static let legacyKey = "passkeyOffered"
+
+    public init(defaults: UserDefaults) { self.defaults = defaults }
+
+    private func key(_ address: ServerAddress) -> String { "passkeyOffered:" + address.origin }
+
+    /// An install from before the flag was per server has the old one set, so it counts for the first server asked about and moves over to that server's own key.
+    public func isMade(at address: ServerAddress) -> Bool {
+        if defaults.bool(forKey: key(address)) { return true }
+        guard defaults.bool(forKey: Self.legacyKey) else { return false }
+        defaults.removeObject(forKey: Self.legacyKey)
+        markMade(at: address)
+        return true
+    }
+
+    public func markMade(at address: ServerAddress) { defaults.set(true, forKey: key(address)) }
 }
