@@ -20,6 +20,9 @@ private struct AddOptions: Decodable, Sendable {
     struct Handle: Decodable, Sendable { var id: String; var name: String }
 }
 
+/// The AutoFill request could not start because the server gave no passkey options. The sign-in screen stays quiet and asks again later.
+public struct PasskeyAutoFillNotReady: Error {}
+
 extension GhostShellClient {
     /// Whether the server has a passkey to sign in with at this address, and the words it gave when it has none. Asked before sign-in, so it
     /// carries no token, and not at all where this build may not use passkeys.
@@ -37,7 +40,13 @@ extension GhostShellClient {
 
     /// Asks for a challenge, signs it with the system sheet and trades the answer for a token. `fromAutoFill` waits for a passkey picked from the keyboard's suggestions instead of showing the sheet.
     public func signIn(passkeyUsing support: PasskeySupport, fromAutoFill: Bool = false) async throws {
-        guard let options = try await signInOptions() else { throw GhostShellError.refused(status: 404, message: "No passkeys are added for this address.") }
+        // Vetted before anything goes out, so a typed address this build may not use gets no request.
+        try support.check(address: address)
+        let reply: SignInReply.Options?
+        do { reply = try await signInOptions() } catch where fromAutoFill { throw PasskeyAutoFillNotReady() }
+        guard let options = reply else {
+            throw fromAutoFill ? PasskeyAutoFillNotReady() : GhostShellError.refused(status: 404, message: "No passkeys are added for this address.")
+        }
         try support.check(rpId: options.rpId, address: address)
         guard let challenge = Base64URL.decode(options.challenge) else { throw GhostShellError.server(status: 0) }
         let assertion: PasskeyAssertion
