@@ -38,12 +38,11 @@ struct GhostFace {
     func oblique(weight: Font.Weight) -> Font {
         GhostFonts.register()
         var slant = CGAffineTransform(a: 1, b: 0, c: tan(GhostFonts.obliqueDegrees * .pi / 180), d: 1, tx: 0, ty: 0)
-        let attributes: [CFString: Any] = [
-            kCTFontFamilyNameAttribute: family,
-            kCTFontVariationAttribute: [GhostFonts.weightAxis: GhostFonts.axisValue(weight)],
-            kCTFontMatrixAttribute: withUnsafeBytes(of: &slant) { Data($0) } as CFData,
-        ]
-        return Font(CTFontCreateWithFontDescriptor(CTFontDescriptorCreateWithAttributes(attributes as CFDictionary), scaledSize, nil))
+        // Copies the regular face, so the slanted run keeps its line metrics and a line holding it is no taller.
+        let base = CTFontCreateWithName(family as CFString, scaledSize, nil)
+        let attributes: [CFString: Any] = [kCTFontVariationAttribute: [GhostFonts.weightAxis: GhostFonts.axisValue(weight)]]
+        let variation = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
+        return Font(CTFontCreateCopyWithAttributes(base, scaledSize, &slant, variation))
     }
 
     /// A CoreText font does not follow Dynamic Type by itself.
