@@ -109,20 +109,12 @@ public struct PasskeySupport: Sendable {
 /// Whether the one-time passkey offer was made at a server, kept per origin as the page keeps it (public/ui/passkeys.js).
 public struct PasskeyOfferFlag {
     private let defaults: UserDefaults
-    private static let legacyKey = "passkeyOffered"
 
     public init(defaults: UserDefaults) { self.defaults = defaults }
 
     private func key(_ address: ServerAddress) -> String { "passkeyOffered:" + address.origin }
 
-    /// An install from before the flag was per server has the old one set, so it counts for the first server asked about and moves over to that server's own key.
-    public func isMade(at address: ServerAddress) -> Bool {
-        if defaults.bool(forKey: key(address)) { return true }
-        guard defaults.bool(forKey: Self.legacyKey) else { return false }
-        defaults.removeObject(forKey: Self.legacyKey)
-        markMade(at: address)
-        return true
-    }
+    public func isMade(at address: ServerAddress) -> Bool { defaults.bool(forKey: key(address)) }
 
     public func markMade(at address: ServerAddress) { defaults.set(true, forKey: key(address)) }
 }

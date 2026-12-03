@@ -235,8 +235,9 @@ public struct SignInScreen: View {
 
     // The server forgets a challenge after five minutes, so the request starts over every four, as public/login.js does.
     private func listenForAutoFill() async {
-        guard offer.options, !passkeyWorking, !working, !address.isEmpty else { return }
-        let (model, address) = (model, address)
+        // The offer can still be the last address's while a new one is typed, so an address this build may not use ends AutoFill without a word.
+        guard offer.options, !passkeyWorking, !working, let support = self.model.passkeySupport, let typed = ServerAddress(self.address), support.allows(typed) else { return }
+        let (model, address) = (self.model, self.address)
         while !Task.isCancelled {
             let end = await withTaskGroup(of: AutoFillEnd.self) { group in
                 group.addTask {
