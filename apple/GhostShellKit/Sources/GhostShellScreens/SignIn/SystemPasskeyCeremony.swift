@@ -12,9 +12,18 @@ public final class SystemPasskeyCeremony: NSObject, PasskeyCeremony, ASAuthoriza
     public override init() { super.init() }
 
     public func assert(challenge: Data, rpId: String) async throws -> PasskeyAssertion {
+        try await assertion(challenge: challenge, rpId: rpId, autoFill: false)
+    }
+
+    /// Fills the keyboard's suggestions with the passkey, as the page's conditional mediation fills the password field's list.
+    public func assertFromAutoFill(challenge: Data, rpId: String) async throws -> PasskeyAssertion {
+        try await assertion(challenge: challenge, rpId: rpId, autoFill: true)
+    }
+
+    private func assertion(challenge: Data, rpId: String, autoFill: Bool) async throws -> PasskeyAssertion {
         let request = ASAuthorizationPlatformPublicKeyCredentialProvider(relyingPartyIdentifier: rpId).createCredentialAssertionRequest(challenge: challenge)
         request.userVerificationPreference = .required
-        guard let made = try await perform(request).credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion else { throw Self.failed }
+        guard let made = try await perform(request, autoFill: autoFill).credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion else { throw Self.failed }
         return PasskeyAssertion(credentialID: made.credentialID, clientDataJSON: made.rawClientDataJSON, authenticatorData: made.rawAuthenticatorData,
                                 signature: made.signature, userHandle: made.userID)
     }
@@ -33,15 +42,30 @@ public final class SystemPasskeyCeremony: NSObject, PasskeyCeremony, ASAuthoriza
     // The words it shows for the browser's SecurityError, when the system does not tie this app to the address's domain.
     private static let wrongAddress = GhostShellError.refused(status: 0, message: "This address cannot use passkeys.")
 
-    private func perform(_ request: ASAuthorizationRequest) async throws -> ASAuthorization {
-        try await withCheckedThrowingContinuation { continuation in
-            pending = continuation
-            let controller = ASAuthorizationController(authorizationRequests: [request])
-            controller.delegate = self
-            controller.presentationContextProvider = self
-            self.controller = controller
-            controller.performRequests()
+    // A new request ends the one before it, and cancelling the task ends its own, both as a quiet cancel.
+    private func perform(_ request: ASAuthorizationRequest, autoFill: Bool = false) async throws -> ASAuthorization {
+        cancelCurrent()
+        let controller = ASAuthorizationController(authorizationRequests: [request])
+        controller.delegate = self
+        controller.presentationContextProvider = self
+        self.controller = controller
+        let id = ObjectIdentifier(controller)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending = continuation
+                if autoFill { controller.performAutoFillAssistedRequests() } else { controller.performRequests() }
+            }
+        } onCancel: {
+            Task { @MainActor in if self.controller.map(ObjectIdentifier.init) == id { self.cancelCurrent() } }
         }
+    }
+
+    private func cancelCurrent() {
+        guard let old = controller else { return }
+        controller = nil
+        old.cancel()
+        pending?.resume(throwing: CancellationError())
+        pending = nil
     }
 
     private func finish(_ result: Result<ASAuthorization, Error>) {
@@ -51,11 +75,13 @@ public final class SystemPasskeyCeremony: NSObject, PasskeyCeremony, ASAuthoriza
     }
 
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        guard controller === self.controller else { return }
         finish(.success(authorization))
     }
 
     // Backing out of the sheet is the person's choice, so it is a quiet cancel and not a failure to show.
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        guard controller === self.controller else { return }
         switch (error as? ASAuthorizationError)?.code {
         case .canceled: finish(.failure(CancellationError()))
         case .matchedExcludedCredential: finish(.failure(Self.alreadyAdded))

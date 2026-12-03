@@ -50,6 +50,11 @@ private final class FixedCeremony: PasskeyCeremony, @unchecked Sendable {
         return PasskeyAssertion(credentialID: Data("id".utf8), clientDataJSON: Data("client".utf8), authenticatorData: Data("auth".utf8), signature: Data("sig".utf8), userHandle: Data("user".utf8))
     }
 
+    func assertFromAutoFill(challenge: Data, rpId: String) async throws -> PasskeyAssertion {
+        asked.append("autofill \(rpId)")
+        return try await assert(challenge: challenge, rpId: rpId)
+    }
+
     func register(challenge: Data, rpId: String, name: String, userID: Data, excluding: [Data]) async throws -> PasskeyRegistration {
         excluded = excluding
         asked.append("register \(rpId) \(name) \(String(decoding: userID, as: UTF8.self))"); challenges.append(challenge)
@@ -160,6 +165,17 @@ final class PasskeyTests: XCTestCase {
         let login = try json(seen[1].body)
         XCTAssertEqual(login["id"] as? String, Base64URL.encode(Data("id".utf8)))
         XCTAssertEqual((login["response"] as? [String: Any?])?["userHandle"] as? String, Base64URL.encode(Data("user".utf8)))
+        let saved = await store.token(for: address)
+        XCTAssertEqual(saved, token)
+    }
+
+    func testAPasskeyPickedFromAutoFillSignsInThroughTheSamePath() async throws {
+        Routes.reset(["/passkey-options": options(), "/passkey-login": (200, ["Set-Cookie": "capcom=\(token); Path=/; HttpOnly"], #"{"ok":true}"#)])
+        let ceremony = FixedCeremony()
+        let (client, store) = client()
+        try await client.signIn(passkeyUsing: PasskeySupport(ceremony: ceremony, domain: "ghost.example.com"), fromAutoFill: true)
+        XCTAssertEqual(Routes.requests().map { $0.request.url?.path }, ["/passkey-options", "/passkey-login"])
+        XCTAssertEqual(ceremony.asked, ["autofill ghost.example.com", "assert ghost.example.com"])
         let saved = await store.token(for: address)
         XCTAssertEqual(saved, token)
     }

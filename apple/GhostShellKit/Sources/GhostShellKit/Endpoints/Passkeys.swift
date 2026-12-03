@@ -35,12 +35,14 @@ extension GhostShellClient {
         }
     }
 
-    /// Asks for a challenge, signs it with the system sheet and trades the answer for a token.
-    public func signIn(passkeyUsing support: PasskeySupport) async throws {
+    /// Asks for a challenge, signs it with the system sheet and trades the answer for a token. `fromAutoFill` waits for a passkey picked from the keyboard's suggestions instead of showing the sheet.
+    public func signIn(passkeyUsing support: PasskeySupport, fromAutoFill: Bool = false) async throws {
         guard let options = try await signInOptions() else { throw GhostShellError.refused(status: 404, message: "No passkeys are added for this address.") }
         try support.check(rpId: options.rpId, address: address)
         guard let challenge = Base64URL.decode(options.challenge) else { throw GhostShellError.server(status: 0) }
-        let assertion = try await support.ceremony.assert(challenge: challenge, rpId: options.rpId)
+        let assertion: PasskeyAssertion
+        if fromAutoFill { assertion = try await support.ceremony.assertFromAutoFill(challenge: challenge, rpId: options.rpId) }
+        else { assertion = try await support.ceremony.assert(challenge: challenge, rpId: options.rpId) }
         try await signIn(passkey: assertion)
     }
 

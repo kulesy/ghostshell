@@ -59,8 +59,18 @@ public struct PasskeyRegistration: Sendable, Equatable, Encodable {
 /// The two passkey ceremonies. The real one is the system sheet (GhostShellScreens, iOS only). A person backing out throws `CancellationError`.
 public protocol PasskeyCeremony: Sendable {
     func assert(challenge: Data, rpId: String) async throws -> PasskeyAssertion
+    /// The AutoFill-assisted request: waits until a person picks the passkey from the keyboard's suggestions, and ends when its task is cancelled.
+    func assertFromAutoFill(challenge: Data, rpId: String) async throws -> PasskeyAssertion
     /// `excluding` holds the credential IDs this server already has, so the system refuses a second passkey on the same device.
     func register(challenge: Data, rpId: String, name: String, userID: Data, excluding: [Data]) async throws -> PasskeyRegistration
+}
+
+extension PasskeyCeremony {
+    /// A ceremony with no AutoFill never answers, so it waits until its task is cancelled.
+    public func assertFromAutoFill(challenge: Data, rpId: String) async throws -> PasskeyAssertion {
+        try await Task.sleep(for: .seconds(31_536_000))
+        throw CancellationError()
+    }
 }
 
 /// A ceremony and the host this build may use it for. Only a build with the Associated Domains entitlement for `domain` has one, so a build without it offers no passkey.
