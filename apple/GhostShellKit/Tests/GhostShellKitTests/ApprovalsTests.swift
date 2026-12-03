@@ -33,7 +33,7 @@ private final class ApprovalStub: URLProtocol, @unchecked Sendable {
 final class ApprovalsTests: XCTestCase {
     private let address = ServerAddress("https://ghost.example.com")!
 
-    private func client() async -> GhostShellClient {
+    @MainActor private func client() async -> GhostShellClient {
         let store = MemoryTokenStore()
         await store.save(String(repeating: "ab12", count: 16), for: address)
         return GhostShellClient(address: address, store: store, protocols: [ApprovalStub.self])
