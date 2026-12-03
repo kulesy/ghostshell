@@ -50,7 +50,7 @@ extension EnvironmentValues {
     /// The height of the chat's column, set by the chat screen. It is measured from the column and not from the prompt stack, because a stack that measured its own
     /// surroundings could change what it measured and never settle.
     @Entry var chatHeight: CGFloat = 560
-    /// The height of the window, which the page's `45dvh` follows. The chat screen measures it behind its content, past the safe areas.
+    /// The height of the window, which the page's `45dvh` follows. The chat screen measures it as its column plus the safe areas around it.
     @Entry var windowHeight: CGFloat = 800
 }
 
@@ -127,7 +127,7 @@ private struct ChatLayout: View {
         content(chat)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .environment(\.chatHeight, height)
-        .background { Color.clear.ignoresSafeArea().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { windowHeight = $0 } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: { windowHeight = $0 }
         .environment(\.windowHeight, windowHeight)
         #if os(macOS)
         .toolbar { BareToolbarItems { ToolbarItemGroup { ChatSlots.fileToolbar(chat) } } }
