@@ -72,7 +72,6 @@ struct SearchDialog: View {
     @Environment(AppModel.self) private var model
     @Environment(SidebarState.self) private var state
     @State private var search = SearchModel()
-    @State private var listHeight: CGFloat = 0
     @FocusState private var focused: Bool
     private let metrics = GhostMetrics.current
 
@@ -96,10 +95,7 @@ struct SearchDialog: View {
                 Color.black.opacity(0.5).ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
-                    .accessibilityElement()
-                    .accessibilityLabel("Close search")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction(.escape, close)
+                    .accessibilityHidden(true)
                 card(sections, room: room)
                     .padding(.horizontal, 16)
                     .padding(.top, top)
@@ -110,6 +106,7 @@ struct SearchDialog: View {
             .animation(.easeOut(duration: 0.15), value: search.toast)
         }
         .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, close)
         .task { await search.load(model.client) }
         .onAppear { focused = true }
     }
@@ -142,16 +139,14 @@ struct SearchDialog: View {
                 .textInputAutocapitalization(.never)
                 .accessibilityLabel("Search")
                 .onSubmit { if let first = sections.first?.items.first { open(first) } }
-            if !search.query.isEmpty {
-                Button { search.query = ""; focused = true } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 16)).foregroundStyle(Color.ghost.mutedForeground).frame(width: 32, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ghost.mutedForeground).frame(width: 44, height: 44).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close search")
         }
         .padding(.leading, 12)
-        .padding(.trailing, search.query.isEmpty ? 12 : 4)
+        .padding(.trailing, 2)
         .frame(height: 48)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
     }
@@ -183,29 +178,33 @@ struct SearchDialog: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
     }
 
+    // The card fits its content, as the page's does, and scrolls only past `room`.
     private func results(_ sections: [SearchSection], room: CGFloat) -> some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                if sections.isEmpty {
-                    Text(model.index == nil ? "Loading sessions" : SearchRules.emptyText(search.chip, query: search.query, reading: search.pulls.reading))
-                        .font(.geist(14, relativeTo: .body)).multilineTextAlignment(.center).foregroundStyle(Color.ghost.foreground)
-                        .frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 16)
-                }
-                ForEach(Array(sections.enumerated()), id: \.element.id) { at, section in
-                    VStack(spacing: 0) {
-                        Text(section.title).font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
-                            .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                        ForEach(section.items) { item in hit(item) }
-                    }
-                    .padding(.horizontal, 8).padding(.top, at == 0 ? 4 : 0).padding(.bottom, 4)
-                }
-            }
-            .background(GeometryReader { Color.clear.preference(key: ListHeightKey.self, value: $0.size.height) })
+        ViewThatFits(in: .vertical) {
+            list(sections)
+            ScrollView { list(sections) }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollDismissesKeyboard(.interactively)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
-        .frame(height: min(max(listHeight, 0), room))
-        .onPreferenceChange(ListHeightKey.self) { listHeight = $0 }
+        .frame(maxHeight: room)
+    }
+
+    private func list(_ sections: [SearchSection]) -> some View {
+        VStack(spacing: 0) {
+            if sections.isEmpty {
+                Text(model.index == nil ? "Loading sessions" : SearchRules.emptyText(search.chip, query: search.query, reading: search.pulls.reading))
+                    .font(.geist(14, relativeTo: .body)).multilineTextAlignment(.center).foregroundStyle(Color.ghost.foreground)
+                    .frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 16)
+            }
+            ForEach(Array(sections.enumerated()), id: \.element.id) { at, section in
+                VStack(spacing: 0) {
+                    Text(section.title).font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
+                        .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                    ForEach(section.items) { item in hit(item) }
+                }
+                .padding(.horizontal, 8).padding(.top, at == 0 ? 4 : 0).padding(.bottom, 4)
+            }
+        }
     }
 
     @ViewBuilder private func hit(_ item: SearchItem) -> some View {
@@ -245,11 +244,6 @@ struct SearchDialog: View {
         case .scheduledForm(let id): model.navigator.show { ScheduledFormScreen(id: id) }
         }
     }
-}
-
-private struct ListHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 /// One result: a 44pt row that fills the card's width, with the second line of a view or group under its name.
