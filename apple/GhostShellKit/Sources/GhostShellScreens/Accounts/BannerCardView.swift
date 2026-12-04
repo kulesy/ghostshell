@@ -122,16 +122,18 @@ struct BannerCardView: View {
     }
 
     @ViewBuilder private var buttonRow: some View {
+        // The page's offer buttons are 36pt tall with 16pt sides; the Mac keeps its compact ones.
+        let size = macOr(GhostButtonStyle.Size.compact, .offer)
         let waiting = busy || card.action?.busy == true
         if let action = card.action {
-            Button(action.label, action: onAction).disabled(waiting || action.blocked).buttonStyle(.ghost(.primary, size: .compact))
+            Button(action.label, action: onAction).disabled(waiting || action.blocked).buttonStyle(.ghost(.primary, size: size))
         }
         if let force = card.force, let onForce {
             // Force stays live while the update waits on running chats, the one time it is needed.
-            Button(force, action: onForce).disabled(busy).buttonStyle(.ghost(.outline, size: .compact))
+            Button(force, action: onForce).disabled(busy).buttonStyle(.ghost(.outline, size: size))
         }
         if let dismiss = card.dismiss, let onDismiss {
-            Button(dismiss, action: onDismiss).disabled(busy).buttonStyle(.ghost(.ghost, size: .compact))
+            Button(dismiss, action: onDismiss).disabled(busy).buttonStyle(.ghost(.ghost, size: size))
         }
     }
 }

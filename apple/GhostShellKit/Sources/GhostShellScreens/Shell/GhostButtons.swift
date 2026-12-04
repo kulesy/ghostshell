@@ -3,7 +3,7 @@ import SwiftUI
 /// The page's button looks, `.btn`, `.btn[data-variant="outline"]`, `.btn[data-variant="destructive"]` and `.btn[data-variant="ghost"]` in `public/app.css`, at phone width.
 public struct GhostButtonStyle: ButtonStyle {
     public enum Kind: Sendable { case primary, outline, destructive, ghost }
-    public enum Size: Sendable { case regular, compact, icon }
+    public enum Size: Sendable { case regular, compact, icon, offer }
 
     let kind: Kind
     let size: Size
@@ -56,7 +56,7 @@ public struct GhostButtonStyle: ButtonStyle {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(foreground)
             .padding(.horizontal, size == .icon ? 0 : (size == .compact ? 0.75 : 1) * Self.rem)
-            .frame(width: size == .icon ? 2 * Self.rem : nil, height: size == .regular ? Self.touch : 2 * Self.rem)
+            .frame(width: size == .icon ? 2 * Self.rem : nil, height: size == .regular ? Self.touch : (size == .offer ? 2.25 * Self.rem : 2 * Self.rem))
             .frame(maxWidth: fills ? .infinity : nil)
             .background(fill, in: shape)
             .overlay { if kind == .outline { shape.strokeBorder(Color.ghost.input, lineWidth: 1) } }
@@ -66,6 +66,10 @@ public struct GhostButtonStyle: ButtonStyle {
             .frame(minWidth: size == .icon ? 44 : nil, minHeight: 44)
             #endif
             .contentShape(Rectangle())
+            #if os(iOS)
+            // The page's offer button is 36pt tall, so its 44pt touch area hangs outside the layout.
+            .padding(.vertical, size == .offer ? -(44 - 2.25 * Self.rem) / 2 : 0)
+            #endif
     }
 }
 

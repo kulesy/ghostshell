@@ -40,7 +40,7 @@ public struct BannerStack: View {
                 // The page lets the stack take about half the column, so the cap follows the window.
                 .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, length * 0.5) }
                 #else
-                .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentSize.height - $0.contentOffset.y - $0.containerSize.height) } action: { _, left in remaining = left }
+                .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentSize.height - $0.visibleRect.maxY) } action: { _, left in remaining = left }
                 .frame(height: min(height, limit))
                 #endif
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }

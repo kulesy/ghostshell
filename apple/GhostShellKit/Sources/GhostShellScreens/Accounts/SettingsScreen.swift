@@ -88,7 +88,7 @@ private struct RadioDisc: View {
                 Circle().fill(Color.ghost.primary)
                 Circle().fill(Color.ghost.primaryForeground).frame(width: size * 0.4, height: size * 0.4)
             } else {
-                Circle().strokeBorder(Color.ghost.mutedForeground, lineWidth: 1)
+                Circle().strokeBorder(macOr(Color.ghost.mutedForeground, Color.ghost.input), lineWidth: macOr(1, 1.5))
             }
         }
         .frame(width: size, height: size)
