@@ -54,7 +54,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(password.waitForExistence(timeout: 15), app.debugDescription)
         password.tap()
         dismissKeyboardIntro(app)
-        password.typeText(stub == "organise" ? env["GS_PASSWORD_ORGANISE"] ?? "" : "any-password")
+        password.typeText(stub?.hasPrefix("organise") == true ? env["GS_PASSWORD_ORGANISE"] ?? "" : "any-password")
         app.buttons["Sign in"].tap()
         if let expecting { awaitList(app, expecting: expecting) }
     }
@@ -1330,9 +1330,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     // These sign in to the scratch server, which holds eight seeded sessions. Each test works on sessions of its own, because the server keeps what a test did.
 
-    private func organiseApp() -> XCUIApplication {
-        let app = launch(stub: "organise")
-        signIn(app, stub: "organise")
+    /// The seeded scratch server. `stub` names another one with the same seed, for a test whose shots must not see what the others changed.
+    private func organiseApp(_ stub: String = "organise") -> XCUIApplication {
+        let app = launch(stub: stub)
+        signIn(app, stub: stub)
         return app
     }
 
@@ -1474,7 +1475,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     }
 
     func testTheTopBarAndFooterMenusAndSearch() throws {
-        let app = organiseApp()
+        let app = organiseApp("organiseMenus")
         let plus = app.buttons["New"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
         plus.tap()
@@ -1542,7 +1543,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     func testSwipeARowToArchiveIt() throws {
         let app = organiseApp()
-        let row = reveal(app, rowStarting(app, "Clean up the stale branches"))
+        let row = reveal(app, rowStarting(app, "Check the nightly build"))
         // Held part of the way across, the row stays open on its Archive button.
         let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
         from.press(forDuration: 0.1, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)))
@@ -1550,12 +1551,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(archive.waitForExistence(timeout: 5), "A swipe shows Archive\n\(app.debugDescription)")
         shot("organise-swipe-archive")
         archive.tap()
-        XCTAssertTrue(rowStarting(app, "Clean up the stale branches").waitForNonExistence(timeout: 10), "Archive takes the row off the list\n\(app.debugDescription)")
+        XCTAssertTrue(rowStarting(app, "Check the nightly build").waitForNonExistence(timeout: 10), "Archive takes the row off the list\n\(app.debugDescription)")
         shot("organise-swipe-archive-done")
         // A swipe the other way, all the way across, archives without the tap.
-        let next = reveal(app, rowStarting(app, "Draft the onboarding checklist"))
+        let next = reveal(app, rowStarting(app, "Write the migration guide"))
         next.swipeRight()
-        XCTAssertTrue(rowStarting(app, "Draft the onboarding checklist").waitForNonExistence(timeout: 10), "A full swipe archives\n\(app.debugDescription)")
+        XCTAssertTrue(rowStarting(app, "Write the migration guide").waitForNonExistence(timeout: 10), "A full swipe archives\n\(app.debugDescription)")
     }
 
     func testTheEmptyListAnEmptyProjectAndTheProblemLine() async throws {
@@ -1587,7 +1588,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     }
 
     func testSelectManySessionsInEditMode() throws {
-        let app = organiseApp()
+        let app = organiseApp("organiseSelect")
         let list = app.buttons["New"]
         menu(app, "Write the migration guide", "Select")
         let done = app.buttons["Clear selection"]

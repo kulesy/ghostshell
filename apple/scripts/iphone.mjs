@@ -223,16 +223,19 @@ async function startStubs() {
   const groups = await startGroupStub();
   const routines = routinesStub({ accept: true });
   const routinesEmpty = routinesStub({ accept: true, empty: true });
-  const scratch = await startScratch({ spare: true });
+  const scratch = await startScratch();
+  // The plus menu and the select bar are shot on scratch servers of their own, so what the other tests rename, move and archive never reaches those shots. They share the first one's password.
+  const menus = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
+  const select = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   return {
-    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address },
+    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address },
     password: fs.readFileSync(scratch.passwordFile, 'utf8').trim(),
     stop: async () => {
       files.stop();
       chip.stop();
       groups.stop();
       for (const { server } of [routines, routinesEmpty]) { server.closeAllConnections(); server.close(); }
-      await scratch.stop();
+      await Promise.all([scratch.stop(), menus.stop(), select.stop()]);
     },
   };
 }
