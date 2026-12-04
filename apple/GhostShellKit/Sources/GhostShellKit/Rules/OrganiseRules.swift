@@ -90,6 +90,9 @@ public enum OrganiseRules {
 
     public static func subsRunning(_ rows: [SessionRow], _ id: String) -> Int { descendants(rows, of: id).filter(isRunning).count }
 
+    /// A session with a chat running in it or below it is asked about before archiving, since archiving stops them.
+    public static func stopsFirst(_ rows: [SessionRow], _ row: SessionRow) -> Bool { isRunning(row) || subsRunning(rows, row.id) > 0 }
+
     private static func topLists(_ index: SessionIndex) -> [[SessionRow]] {
         [index.pinned] + index.groups.map(\.sessions) + [index.started, index.ungrouped, index.other]
     }

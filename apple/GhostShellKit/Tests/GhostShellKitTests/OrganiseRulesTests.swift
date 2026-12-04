@@ -19,6 +19,14 @@ final class OrganiseRulesTests: XCTestCase {
             features: nil)
     }
 
+    func testASessionWithAChatRunningInItOrBelowItIsAskedAboutFirst() {
+        let index = index
+        let all = OrganiseRules.every(index)
+        XCTAssertTrue(OrganiseRules.stopsFirst(all, OrganiseRules.find(index, "a")!), "a1 runs below a")
+        XCTAssertTrue(OrganiseRules.stopsFirst(all, OrganiseRules.find(index, "a1")!), "a1 runs itself")
+        XCTAssertFalse(OrganiseRules.stopsFirst(all, OrganiseRules.find(index, "u")!))
+    }
+
     func testCleanCollapsesWhiteSpace() {
         XCTAssertEqual(OrganiseRules.clean("  a \n  b\t"), "a b")
         XCTAssertEqual(OrganiseRules.clean("   "), "")

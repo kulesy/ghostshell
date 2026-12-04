@@ -28,7 +28,7 @@ struct SessionLine: View {
     }
 }
 
-/// The page's swipe to archive, from either edge with a full swipe taking it. A row with a chat running asks first, which `archive` does.
+/// The page's swipe to archive, from either edge with a full swipe taking it. A row with a chat running in it or below it asks first.
 /// It is off while rows are being chosen, as the page turns its swipe off then.
 private struct ArchiveSwipe: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
@@ -43,7 +43,7 @@ private struct ArchiveSwipe: ViewModifier {
 
     @ViewBuilder private var archiveButton: some View {
         if !state.editing, !row.archived {
-            Button { organise.archive(row) } label: { PageIconShape.archive.image(size: 20) }
+            Button { organise.archive(row, asksFirst: true) } label: { PageIconShape.archive.image(size: 20) }
                 .tint(Color.ghost.success)
                 .accessibilityLabel("Archive")
         }
