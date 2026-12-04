@@ -86,6 +86,8 @@ struct SidebarSelectBar: View {
                 .menuStyle(.button)
                 .buttonStyle(.ghost(.outline, size: .compact))
                 .menuIndicator(.hidden)
+                // A menu opening upward from the bar is reversed by default, which would put Nest under above Move to.
+                .menuOrder(.fixed)
                 .disabled(ids.isEmpty)
             }
             Button { organise.archiveMany(ids) } label: {

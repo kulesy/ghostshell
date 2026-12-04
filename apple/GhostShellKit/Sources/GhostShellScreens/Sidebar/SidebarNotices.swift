@@ -54,16 +54,21 @@ struct EmptyList: View {
     private static let titleWeight = Font.Weight.medium
     #endif
 
+    /// On a phone the page's empty box puts 16 points under the icon and 24 above the button.
+    private var gap: CGFloat { GhostMetrics.current.touch ? 16 : 8 }
+
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: gap) {
             PageIcon(icon, size: 24).foregroundStyle(Color.ghost.foreground)
                 .frame(width: 40, height: 40)
                 .background(Color.ghost.muted, in: RoundedRectangle(cornerRadius: GhostRadius.lg))
                 .accessibilityHidden(true)
-            Text(title).font(.geist(18, weight: Self.titleWeight, relativeTo: .title3)).foregroundStyle(Color.ghost.sidebarForeground)
-            Self.line(text).font(.geist(14, relativeTo: .callout)).foregroundStyle(Color.ghost.sidebarMuted).multilineTextAlignment(.center)
+            VStack(spacing: 8) {
+                Text(title).font(.geist(18, weight: Self.titleWeight, relativeTo: .title3)).foregroundStyle(Color.ghost.sidebarForeground)
+                Self.line(text).font(.geist(14, relativeTo: .callout)).foregroundStyle(Color.ghost.sidebarMuted).multilineTextAlignment(.center)
+            }
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, 4)
+                Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, GhostMetrics.current.touch ? 8 : 4)
             }
         }
         .padding(16)
