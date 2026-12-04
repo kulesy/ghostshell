@@ -1554,8 +1554,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(rowStarting(app, "Check the nightly build").waitForNonExistence(timeout: 10), "Archive takes the row off the list\n\(app.debugDescription)")
         shot("organise-swipe-archive-done")
         // A swipe the other way, all the way across, archives without the tap.
+        // XCUIElement.swipeRight is a flick that only opens the row on its Archive button, so the drag runs the row's whole width, high on the row where the footer does not cover it.
         let next = reveal(app, rowStarting(app, "Write the migration guide"))
-        next.swipeRight()
+        next.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.25))
+            .press(forDuration: 0.1, thenDragTo: next.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.25)))
         XCTAssertTrue(rowStarting(app, "Write the migration guide").waitForNonExistence(timeout: 10), "A full swipe archives\n\(app.debugDescription)")
     }
 

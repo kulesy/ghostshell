@@ -86,6 +86,8 @@ private struct StartGroupChip: View {
     let clear: () -> Void
 
     private static let rem = GhostMetrics.current.rem
+    private static let slot = GhostMetrics.current.touch ? 2 * rem : 1.5 * rem
+    private static let hit = GhostMetrics.current.touch ? max(slot, 44) : slot
 
     var body: some View {
         HStack(spacing: 0.375 * Self.rem) {
@@ -93,10 +95,12 @@ private struct StartGroupChip: View {
             Text(verbatim: name).foregroundStyle(Color.ghost.foreground).lineLimit(1).truncationMode(.tail)
             Button(action: clear) {
                 PageIcon(.x, size: 0.75 * Self.rem).foregroundStyle(Color.ghost.mutedForeground)
-                    .frame(width: GhostMetrics.current.touch ? 2 * Self.rem : 1.5 * Self.rem, height: GhostMetrics.current.touch ? 2 * Self.rem : 1.5 * Self.rem)
+                    .frame(width: Self.hit, height: Self.hit)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            // The page's coarse-pointer button is 2rem square with a negative block margin, so it takes 2rem by 1.25rem of the chip. The touch hit area is the 44pt minimum, which spills past that box.
+            .frame(width: Self.slot, height: GhostMetrics.current.touch ? 1.25 * Self.rem : Self.slot)
             .accessibilityLabel(pinning ? "Start without pinning" : "Start outside \(name)")
             .help(pinning ? "Start without pinning" : "Start outside the group")
         }
