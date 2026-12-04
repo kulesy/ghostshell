@@ -1517,7 +1517,14 @@ final class GhostShelliPhoneUITests: XCTestCase {
     }
 
     func testNewSessionInTheOpenProjectsFirstGroupShowsTheStartChip() async throws {
-        let app = organiseApp()
+        // A list whose Site project holds the group Release. Home has no group to start in, so the project is opened first.
+        let app = launch(stub: "listGroup")
+        signIn(app, stub: "listGroup", expecting: nil)
+        XCTAssertTrue(app.buttons["Projects"].waitForExistence(timeout: 45), "The Projects menu shows once the list has a project\n\(app.debugDescription)")
+        app.buttons["Projects"].tap()
+        let site = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Site'")).firstMatch
+        XCTAssertTrue(site.waitForExistence(timeout: 5), app.debugDescription)
+        site.tap()
         let plus = app.buttons["New"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
         plus.tap()
@@ -1535,7 +1542,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     func testSwipeARowToArchiveIt() throws {
         let app = organiseApp()
-        let row = reveal(app, rowStarting(app, "Check the nightly build"))
+        let row = reveal(app, rowStarting(app, "Clean up the stale branches"))
         // Held part of the way across, the row stays open on its Archive button.
         let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
         from.press(forDuration: 0.1, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)))
@@ -1543,12 +1550,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(archive.waitForExistence(timeout: 5), "A swipe shows Archive\n\(app.debugDescription)")
         shot("organise-swipe-archive")
         archive.tap()
-        XCTAssertTrue(rowStarting(app, "Check the nightly build").waitForNonExistence(timeout: 10), "Archive takes the row off the list\n\(app.debugDescription)")
+        XCTAssertTrue(rowStarting(app, "Clean up the stale branches").waitForNonExistence(timeout: 10), "Archive takes the row off the list\n\(app.debugDescription)")
         shot("organise-swipe-archive-done")
         // A swipe the other way, all the way across, archives without the tap.
-        let next = reveal(app, rowStarting(app, "Write the migration guide"))
+        let next = reveal(app, rowStarting(app, "Draft the onboarding checklist"))
         next.swipeRight()
-        XCTAssertTrue(rowStarting(app, "Write the migration guide").waitForNonExistence(timeout: 10), "A full swipe archives\n\(app.debugDescription)")
+        XCTAssertTrue(rowStarting(app, "Draft the onboarding checklist").waitForNonExistence(timeout: 10), "A full swipe archives\n\(app.debugDescription)")
     }
 
     func testTheEmptyListAnEmptyProjectAndTheProblemLine() async throws {

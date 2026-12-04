@@ -16,6 +16,8 @@ const TITLES = [
   'Fix the flaky upload test', 'Plan the release notes', 'Review the sign-in change', 'Tidy the settings page',
   'Add dark mode to the chart', 'Investigate slow startup', 'Write the migration guide', 'Check the nightly build',
 ];
+// Two more for the iPhone run, which the swipe test archives, so no earlier test in a shared run has taken them.
+const SPARE = ['Clean up the stale branches', 'Draft the onboarding checklist'];
 const folderName = cwd => cwd.replace(/[/.]/g, '-');
 
 const freePort = () => new Promise(resolve => {
@@ -26,11 +28,11 @@ const freePort = () => new Promise(resolve => {
 });
 
 // Transcripts the server lists as sessions, newest first, with no model behind them.
-function seed(projects, cwd, count = TITLES.length) {
+function seed(projects, cwd, titles = TITLES) {
   const folder = path.join(projects, folderName(cwd));
   fs.mkdirSync(folder, { recursive: true });
   const now = Date.now();
-  TITLES.slice(0, count).forEach((title, i) => {
+  titles.forEach((title, i) => {
     const file = path.join(folder, `${crypto.randomUUID()}.jsonl`);
     const stamp = new Date(now - (i * 37 + 3) * 60_000).toISOString();
     const lines = [
@@ -65,7 +67,7 @@ export function copyTranscript(server, id) {
   fs.copyFileSync(source, path.join(link, `${id}.jsonl`));
 }
 
-export async function startScratch({ empty = false, claude = false, base = '/private/tmp/claude-501/gs-scratch' } = {}) {
+export async function startScratch({ empty = false, claude = false, spare = false, base = '/private/tmp/claude-501/gs-scratch' } = {}) {
   fs.mkdirSync(base, { recursive: true });
   const dir = fs.mkdtempSync(path.join(base, 'run-'));
   const home = path.join(dir, 'home');
@@ -82,7 +84,7 @@ export async function startScratch({ empty = false, claude = false, base = '/pri
 
   const seedCwd = path.join(dir, 'seed-cwd');
   fs.mkdirSync(seedCwd);
-  if (!empty) seed(projects, seedCwd);
+  if (!empty) seed(projects, seedCwd, spare ? [...TITLES, ...SPARE] : TITLES);
 
   const stub = path.join(dir, 'stub');
   fs.writeFileSync(stub, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
