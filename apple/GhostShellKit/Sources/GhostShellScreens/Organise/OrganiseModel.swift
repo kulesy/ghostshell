@@ -43,7 +43,10 @@ final class OrganiseModel {
     private weak var app: AppModel?
     private weak var state: SidebarState?
 
-    func bind(_ app: AppModel, _ state: SidebarState) { (self.app, self.state) = (app, state) }
+    func bind(_ app: AppModel, _ state: SidebarState) {
+        (self.app, self.state) = (app, state)
+        app.organise = self
+    }
 
     var index: SessionIndex { app?.index ?? SessionIndex() }
     var features: SessionFeatures { index.features ?? SessionFeatures() }
@@ -131,11 +134,13 @@ final class OrganiseModel {
 
     func stop(_ row: SessionRow) { endSelection(unless: row.id); run { try await $0.stopSession(row.id) } }
 
-    /// A session with a chat running in it or below it is asked about first, since archiving stops them.
-    func archive(_ row: SessionRow) {
+    /// A session with a chat running below it is asked about first, since archiving stops it. `asksFirst` asks about one running itself too, as a swipe does.
+    func archive(_ row: SessionRow, asksFirst: Bool = false) {
         endSelection(unless: row.id)
-        let subs = OrganiseRules.subsRunning(OrganiseRules.every(index), row.id)
-        if subs > 0 { confirmStop(row, subs: subs, itself: OrganiseRules.isRunning(row)) } else { archiveOne(row, stop: OrganiseRules.isRunning(row)) }
+        let all = OrganiseRules.every(index)
+        let subs = OrganiseRules.subsRunning(all, row.id), itself = OrganiseRules.isRunning(row)
+        let asks = asksFirst ? OrganiseRules.stopsFirst(all, row) : subs > 0
+        if asks { confirmStop(row, subs: subs, itself: itself) } else { archiveOne(row, stop: itself) }
     }
 
     private func confirmStop(_ row: SessionRow, subs: Int, itself: Bool) {
@@ -145,12 +150,8 @@ final class OrganiseModel {
     /// Without `stop` the server refuses with a 409 when a chat is running, which turns into the question.
     private func archiveOne(_ row: SessionRow, stop: Bool) {
         Task {
-            guard let client = app?.client else { return }
-            let lands = landing(after: [row])
             do {
-                try await client.archiveSession(row.id, stop: stop)
-                await app?.refreshIndex()
-                land(lands)
+                try await archiveAndLand(row, stop: stop)
                 return
             } catch GhostShellError.running(let itself, let subs, _) {
                 confirmStop(row, subs: subs, itself: itself)
@@ -159,6 +160,15 @@ final class OrganiseModel {
             }
             await app?.refreshIndex()
         }
+    }
+
+    /// Archives `row` and, when it was the open chat, opens the next session. The chat header calls this and asks about a running chat itself.
+    func archiveAndLand(_ row: SessionRow, stop: Bool) async throws {
+        guard let client = app?.client else { throw GhostShellError.signedOut }
+        let lands = landing(after: [row])
+        try await client.archiveSession(row.id, stop: stop)
+        await app?.refreshIndex()
+        land(lands)
     }
 
     /// The rows the list draws now, section by section: a folded family, a closed routine and a collapsed section hide theirs.
@@ -185,9 +195,10 @@ final class OrganiseModel {
         return (open, OrganiseRules.nextOpen(index, sections: drawn(), gone: gone))
     }
 
-    /// Opens the session the archive chose in place of the open chat, as the page's archive does, or goes Home. A chat the person has since left stays left.
+    /// Opens the session the archive chose in place of the open chat, as the page's archive does, or goes Home. A chat the person has since left stays left,
+    /// and so does one the archive did not take.
     private func land(_ landing: (open: String, next: String?)?) {
-        guard let landing, let navigator = app?.navigator, navigator.selectedSessionID == landing.open else { return }
+        guard let landing, let navigator = app?.navigator, navigator.selectedSessionID == landing.open, OrganiseRules.find(index, landing.open) == nil else { return }
         if let next = landing.next, OrganiseRules.find(index, next) != nil { navigator.openSession(next) } else { navigator.clear() }
     }
 
