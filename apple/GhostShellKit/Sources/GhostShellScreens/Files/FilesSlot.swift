@@ -26,6 +26,10 @@ enum FilesSlot {
     @ViewBuilder static func toolbar(_ chat: ChatContext) -> some View { FileToolbarButton(chat: chat, store: store(chat)) }
 
     @ViewBuilder static func viewer(_ chat: ChatContext) -> some View { ImageViewerOverlay(store: store(chat)) }
+
+    #if os(iOS)
+    @ViewBuilder static func toast(_ chat: ChatContext) -> some View { FileToast(store: store(chat)) }
+    #endif
 }
 
 /// Shows or hides the panel, once a file has been opened in this chat.

@@ -54,6 +54,14 @@ final class PictureCache {
 
     func cached(_ id: String) -> PlatformImage? { held.object(forKey: id as NSString) }
 
+    /// The picture's own bytes, for handing to the system. The cache keeps only the decoded picture.
+    func data(_ picture: ChatPicture) async -> Data? {
+        switch picture.source {
+        case .ref(let ref): try? await client.imageBytes(sessionID: sessionID, ref: ref)
+        case .file(let path): try? await client.fileBytes(sessionID: sessionID, path: path)
+        }
+    }
+
     /// The picture decoded, or nil when the server would not send it or its bytes are not an image.
     func image(_ picture: ChatPicture) async -> PlatformImage? {
         if let hit = cached(picture.id) { return hit }

@@ -14,7 +14,7 @@ struct AttachmentsView: View {
                     let pictures = attachments.images.map { ChatPicture.ref($0.ref, alt: "Attached image") }
                     FlowLayout(spacing: 6, alignment: .trailing) {
                         ForEach(pictures.indices, id: \.self) { index in
-                            PictureTile(store: store, picture: pictures[index], size: CGSize(width: 120, height: 88),
+                            PictureTile(store: store, picture: pictures[index], size: CGSize(width: 120, height: 88), radius: GhostRadius.xl,
                                         label: pictures.count > 1 ? "View attached image \(index + 1) of \(pictures.count)" : "View attached image") {
                                 store.show(pictures, at: index, widen: pictures[index].id)
                             }
@@ -38,23 +38,29 @@ struct AttachmentsView: View {
         let source = tool.isEmpty ? "a tool" : ChatFiles.toolSource(tool, connectors: chat.session.connectors)
         let pictures = attachments.images.map { ChatPicture.ref($0.ref, alt: "Image from \(source)") }
         let total = pictures.count
-        return FlowLayout(spacing: 6) {
-            ForEach(0..<min(total, ChatFiles.tiles), id: \.self) { index in
-                let more = ChatFiles.overflow(total) > 0 && index == ChatFiles.tiles - 1
-                PictureTile(store: store, picture: pictures[index], size: CGSize(width: 92, height: 68), more: more ? "+\(ChatFiles.overflow(total))" : nil,
-                            label: ChatFiles.tileLabel(index, of: total, source: source)) {
-                    store.show(pictures, at: index, widen: pictures[index].id)
-                }
+        let tiles = ForEach(0..<min(total, ChatFiles.tiles), id: \.self) { index in
+            let more = ChatFiles.overflow(total) > 0 && index == ChatFiles.tiles - 1
+            PictureTile(store: store, picture: pictures[index], size: macOr(CGSize(width: 92, height: 68), nil), more: more ? "+\(ChatFiles.overflow(total))" : nil,
+                        label: ChatFiles.tileLabel(index, of: total, source: source)) {
+                store.show(pictures, at: index, widen: pictures[index].id)
             }
         }
+        #if os(macOS)
+        return FlowLayout(spacing: 6) { tiles }
+        #else
+        // The page's `.shots` margins, bar the left one, which the row sets.
+        return ShotsLayout { tiles }.padding(.top, 6).padding(.bottom, 4)
+        #endif
     }
 }
 
 /// A picture as a small rounded tile that opens the viewer. `more` covers it with a count, for the last tile when there are more pictures than tiles.
+/// A tile with no `size` takes the size its row gives it.
 private struct PictureTile: View {
     let store: FilesStore
     let picture: ChatPicture
-    let size: CGSize
+    var size: CGSize?
+    var radius = GhostRadius.lg
     var more: String?
     let label: String
     let open: () -> Void
@@ -62,31 +68,27 @@ private struct PictureTile: View {
     @State private var image: PlatformImage?
     @State private var failed = false
 
-    // The page's tile has the small bevelled corner, and the phone keeps its round one.
-    #if os(macOS)
-    private static let shape = GhostShape(GhostRadius.md)
-    #else
-    private static let shape = RoundedRectangle(cornerRadius: 8)
-    #endif
+    // The page's tile has the small bevelled corner, and the phone rounds it at Safari's fallback radius.
+    private var shape: GhostShape {
+        #if os(macOS)
+        GhostShape(GhostRadius.md)
+        #else
+        GhostShape(radius)
+        #endif
+    }
 
     var body: some View {
         Button(action: open) {
-            ZStack {
-                Rectangle().fill(.quaternary.opacity(0.6))
-                if let image {
-                    Image(platform: image).resizable().scaledToFill().frame(width: size.width, height: size.height).clipped()
-                } else {
-                    Image(systemName: failed ? "photo.badge.exclamationmark" : "photo").foregroundStyle(.tertiary)
+            backdrop
+                .frame(width: size?.width, height: size?.height)
+                .overlay {
+                    // The page fades the picture under the count to 35 percent of itself (`.thumb.more img`).
+                    if let image { Image(platform: image).resizable().scaledToFill().opacity(macOr(1, more == nil ? 1 : 0.35)) } else { placeholder }
                 }
-                if let more {
-                    Color.black.opacity(0.5)
-                    Text(verbatim: more).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
-                }
-            }
-            .frame(width: size.width, height: size.height)
-            .clipShape(Self.shape)
-            .overlay(Self.shape.strokeBorder(.separator))
-            .contentShape(Self.shape)
+                .overlay { counter }
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(.separator))
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -95,6 +97,54 @@ private struct PictureTile: View {
             guard image == nil else { return }
             image = await store.pictures.image(picture)
             failed = image == nil
+        }
+    }
+
+    @ViewBuilder private var backdrop: some View {
+        #if os(macOS)
+        Rectangle().fill(.quaternary.opacity(0.6))
+        #else
+        Rectangle().fill(Color.ghost.muted)
+        #endif
+    }
+
+    /// The phone draws the count as the page does, in the mono font over the faded picture. The Mac keeps its veil.
+    @ViewBuilder private var counter: some View {
+        if let more {
+            #if os(macOS)
+            ZStack {
+                Color.black.opacity(0.5)
+                Text(verbatim: more).font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+            }
+            #else
+            Text(verbatim: more).font(.geistMono(16, weight: .semibold)).monospacedDigit().foregroundStyle(Color.ghost.foreground)
+            #endif
+        }
+    }
+
+    private var placeholder: some View {
+        Image(systemName: failed ? "photo.badge.exclamationmark" : "photo").foregroundStyle(.tertiary)
+    }
+}
+
+/// The page's `.shots` grid: four columns that share the row up to 6rem each, an 8pt gap, 4:3 tiles, never a second row.
+private struct ShotsLayout: Layout {
+    private static let gap: CGFloat = 8
+
+    private func column(in width: CGFloat?) -> CGFloat { min(96, max(0, ((width ?? .infinity) - 3 * Self.gap) / 4)) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let column = column(in: proposal.width)
+        let count = CGFloat(subviews.count)
+        return CGSize(width: count * column + (count - 1) * Self.gap, height: column * 3 / 4)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let column = column(in: bounds.width)
+        for (index, subview) in subviews.enumerated() {
+            subview.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (column + Self.gap), y: bounds.minY), anchor: .topLeading,
+                          proposal: ProposedViewSize(width: column, height: column * 3 / 4))
         }
     }
 }
