@@ -34,6 +34,8 @@ private struct ArchiveSwipe: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
     @Environment(SidebarState.self) private var state
     let row: SessionRow
+    /// Drawn once, as the list builds both swipe edges for every row.
+    private static let archiveIcon = PageIconShape.archive.image(size: 20)
 
     func body(content: Content) -> some View {
         content
@@ -43,7 +45,7 @@ private struct ArchiveSwipe: ViewModifier {
 
     @ViewBuilder private var archiveButton: some View {
         if GhostMetrics.current.touch, !state.editing, !row.archived {
-            Button { organise.archive(row, asksFirst: true) } label: { PageIconShape.archive.image(size: 20) }
+            Button { organise.archive(row, asksFirst: true) } label: { Self.archiveIcon }
                 .tint(Color.ghost.success)
                 .accessibilityLabel("Archive")
         }
