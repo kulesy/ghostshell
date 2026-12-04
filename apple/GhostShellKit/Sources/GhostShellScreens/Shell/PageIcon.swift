@@ -87,8 +87,8 @@ extension Label where Title == Text, Icon == Image {
     }
 }
 
-/// Reads the path data of an SVG `d` attribute into a SwiftUI path. Covers the commands the page's icons use: M L H V C S Q A Z, absolute and relative.
-/// An arc becomes cubic curves.
+/// Reads the path data of an SVG `d` attribute into a SwiftUI path: M L H V C S Q A Z, absolute and relative, with an arc as cubic curves.
+/// Any other command, such as T, ends the path there.
 enum SVGPath {
     enum Segment: Equatable {
         case move(CGPoint)

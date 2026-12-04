@@ -1,7 +1,7 @@
 import GhostShellKit
 import SwiftUI
 
-/// Starts a session in the group's folder or the home folder: the first message goes in the same box a chat has. The server makes the session and the chat opens on it.
+/// Starts a session in the home folder, in a group or outside one: the first message goes in the same box a chat has. The server makes the session and the chat opens on it.
 /// `group` is the group it starts in, and nil starts it in Home.
 public struct NewSessionScreen: View {
     @Environment(AppModel.self) private var app
