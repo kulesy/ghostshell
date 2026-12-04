@@ -177,11 +177,11 @@ final class FilesStore {
     }
 
     func close() {
-        keepDraft(leavingFor: "")
-        edit = nil
         #if os(iOS)
+        keepDraft(leavingFor: "")
         export = nil
         #endif
+        edit = nil
         player.stop()
         chat?.filePanelOpen = false
     }
