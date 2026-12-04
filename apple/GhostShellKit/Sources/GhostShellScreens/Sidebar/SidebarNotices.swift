@@ -40,7 +40,7 @@ private extension EmptyList {
     }
 }
 
-/// The page's empty list: a dashed box that fills the list, a muted square holding the new-chat icon, a title and a line under it.
+/// The page's empty list: a dashed box that fills the list, a muted square holding the 24px new-chat icon in the foreground colour, an 18px title and a 14px line under it.
 struct EmptyList: View {
     let title: String
     var icon = PageIconShape.messageSquarePlus
@@ -56,12 +56,12 @@ struct EmptyList: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            PageIcon(icon).foregroundStyle(Color.ghost.mutedForeground)
+            PageIcon(icon, size: 24).foregroundStyle(Color.ghost.foreground)
                 .frame(width: 40, height: 40)
                 .background(Color.ghost.muted, in: RoundedRectangle(cornerRadius: GhostRadius.lg))
                 .accessibilityHidden(true)
-            Text(title).font(.geist(14, weight: Self.titleWeight, relativeTo: .body)).foregroundStyle(Color.ghost.sidebarForeground)
-            Self.line(text).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).multilineTextAlignment(.center)
+            Text(title).font(.geist(18, weight: Self.titleWeight, relativeTo: .title3)).foregroundStyle(Color.ghost.sidebarForeground)
+            Self.line(text).font(.geist(14, relativeTo: .callout)).foregroundStyle(Color.ghost.sidebarMuted).multilineTextAlignment(.center)
             if let actionTitle, let action {
                 Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, 4)
             }

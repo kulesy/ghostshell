@@ -43,9 +43,10 @@ struct SidebarHeader: View {
                 .onAppear { focused = true }
             }
             if let problem = model.index?.problem {
-                // The page's .problem: 14px text, 0.6rem by 0.75rem inside, 0.5rem out at the sides and below.
+                // The page's .problem: 14px text on a 1.5 line, 0.6rem by 0.75rem inside, 0.5rem out at the sides and below.
                 Text("\(problem).")
                     .font(.geist(14, relativeTo: .footnote))
+                    .lineSpacing(0.16 * 14)
                     .foregroundStyle(Color.ghost.warningForeground)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 0.75 * metrics.rem)

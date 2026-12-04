@@ -48,9 +48,10 @@ private struct NewSessionBody: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .bottom) { Hairline() }
             Text("Say what Claude should do. Your first message starts the session.")
-                .font(.geist(0.875 * Self.rem)).lineSpacing(0.875 * Self.rem * 0.5).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
-                .padding(.horizontal, 1.5 * Self.rem).padding(.vertical, 3 * Self.rem)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .font(.geist(0.875 * Self.rem)).lineSpacing(0.875 * Self.rem * 0.16).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
+                // The page's .new-hint: 1rem out and 3rem in at the top, so the line sits 4rem down, and a 1.5 line.
+                .padding(.horizontal, 1.5 * Self.rem).padding(.top, 4 * Self.rem).padding(.bottom, 3 * Self.rem)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             ComposerView(model: model, autofocus: true)
         }
         .navigationTitle("New session")
