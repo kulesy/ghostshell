@@ -3,8 +3,8 @@
 This ledger tracks how closely the iPhone app matches the web page at phone width. The web page under `public/` is the reference and the iPhone app under `apple/` is the target. Each row is one thing a person can see or do on the page at 375 or 402 wide, with the code that does it on each side and the shots that show it. `docs/parity.md` does the same for the Mac app.
 
 - **Pair run.** The `iphone-parity` job in the `Swift app` workflow, started with `-f iphone=true`, renders the page in WebKit at 375 and 402 wide, light and dark, and lays each iPhone shot beside its page shot. It keeps the side-by-side images as the `iphone-parity-pairs` artifact. `apple/scripts/parity-iphone-pairs.json` maps the shot names that differ, and `apple/README.md` says how to read a run.
-- **Built.** 1 Dec 2026 from commit e3f2b394, with one side-by-side pass on 2 Dec 2026 from [run 46626940331](https://github.com/kulesy/ghostshell/actions/runs/46626940331). Code anchors checked against main at 2fd2b6a9. Section 14 rechecked on 4 Dec 2026 from [run 47244056951](https://github.com/kulesy/ghostshell/actions/runs/47244056951) on commit 8513a726. Rows for https://github.com/kulesy/ghostshell/issues/277 were set from code on 4 Dec 2026 and wait for a pair pass.
-- **Rows.** 403: direct 158, translated 20, partial 164, missing 39, unsupported 4, extra 17, manual 1.
+- **Built.** 1 Dec 2026 from commit e3f2b394, with one side-by-side pass on 2 Dec 2026 from [run 46626940331](https://github.com/kulesy/ghostshell/actions/runs/46626940331). Code anchors checked against main at 2fd2b6a9. Section 14 rechecked on 4 Dec 2026 from [run 47244056951](https://github.com/kulesy/ghostshell/actions/runs/47244056951) on commit 8513a726. Rows for https://github.com/kulesy/ghostshell/issues/277 were set from code on 4 Dec 2026 and checked in a pair pass from [run 47259034753](https://github.com/kulesy/ghostshell/actions/runs/47259034753).
+- **Rows.** 403: direct 178, translated 23, partial 144, missing 38, unsupported 2, extra 17, manual 1.
 
 ## Statuses
 
