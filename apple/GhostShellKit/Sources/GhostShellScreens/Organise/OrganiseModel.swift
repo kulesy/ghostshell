@@ -254,7 +254,8 @@ final class OrganiseModel {
         let rows = OrganiseRules.topmost(index, ids)
         clearSelection()
         if rows.count < 2 {
-            if let row = rows.first { archive(row) }
+            // A lone Archive button reads plain, so a running chat is asked about first, as the page's archiveOrAsk does.
+            if let row = rows.first { archive(row, asksFirst: true) }
             return
         }
         let all = OrganiseRules.every(index)

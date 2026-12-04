@@ -55,8 +55,13 @@ struct ChatHeader: View {
         let id = model.chat.sessionID
         Task {
             do {
-                // A session the list no longer holds is already gone.
-                if let organise = app.organise, let row = app.index.flatMap({ OrganiseRules.find($0, id) }) { try await organise.archiveAndLand(row, stop: stop) }
+                if let organise = app.organise {
+                    // A session the list no longer holds is already gone.
+                    if let row = app.index.flatMap({ OrganiseRules.find($0, id) }) { try await organise.archiveAndLand(row, stop: stop) }
+                } else {
+                    // Before the sidebar has made its model there is no landing to run, so the archive goes straight to the server.
+                    try await app.client?.archiveSession(id, stop: stop)
+                }
             } catch GhostShellError.running {
                 asking = true
             } catch {
