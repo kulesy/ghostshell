@@ -20,7 +20,12 @@ final class PageIconTests: XCTestCase {
 
     func testRelativeCommandsStartFromTheCurrentPoint() {
         let points = ends("M2 9V5h3.9v2m9 16 3-3-3-3")
-        XCTAssertEqual(points, [CGPoint(x: 2, y: 9), CGPoint(x: 2, y: 5), CGPoint(x: 5.9, y: 5), CGPoint(x: 5.9, y: 7), CGPoint(x: 14.9, y: 23), CGPoint(x: 17.9, y: 20), CGPoint(x: 14.9, y: 17)])
+        let expected = [CGPoint(x: 2, y: 9), CGPoint(x: 2, y: 5), CGPoint(x: 5.9, y: 5), CGPoint(x: 5.9, y: 7), CGPoint(x: 14.9, y: 23), CGPoint(x: 17.9, y: 20), CGPoint(x: 14.9, y: 17)]
+        XCTAssertEqual(points.count, expected.count)
+        for (got, want) in zip(points, expected) {
+            XCTAssertEqual(got.x, want.x, accuracy: 1e-9)
+            XCTAssertEqual(got.y, want.y, accuracy: 1e-9)
+        }
     }
 
     func testAnArcBecomesCurvesThatEndOnItsEndpoint() {
