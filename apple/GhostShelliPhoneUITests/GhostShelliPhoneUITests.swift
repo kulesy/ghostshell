@@ -1492,10 +1492,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         }
         shot("organise-groups-heading-more-menu")
         app.buttons["New session"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["In Heading three"].firstMatch.waitForExistence(timeout: 10), "The menu opens the new session screen in the group\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Start outside Heading three"].firstMatch.waitForExistence(timeout: 10), "The menu opens the new session screen in the group\n\(app.debugDescription)")
         back(app)
         start.tap()
-        XCTAssertTrue(app.staticTexts["In Heading three"].firstMatch.waitForExistence(timeout: 10), "New session in a group names the group\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Start outside Heading three"].firstMatch.waitForExistence(timeout: 10), "New session in a group names the group\n\(app.debugDescription)")
         back(app)
 
         // The group goes again, so the later tests see the list they were written for.
