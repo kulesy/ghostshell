@@ -103,8 +103,12 @@ function boot(udid) {
 
 // The chat stub does not know the accounts, banners, passkeys or settings routes, and answers an approval with 404. This sits in front of it, answers those,
 // forwards the rest, and keeps what the tests need to read: the widget sends, the approval decisions and the settings posts.
-// `empty` serves no accounts and no passkeys, for the empty states.
-function startFixtures(stub, { empty = false } = {}) {
+// `empty` serves no accounts and no passkeys, for the empty states. `blank` serves a session list with nothing in it, which `/__project` gives an empty project and `/__problem` a problem line.
+// `group` is a blank list with a project that holds one group with no sessions, for starting a session in a group.
+function startFixtures(stub, { empty = false, blank = false, group = false } = {}) {
+  // `/__problem` turns the blank list's problem line on, so a test shoots the list with and without it.
+  let problem = false;
+  let project = false;
   const day = 86_400_000;
   const now = Date.now();
   const work = { id: 'work', name: 'Work' };
@@ -138,6 +142,9 @@ function startFixtures(stub, { empty = false } = {}) {
   const hostOf = req => (req.headers.host ?? '').replace(/:\d+$/, '');
   const server = http.createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://fixtures');
+    if (blank && pathname === '/__problem') return req.resume(), (problem = true, json(res, {}));
+    if (blank && pathname === '/__project') return req.resume(), (project = true, json(res, {}));
+    if (blank && pathname === '/api/sessions') return req.resume(), json(res, { station: 'stub', projects: project ? [{ id: 'empty', name: 'Empty' }] : group ? [{ id: 'site', name: 'Site' }] : [], pinned: [], routines: [], started: [], other: [], sections: [], groups: group ? [{ id: 'g1', name: 'Release', project: 'site', sessions: [] }] : [], ungrouped: [], features: { sendReach: true }, ...(problem ? { problem: 'Could not read the Desktop list' } : {}) });
     if (pathname === '/__sends') return json(res, stub.sends);
     if (pathname === '/__calls') return json(res, stub.calls);
     if (pathname === '/__terminal') return json(res, stub.requests);
@@ -217,15 +224,18 @@ async function startStubs() {
   const routines = routinesStub({ accept: true });
   const routinesEmpty = routinesStub({ accept: true, empty: true });
   const scratch = await startScratch();
+  // The plus menu and the select bar are shot on scratch servers of their own, so what the other tests rename, move and archive never reaches those shots. They share the first one's password.
+  const menus = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
+  const select = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   return {
-    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address },
+    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address },
     password: fs.readFileSync(scratch.passwordFile, 'utf8').trim(),
     stop: async () => {
       files.stop();
       chip.stop();
       groups.stop();
       for (const { server } of [routines, routinesEmpty]) { server.closeAllConnections(); server.close(); }
-      await scratch.stop();
+      await Promise.all([scratch.stop(), menus.stop(), select.stop()]);
     },
   };
 }
@@ -304,8 +314,13 @@ async function shoot() {
         // Fresh stubs for each run, because a chip started or a file saved in one run would change what the next one sees.
         const stubs = await startStubs();
         stubs.addresses.accountsempty = emptyFixtures.address;
+        // Fresh for each run too, because the project and the problem line a test turns on stay on.
+        const blankFixtures = await startFixtures(stub, { blank: true });
+        stubs.addresses.listempty = blankFixtures.address;
+        const groupFixtures = await startFixtures(stub, { blank: true, group: true });
+        stubs.addresses.listgroup = groupFixtures.address;
         const since = new Date().toLocaleString('sv-SE');
-        const r = await runTests({ udid, device, appearance, out, address: fixtures.address, only: option('--test'), stubs }).finally(() => stubs.stop());
+        const r = await runTests({ udid, device, appearance, out, address: fixtures.address, only: option('--test'), stubs }).finally(() => { stubs.stop(); blankFixtures.stop(); groupFixtures.stop(); });
         console.log(r.ok ? `PASS: ${r.summary}` : `FAIL: ${r.summary}\n${r.failed.join('\n')}`);
         const sounds = soundsSince(udid, since);
         if (sounds.length) console.log(`FAIL: the app put a sound out\n${sounds.join('\n')}`);

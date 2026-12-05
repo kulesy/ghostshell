@@ -19,6 +19,14 @@ final class OrganiseRulesTests: XCTestCase {
             features: nil)
     }
 
+    func testASessionWithAChatRunningInItOrBelowItIsAskedAboutFirst() {
+        let index = index
+        let all = OrganiseRules.every(index)
+        XCTAssertTrue(OrganiseRules.stopsFirst(all, OrganiseRules.find(index, "a")!), "a1 runs below a")
+        XCTAssertTrue(OrganiseRules.stopsFirst(all, OrganiseRules.find(index, "a1")!), "a1 runs itself")
+        XCTAssertFalse(OrganiseRules.stopsFirst(all, OrganiseRules.find(index, "u")!))
+    }
+
     func testCleanCollapsesWhiteSpace() {
         XCTAssertEqual(OrganiseRules.clean("  a \n  b\t"), "a b")
         XCTAssertEqual(OrganiseRules.clean("   "), "")
@@ -219,5 +227,23 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertNil(OrganiseRules.accountSpill(list, pin: nil, overflow: nil))
         XCTAssertNil(OrganiseRules.accountSpill(list, pin: "gone", overflow: nil), "a pin to an account no longer listed has no name to spill from")
         XCTAssertNil(OrganiseRules.accountSpill(Array(list.prefix(1)), pin: "work", overflow: nil), "one account has nowhere to spill to")
+    }
+
+    func testNextOpenLandsBesideTheArchivedRowAsThePageDoes() {
+        let index = SessionIndex(
+            pinned: [row("p", pinned: true)],
+            groups: [SessionGroup(id: "g1", name: "Release", sessions: [row("a", group: "g1"), row("b", group: "g1"), row("c", group: "g1")])],
+            routines: [RoutineRuns(name: "daily", latest: row("r2", routine: "daily"), earlier: [row("r1", routine: "daily")])],
+            ungrouped: [row("u")])
+        let drawn = [OpenSection(id: "routines", rows: ["r2"]), OpenSection(id: "pinned", rows: ["p"]), OpenSection(id: "g1", rows: ["a", "b", "c"]), OpenSection(id: "ungrouped", rows: ["u"])]
+        XCTAssertEqual(OrganiseRules.nextOpen(index, sections: drawn, gone: ["b"]), "c", "the row below")
+        XCTAssertEqual(OrganiseRules.nextOpen(index, sections: drawn, gone: ["c"]), "b", "the row above when none is below")
+        XCTAssertEqual(OrganiseRules.nextOpen(index, sections: drawn, gone: ["a", "b"]), "c", "below the last of several")
+        XCTAssertEqual(OrganiseRules.nextOpen(index, sections: drawn, gone: ["a", "b", "c"]), "u", "the next section down when the group empties")
+        XCTAssertEqual(OrganiseRules.nextOpen(index, sections: drawn, gone: ["u"]), "c", "the section above when none is below")
+        XCTAssertEqual(OrganiseRules.nextOpen(index, sections: drawn, gone: ["r2"]), "r1", "a routine's latest run gives way to its next run, drawn or not")
+        XCTAssertNil(OrganiseRules.nextOpen(index, sections: [OpenSection(id: "g1", rows: ["a"])], gone: ["a"]), "nothing left goes Home")
+        let folded = [OpenSection(id: "pinned", rows: ["p"]), OpenSection(id: "g1", rows: []), OpenSection(id: "ungrouped", rows: ["u"])]
+        XCTAssertEqual(OrganiseRules.nextOpen(index, sections: folded, gone: ["b"]), "u", "a row in a collapsed section goes by its section")
     }
 }

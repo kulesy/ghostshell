@@ -1065,15 +1065,15 @@ async function composerFlow(bundle, appearance) {
 
     // New Session.
     check(app.menu('File', 'New Session') || app.press('New Session'), 'New Session is opened from the File menu or the toolbar');
-    check(await until('new screen', () => app.hasText('New session'), 10), 'New Session opens');
-    check(await until('folders', () => app.composerText() === '' && app.hasButtonLike('Recent folders'), 10), 'the folder menu loads');
+    check(await until('new screen', () => app.hasText('Starts Claude Code in'), 10), 'New Session opens');
+    check(await until('folders', () => app.composerText() === '' && app.hasText('Say what Claude should do'), 10), 'the new session page shows its hint and an empty box');
     await sleep(1000);
     await app.both('new-session');
     app.setComposer('Add a dark mode toggle');
     check(app.press('Start session'), 'Start session is pressed');
     check(await until('started', () => stub.calls.created.length === 1, 10), 'Start session starts the session');
     check(stub.calls.created[0].cwd.length > 0 && stub.calls.created[0].model === undefined, 'the new session sends a folder and no unchanged model');
-    check(await until('opened', () => !app.hasText('New session') || app.hasText('Add a dark mode toggle'), 10), 'the new session opens');
+    check(await until('opened', () => !app.hasText('Starts Claude Code in') || app.hasText('Add a dark mode toggle'), 10), 'the new session opens');
     app.signOutFromMenu();
     check(await until('signed out', () => app.hasText('Address'), 10), 'signed out of the composer stub');
   } finally {

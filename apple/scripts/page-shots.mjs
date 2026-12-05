@@ -315,8 +315,12 @@ const SETS = {
   // Empty states: a list with no sessions, no routines, no scheduled sessions, no accounts and no passkeys.
   async empty() {
     const stub = await startChatStub();
+    // `/__project` adds an empty project to the list, `/__group` a project with one group and no sessions, and `/__problem` turns on its problem line, as the iPhone run's blank lists do.
+    let problem = false;
+    let project = false;
+    let group = false;
     const proxy = await startProxy(stub.address, {
-      answer: p => (p === '/api/sessions' ? { ...LIST, features: FEATURES, ungrouped: [] }
+      answer: p => (p === '/__problem' ? (problem = true, {}) : p === '/__project' ? (project = true, group = false, {}) : p === '/__group' ? (group = true, project = false, {}) : p === '/api/sessions' ? { ...LIST, projects: project ? [{ id: 'empty', name: 'Empty' }] : group ? [{ id: 'site', name: 'Site' }] : [], groups: group ? [{ id: 'g1', name: 'Release', project: 'site', sessions: [] }] : [], ...(problem ? { problem: 'Could not read the Desktop list' } : {}), features: FEATURES, ungrouped: [] }
         : p === '/api/routines' ? { routines: [] } : p === '/api/scheduled' ? { scheduled: [] } : p === '/api/banners' ? {}
         : p === '/api/accounts' || p === '/api/accounts/plan' ? { autoSwitch: false, waiting: false, accounts: [] } : p === '/api/passkeys' ? { available: true, passkeys: [] } : undefined),
     });
@@ -391,6 +395,14 @@ const openGroupChat = async (page, ctx) => {
 const selectMode = async (page, ctx) => {
   await ctx.go('#/');
   await page.locator('button.more[aria-label^="Actions for"]').first().click();
+  await page.getByRole('menuitem', { name: /^Select/ }).first().click();
+  await sleep(600);
+};
+
+// Edit mode with one named row chosen, as the iPhone's long press on it and Select does.
+const selectRow = async (page, ctx, title) => {
+  await ctx.go('#/');
+  await page.locator(`button.more[aria-label="Actions for ${title}"]`).click();
   await page.getByRole('menuitem', { name: /^Select/ }).first().click();
   await sleep(600);
 };
@@ -748,7 +760,19 @@ const SCREENS = {
     ['organise-find', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await sleep(600); }],
     ['organise-find-results', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('release'); await sleep(600); }],
     ['organise-find-empty', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz-no-match'); await sleep(600); }, 'phone'],
-    ['organise-select-2-two-chosen', async (page, ctx) => { await selectMode(page, ctx); await page.locator('a.row:not([data-picked])').first().click({ modifiers: ['ControlOrMeta'] }); }, 'phone'],
+    ['organise-swipe-archive', async (page, ctx) => {
+      await ctx.go('#/');
+      // A finger held partway across a row, which the page draws as the row sliding off its archive backdrop.
+      await page.evaluate(() => {
+        const row = document.querySelector('a.row[data-id]');
+        const { left, top, width, height } = row.getBoundingClientRect();
+        const at = (type, x) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: top + height / 2 });
+        const start = left + width * 0.7;
+        row.dispatchEvent(at('pointerdown', start));
+        for (let i = 1; i <= 8; i++) document.dispatchEvent(at('pointermove', start - i * 12));
+      });
+      await sleep(600);
+    }, 'phone'],
     ['groups-4-sub-sessions', async (page, ctx) => { await openGroupChat(page, ctx); await page.getByRole('button', { name: 'Reply to Draft the release notes' }).waitFor({ timeout: 15_000 }); }, 'phone'],
     ['groups-5-reply-box', async (page, ctx) => {
       await openGroupChat(page, ctx);
@@ -934,6 +958,32 @@ const SCREENS = {
   ],
   empty: [
     ['list-empty', (page, ctx) => ctx.go('#/')],
+    ['list-empty-project', async (page, ctx) => {
+      await fetch(`${ctx.address}/__project`);
+      await ctx.go('#/');
+      await page.locator('button.projects-toggle').click();
+      await page.locator('button.scope', { hasText: 'Empty' }).click();
+      await page.getByText('No groups yet').first().waitFor({ timeout: 15_000 });
+      await sleep(600);
+    }, 'phone'],
+    // The project Site holds one group, Release, so a new session there starts in it.
+    ['new-session-3-group', async (page, ctx) => {
+      await fetch(`${ctx.address}/__group`);
+      await ctx.go('#/');
+      if (!await page.locator('button.scope').first().isVisible()) await page.locator('button.projects-toggle').click();
+      await page.locator('button.scope', { hasText: 'Site' }).click();
+      await page.locator('button.add').click();
+      await page.getByRole('menuitem', { name: /^New session/ }).first().click();
+      await page.locator('#text').waitFor();
+      await page.locator('.start-group').waitFor();
+    }, 'phone'],
+    ['list-problem', async (page, ctx) => {
+      await fetch(`${ctx.address}/__project`);
+      await ctx.go('#/');
+      await fetch(`${ctx.address}/__problem`);
+      await page.locator('#problem:not([hidden])').waitFor({ timeout: 30_000 });
+      await sleep(600);
+    }, 'phone'],
     ['routines-empty', (page, ctx) => ctx.go('#/routines')],
     ['scheduled-empty', (page, ctx) => ctx.go('#/scheduled')],
     ['accounts-empty', (page, ctx) => ctx.go('#/accounts')],
@@ -1105,6 +1155,19 @@ const SCREENS = {
     ['list-rows', (page, ctx) => ctx.go('#/')],
     ['session-chosen', async (page, ctx) => { await ctx.go('#/'); await page.locator('a.row').first().click(); await sleep(1000); }],
     ['new-group-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.add').click(); await page.locator('[role=menu]').waitFor(); }],
+    // The iPhone run's menu and select shots, which sign in to this same seeded server, so each pair shows the same rows, group and problem line.
+    ['organise-plus-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.add').click(); await page.locator('[role=menu]').waitFor(); }, 'phone'],
+    ['organise-select-1-edit-mode', (page, ctx) => selectRow(page, ctx, 'Write the migration guide'), 'phone'],
+    ['organise-select-2-two-chosen', async (page, ctx) => {
+      await selectRow(page, ctx, 'Write the migration guide');
+      await page.locator('a.row', { hasText: 'Check the nightly build' }).first().click({ modifiers: ['ControlOrMeta'] });
+    }, 'phone'],
+    ['organise-select-3-actions', async (page, ctx) => {
+      await selectRow(page, ctx, 'Write the migration guide');
+      await page.locator('a.row', { hasText: 'Check the nightly build' }).first().click({ modifiers: ['ControlOrMeta'] });
+      await page.locator('.pick-bar .pick-new').click();
+      await page.locator('[role=menu]').waitFor();
+    }, 'phone'],
   ],
   routines: [
     ['sidebar-routines', (page, ctx) => ctx.go('#/')],

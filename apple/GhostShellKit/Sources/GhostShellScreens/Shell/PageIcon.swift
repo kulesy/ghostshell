@@ -1,0 +1,262 @@
+import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+/// One of the page's icons: the stroke paths `public/ui/menu.js` lists as `icons`, drawn on a square `box` wide with a round-capped stroke of `stroke`.
+public struct PageIconShape: Sendable, Equatable {
+    let paths: [String]
+    var box: CGFloat = 24
+    var stroke: CGFloat = 2
+
+    // NOTE: [3 Dec 2026] EK - Copied from `icons` in public/ui/menu.js, so the app draws what the page draws. Nothing checks that they match.
+    public static let messageSquarePlus = PageIconShape(paths: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M12 7v6", "M9 10h6"])
+    public static let folderPlus = PageIconShape(paths: ["M12 10v6", "M9 13h6", "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"])
+    public static let folder = PageIconShape(paths: ["M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"])
+    public static let folderInput = PageIconShape(paths: ["M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1", "M2 13h10", "m9 16 3-3-3-3"])
+    public static let archive = PageIconShape(paths: ["M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "M10 12h4"])
+    public static let x = PageIconShape(paths: ["M18 6 6 18", "m6 6 12 12"])
+    public static let circleUser = PageIconShape(paths: ["M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0", "M18 20a6 6 0 0 0-12 0", "M8 10a4 4 0 1 0 8 0 4 4 0 1 0-8 0"])
+    public static let keyRound = PageIconShape(paths: ["M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z", "M16.5 7.5h.01"])
+    public static let indentIncrease = PageIconShape(paths: ["M21 12H11", "M21 18H11", "M21 6H11", "m3 8 4 4-4 4"])
+    public static let pin = PageIconShape(paths: ["M12 17v5", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"])
+    /// The Projects button, which `public/ui/projects.js` draws by hand on a 20 square: a rounded panel and its divider.
+    public static let panelLeft = PageIconShape(paths: ["M5 3.75H15A2.25 2.25 0 0 1 17.25 6V14A2.25 2.25 0 0 1 15 16.25H5A2.25 2.25 0 0 1 2.75 14V6A2.25 2.25 0 0 1 5 3.75Z", "M7.75 4v12"], box: 20, stroke: 1.6)
+
+    var path: Path {
+        var all = Path()
+        for d in paths { all.addPath(SVGPath.path(d)) }
+        return all
+    }
+}
+
+/// An icon of the page, drawn as a stroke in the surrounding foreground style. The page sizes menu and button icons at 16 by 16.
+public struct PageIcon: View {
+    let shape: PageIconShape
+    var size: CGFloat
+
+    public init(_ shape: PageIconShape, size: CGFloat = 16) {
+        (self.shape, self.size) = (shape, size)
+    }
+
+    public var body: some View {
+        Canvas { context, canvas in
+            let scale = canvas.width / shape.box
+            let drawn = shape.path.applying(CGAffineTransform(scaleX: scale, y: scale))
+            context.stroke(drawn, with: .foreground, style: StrokeStyle(lineWidth: shape.stroke * scale, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+extension PageIconShape {
+    /// A template image of the icon, for a menu item, which takes an image and not a view.
+    func image(size: CGFloat = 16) -> Image {
+        let scale = size / box
+        let cg = path.applying(CGAffineTransform(scaleX: scale, y: scale)).cgPath
+        func draw(_ context: CGContext) {
+            context.setStrokeColor(CGColor(gray: 0, alpha: 1))
+            context.setLineWidth(stroke * scale)
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            context.addPath(cg)
+            context.strokePath()
+        }
+        #if canImport(UIKit)
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { draw($0.cgContext) }
+        return Image(uiImage: picture.withRenderingMode(.alwaysTemplate))
+        #else
+        let picture = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            draw(context)
+            return true
+        }
+        picture.isTemplate = true
+        return Image(nsImage: picture)
+        #endif
+    }
+}
+
+extension Label where Title == Text, Icon == Image {
+    /// A menu item that carries one of the page's icons.
+    init(_ title: String, page icon: PageIconShape) {
+        self.init { Text(title) } icon: { icon.image() }
+    }
+}
+
+/// Reads the path data of an SVG `d` attribute into a SwiftUI path: M L H V C S Q A Z, absolute and relative, with an arc as cubic curves.
+/// Any other command, such as T, ends the path there.
+enum SVGPath {
+    enum Segment: Equatable {
+        case move(CGPoint)
+        case line(CGPoint)
+        case curve(to: CGPoint, c1: CGPoint, c2: CGPoint)
+        case close
+    }
+
+    static func path(_ d: String) -> Path {
+        var path = Path()
+        for segment in segments(d) {
+            switch segment {
+            case .move(let p): path.move(to: p)
+            case .line(let p): path.addLine(to: p)
+            case .curve(let to, let c1, let c2): path.addCurve(to: to, control1: c1, control2: c2)
+            case .close: path.closeSubpath()
+            }
+        }
+        return path
+    }
+
+    static func segments(_ d: String) -> [Segment] {
+        var reader = Reader(Array(d.unicodeScalars))
+        var out: [Segment] = []
+        var current = CGPoint.zero, start = CGPoint.zero
+        // The last control point, for S and Q's reflection, and which command made it.
+        var control = CGPoint.zero
+        var last: Character = " "
+        var command: Character = " "
+        while true {
+            reader.skipSeparators()
+            if reader.done { break }
+            if let letter = reader.letter() { command = letter } else if command == " " { break }
+            let relative = command.isLowercase
+            let upper = Character(command.uppercased())
+            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { relative ? CGPoint(x: current.x + x, y: current.y + y) : CGPoint(x: x, y: y) }
+            switch upper {
+            case "Z":
+                out.append(.close)
+                current = start
+            case "M", "L":
+                guard let x = reader.number(), let y = reader.number() else { return out }
+                let p = point(x, y)
+                if upper == "M" { out.append(.move(p)); start = p; command = relative ? "l" : "L" } else { out.append(.line(p)) }
+                current = p
+            case "H":
+                guard let x = reader.number() else { return out }
+                current = CGPoint(x: relative ? current.x + x : x, y: current.y)
+                out.append(.line(current))
+            case "V":
+                guard let y = reader.number() else { return out }
+                current = CGPoint(x: current.x, y: relative ? current.y + y : y)
+                out.append(.line(current))
+            case "C", "S":
+                var c1: CGPoint
+                if upper == "C" {
+                    guard let a = reader.number(), let b = reader.number() else { return out }
+                    c1 = point(a, b)
+                } else {
+                    c1 = "CS".contains(last.uppercased()) ? CGPoint(x: 2 * current.x - control.x, y: 2 * current.y - control.y) : current
+                }
+                guard let a = reader.number(), let b = reader.number(), let x = reader.number(), let y = reader.number() else { return out }
+                let c2 = point(a, b), to = point(x, y)
+                out.append(.curve(to: to, c1: c1, c2: c2))
+                control = c2
+                current = to
+            case "Q":
+                guard let a = reader.number(), let b = reader.number(), let x = reader.number(), let y = reader.number() else { return out }
+                let q = point(a, b), to = point(x, y)
+                out.append(.curve(to: to, c1: CGPoint(x: current.x + 2 * (q.x - current.x) / 3, y: current.y + 2 * (q.y - current.y) / 3),
+                                  c2: CGPoint(x: to.x + 2 * (q.x - to.x) / 3, y: to.y + 2 * (q.y - to.y) / 3)))
+                current = to
+            case "A":
+                guard let rx = reader.number(), let ry = reader.number(), let turn = reader.number(), let big = reader.flag(), let sweep = reader.flag(),
+                      let x = reader.number(), let y = reader.number() else { return out }
+                let to = point(x, y)
+                out += arc(from: current, rx: rx, ry: ry, degrees: turn, large: big, sweep: sweep, to: to)
+                current = to
+            default:
+                return out
+            }
+            last = command
+        }
+        return out
+    }
+
+    /// The SVG arc, as the specification's endpoint to centre conversion, cut into curves of at most a quarter turn.
+    static func arc(from a: CGPoint, rx rx0: CGFloat, ry ry0: CGFloat, degrees: CGFloat, large: Bool, sweep: Bool, to b: CGPoint) -> [Segment] {
+        var rx = abs(rx0), ry = abs(ry0)
+        if a == b { return [] }
+        if rx == 0 || ry == 0 { return [.line(b)] }
+        let phi = degrees * .pi / 180, cosPhi = cos(phi), sinPhi = sin(phi)
+        let dx = (a.x - b.x) / 2, dy = (a.y - b.y) / 2
+        let x1 = cosPhi * dx + sinPhi * dy, y1 = -sinPhi * dx + cosPhi * dy
+        let grow = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry)
+        if grow > 1 { rx *= grow.squareRoot(); ry *= grow.squareRoot() }
+        let numerator = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1
+        let denominator = rx * rx * y1 * y1 + ry * ry * x1 * x1
+        let factor = (large == sweep ? -1 : 1) * max(0, numerator / denominator).squareRoot()
+        let cx1 = factor * rx * y1 / ry, cy1 = -factor * ry * x1 / rx
+        let cx = cosPhi * cx1 - sinPhi * cy1 + (a.x + b.x) / 2, cy = sinPhi * cx1 + cosPhi * cy1 + (a.y + b.y) / 2
+        func angle(_ ux: CGFloat, _ uy: CGFloat) -> CGFloat { atan2(uy, ux) }
+        let start = angle((x1 - cx1) / rx, (y1 - cy1) / ry)
+        var sweepBy = angle((-x1 - cx1) / rx, (-y1 - cy1) / ry) - start
+        if !sweep, sweepBy > 0 { sweepBy -= 2 * .pi } else if sweep, sweepBy < 0 { sweepBy += 2 * .pi }
+        let pieces = max(1, Int((abs(sweepBy) / (.pi / 2) - 0.001).rounded(.up)))
+        let step = sweepBy / CGFloat(pieces)
+        let k = 4 / 3 * tan(step / 4)
+        func spot(_ t: CGFloat) -> CGPoint {
+            CGPoint(x: cx + rx * cos(t) * cosPhi - ry * sin(t) * sinPhi, y: cy + rx * cos(t) * sinPhi + ry * sin(t) * cosPhi)
+        }
+        func slope(_ t: CGFloat) -> CGPoint {
+            CGPoint(x: -rx * sin(t) * cosPhi - ry * cos(t) * sinPhi, y: -rx * sin(t) * sinPhi + ry * cos(t) * cosPhi)
+        }
+        var out: [Segment] = []
+        for i in 0..<pieces {
+            let t0 = start + step * CGFloat(i), t1 = t0 + step
+            let p0 = spot(t0), p1 = i == pieces - 1 ? b : spot(t1)
+            let s0 = slope(t0), s1 = slope(t1)
+            out.append(.curve(to: p1, c1: CGPoint(x: p0.x + k * s0.x, y: p0.y + k * s0.y), c2: CGPoint(x: p1.x - k * s1.x, y: p1.y - k * s1.y)))
+        }
+        return out
+    }
+
+    /// Walks the characters of the path data.
+    private struct Reader {
+        let chars: [Unicode.Scalar]
+        var at = 0
+
+        init(_ chars: [Unicode.Scalar]) { self.chars = chars }
+
+        var done: Bool { at >= chars.count }
+
+        mutating func skipSeparators() {
+            while at < chars.count, chars[at] == " " || chars[at] == "," || chars[at] == "\n" || chars[at] == "\t" { at += 1 }
+        }
+
+        mutating func letter() -> Character? {
+            guard at < chars.count, chars[at].properties.isAlphabetic else { return nil }
+            defer { at += 1 }
+            return Character(chars[at])
+        }
+
+        /// An arc's flag is one digit and may touch the next number, as in `a2 2 0 011 1`.
+        mutating func flag() -> Bool? {
+            skipSeparators()
+            guard at < chars.count, chars[at] == "0" || chars[at] == "1" else { return nil }
+            defer { at += 1 }
+            return chars[at] == "1"
+        }
+
+        /// A number may start with a sign, hold one point, and run straight into the next, as in `1.69.9` (1.69 then .9) and `-.586`.
+        mutating func number() -> CGFloat? {
+            skipSeparators()
+            let begin = at
+            var seenPoint = false, seenDigit = false
+            if at < chars.count, chars[at] == "-" || chars[at] == "+" { at += 1 }
+            while at < chars.count {
+                let c = chars[at]
+                if c.value >= 48 && c.value <= 57 { seenDigit = true; at += 1 } else if c == ".", !seenPoint { seenPoint = true; at += 1 } else { break }
+            }
+            if seenDigit, at < chars.count, chars[at] == "e" || chars[at] == "E" {
+                at += 1
+                if at < chars.count, chars[at] == "-" || chars[at] == "+" { at += 1 }
+                while at < chars.count, chars[at].value >= 48 && chars[at].value <= 57 { at += 1 }
+            }
+            guard seenDigit, let value = Double(String(String.UnicodeScalarView(chars[begin..<at]))) else { at = begin; return nil }
+            return CGFloat(value)
+        }
+    }
+}

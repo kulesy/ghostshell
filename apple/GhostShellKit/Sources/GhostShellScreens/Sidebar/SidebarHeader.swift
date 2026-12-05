@@ -43,14 +43,17 @@ struct SidebarHeader: View {
                 .onAppear { focused = true }
             }
             if let problem = model.index?.problem {
-                Label("\(problem).", systemImage: "exclamationmark.triangle.fill")
-                    .font(.geist(12, relativeTo: .footnote))
+                // The page's .problem: 14px text on a 1.5 line, 0.6rem by 0.75rem inside, 0.5rem out at the sides and below.
+                Text("\(problem).")
+                    .font(.geist(14, relativeTo: .footnote))
+                    .lineSpacing(0.16 * 14)
                     .foregroundStyle(Color.ghost.warningForeground)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
-                    .background(Color.ghost.warningMuted, in: RoundedRectangle(cornerRadius: GhostRadius.base))
-                    .padding(.horizontal, 8)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, 0.75 * metrics.rem)
+                    .padding(.vertical, 0.6 * metrics.rem)
+                    .background(Color.ghost.warningMuted, in: GhostShape(GhostRadius.lg))
+                    .padding(.horizontal, 0.5 * metrics.rem)
+                    .padding(.bottom, 0.5 * metrics.rem)
             }
         }
         .background(Color.ghost.sidebar)
@@ -72,7 +75,7 @@ struct SidebarTopBar: View {
             Menu {
                 ViewMenuContent()
             } label: {
-                Image(systemName: "sidebar.left").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+                PageIcon(.panelLeft).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
                     .overlay(alignment: .topTrailing) {
                         if let others { Circle().fill(others.color).frame(width: 8, height: 8).padding(9) }
                     }
@@ -97,8 +100,10 @@ struct SidebarTopBar: View {
             .accessibilityLabel("GhostShell")
             Spacer(minLength: 0)
             Menu {
-                Button("New session", systemImage: "square.and.pencil") { model.navigator.show { NewSessionScreen(group: model.newSessionGroup()) } }
-                Button("New group", systemImage: "folder.badge.plus") { organise?.newGroup() }
+                Button { model.navigator.show { NewSessionScreen(group: model.newSessionGroup()) } } label: { Label("New session", page: .messageSquarePlus) }
+                Button { model.navigator.show { NewSessionScreen(group: nil) } } label: { Label("New session in Home", page: .messageSquarePlus) }
+                // The list has to have loaded for a group to go in it, as on the page.
+                if model.hasLoaded { Button { organise?.newGroup() } label: { Label("New group", page: .folderPlus) } }
             } label: {
                 Image(systemName: "plus").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }

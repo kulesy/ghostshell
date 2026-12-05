@@ -43,7 +43,10 @@ final class OrganiseModel {
     private weak var app: AppModel?
     private weak var state: SidebarState?
 
-    func bind(_ app: AppModel, _ state: SidebarState) { (self.app, self.state) = (app, state) }
+    func bind(_ app: AppModel, _ state: SidebarState) {
+        (self.app, self.state) = (app, state)
+        app.organise = self
+    }
 
     var index: SessionIndex { app?.index ?? SessionIndex() }
     var features: SessionFeatures { index.features ?? SessionFeatures() }
@@ -131,11 +134,13 @@ final class OrganiseModel {
 
     func stop(_ row: SessionRow) { endSelection(unless: row.id); run { try await $0.stopSession(row.id) } }
 
-    /// A session with a chat running in it or below it is asked about first, since archiving stops them.
-    func archive(_ row: SessionRow) {
+    /// A session with a chat running below it is asked about first, since archiving stops it. `asksFirst` asks about one running itself too, as a swipe does.
+    func archive(_ row: SessionRow, asksFirst: Bool = false) {
         endSelection(unless: row.id)
-        let subs = OrganiseRules.subsRunning(OrganiseRules.every(index), row.id)
-        if subs > 0 { confirmStop(row, subs: subs, itself: OrganiseRules.isRunning(row)) } else { archiveOne(row, stop: OrganiseRules.isRunning(row)) }
+        let all = OrganiseRules.every(index)
+        let subs = OrganiseRules.subsRunning(all, row.id), itself = OrganiseRules.isRunning(row)
+        let asks = asksFirst ? OrganiseRules.stopsFirst(all, row) : subs > 0
+        if asks { confirmStop(row, subs: subs, itself: itself) } else { archiveOne(row, stop: itself) }
     }
 
     private func confirmStop(_ row: SessionRow, subs: Int, itself: Bool) {
@@ -145,9 +150,9 @@ final class OrganiseModel {
     /// Without `stop` the server refuses with a 409 when a chat is running, which turns into the question.
     private func archiveOne(_ row: SessionRow, stop: Bool) {
         Task {
-            guard let client = app?.client else { return }
             do {
-                try await client.archiveSession(row.id, stop: stop)
+                try await archiveAndLand(row, stop: stop)
+                return
             } catch GhostShellError.running(let itself, let subs, _) {
                 confirmStop(row, subs: subs, itself: itself)
             } catch {
@@ -155,6 +160,46 @@ final class OrganiseModel {
             }
             await app?.refreshIndex()
         }
+    }
+
+    /// Archives `row` and, when it was the open chat, opens the next session. The chat header calls this and asks about a running chat itself.
+    func archiveAndLand(_ row: SessionRow, stop: Bool) async throws {
+        guard let client = app?.client else { throw GhostShellError.signedOut }
+        let lands = landing(after: [row])
+        try await client.archiveSession(row.id, stop: stop)
+        await app?.refreshIndex()
+        land(lands)
+    }
+
+    /// The rows the list draws now, section by section: a folded family, a closed routine and a collapsed section hide theirs.
+    private func drawn() -> [OpenSection] {
+        SidebarOutline.sections(index, view: state?.project, idleRoutines: state?.idleRoutines ?? []).map { section in
+            guard state?.isOpen(section.id) != false else { return OpenSection(id: section.id, rows: []) }
+            // A closure and not a local function, because a local function inside this closure is not on the main actor.
+            let family: (SessionRow) -> [String] = { row in [row.id] + (self.state?.isUnfolded(row.id) != false ? row.children.map(\.id) : []) }
+            if section.kind == .routines {
+                let open = section.buckets.filter { $0.heading == nil || state?.isOpen($0.id) != false }
+                return OpenSection(id: section.id, rows: open.flatMap(\.routines).flatMap { [$0.latest.id] + (state?.openEarlier.contains($0.id) == true ? $0.earlier.map(\.id) : []) })
+            }
+            return OpenSection(id: section.id, rows: section.rows.flatMap(family))
+        }
+    }
+
+    /// Where the open chat goes when `rows` and what is nested under them are archived, read before the archive while the list still draws them.
+    /// Nil when the open chat is not among them. `next` nil means Home.
+    private func landing(after rows: [SessionRow]) -> (open: String, next: String?)? {
+        guard let open = app?.navigator.selectedSessionID else { return nil }
+        let all = OrganiseRules.every(index)
+        let gone = rows.flatMap { [$0.id] + OrganiseRules.descendants(all, of: $0.id).map(\.id) }
+        guard gone.contains(open) else { return nil }
+        return (open, OrganiseRules.nextOpen(index, sections: drawn(), gone: gone))
+    }
+
+    /// Opens the session the archive chose in place of the open chat, as the page's archive does, or goes Home. A chat the person has since left stays left,
+    /// and so does one the archive did not take.
+    private func land(_ landing: (open: String, next: String?)?) {
+        guard let landing, let navigator = app?.navigator, navigator.selectedSessionID == landing.open, OrganiseRules.find(index, landing.open) == nil else { return }
+        if let next = landing.next, OrganiseRules.find(index, next) != nil { navigator.openSession(next) } else { navigator.clear() }
     }
 
     // MARK: Several sessions
@@ -209,7 +254,8 @@ final class OrganiseModel {
         let rows = OrganiseRules.topmost(index, ids)
         clearSelection()
         if rows.count < 2 {
-            if let row = rows.first { archive(row) }
+            // A lone Archive button reads plain, so a running chat is asked about first, as the page's archiveOrAsk does.
+            if let row = rows.first { archive(row, asksFirst: true) }
             return
         }
         let all = OrganiseRules.every(index)
@@ -234,9 +280,12 @@ final class OrganiseModel {
             var tally = tally
             var busy: [SessionRow] = []
             var itself = 0, below = 0
+            let lands = landing(after: rows)
+            var archived: [SessionRow] = []
             for row in rows {
                 do {
                     let reply = try await client.archiveSession(row.id, stop: stop)
+                    archived.append(row)
                     tally.done += 1
                     tally.stopped += reply.stoppedCount
                     tally.subs += reply.subs
@@ -249,6 +298,7 @@ final class OrganiseModel {
                 }
             }
             await app?.refreshIndex()
+            if !archived.isEmpty { land(lands) }
             let settled = tally.total - busy.count
             let note = tally.done < settled
                 ? OrganiseRules.archiveNote(archived: tally.done, total: settled, stopped: tally.stopped, subs: tally.subs, reason: tally.refused.first ?? "") : nil

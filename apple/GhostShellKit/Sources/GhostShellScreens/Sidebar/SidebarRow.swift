@@ -38,7 +38,7 @@ struct SidebarSessionRow: View {
                 if let start = row.turnStart { TurnTimer(start: start) }
                 if let fold { FoldButton(fold: fold) }
                 StatusDot(dot: dot)
-                if !state.editing, metrics.touch || hovered || picked { RowMore(row: row, name: name) } else if !metrics.touch { Color.clear.frame(width: metrics.button.width, height: metrics.button.height) }
+                if metrics.touch || hovered || picked { RowMore(row: row, name: name) } else if !metrics.touch { Color.clear.frame(width: metrics.button.width, height: metrics.button.height) }
             }
             .padding(.vertical, 2)
         }

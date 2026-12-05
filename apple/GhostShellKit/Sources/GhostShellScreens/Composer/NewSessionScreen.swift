@@ -1,7 +1,7 @@
 import GhostShellKit
 import SwiftUI
 
-/// Starts a session: a folder, then the first message in the same box a chat has. The server makes the session and the chat opens on it.
+/// Starts a session in the home folder, in a group or outside one: the first message goes in the same box a chat has. The server makes the session and the chat opens on it.
 /// `group` is the group it starts in, and nil starts it in Home.
 public struct NewSessionScreen: View {
     @Environment(AppModel.self) private var app
@@ -21,8 +21,6 @@ private struct NewSessionBody: View {
     @State private var model: ComposerModel
     @State private var folders: [String] = []
 
-    private var groupName: String? { group.flatMap { id in app.index?.groups.first { $0.id == id }?.name } }
-
     init(client: GhostShellClient, app: AppModel, group: String?) {
         self.client = client
         self.app = app
@@ -30,40 +28,33 @@ private struct NewSessionBody: View {
         _model = State(initialValue: ComposerModel.newSession(client: client, group: group, refreshIndex: { [app] in await app.refreshIndex() }) { app.navigator.openSession($0) })
     }
 
+    private static let rem = GhostMetrics.current.rem
+
+    /// The group, or the pin, the session starts in, as the page's chip names it.
+    private var startName: String? {
+        guard let id = model.group else { return nil }
+        return app.index?.groups.first { $0.id == id }?.name ?? (id == "pinned" ? "Pinned" : nil)
+    }
+
     var body: some View {
-        @Bindable var model = model
         VStack(spacing: 0) {
-            VStack(spacing: 18) {
-                ShellMark().frame(width: 40, height: 40).opacity(0.85)
-                Text("New session").font(.title2.weight(.semibold))
-                if let groupName { Text("In \(groupName)").font(.subheadline).foregroundStyle(.secondary) }
-                HStack(spacing: 8) {
-                    Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
-                    TextField("Folder", text: $model.folder, prompt: Text("Path to a folder"))
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                        .largeOnPhone()
-                        .accessibilityLabel("Folder")
-                    Menu {
-                        ForEach(folders, id: \.self) { path in Button(path) { model.folder = path } }
-                    } label: {
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 11)).phoneIconTouch()
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .disabled(folders.isEmpty)
-                    .help("Recent folders")
-                    .accessibilityLabel("Recent folders")
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
+                if let name = startName {
+                    StartGroupChip(name: name, pinning: model.group == "pinned") { model.group = nil }
                 }
-                .frame(maxWidth: 480)
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            ComposerView(model: model, placeholder: "What should Claude do? Type / for commands", autofocus: true)
+            .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { Hairline() }
+            Text("Say what Claude should do. Your first message starts the session.")
+                .font(.geist(0.875 * Self.rem)).lineSpacing(0.875 * Self.rem * 0.16).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
+                // Keeps both lines when the keyboard is up on the SE, where the space below gives way first.
+                .fixedSize(horizontal: false, vertical: true)
+                // The page's .new-hint: the transcript's 1rem, the hint's 1rem out and 3rem in at the top, so the line sits 5rem down, 2.5rem in from the sides, on a 1.5 line.
+                .padding(.horizontal, 2.5 * Self.rem).padding(.top, 5 * Self.rem)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            ComposerView(model: model, autofocus: true)
         }
         .navigationTitle("New session")
         #if os(iOS)
@@ -81,6 +72,45 @@ private struct NewSessionBody: View {
             guard !Task.isCancelled else { return }
             await model.loadDefaults()
         }
+    }
+
+    /// The folder's short name, or the home folder, which `folders()` lists first and the page leaves unnamed.
+    private var startsIn: String {
+        let name = model.folder.isEmpty ? "" : SidebarOutline.folderName(model.folder, home: folders.first ?? NSHomeDirectory())
+        return name.isEmpty ? "your home folder" : name
+    }
+}
+
+/// The page's `.start-group` chip: the group a new session starts in, with a button that starts it outside instead.
+private struct StartGroupChip: View {
+    let name: String
+    let pinning: Bool
+    let clear: () -> Void
+
+    private static let rem = GhostMetrics.current.rem
+    private static let slot = GhostMetrics.current.touch ? 2 * rem : 1.5 * rem
+    private static let hit = GhostMetrics.current.touch ? max(slot, 44) : slot
+
+    var body: some View {
+        HStack(spacing: 0.375 * Self.rem) {
+            PageIcon(pinning ? .pin : .folder, size: 0.75 * Self.rem).foregroundStyle(Color.ghost.mutedForeground)
+            Text(verbatim: name).foregroundStyle(Color.ghost.foreground).lineLimit(1).truncationMode(.tail)
+            Button(action: clear) {
+                PageIcon(.x, size: 0.75 * Self.rem).foregroundStyle(Color.ghost.mutedForeground)
+                    .frame(width: Self.hit, height: Self.hit)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // The page's coarse-pointer button is 2rem square with a negative block margin, so it takes 2rem by 1.25rem of the chip. The touch hit area is the 44pt minimum, which spills past that box.
+            .frame(width: Self.slot, height: GhostMetrics.current.touch ? 1.25 * Self.rem : Self.slot)
+            .accessibilityLabel(pinning ? "Start without pinning" : "Start outside \(name)")
+            .help(pinning ? "Start without pinning" : "Start outside the group")
+        }
+        .font(.geist(0.75 * Self.rem))
+        .padding(.leading, 0.5 * Self.rem).padding(.trailing, 0.25 * Self.rem)
+        .background(Color.ghost.muted, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.ghost.border, lineWidth: 1))
+        .padding(.top, 0.375 * Self.rem)
     }
 }
 

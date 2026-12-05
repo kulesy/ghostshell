@@ -22,7 +22,32 @@ struct SessionLine: View {
                 .help(SidebarOutline.tooltip(row, title: shown))
                 .contextMenu { SessionRowMenuSlot(row: row) }
                 .modifier(SessionRowSlot(row: row))
+                .modifier(ArchiveSwipe(row: row))
                 .sidebarListRow(picked: state.isPicked(row.id))
+        }
+    }
+}
+
+/// The page's swipe to archive, from either edge with a full swipe taking it. A row with a chat running in it or below it asks first. Touch only, as on the page.
+/// It is off while rows are being chosen, as the page turns its swipe off then.
+private struct ArchiveSwipe: ViewModifier {
+    @Environment(OrganiseModel.self) private var organise
+    @Environment(SidebarState.self) private var state
+    let row: SessionRow
+    /// Drawn once, as the list builds both swipe edges for every row.
+    private static let archiveIcon = PageIconShape.archive.image(size: 20)
+
+    func body(content: Content) -> some View {
+        content
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) { archiveButton }
+            .swipeActions(edge: .leading, allowsFullSwipe: true) { archiveButton }
+    }
+
+    @ViewBuilder private var archiveButton: some View {
+        if GhostMetrics.current.touch, !state.editing, !row.archived {
+            Button { organise.archive(row, asksFirst: true) } label: { Self.archiveIcon }
+                .tint(Color.ghost.success)
+                .accessibilityLabel("Archive")
         }
     }
 }

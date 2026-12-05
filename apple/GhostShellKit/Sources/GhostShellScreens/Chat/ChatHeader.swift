@@ -50,13 +50,18 @@ struct ChatHeader: View {
         .help("Archive")
     }
 
-    /// Without `stop` the server refuses a chat that is running, which turns into the question.
+    /// Without `stop` the server refuses a chat that is running, which turns into the question. The list's archive opens the next session.
     private func archive(stop: Bool) {
         let id = model.chat.sessionID
         Task {
-            guard let client = app.client else { return }
             do {
-                try await client.archiveSession(id, stop: stop)
+                if let organise = app.organise {
+                    // A session the list no longer holds is already gone.
+                    if let row = app.index.flatMap({ OrganiseRules.find($0, id) }) { try await organise.archiveAndLand(row, stop: stop) }
+                } else {
+                    // Before the sidebar has made its model there is no landing to run, so the archive goes straight to the server.
+                    try await app.client?.archiveSession(id, stop: stop)
+                }
             } catch GhostShellError.running {
                 asking = true
             } catch {

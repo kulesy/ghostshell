@@ -49,14 +49,14 @@ final class GhostShelliPhoneUITests: XCTestCase {
     }
 
     /// `expecting` is a label the stub's list shows once signed in.
-    private func signIn(_ app: XCUIApplication, stub: String? = nil, expecting: String = "Fix the flaky upload test") {
+    private func signIn(_ app: XCUIApplication, stub: String? = nil, expecting: String? = "Fix the flaky upload test") {
         let password = app.secureTextFields.firstMatch
         XCTAssertTrue(password.waitForExistence(timeout: 15), app.debugDescription)
         password.tap()
         dismissKeyboardIntro(app)
-        password.typeText(stub == "organise" ? env["GS_PASSWORD_ORGANISE"] ?? "" : "any-password")
+        password.typeText(stub?.hasPrefix("organise") == true ? env["GS_PASSWORD_ORGANISE"] ?? "" : "any-password")
         app.buttons["Sign in"].tap()
-        awaitList(app, expecting: expecting)
+        if let expecting { awaitList(app, expecting: expecting) }
     }
 
     private func awaitList(_ app: XCUIApplication, expecting: String = "Fix the flaky upload test") {
@@ -378,11 +378,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let button = app.buttons["New session"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
         button.tap()
-        let folder = app.textFields["Folder"].firstMatch
-        XCTAssertTrue(folder.waitForExistence(timeout: 15), app.debugDescription)
-        XCTAssertTrue(waitForValue(folder, "/Users/example"), "The folder starts as the first the server lists: \(folder.value ?? "")")
-        XCTAssertLessThanOrEqual(folder.frame.maxX, XCUIScreen.main.screenshot().image.size.width, "The folder row fits the screen")
-        assertTouchable(app.buttons["Recent folders"].firstMatch, "Recent folders")
+        // The page has no folder field: a meta line says where the session starts, and a hint says what to type.
+        let meta = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Starts Claude Code in'")).firstMatch
+        XCTAssertTrue(meta.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Say what Claude should do. Your first message starts the session."].firstMatch.exists, "The page's hint shows\n\(app.debugDescription)")
+        XCTAssertFalse(app.textFields["Folder"].exists, "There is no folder field")
+        XCTAssertFalse(app.buttons["Recent folders"].exists, "There is no Recent folders menu")
+        XCTAssertLessThanOrEqual(meta.frame.maxX, XCUIScreen.main.screenshot().image.size.width, "The meta line fits the screen")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A phone does not raise the keyboard on this screen")
         shot("new-session-1")
         focusByEdge(message(app), "Message")
@@ -1328,9 +1330,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     // These sign in to the scratch server, which holds eight seeded sessions. Each test works on sessions of its own, because the server keeps what a test did.
 
-    private func organiseApp() -> XCUIApplication {
-        let app = launch(stub: "organise")
-        signIn(app, stub: "organise")
+    /// The seeded scratch server. `stub` names another one with the same seed, for a test whose shots must not see what the others changed.
+    private func organiseApp(_ stub: String = "organise") -> XCUIApplication {
+        let app = launch(stub: stub)
+        signIn(app, stub: stub)
         return app
     }
 
@@ -1472,11 +1475,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
     }
 
     func testTheTopBarAndFooterMenusAndSearch() throws {
-        let app = organiseApp()
+        let app = organiseApp("organiseMenus")
         let plus = app.buttons["New"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
         plus.tap()
         XCTAssertTrue(app.buttons["New session"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["New session in Home"].firstMatch.exists, "The plus menu starts a session in the home folder too\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["New group"].firstMatch.exists)
         shot("organise-plus-menu")
         app.buttons["New group"].firstMatch.tap()
@@ -1513,11 +1517,83 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(box.waitForNonExistence(timeout: 5), "Close hides the field")
     }
 
-    func testSelectManySessionsInEditMode() throws {
+    func testNewSessionInTheOpenProjectsFirstGroupShowsTheStartChip() async throws {
+        // A list whose Site project holds the group Release. Home has no group to start in, so the project is opened first.
+        let app = launch(stub: "listGroup")
+        signIn(app, stub: "listGroup", expecting: nil)
+        XCTAssertTrue(app.buttons["Projects"].waitForExistence(timeout: 45), "The Projects menu shows once the list has a project\n\(app.debugDescription)")
+        app.buttons["Projects"].tap()
+        let site = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Site'")).firstMatch
+        XCTAssertTrue(site.waitForExistence(timeout: 5), app.debugDescription)
+        site.tap()
+        let plus = app.buttons["New"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
+        plus.tap()
+        app.buttons["New session"].firstMatch.tap()
+        // Command-N's group, as the page takes it: the chip names the group, and its X starts outside it.
+        let outside = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Start outside'")).firstMatch
+        XCTAssertTrue(outside.waitForExistence(timeout: 15), "The chip has a button that starts outside the group\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Starts Claude Code in'")).firstMatch.exists, app.debugDescription)
+        assertTouchable(outside, "Start outside the group")
+        shot("new-session-3-group")
+        outside.tap()
+        XCTAssertTrue(outside.waitForNonExistence(timeout: 5), "Starting outside takes the chip off\n\(app.debugDescription)")
+        shot("new-session-4-outside")
+    }
+
+    func testSwipeARowToArchiveIt() throws {
         let app = organiseApp()
+        let row = reveal(app, rowStarting(app, "Check the nightly build"))
+        // Held part of the way across, the row stays open on its Archive button.
+        let from = row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
+        from.press(forDuration: 0.1, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)))
+        let archive = app.buttons["Archive"].firstMatch
+        XCTAssertTrue(archive.waitForExistence(timeout: 5), "A swipe shows Archive\n\(app.debugDescription)")
+        shot("organise-swipe-archive")
+        archive.tap()
+        XCTAssertTrue(rowStarting(app, "Check the nightly build").waitForNonExistence(timeout: 10), "Archive takes the row off the list\n\(app.debugDescription)")
+        shot("organise-swipe-archive-done")
+        // A swipe the other way, all the way across, archives without the tap.
+        // XCUIElement.swipeRight is a flick that only opens the row on its Archive button, so the drag runs the row's whole width, high on the row where the footer does not cover it.
+        let next = reveal(app, rowStarting(app, "Write the migration guide"))
+        next.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.25))
+            .press(forDuration: 0.1, thenDragTo: next.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.25)))
+        XCTAssertTrue(rowStarting(app, "Write the migration guide").waitForNonExistence(timeout: 10), "A full swipe archives\n\(app.debugDescription)")
+    }
+
+    func testTheEmptyListAnEmptyProjectAndTheProblemLine() async throws {
+        let app = launch(stub: "listEmpty")
+        signIn(app, stub: "listEmpty", expecting: nil)
+        XCTAssertTrue(app.staticTexts["No sessions found"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Tap + to start one."].exists, "The empty list tells a phone to tap the plus\n\(app.debugDescription)")
+        shot("organise-0-empty-list")
+
+        // A project with no groups says so once and offers New group.
+        _ = try await get("/__project", stub: "listEmpty")
+        XCTAssertTrue(app.buttons["Projects"].waitForExistence(timeout: 45), "The Projects menu shows once the list has a project\n\(app.debugDescription)")
+        app.buttons["Projects"].tap()
+        let empty = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Empty'")).firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5), app.debugDescription)
+        empty.tap()
+        XCTAssertTrue(app.staticTexts["No groups yet"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.staticTexts["Make one with New group, or move one here from a group's menu in Home."].exists, app.debugDescription)
+        assertTouchable(app.buttons["New group"].firstMatch, "New group")
+        shot("organise-0-empty-project")
+        app.buttons["Projects"].tap()
+        app.buttons["Home"].tap()
+        XCTAssertTrue(app.staticTexts["No sessions found"].waitForExistence(timeout: 10), app.debugDescription)
+
+        // The line the server sends when it cannot read the Desktop list, shown over the list.
+        _ = try await get("/__problem", stub: "listEmpty")
+        XCTAssertTrue(app.staticTexts["Could not read the Desktop list."].waitForExistence(timeout: 45), "The problem line shows on the next poll\n\(app.debugDescription)")
+        shot("organise-0-problem-line")
+    }
+
+    func testSelectManySessionsInEditMode() throws {
+        let app = organiseApp("organiseSelect")
         let list = app.buttons["New"]
         menu(app, "Write the migration guide", "Select")
-        let done = app.buttons["Done"]
+        let done = app.buttons["Clear selection"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "Select starts edit mode\n\(app.debugDescription)")
         XCTAssertTrue(list.exists, "Select leaves the list on screen, with no chat opened")
         XCTAssertTrue(app.staticTexts["1 selected"].exists, app.debugDescription)
@@ -1531,8 +1607,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         }
         XCTAssertTrue(visible, "The chosen row is above the select bar\n\(chosen.frame) \(bar.frame)")
         shot("organise-select-1-edit-mode")
-        assertTouchable(done, "Done")
-        assertTouchable(app.buttons["Actions"], "Actions")
+        assertTouchable(done, "Clear selection")
+        assertTouchable(app.buttons["Move"], "Move")
+        assertTouchable(app.buttons["Archive"].firstMatch, "Archive")
 
         // A tap chooses another row and opens nothing.
         reveal(app, rowStarting(app, "Check the nightly build")).tap()
@@ -1543,10 +1620,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         rowStarting(app, "Write the migration guide").tap()
         shot("organise-select-2-two-chosen")
 
-        // The Mac's selection menu, in the select bar.
-        app.buttons["Actions"].tap()
-        for item in ["Move to", "Nest under", "Archive 2 sessions", "Clear selection"] {
-            XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "Actions offers \(item)\n\(app.debugDescription)")
+        // The page's Move menu, in the select bar. Archive and clear are buttons of their own.
+        app.buttons["Move"].tap()
+        for item in ["Move to", "Nest under"] {
+            XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "Move offers \(item)\n\(app.debugDescription)")
         }
         shot("organise-select-3-actions")
 
@@ -1559,27 +1636,18 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(reveal(app, heading(app, "Pinned")).exists, "Both sessions were pinned\n\(app.debugDescription)")
         shot("organise-select-4-after-move")
 
-        // Done clears the choice.
+        // The X clears the choice and leaves edit mode.
         menu(app, "Write the migration guide", "Select")
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.tap()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 5), "Done leaves edit mode")
-        XCTAssertTrue(list.exists)
-
-        // Clear selection leaves it too.
-        menu(app, "Write the migration guide", "Select")
-        XCTAssertTrue(done.waitForExistence(timeout: 5))
-        reveal(app, rowStarting(app, "Check the nightly build")).tap()
-        app.buttons["Actions"].tap()
-        app.buttons["Clear selection"].firstMatch.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: 5), "Clear selection leaves edit mode")
+        XCTAssertTrue(list.exists)
 
         // A bulk Archive.
         menu(app, "Write the migration guide", "Select")
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         reveal(app, rowStarting(app, "Check the nightly build")).tap()
-        app.buttons["Actions"].tap()
-        app.buttons["Archive 2 sessions"].firstMatch.tap()
+        app.buttons["Archive"].firstMatch.tap()
         XCTAssertTrue(rowStarting(app, "Check the nightly build").waitForNonExistence(timeout: 10), "The archived sessions leave the list\n\(app.debugDescription)")
         XCTAssertTrue(done.waitForNonExistence(timeout: 5), "Archive leaves edit mode")
         shot("organise-select-5-after-archive")

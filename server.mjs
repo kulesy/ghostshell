@@ -2513,7 +2513,7 @@ async function api(req, res, u) {
         return send(res, e.status, { error: e.message });
       }
     }
-    const folder = root ? findRow(root)?.cwd : cwd;
+    const folder = root ? findRow(root)?.cwd : cwd ?? process.env.HOME;
     if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) return send(res, 400, { error: 'That folder does not exist on this Mac.' });
     if (!text?.trim() && !images.length && !files.length) return send(res, 400, { error: 'Write the first message.' });
     if (model && !MODEL.test(model)) return send(res, 400, { error: 'Unknown model.' });

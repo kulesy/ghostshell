@@ -215,6 +215,9 @@ public struct RoutineRuns: Hashable, Sendable, Identifiable, Decodable {
     public var earlier: [SessionRow]
 
     private enum Key: String, CodingKey { case name, title, heading, latest, earlier }
+    public init(name: String, title: String? = nil, heading: String? = nil, latest: SessionRow? = nil, earlier: [SessionRow] = []) {
+        (self.name, self.title, self.heading, self.latest, self.earlier) = (name, title, heading, latest, earlier)
+    }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         name = try c.decode(String.self, forKey: .name)

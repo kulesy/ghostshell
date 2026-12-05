@@ -118,7 +118,8 @@ public struct SessionDefaults: Hashable, Sendable, Decodable {
 /// The first message of a new session, in the shape of `POST api/new`. Model, effort, fast and account go only when the person changed them.
 /// `group` is a group the server starts the session in, and nil starts it in Home.
 public struct NewSessionRequest: Sendable, Equatable {
-    public var cwd: String
+    /// The folder to start in. Nil leaves the server to start in the home folder.
+    public var cwd: String?
     public var message: OutgoingMessage
     public var model: String?
     public var effort: String?
@@ -126,7 +127,7 @@ public struct NewSessionRequest: Sendable, Equatable {
     public var group: String?
     public var account: String?
 
-    public init(cwd: String, message: OutgoingMessage, model: String? = nil, effort: String? = nil, fast: Bool? = nil, group: String? = nil, account: String? = nil) {
+    public init(cwd: String?, message: OutgoingMessage, model: String? = nil, effort: String? = nil, fast: Bool? = nil, group: String? = nil, account: String? = nil) {
         (self.cwd, self.message, self.model, self.effort, self.fast, self.group, self.account) = (cwd, message, model, effort, fast, group, account)
     }
 
@@ -135,7 +136,7 @@ public struct NewSessionRequest: Sendable, Equatable {
              images: message.images.isEmpty ? nil : message.images, files: message.files.isEmpty ? nil : message.files)
     }
     fileprivate struct Body: Encodable, Sendable {
-        var cwd: String; var text: String; var mode: String?; var model: String?; var effort: String?; var fast: Bool?; var group: String?; var account: String?
+        var cwd: String?; var text: String; var mode: String?; var model: String?; var effort: String?; var fast: Bool?; var group: String?; var account: String?
         var images: [OutgoingImage]?; var files: [String]?
     }
 }

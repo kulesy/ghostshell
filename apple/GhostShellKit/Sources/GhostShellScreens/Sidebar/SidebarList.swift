@@ -18,18 +18,14 @@ struct SidebarList: View {
         let noGroups = SidebarOutline.hasNoGroups(index, view: state.project)
         Group {
             if !model.hasLoaded {
-                List {
-                    ForEach(0..<8, id: \.self) { _ in
-                        Text("Session title goes here").font(.geist(GhostMetrics.current.rowFont, relativeTo: .body)).padding(.leading, 6)
-                            .frame(maxWidth: .infinity, minHeight: GhostMetrics.current.row, alignment: .leading)
-                            .redacted(reason: .placeholder).sidebarListRow().selectionDisabled()
-                    }
-                }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .environment(\.defaultMinListRowHeight, 0)
-                .allowsHitTesting(false)
-                .accessibilityLabel("Loading sessions")
+                // The page's `<p class="quiet pad">`: the words, in the list's place, until the first list arrives.
+                let rem = GhostMetrics.current.rem
+                Text(model.connection == .unreachable ? "Could not load sessions: \(GhostShellError.unreachable.errorDescription ?? "")" : "Loading sessions")
+                    .font(.geist(rem, relativeTo: .body))
+                    .foregroundStyle(Color.ghost.mutedForeground)
+                    .padding(rem)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(Color.ghost.sidebar)
             } else {
                 // One list serves both the sections and the hits, so typing in the search field never swaps the list under it and drops its focus.
                 List(selection: $state.selection) {

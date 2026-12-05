@@ -65,7 +65,7 @@ export function copyTranscript(server, id) {
   fs.copyFileSync(source, path.join(link, `${id}.jsonl`));
 }
 
-export async function startScratch({ empty = false, claude = false, base = '/private/tmp/claude-501/gs-scratch' } = {}) {
+export async function startScratch({ empty = false, claude = false, password: given, base = '/private/tmp/claude-501/gs-scratch' } = {}) {
   fs.mkdirSync(base, { recursive: true });
   const dir = fs.mkdtempSync(path.join(base, 'run-'));
   const home = path.join(dir, 'home');
@@ -74,7 +74,7 @@ export async function startScratch({ empty = false, claude = false, base = '/pri
   fs.mkdirSync(state, { recursive: true, mode: 0o700 });
   fs.mkdirSync(projects, { recursive: true });
   fs.mkdirSync(path.join(home, 'Library', 'Application Support', 'Claude', 'claude-code-sessions'), { recursive: true });
-  const password = crypto.randomBytes(18).toString('base64url');
+  const password = given ?? crypto.randomBytes(18).toString('base64url');
   const passwordFile = path.join(dir, 'password.txt');
   fs.writeFileSync(passwordFile, password + '\n', { mode: 0o600 });
   const { writePassword } = await import(path.join(ROOT, 'lib', 'auth.mjs'));
@@ -109,7 +109,8 @@ export async function startScratch({ empty = false, claude = false, base = '/pri
   child.stderr.on('data', c => { errors += c; });
   await new Promise((resolve, reject) => {
     let out = '';
-    const timer = setTimeout(() => { child.kill(); reject(new Error(`The scratch server did not start. ${errors}`)); }, 20_000);
+    // A busy CI runner starting the iPhone run's three scratch servers has taken over 20 seconds for one.
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`The scratch server did not start. ${errors}`)); }, 60_000);
     child.stdout.on('data', c => { out += c; if (out.includes('Capcom on')) { clearTimeout(timer); resolve(); } });
     child.once('exit', code => { clearTimeout(timer); reject(new Error(`The scratch server exited with ${code}. ${errors}`)); });
   });
