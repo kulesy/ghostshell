@@ -178,7 +178,7 @@ const SETS = {
     const stub = await startChatStub({ decisions: journey });
     const fixtures = accountsFixture();
     const proxy = await startProxy(stub.address, {
-      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? {} : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/passkeys/remove' ? { passkeys: [] } : p === '/api/settings' ? { sendReach: 'family' } : undefined),
+      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/passkeys/remove' ? { passkeys: [] } : p === '/api/settings' ? { sendReach: 'family' } : undefined),
       patch: forList(FEATURES, journey),
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
