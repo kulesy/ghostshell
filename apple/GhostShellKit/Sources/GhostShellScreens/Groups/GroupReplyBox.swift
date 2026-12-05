@@ -1,7 +1,7 @@
 import GhostShellKit
 import SwiftUI
 
-/// The box under a card that sends a message to its session. Enter sends, Shift-Enter makes a new line and Esc closes it. On a phone Return makes a new line, Send sends and Cancel closes it. Its text is `GroupCards.boxes`,
+/// The box under a card that sends a message to its session. Enter sends, Shift-Enter makes a new line and Esc closes it. On a phone Return makes a new line and Send sends. The card's Reply button closes it, as on the page. Its text is `GroupCards.boxes`,
 /// so it survives the card moving to another part of the list.
 struct GroupReplyBox: View {
     @Environment(GroupCards.self) private var cards
@@ -11,16 +11,20 @@ struct GroupReplyBox: View {
 
     var body: some View {
         let box = cards.box(row.id)
-        VStack(alignment: .leading, spacing: 6) {
+        let shape = GhostShape(GhostRadius.md)
+        VStack(alignment: .leading, spacing: 8) {
             TextEditor(text: Binding(get: { cards.box(row.id).text }, set: { cards.boxes[row.id, default: ReplyBoxState()].text = $0 }))
                 .font(.callout)
                 .scrollContentBackground(.hidden)
                 .focused($focused)
                 .frame(minHeight: 44, maxHeight: 120)
                 .padding(4)
-                .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+                // The page's `.input`: its background, a border in the input colour, and a ring while focused.
+                .background(Color.ghost.background, in: shape)
+                .overlay { shape.strokeBorder(box.problem.isEmpty ? (focused ? Color.ghost.ring : Color.ghost.input) : Color.ghost.destructive, lineWidth: 1) }
+                .overlay { if focused { shape.strokeBorder(Color.ghost.ring.opacity(0.5), lineWidth: 3).padding(-3) } }
                 .overlay(alignment: .topLeading) {
-                    if box.text.isEmpty { Text("Message").font(.callout).foregroundStyle(.tertiary).padding(.horizontal, 9).padding(.vertical, 4).allowsHitTesting(false) }
+                    if box.text.isEmpty { Text("Message").font(.callout).foregroundStyle(Color.ghost.mutedForeground).padding(.horizontal, 9).padding(.vertical, 4).allowsHitTesting(false) }
                 }
                 .disabled(box.sending)
                 .accessibilityLabel("Message to \(name)")
@@ -34,19 +38,16 @@ struct GroupReplyBox: View {
                     return .handled
                 }
             if row.state == .waiting {
-                Text("It's waiting on a card in its chat, so this reaches it after you answer that.").font(.caption).foregroundStyle(.secondary)
+                Text("It's waiting on a card in its chat, so this reaches it after you answer that.").font(.footnote).foregroundStyle(Color.ghost.mutedForeground)
             }
             if !box.problem.isEmpty {
-                Text("Not sent: \(box.problem)").font(.caption).foregroundStyle(GroupTint.color(.error))
+                Text("Not sent: \(box.problem)").font(.footnote).foregroundStyle(GroupTint.color(.error))
             }
-            HStack(spacing: 8) {
+            HStack {
+                Spacer(minLength: 0)
                 Button(box.sending ? "Sending" : "Send", action: send)
-                    .phoneTouch(boxed: true).compactOnMac()
+                    .buttonStyle(.ghost(.primary, size: .compact))
                     .disabled(box.sending || box.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                #if os(iOS)
-                // A phone has no Esc, and Return adds a line, so Cancel is the way to close the box.
-                Button("Cancel") { dismissKeyboard(); cards.flipBox(row.id) }.phoneTouch().disabled(box.sending)
-                #endif
             }
             .id(Self.buttonsID(row.id))
         }
@@ -54,7 +55,7 @@ struct GroupReplyBox: View {
         .onChange(of: focused) { _, now in if now { cards.focusing = row.id } }
     }
 
-    /// The id of the Send and Cancel row, which the panel scrolls above the keyboard.
+    /// The id of the Send row, which the panel scrolls above the keyboard.
     static func buttonsID(_ row: String) -> String { "reply-buttons-\(row)" }
 
     // On iOS 27 an editor that turns disabled while still focused is refocused on every frame, which hangs the app, so the keyboard goes first.

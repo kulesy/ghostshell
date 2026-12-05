@@ -86,6 +86,9 @@ private struct GroupLayout: View {
     @State private var cards: GroupCards?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
+    // Whether the panel covers the chat. A phone in landscape is compact but wide enough for both, so it keeps its bar.
+    @State private var narrowPane = true
+    private var covers: Bool { sizeClass == .compact && narrowPane }
     #endif
 
     private static let panelWidth: CGFloat = 320
@@ -110,6 +113,12 @@ private struct GroupLayout: View {
                     .padding(8)
                     Divider()
                 }
+                #if os(iOS)
+                if covers && showPanel {
+                    SubSessionsHeader { showPanel = false }
+                    Divider()
+                }
+                #endif
                 HStack(spacing: 0) {
                     if !(narrow && showPanel) { ChatScreen(sessionID: session, title: target.name, groupKind: target.kind) }
                     if (showPanel || !narrow), let cards {
@@ -122,31 +131,34 @@ private struct GroupLayout: View {
             }
         }
         #if os(iOS)
+        .onGeometryChange(for: Bool.self) { $0.size.width < Self.both } action: { narrowPane = $0 }
         // A phone's bar holds the button for the panel, so the Chat and Sub sessions switch is gone from the body.
+        // The panel has the page's own header instead of the bar, so the bar steps aside while it shows.
         .toolbar {
-            if sizeClass == .compact {
-                ToolbarItem(placement: .topBarTrailing) { SubSessionsButton(count: target.sessions.count, showing: $showPanel) }
+            if covers {
+                ToolbarItem(placement: .topBarTrailing) { SubSessionsButton(count: target.sessions.count) { showPanel = true } }
             }
         }
+        .toolbar(covers && showPanel ? .hidden : .automatic, for: .navigationBar)
         #endif
         .onAppear { if cards == nil, let client = app.client { cards = GroupCards(client: client, refreshIndex: { [app] in await app.refreshIndex() }) } }
     }
 }
 
 #if os(iOS)
-/// The bar button that swaps the chat for the group's sub sessions and back, with the number of sessions the group holds.
+/// The bar button that opens the group's sub sessions, with the number of sessions the group holds.
 private struct SubSessionsButton: View {
     let count: Int
-    @Binding var showing: Bool
+    let open: () -> Void
 
     var body: some View {
-        Button { showing.toggle() } label: {
-            Image(systemName: showing ? "bubble.left" : "square.stack.3d.up")
+        Button(action: open) {
+            Image(systemName: "square.stack.3d.up")
                 .font(.system(size: 17))
                 .foregroundStyle(Color.ghost.foreground)
                 .phoneIconTouch()
                 .overlay(alignment: .topTrailing) {
-                    if count > 0 && !showing {
+                    if count > 0 {
                         Text("\(count)").font(.geist(10, weight: .semibold, relativeTo: .caption2)).monospacedDigit()
                             .foregroundStyle(Color.ghost.primaryForeground)
                             .padding(.horizontal, 4)
@@ -155,8 +167,31 @@ private struct SubSessionsButton: View {
                     }
                 }
         }
-        .accessibilityLabel(showing ? "Chat" : "Sub sessions")
-        .accessibilityValue(showing ? "" : "\(count)")
+        .accessibilityLabel("Sub sessions")
+        .accessibilityValue("\(count)")
+    }
+}
+
+/// The page's panel header on a phone: the Sub sessions tab on the left, and a close button on the right.
+private struct SubSessionsHeader: View {
+    let close: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Label("Sub sessions", systemImage: "list.bullet.indent")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(Color.ghost.foreground)
+                .padding(.horizontal, 10)
+                .frame(height: 44)
+                .background(Color.ghost.muted, in: GhostShape(GhostRadius.md))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 16)).foregroundStyle(Color.ghost.foreground).phoneIconTouch()
+            }
+            .accessibilityLabel("Close panel")
+        }
+        .padding(.leading, 12).padding(.trailing, 8).frame(minHeight: 54)
     }
 }
 #endif

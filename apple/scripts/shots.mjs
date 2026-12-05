@@ -2113,12 +2113,12 @@ async function groupsFlow(bundle, appearance) {
     // The chat is beside the panel at the default size only.
     app.resize(DEFAULT_SIZE);
     await sleep(700);
-    check(await until('chips', () => app.hasButton('Start') && app.texts().includes('Started'), 15), 'an open chip shows Start and a started chip says Started');
+    check(await until('chips', () => app.hasButton('Start session') && app.hasButton('Open the session'), 15), 'an open chip shows Start session and a started chip shows Open the session');
     await app.shot(`${app.tag}-chip-open-${appearance}-default`);
-    check(app.press('Start'), 'Start is pressed');
+    check(app.press('Start session'), 'Start session is pressed');
     check(await until('chip error', () => app.texts().includes('Not done: This chip has no prompt or folder to start from.'), 10), 'a failed start shows its reason and keeps the buttons');
     await app.shot(`${app.tag}-chip-error-${appearance}-default`);
-    check(app.press('Start') && await until('chip started', () => !app.hasButton('Start'), 10), 'the second Start settles the chip as started');
+    check(app.press('Start session') && await until('chip started', () => !app.hasButton('Start session'), 10), 'the second Start session settles the chip as started');
     check(stub.calls.filter(call => call.startsWith('/api/chips/start')).length === 2, 'Start was posted twice');
     await app.shot(`${app.tag}-chip-started-${appearance}-default`);
   } finally {

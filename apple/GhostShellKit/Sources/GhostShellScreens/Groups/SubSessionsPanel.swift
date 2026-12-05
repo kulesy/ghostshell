@@ -27,7 +27,7 @@ struct SubSessionsPanel: View {
                 ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 14) {
-                        if !summary.isEmpty { Words(text: summary).font(.callout).foregroundStyle(.secondary) }
+                        if !summary.isEmpty { Words(text: summary).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ghost.foreground) }
                         ForEach(GroupBucket.shown, id: \.self) { bucket in
                             if let part = parts[bucket], !part.isEmpty { PartView(bucket: bucket, lines: part, rows: rows, now: now) }
                         }
@@ -44,7 +44,7 @@ struct SubSessionsPanel: View {
                 if let toast = cards.toast { ToastBar(toast: toast, dismiss: { cards.toast = nil }) }
             }
             .environment(cards)
-            .background(.background, ignoresSafeAreaEdges: [])
+            .background(Color.ghost.background, ignoresSafeAreaEdges: [])
             .clipped()
             // Looks when the cards change and every 20 seconds, because pull request answers go stale after a minute. A hidden app does not ask.
             .task(id: "\(key)|\(app.visible)") {
@@ -69,7 +69,7 @@ struct SubSessionsPanel: View {
 }
 
 #if os(iOS)
-/// Scrolls the focused reply box's Send and Cancel above the keyboard, which covers them otherwise. The row also moves when the keyboard comes up and when "Not sent" appears above it.
+/// Scrolls the focused reply box's Send above the keyboard, which covers it otherwise. The row also moves when the keyboard comes up and when "Not sent" appears above it.
 private struct ReplyButtonsInView: ViewModifier {
     let cards: GroupCards
     let proxy: ScrollViewProxy
@@ -97,7 +97,7 @@ private struct PartView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("\(bucket.label) (\(lines.count))").font(.caption.weight(.semibold)).textCase(.uppercase).tracking(0.6).foregroundStyle(.secondary)
+            Text("\(bucket.label) (\(lines.count))").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ghost.foreground)
                 .accessibilityAddTraits(.isHeader)
             ForEach(lines) { line in SubSessionCard(node: line, rows: rows, now: now) }
         }
@@ -135,24 +135,24 @@ struct Words: View {
     }
 }
 
-/// The colors the tones are drawn in. The warning and error colors are mixed toward the text color so they read on both light and dark.
+/// The colors the tones are drawn in, as the page draws them. The error and ready colors are mixed toward the text color so they read on both light and dark.
 enum GroupTint {
     static func color(_ tone: GroupTone?) -> Color {
         switch tone {
-        case .needs: Color.orange.mix(with: .primary, by: 0.4)
+        case .needs: Color.ghost.warningForeground
         case .error: Color.red.mix(with: .primary, by: 0.3)
         case .ready: Color.green.mix(with: .primary, by: 0.45)
-        case .working: Color.primary
-        case .quiet, .idle, nil: Color.secondary
+        case .working: Color.ghost.foreground
+        case .quiet, .idle, nil: Color.ghost.mutedForeground.mix(with: Color.ghost.foreground, by: 0.2)
         }
     }
 
     static func fill(_ tone: GroupTone) -> Color {
         switch tone {
-        case .needs: Color.orange.opacity(0.18)
+        case .needs: Color.ghost.warningMuted
         case .error: Color.red.opacity(0.14)
         case .ready: Color.green.opacity(0.14)
-        case .working: Color.secondary.opacity(0.16)
+        case .working: Color.ghost.muted
         case .quiet, .idle: Color.clear
         }
     }
