@@ -41,7 +41,7 @@ struct SidebarSessionRow: View {
                 #if os(iOS)
                 if startsUnder, !state.editing {
                     Button { app.navigator.show { NewSessionScreen(parent: row.id) } } label: {
-                        Image(systemName: "square.and.pencil").font(.system(size: 15)).foregroundStyle(Color.ghost.sidebarMuted)
+                        PageIcon(.messageSquarePlus).foregroundStyle(Color.ghost.sidebarForeground)
                             .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
