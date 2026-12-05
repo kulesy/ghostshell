@@ -1140,9 +1140,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         _ = element.waitForExistence(timeout: 3)
         var swiped = false
         for down in [true, false] {
-            for _ in 0..<6 {
-                // Whole frame on screen: a tall text box showing only its top edge counts as hittable, and a tap at its centre misses.
-                if element.exists, element.isHittable, app.frame.contains(element.frame) || element.frame.height > app.frame.height {
+            for _ in 0..<8 {
+                // The keyboard covers the bottom of the screen while a field is being typed in.
+                let keyboard = app.keyboards.firstMatch
+                var seen = app.frame
+                if keyboard.exists { seen.size.height = keyboard.frame.minY - seen.minY }
+                // Whole frame in view: a tall text box showing only its top edge counts as hittable, and a tap at its centre misses.
+                if element.exists, element.isHittable, seen.contains(element.frame) || element.frame.height > seen.height {
                     // A tap while the list still coasts from a swipe only stops the scroll, so wait for the frame to hold still.
                     for _ in 0..<10 where swiped {
                         let was = element.frame
@@ -1151,8 +1155,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
                     }
                     return element
                 }
-                // Drag in the left margin: a swipe at the centre lands on the prompt box on a small phone, and the box takes the scroll.
-                let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.3)), bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
+                // Drag in the left margin and above the keyboard: a swipe at the centre lands on the prompt box on a small phone, and the box takes the scroll.
+                let low = min(0.8, seen.height / app.frame.height - 0.05)
+                let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.15)), bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: low))
                 if down { bottom.press(forDuration: 0.05, thenDragTo: top) } else { top.press(forDuration: 0.05, thenDragTo: bottom) }
                 swiped = true
             }
