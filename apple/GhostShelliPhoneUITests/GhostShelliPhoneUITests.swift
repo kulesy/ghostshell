@@ -1525,7 +1525,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         menu(app, "Write the migration guide", "Select")
         reveal(app, rowStarting(app, "Check the nightly build")).tap()
         XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5), app.debugDescription)
-        app.buttons["Actions"].tap()
+        app.buttons["Move"].tap()
         let item = app.buttons["New parent session"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 5), "A selection of several offers New parent session\n\(app.debugDescription)")
         item.tap()
