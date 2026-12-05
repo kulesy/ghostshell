@@ -2249,18 +2249,18 @@ async function terminalStatesFlow(bundle, appearance) {
   const open = async id => {
     app.chooseRow(rowOf(stub, id));
     // A panel left open covers the chat, so either the chat's reply or the panel's Close button shows the chat is open.
-    check(await until(id, () => app.hasText('It is open and waiting for a command.') || app.hasButton('Close terminal'), 20), `the ${id} chat opens`);
-    if (!app.hasButton('Close terminal')) check(app.press('Terminal'), 'the chat head has a Terminal button');
-    check(await until(`${id} panel`, () => app.hasButton('Close terminal'), 20), `the ${id} panel opens`);
+    check(await until(id, () => app.hasText('It is open and waiting for a command.') || app.hasButton('Close panel'), 20), `the ${id} chat opens`);
+    if (!app.hasButton('Close panel')) check(app.press('Terminal'), 'the chat head has a Terminal button');
+    check(await until(`${id} panel`, () => app.hasButton('Close panel'), 20), `the ${id} panel opens`);
     await sleep(800);
   };
   try {
     await signInToChatStub(app, stub);
     await open('termconnecting');
     await app.both('terminal-connecting');
-    // Closed first, so the next chat's wait can't pass on this panel's Close terminal button.
-    check(app.press('Close terminal'), 'the connecting panel closes');
-    check(await until('panel closed', () => !app.hasButton('Close terminal'), 10), 'the connecting panel is gone');
+    // Closed first, so the next chat's wait can't pass on this panel's Close panel button.
+    check(app.press('Close panel'), 'the connecting panel closes');
+    check(await until('panel closed', () => !app.hasButton('Close panel'), 10), 'the connecting panel is gone');
     await open('termempty');
     await app.both('terminal-empty');
     const field = await until('input', () => input(), 10) && input();
