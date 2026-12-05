@@ -1091,7 +1091,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         _ = element.waitForExistence(timeout: 3)
         for down in [true, false] {
             for _ in 0..<6 {
-                if element.exists, element.isHittable { return element }
+                // Whole frame on screen: a tall text box showing only its top edge counts as hittable, and a tap at its centre misses.
+                if element.exists, element.isHittable, app.frame.contains(element.frame) || element.frame.height > app.frame.height { return element }
                 if down { app.swipeUp() } else { app.swipeDown() }
             }
         }
@@ -1153,11 +1154,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
         assertTouchable(own, "Prompt kind: GhostShell's own text")
         assertTouchable(app.buttons["A prompt file"].firstMatch, "Prompt kind: A prompt file")
         for name in ["Model", "Effort", "Permission mode"] { assertTouchable(reveal(app, app.buttons[name].firstMatch), name) }
-        let prompt = app.textViews["Prompt"]
+        // With prompt files on, the box sits under the Prompt heading and its radios, so it is named for its text.
+        let prompt = app.textViews["Prompt text"]
         XCTAssertGreaterThanOrEqual(reveal(app, prompt).frame.height, 255, "The prompt box is at least 256pt tall, as the page has it")
         reveal(app, prompt).tap()
         prompt.typeText("Check the build")
-        app.buttons["Save"].tap()
+        reveal(app, app.buttons["Save"]).tap()
         try await Task.sleep(for: .seconds(2))
         let made = try await writes("POST", "/api/routines").last
         XCTAssertNotNil(made, "Save posts the routine\n\(app.debugDescription)")
@@ -1193,7 +1195,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(editTitle.waitForExistence(timeout: 10), app.debugDescription)
         replace(editTitle, with: "Phone check 2")
         endEditing(app)
-        app.buttons["Save"].tap()
+        reveal(app, app.buttons["Save"]).tap()
         XCTAssertTrue(app.staticTexts["Phone check 2"].waitForExistence(timeout: 10), app.debugDescription)
         let edited = try await writes("PATCH", "/api/routines/made-").last
         XCTAssertEqual(Set(body(edited).keys), ["title"], "An edit sends only what changed")
@@ -1279,9 +1281,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let prompt = app.textViews["Prompt"]
         XCTAssertGreaterThanOrEqual(reveal(app, prompt).frame.height, 255, "The prompt box is at least 256pt tall, as the page has it")
         shot("scheduled-3-form-bottom")
-        prompt.tap()
+        reveal(app, prompt).tap()
         prompt.typeText("Say hello")
-        app.buttons["Save"].tap()
+        reveal(app, app.buttons["Save"]).tap()
         XCTAssertTrue(app.staticTexts["Phone session"].waitForExistence(timeout: 10), app.debugDescription)
         shot("scheduled-4-after-save")
         let made = try await writes("POST", "/api/scheduled").last
@@ -1302,7 +1304,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(editTitle.waitForExistence(timeout: 10), app.debugDescription)
         replace(editTitle, with: "Phone session 2")
         endEditing(app)
-        app.buttons["Save"].tap()
+        reveal(app, app.buttons["Save"]).tap()
         XCTAssertTrue(app.staticTexts["Phone session 2"].waitForExistence(timeout: 10), app.debugDescription)
         let edited = try await writes("PATCH", "/api/scheduled/made-").last
         XCTAssertEqual(Set(body(edited).keys), ["title"], "An edit sends only what changed")
