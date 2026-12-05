@@ -68,56 +68,58 @@ struct ChatThreadView: View {
     }
 
     private var scroller: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                if model.hasEarlier {
-                    Button("Load earlier") { loadEarlier() }
-                        .buttonStyle(.ghost(.outline, size: .compact))
-                        .disabled(model.loadingEarlier)
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, 16)
+        // A row wider than the screen once widened the content, and the scroll to the end then sat 16pt left (issue 280).
+        // The width comes from the reader so no row can widen it, and a reader adds no ideal width that would widen the Mac pane.
+        GeometryReader { geo in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if model.hasEarlier {
+                        Button("Load earlier") { loadEarlier() }
+                            .buttonStyle(.ghost(.outline, size: .compact))
+                            .disabled(model.loadingEarlier)
+                            .frame(maxWidth: .infinity)
+                            .padding(.bottom, 16)
+                    }
+                    let rows = model.rows
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { n, row in
+                        ChatRowView(row: row, opened: model.opened, running: isRunning(row, last: n == rows.count - 1), fileLinks: model.chat.fileLinks,
+                                    connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : 20))
+                            .equatable()
+                    }
+                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20) }
+                    LiveArea().padding(.top, 20)
                 }
-                let rows = model.rows
-                ForEach(Array(rows.enumerated()), id: \.element.id) { n, row in
-                    ChatRowView(row: row, opened: model.opened, running: isRunning(row, last: n == rows.count - 1), fileLinks: model.chat.fileLinks,
-                                connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : 20))
-                        .equatable()
+                .scrollTargetLayout()
+                .frame(width: min(max(geo.size.width - 2 * ChatStyle.threadInset, 0), ChatStyle.column), alignment: .leading)
+                .padding(ChatStyle.threadInset)
+                .frame(width: geo.size.width)
+                .chatText()
+            }
+            .scrollPosition($position)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .scrollDismissesKeyboard(.interactively)
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
+            .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
+                ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, content: geometry.contentSize.height, container: geometry.containerSize.height)
+            } action: { old, new in
+                overflows = new.content > new.container
+                let resized = new.content != old.content || new.container != old.container
+                if resized {
+                    // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
+                    if pinned, overflows, new.gap > 0.5 { position.scrollTo(edge: .bottom) }
+                } else {
+                    pinned = new.gap <= Self.near
+                    away = new.gap > Self.near
                 }
-                ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20) }
-                LiveArea().padding(.top, 20)
             }
-            .scrollTargetLayout()
-            // A row wider than the screen widened the content, and the scroll to the end then centred it 16pt left (issue 280).
-            // A flexible frame still grows to such a row, so the width is set from the scroll view's own.
-            .containerRelativeFrame(.horizontal, alignment: .leading) { width, _ in min(max(width - 2 * ChatStyle.threadInset, 0), ChatStyle.column) }
-            .frame(maxWidth: .infinity)
-            .padding(ChatStyle.threadInset)
-            .chatText()
-        }
-        .scrollPosition($position)
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .scrollDismissesKeyboard(.interactively)
-        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
-        .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-            ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, content: geometry.contentSize.height, container: geometry.containerSize.height)
-        } action: { old, new in
-            overflows = new.content > new.container
-            let resized = new.content != old.content || new.container != old.container
-            if resized {
-                // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
-                if pinned, overflows, new.gap > 0.5 { position.scrollTo(edge: .bottom) }
-            } else {
-                pinned = new.gap <= Self.near
-                away = new.gap > Self.near
+            .onChange(of: model.chat.scrollRequests) {
+                pinned = true
+                if overflows { position.scrollTo(edge: .bottom) }
             }
+            .onChange(of: model.earlierCount) { restore() }
+            .accessibilityLabel("Messages")
+            .background(Color.ghost.background.ignoresSafeArea())
         }
-        .onChange(of: model.chat.scrollRequests) {
-            pinned = true
-            if overflows { position.scrollTo(edge: .bottom) }
-        }
-        .onChange(of: model.earlierCount) { restore() }
-        .accessibilityLabel("Messages")
-        .background(Color.ghost.background.ignoresSafeArea())
     }
 
     /// Puts the reader back on the row they were on. Rows not yet measured are sized by estimate, so one jump lands short and a few more settle it.
