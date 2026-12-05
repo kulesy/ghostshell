@@ -1,0 +1,112 @@
+import Foundation
+
+// The words and rules of the notices above a chat's prompt box. They are copied from public/ui/format.js, account-rules.js and holds.js. Change them together.
+
+/// One group of held or undelivered messages from one sender for one reason, placed by its newest message.
+public struct HoldGroup: Hashable, Sendable, Identifiable {
+    public var key: String
+    public var from: String
+    public var why: String
+    public var ids: [String]
+    public var id: String { key }
+}
+
+/// What a blocked chat offers, as `blockedPlan` works it out on the page.
+public struct BlockedPlan: Hashable, Sendable {
+    public var message: String
+    public var changeLabel: String
+    public var clearLabel: String
+    /// The account to sign in, when the pin names one that is signed out.
+    public var signIn: AccountRef?
+    /// Where the pin is changed or cleared, when it can be there. A routine's pin is edited in the routine's own form.
+    public var change: SessionBlock.Pin?
+    public var clear: SessionBlock.Pin?
+    public var routine: String?
+}
+
+public enum ChatNoticeRules {
+    private static let causes = [
+        "mode-mismatch": "The sender and this chat are in different kinds of permission mode (one bypasses permission prompts and the other asks).",
+        "no-mode-asserted": "The sender did not say which permission mode it is in, and this chat bypasses permission prompts.",
+        "bypass-default": "This chat is not prompting for permissions, and the CLI holds messages from other sessions by default in that case.",
+        "mode-unknown": "The CLI could not tell which permission mode this chat is in.",
+        "explicit-setting": "Your Claude Code setting \"crossSessionInbound\" is \"hold\".",
+        "managed-setting": "Your organization's managed settings set \"crossSessionInbound\" to \"hold\".",
+        "repo-setting": "This project's settings set \"crossSessionInbound\" to \"hold\".",
+        "invalid-setting": "A Claude Code settings file has a \"crossSessionInbound\" value the CLI does not recognise, so it holds every message.",
+    ]
+    private static let ends = [
+        "expired": "Nobody approved in time, so none of it reached Claude.",
+        "refused": "The CLI began refusing messages from other sessions before anyone approved.",
+        "dropped": "Let through by the CLI, then discarded (a rate limit, a repeat or a full queue).",
+        "discarded": "This chat ended before anyone approved.",
+    ]
+
+    /// The newest groups of a holds box. The page shows three.
+    public static let heldShown = 3
+    public static let unseen = "Claude has seen none of it. The CLI gives GhostShell no way to approve a held message."
+
+    /// Why the CLI holds a message from another session.
+    public static func holdCause(_ cause: String) -> String { causes[cause] ?? "The CLI gave a reason GhostShell does not know." }
+
+    /// How a hold ends without the message arriving.
+    public static func holdEnd(_ outcome: String) -> String { ends[outcome] ?? "The CLI ended the hold without delivering." }
+
+    /// One group per sender and reason, placed by its newest message. The newest `shown` come back, and `hidden` counts the messages in the rest.
+    public static func groupHolds(_ list: [(id: String, from: String, why: String)], shown: Int = heldShown) -> (groups: [HoldGroup], hidden: Int) {
+        var order: [String] = []
+        var by: [String: HoldGroup] = [:]
+        for item in list {
+            let key = "\(item.from)\n\(item.why)"
+            var group = by[key] ?? HoldGroup(key: key, from: item.from, why: item.why, ids: [])
+            group.ids.append(item.id)
+            by[key] = group
+            order.removeAll { $0 == key }
+            order.append(key)
+        }
+        let groups = order.suffix(shown).compactMap { by[$0] }
+        return (groups, list.count - groups.reduce(0) { $0 + $1.ids.count })
+    }
+
+    /// "Message from X" or "3 messages from X", the start of a held card's heading.
+    public static func holdLead(_ count: Int, from: String) -> String {
+        (count == 1 ? "Message" : "\(count) messages") + " from \(from.isEmpty ? "another session" : from)"
+    }
+
+    /// The row of a chat in the index: a session wherever it sits, or a group's own chat.
+    public static func row(_ index: SessionIndex?, _ id: String) -> SessionRow? {
+        guard let index else { return nil }
+        return OrganiseRules.find(index, id) ?? index.groups.compactMap(\.session).first { $0.id == id }
+    }
+
+    /// The line a chat shows while it runs on the overflow of an account that is out of usage, or an empty string. It adds the Chrome limit when the survey
+    /// found Chrome on another account than the one the chat runs on.
+    public static func spillLine(_ row: SessionRow?, _ accounts: [Account]) -> String {
+        let from = OrganiseRules.accountName(accounts, row?.accountSpill)
+        let to = OrganiseRules.accountName(accounts, row?.account)
+        guard !from.isEmpty, !to.isEmpty else { return "" }
+        let away = accounts.first { $0.id == row?.account }.map { OrganiseRules.chromeOnName(accounts, $0) } ?? ""
+        return "\(from) is out of usage, so this session runs on \(to) until \(from) resets." + (away.isEmpty ? "" : " Chrome is on \(away), so it can't reach Chrome.")
+    }
+
+    /// The line that stands in for the switch button when the session's own pin keeps it where it is, or an empty string when a switch would move it.
+    public static func pinnedStay(_ row: SessionRow?, _ accounts: [Account]) -> String {
+        guard let from = row?.accountFrom, !from.isEmpty, from != "active" else { return "" }
+        let name = OrganiseRules.accountName(accounts, row?.account)
+        return "This session stays on \(name.isEmpty ? "its account" : name) because of a pin, so a switch won't move it. Change the pin to move it."
+    }
+
+    /// What a blocked notice offers. `pin` names the session, group or project that holds the pin, and that is where it is cleared or changed.
+    public static func blockedPlan(_ blocked: SessionBlock?) -> BlockedPlan? {
+        guard let blocked else { return nil }
+        let at = blocked.pin.flatMap { pin -> SessionBlock.Pin? in pin.kind == "routine" ? nil : pin }
+        // The buttons say whose pin they act on when it is not this session's, so no one rewrites a pin they were not shown.
+        let kind = blocked.pin?.kind
+        let of = kind == nil || blocked.from == "session" ? "" : kind == "session" ? "that session's" : "the \(kind ?? "")'s"
+        let pinWords = of.isEmpty ? "the pin" : "\(of) pin"
+        let signedOut = blocked.reason == "signed-out"
+        return BlockedPlan(message: blocked.message, changeLabel: "Change \(pinWords)", clearLabel: "Clear \(pinWords)",
+                           signIn: signedOut ? blocked.account : nil, change: signedOut ? at : nil,
+                           clear: blocked.reason == "removed" ? at : nil, routine: kind == "routine" ? blocked.pin?.id : nil)
+    }
+}

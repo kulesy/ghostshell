@@ -89,7 +89,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let height = app.windows.firstMatch.frame.height
         let bar = app.navigationBars.firstMatch
         let header = app.buttons["New"].firstMatch
-        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists && header.isHittable ? header.frame.maxY : 0) + 8
+        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists ? header.frame.maxY : 0) + 8
         // A chat's thread ends where the composer starts, and the list's footer takes about the last 110pt.
         let thread = app.scrollViews["Messages"].firstMatch
         let bottom = min(height * 0.8, thread.exists ? thread.frame.maxY - 8 : height)
@@ -101,6 +101,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
             let frame = element.frame
             if frame.minY < top { drag(0.35, 0.6) } else if frame.maxY > bottom { drag(0.6, 0.35) } else { break }
         }
+    }
+
+    /// Taps an element once it is clear of the bars. The tap goes left of centre, where the thread's floating "Scroll to end" button never sits, since that button
+    /// takes a centred tap and the test runner still counts the element beneath it as hittable.
+    private func tapClearOfTheBars(_ app: XCUIApplication, _ element: XCUIElement) {
+        clearOfTheBars(app, element)
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
     }
 
     private func back(_ app: XCUIApplication) {
@@ -185,6 +192,161 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("01b-sign-in-wrong")
     }
 
+    /// The page keeps a blank thread with the composer at the bottom, so the shot shares its name with the page's `chat-empty`.
+    func testAnEmptyChatKeepsItsComposer() throws {
+        let app = launch()
+        signIn(app)
+        let line = reveal(app, row(app, "A chat with nothing in it yet"))
+        clearOfTheBars(app, line)
+        line.tap()
+        XCTAssertTrue(message(app).waitForExistence(timeout: 20), "The empty chat shows its composer\n\(app.debugDescription)")
+        XCTAssertFalse(app.staticTexts["Nothing here yet"].exists, "No empty-state card sits in the thread")
+        sleep(1)
+        shot("chat-empty")
+    }
+
+    /// The page shows a turn that ran out of usage as a plain notice under the thread, with a button that switches account and sends "Continue.". The shots share the page's names.
+    func testAUsageLimitNoticeOffersTheSwitchAndContinues() async throws {
+        let app = launch()
+        signIn(app)
+        let notice = "You have hit your usage limit. It resets at 5:00 pm."
+        open(app, "Rebuild the search index", expecting: notice)
+        let button = app.buttons["Switch to Personal and continue"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "The notice offers the switch\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Dismiss"].exists, "The notice has no Dismiss button")
+        sleep(1)
+        shot("chat-notice-usage")
+        let before = try await calls("use").count
+        button.tap()
+        XCTAssertTrue(app.staticTexts[notice].firstMatch.waitForNonExistence(timeout: 20), "The notice goes once the switch is made\n\(app.debugDescription)")
+        let used = try await calls("use")
+        XCTAssertEqual(used.count, before + 1, "One switch is asked for")
+        let call = used.last as? [String: Any]
+        XCTAssertEqual(call?["account"] as? String, "personal")
+        XCTAssertEqual(call?["continue"] as? String, "usage", "The chat that ran out is the one told to continue")
+    }
+
+    func testABlockedChatSaysWhyAndOffersTheFix() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Tidy the old branches", expecting: "This session is pinned to Personal, which is signed out. Sign it in first.")
+        XCTAssertTrue(app.buttons["Sign in to Personal"].firstMatch.waitForExistence(timeout: 20), "The notice offers the sign in\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Change the pin"].firstMatch.exists, "The notice offers a new pin")
+        sleep(1)
+        shot("chat-notice-blocked")
+    }
+
+    func testAChatOnItsOverflowAccountSaysSo() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Update the changelog", expecting: "Work is out of usage, so this session runs on Personal until Work resets.")
+        sleep(1)
+        shot("chat-notice-spill")
+    }
+
+    func testHeldMessagesShowTheirCardsAndAnUndeliveredOneDismisses() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Review the open pull requests", expecting: "2 messages from Release notes are held")
+        let ended = app.staticTexts["Message from Build agent was not delivered"].firstMatch
+        XCTAssertTrue(ended.waitForExistence(timeout: 20), "A dropped hold stays as a card\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["Claude has seen none of it. The CLI gives GhostShell no way to approve a held message."].firstMatch.exists)
+        sleep(1)
+        shot("chat-notice-holds")
+        app.buttons["Dismiss"].firstMatch.tap()
+        XCTAssertTrue(ended.waitForNonExistence(timeout: 10), "Dismiss takes the undelivered card away")
+        XCTAssertTrue(app.staticTexts["2 messages from Release notes are held"].firstMatch.exists, "A held message has no Dismiss and stays")
+    }
+
+    /// The chat's Subagents strip opens the page's subagent cards in a sheet on the phone. A running card opens to its steps and a finished one to its reply.
+    func testSubagentCardsOpenToTheirStepsAndReply() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Check the release steps", expecting: "I started three helpers. One is still running.")
+        let strip = app.buttons["agent-strip"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 20), "The chat shows its Subagents strip\n\(app.debugDescription)")
+        strip.tap()
+        func card(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == 'agent-card' AND label CONTAINS %@", title)).firstMatch
+        }
+        XCTAssertTrue(app.navigationBars["Subagents"].waitForExistence(timeout: 10), "The strip opens the Subagents sheet\n\(app.debugDescription)")
+        // A card below the sheet's fold is dragged up by the left margin, which belongs to the sheet's own scroll and not to a card's step list.
+        func revealInSheet(_ element: XCUIElement) {
+            for _ in 0..<4 where !element.isHittable {
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+                from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -240)))
+            }
+        }
+        let running = card("Compare the changelog")
+        XCTAssertTrue(running.waitForExistence(timeout: 10), "The running helper has a card\n\(app.debugDescription)")
+        running.tap()
+        XCTAssertTrue(app.staticTexts["Read CHANGELOG.md"].firstMatch.waitForExistence(timeout: 10), "An open card lists the helper's steps\n\(app.debugDescription)")
+        sleep(1)
+        shot("chat-subagents")
+        running.tap()
+        let fold = app.buttons["agents-finished"].firstMatch
+        XCTAssertTrue(fold.waitForExistence(timeout: 5), "The finished helpers sit in a fold")
+        fold.tap()
+        let done = card("List the files the release touches")
+        revealInSheet(done)
+        done.tap()
+        let reply = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'None of them is generated'")).firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 10), "A finished card shows the helper's reply\n\(app.debugDescription)")
+        sleep(1)
+        shot("chat-subagents-finished")
+    }
+
+    /// The form card asks the page's four kinds of question and sends the answers as a normal message that names the form.
+    func testTheFormCardSendsItsAnswers() async throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Plan the rollout of 4.2", expecting: "I have four questions before I can write the plan.")
+        let card = app.descendants(matching: .any)["form-card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20), "The chat draws the form\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["form-skip"].firstMatch.exists, "The form offers Skip")
+        // The thread opens scrolled to its end, so the card's header sits above the screen. It is dragged down the margin, clear of the nav bar, for the shot.
+        let header = app.staticTexts["Form from Claude"].firstMatch
+        let top = app.navigationBars.firstMatch.frame.maxY + 8
+        for _ in 0..<8 where !header.exists || header.frame.minY < top {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.3)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.8)))
+        }
+        XCTAssertTrue(header.exists && header.frame.minY >= top, "The shot shows the card's header\n\(app.debugDescription)")
+        sleep(1)
+        shot("chat-form")
+        let who = reveal(app, app.textFields["Who should be told when it ships?"].firstMatch)
+        tapClearOfTheBars(app, who)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Tapping the text question raises the keyboard\n\(app.debugDescription)")
+        who.typeText("The platform team")
+        endEditing(app)
+        XCTAssertEqual(who.value as? String, "The platform team", "The typed name stays in its field")
+        let staging = reveal(app, app.buttons["Staging"].firstMatch)
+        tapClearOfTheBars(app, staging)
+        XCTAssertTrue(waitForValue(staging, "selected"), "Tapping Staging picks it\n\(app.debugDescription)")
+        tapClearOfTheBars(app, reveal(app, app.buttons["When should it go out?"].firstMatch))
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5), "Tapping the date field fills today and shows the picker\n\(app.debugDescription)")
+        let send = reveal(app, app.buttons["form-send"].firstMatch)
+        XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: send)], timeout: 10) == .completed,
+                      "Send answers is ready once the questions are answered\n\(app.debugDescription)")
+        let before = try await calls("send").count
+        tapClearOfTheBars(app, send)
+        let settled = app.staticTexts["form-settled"].firstMatch
+        XCTAssertTrue(settled.waitForExistence(timeout: 20), "The card shows it was answered\n\(app.debugDescription)")
+        XCTAssertEqual(settled.label, "Answered")
+        let sent = try await calls("send")
+        XCTAssertEqual(sent.count, before + 1, "One send")
+        let last = sent.last as? [String: Any]
+        let form = last?["form"] as? [String: Any]
+        XCTAssertEqual(form?["id"] as? String, "fm1", "The send names the form: \(String(describing: last))")
+        XCTAssertEqual(form?["skipped"] as? Bool, false)
+        let text = last?["text"] as? String ?? ""
+        XCTAssertTrue(text.hasPrefix("Answers to the form \"Plan the rollout\":"), text)
+        XCTAssertTrue(text.contains("The platform team"), "The typed answer goes in the message: \(text)")
+        XCTAssertTrue(text.contains("Staging"), "The chosen option goes in the message: \(text)")
+        XCTAssertFalse(text.contains("No answer"), "Every question had an answer: \(text)")
+        sleep(1)
+        shot("chat-form-answered")
+    }
+
     func testAWidgetButtonTapSendsOneMessage() async throws {
         let app = launch()
         signIn(app)
@@ -192,6 +354,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         open(app, "Revenue by region", expecting: "Say the word and I will go further on any region.")
         let button = app.buttons["Show Q4 by region"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20), app.debugDescription)
+        // The widgets' web views paint after the thread, so the shot waits for the chart's title or its icon is missing.
+        _ = app.staticTexts["Q4 revenue by region"].firstMatch.waitForExistence(timeout: 10)
         shot("05-chat-widgets")
         let untouched = try await get("/__sends").count
         XCTAssertEqual(untouched, before, "Nothing is sent before a tap.")
@@ -260,6 +424,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         back(app)
         open(app, "Revenue by region", expecting: "Say the word and I will go further on any region.")
         assertThreadMargin(app, reply: "Say the word and I will go further on any region.")
+        // The widgets' web views paint after the thread, so the shot waits for both or the chart is blank.
+        XCTAssertTrue(app.buttons["Show Q4 by region"].firstMatch.waitForExistence(timeout: 20))
+        _ = app.staticTexts["Q4 revenue by region"].firstMatch.waitForExistence(timeout: 10)
         shot("margin-3-widgets")
         back(app)
         open(app, "Edit the upload helper", expecting: "I need your go-ahead before I go on.")
@@ -963,6 +1130,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("groups-1-sidebar")
         openGroupChat(app)
         sleep(2)
+        // A long chat opens scrolled to its end, which once left it 16pt left. 16 and 17 are the thread inset and the card's padding.
+        let title = app.staticTexts["Tidy the release scripts"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.frame.minX, 16 + 17, accuracy: 1, "The card keeps the thread's margin: \(title.frame)")
         shot("groups-2-group-chat")
 
         // The first Start is refused by the stub, which says so under the chip.

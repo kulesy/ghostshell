@@ -175,7 +175,7 @@ const SETS = {
     const stub = await startChatStub({ decisions: journey });
     const fixtures = accountsFixture();
     const proxy = await startProxy(stub.address, {
-      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? {} : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/settings' ? { sendReach: 'family' } : undefined),
+      answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/settings' ? { sendReach: 'family' } : undefined),
       patch: forList(FEATURES, journey),
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
@@ -546,6 +546,46 @@ const SCREENS = {
       await page.getByText(/^Its own project/).first().click();
       await page.getByText('Saved.').first().waitFor({ timeout: 15_000 });
     }, 'phone'],
+    // The notices above the prompt box, named after the iPhone run's shots.
+    ['chat-notice-usage', chatScreen('usage', 'You have hit your usage limit', async page => {
+      await page.getByRole('button', { name: 'Switch to Personal and continue' }).waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
+    ['chat-notice-blocked', chatScreen('blocked', 'which is signed out', async page => {
+      await page.getByRole('button', { name: 'Sign in to Personal' }).waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
+    ['chat-notice-spill', chatScreen('spill', 'Work is out of usage, so this session runs on Personal', () => sleep(500)), 'phone'],
+    ['chat-notice-holds', chatScreen('holds', 'are held', async page => {
+      await page.getByText('was not delivered').first().waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
+    // The subagent cards: the running one open, then the finished fold with the done one open. The page puts them in the status panel behind the Subagents button.
+    ['chat-subagents', chatScreen('subagents', 'I started three helpers', async page => {
+      await page.getByRole('button', { name: /^Subagents:/ }).click();
+      await page.locator('[data-agent="ag-run"] .agent-card').click();
+      await page.locator('[data-agent="ag-run"] .agent-step').first().waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
+    ['chat-subagents-finished', chatScreen('subagents', 'I started three helpers', async page => {
+      // The page remembers the open panel from the shot before, and a second press would close it.
+      if (!await page.locator('.status-fold').isVisible()) await page.getByRole('button', { name: /^Subagents:/ }).click();
+      await page.locator('.status-fold').click();
+      await page.locator('[data-agent="ag-done"] .agent-card').click();
+      await page.locator('[data-agent="ag-done"] .agent-reply').waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
+    // The form card as asked, then after Send answers. The text question and the choice are filled, the date takes its input and the slider keeps its start.
+    ['chat-form', chatScreen('form', 'Which environment goes first?', () => sleep(500)), 'phone'],
+    ['chat-form-answered', chatScreen('form', 'Which environment goes first?', async page => {
+      const card = page.locator('[data-form="fm1"]');
+      await card.getByRole('button', { name: 'Staging' }).click();
+      await card.getByLabel('Who should be told when it ships?').fill('The platform team');
+      await card.locator('input[type=date]').fill('2026-12-15');
+      await card.locator('[data-form-send="answers"]').click();
+      await page.getByText('Answered', { exact: true }).waitFor({ timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
   ],
   composer: [
     ['4-model-menu', chatScreen('composer', COMPOSER_WAIT, async page => { await openModels(page); await page.getByText('Enable fast mode').first().waitFor({ timeout: 15_000 }).catch(() => {}); })],

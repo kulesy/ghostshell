@@ -43,7 +43,7 @@ private struct LiveThink: View {
             }
             .buttonStyle(.plain)
             if open {
-                MarkdownView(blocks: ChatMarkdown.parse(think.text, fileLinks: model.chat.fileLinks), font: ChatStyle.small)
+                MarkdownView(blocks: ChatMarkdown.parse(think.text, fileLinks: model.chat.fileLinks), face: ChatStyle.smallFace)
                     .foregroundStyle(.secondary).textSelection(.enabled)
                     .padding(.leading, 26).padding(.trailing, 8)
             }
@@ -81,7 +81,7 @@ private struct WorkingLine: View {
 }
 
 #if os(iOS)
-/// The subagents the session has started: a line that counts them, and a list when it is opened. The Mac keeps them behind a button in the chat's head.
+/// The subagents the session has started: a line that counts them, and the page's cards in a sheet when it is tapped. The Mac keeps them behind a button in the chat's head.
 struct AgentStrip: View {
     @Environment(ChatModel.self) private var model
     @State private var open = false
@@ -92,7 +92,7 @@ struct AgentStrip: View {
             VStack(alignment: .leading, spacing: 0) {
                 Button { open.toggle() } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
                         Text("Subagents").fontWeight(.medium)
                         Text(ChatAgents.summaryLine(agents)).foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -102,12 +102,32 @@ struct AgentStrip: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityValue(open ? "expanded" : "collapsed")
-                if open { AgentList(agents: agents).padding(.horizontal, 34).padding(.bottom, 8) }
+                .accessibilityIdentifier("agent-strip")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.bar)
+            .sheet(isPresented: $open) { AgentSheet() }
         }
+    }
+}
+
+/// The page's Subagents panel at phone width: a titled sheet with a close button over the cards.
+private struct AgentSheet: View {
+    @Environment(ChatModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                AgentCards(agents: model.agents).padding(.horizontal, 16).padding(.vertical, 12)
+            }
+            .navigationTitle("Subagents")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly) }
+            }
+        }
+        .presentationDetents([.large])
     }
 }
 #endif
@@ -151,26 +171,6 @@ private struct AgentLine: View {
         case .stopped: .orange
         case .failed: .red
         case .other: .secondary
-        }
-    }
-}
-
-/// A line the chat could not read, or a turn that ended badly, until it is dismissed.
-struct NoticeBar: View {
-    @Environment(ChatModel.self) private var model
-
-    var body: some View {
-        if !model.notice.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                Text(verbatim: model.notice).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                Button("Dismiss", systemImage: "xmark") { model.dismissNotice() }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-            }
-            .font(ChatStyle.small)
-            .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(.bar)
-            .accessibilityElement(children: .contain)
         }
     }
 }
