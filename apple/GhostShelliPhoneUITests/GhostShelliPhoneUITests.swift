@@ -1089,11 +1089,21 @@ final class GhostShelliPhoneUITests: XCTestCase {
     @discardableResult
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         _ = element.waitForExistence(timeout: 3)
+        var swiped = false
         for down in [true, false] {
             for _ in 0..<6 {
                 // Whole frame on screen: a tall text box showing only its top edge counts as hittable, and a tap at its centre misses.
-                if element.exists, element.isHittable, app.frame.contains(element.frame) || element.frame.height > app.frame.height { return element }
+                if element.exists, element.isHittable, app.frame.contains(element.frame) || element.frame.height > app.frame.height {
+                    // A tap while the list still coasts from a swipe only stops the scroll, so wait for the frame to hold still.
+                    for _ in 0..<10 where swiped {
+                        let was = element.frame
+                        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+                        if element.frame == was { break }
+                    }
+                    return element
+                }
                 if down { app.swipeUp() } else { app.swipeDown() }
+                swiped = true
             }
         }
         XCTFail("\(element) is not on screen\n\(app.debugDescription)", file: file, line: line)
