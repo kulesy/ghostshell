@@ -40,7 +40,7 @@ final class PageIconTests: XCTestCase {
     }
 
     func testEveryPageIconParsesWithoutLosingItsEnd() {
-        for icon in [PageIconShape.messageSquarePlus, .folderPlus, .folder, .folderInput, .archive, .x, .circleUser, .keyRound, .indentIncrease, .pin, .panelLeft] {
+        for icon in [PageIconShape.messageSquarePlus, .folderPlus, .folder, .folderInput, .pencil, .archive, .x, .circleUser, .keyRound, .indentIncrease, .pin, .panelLeft] {
             XCTAssertFalse(icon.path.isEmpty)
             for d in icon.paths { XCTAssertFalse(SVGPath.segments(d).isEmpty, d) }
         }

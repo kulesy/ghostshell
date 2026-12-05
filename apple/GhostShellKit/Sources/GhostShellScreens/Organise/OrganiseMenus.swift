@@ -10,7 +10,7 @@ struct ProjectMenuItems: View {
         Button("New project\u{2026}", systemImage: "folder.badge.plus") { organise?.newProject() }
             .disabled(organise == nil)
         if let organise, let shown = organise.index.projects.first(where: { $0.id == project }) {
-            Button("Rename project\u{2026}", systemImage: "pencil") { organise.rename(shown) }
+            Button { organise.rename(shown) } label: { Label("Rename project\u{2026}", page: .pencil) }
             Button("Delete project\u{2026}", systemImage: "trash", role: .destructive) { organise.delete(shown) }
         }
     }
@@ -27,7 +27,7 @@ struct ProjectActionsMenu: View {
         let at = ids.firstIndex(of: project.id)
         let ordering = organise.features.projectOrder
         Button("New group here", systemImage: "folder.badge.plus") { onNewGroup(); organise.newGroup(in: project) }
-        Button("Rename", systemImage: "pencil") { organise.rename(project) }
+        Button { organise.rename(project) } label: { Label("Rename", page: .pencil) }
         if ordering, let at, at > 0 { Button("Move up", systemImage: "arrow.up") { organise.order(project, .before, beside: ids[at - 1]) } }
         if ordering, let at, at < ids.count - 1 { Button("Move down", systemImage: "arrow.down") { organise.order(project, .after, beside: ids[at + 1]) } }
         if OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: project.account), let accounts = organise.accounts {
@@ -68,7 +68,7 @@ private struct SingleRowMenu: View {
         let running = OrganiseRules.isRunning(row)
         let below = OrganiseRules.subsRunning(OrganiseRules.every(index), row.id) > 0
         let picked = state.isPicked(row.id)
-        if row.routine == nil { Button("Rename", systemImage: "pencil") { organise.rename(row) } }
+        if row.routine == nil { Button { organise.rename(row) } label: { Label("Rename", page: .pencil) } }
         if let parent { Button("Move out of \u{201C}\(parent.title.isEmpty ? "Untitled" : parent.title)\u{201D}", systemImage: "decrease.indent") { organise.nest(row, under: nil) } }
         if !under.isEmpty { NestMenu(rows: under) { organise.nest(row, under: $0) } }
         if !places.isEmpty { PlaceMenu(entries: places) { organise.place(row, section: $0) } }
@@ -178,7 +178,7 @@ private struct PlaceMenu: View {
     let pick: (String) -> Void
 
     var body: some View {
-        Menu("Move to", systemImage: "folder") {
+        Menu {
             ForEach(entries) { entry in
                 switch entry {
                 case .place(let place): Button(place.label) { pick(place.section) }
@@ -186,7 +186,7 @@ private struct PlaceMenu: View {
                     Section(name) { ForEach(items) { place in Button(place.label) { pick(place.section) } } }
                 }
             }
-        }
+        } label: { Label("Move to", page: .folderInput) }
     }
 }
 
@@ -218,12 +218,12 @@ struct GroupHeadingMenu: View {
         let ids = OrganiseRules.groups(index, view: organise.view).map(\.id)
         let at = ids.firstIndex(of: group.id)
         if organise.features.groupEdits {
-            if organise.features.groupRename { Button("Rename", systemImage: "pencil") { organise.rename(group) } }
+            if organise.features.groupRename { Button { organise.rename(group) } label: { Label("Rename", page: .pencil) } }
             Button("New session", systemImage: "square.and.pencil") { app.navigator.show { NewSessionScreen(group: group.id) } }
             if let at, at > 0 { Button("Move up", systemImage: "arrow.up") { organise.order(group, .before, beside: ids[at - 1]) } }
             if let at, at < ids.count - 1 { Button("Move down", systemImage: "arrow.down") { organise.order(group, .after, beside: ids[at + 1]) } }
         }
-        ForEach(moves) { move in Button(move.label, systemImage: "folder") { organise.move(group, toProject: move.project) } }
+        ForEach(moves) { move in Button { organise.move(group, toProject: move.project) } label: { Label(move.label, page: .folderInput) } }
         if organise.features.groupEdits {
             if OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: group.account), let accounts = organise.accounts {
                 PinAccountMenu(accounts: accounts, kind: .group, id: group.id, pin: group.account, overflow: group.overflow)
