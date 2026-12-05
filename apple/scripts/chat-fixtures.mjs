@@ -431,7 +431,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
         if (raw.toString().includes('password=wrong-password')) return void res.writeHead(401, { 'Content-Type': 'text/html' }).end('That password did not match.');
         return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       }
-      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true } });
+      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true } });
       if (url.pathname === '/api/uploads') {
         if (req.method === 'GET') return json(res, 200, composer === 'limits' ? { maxBytes: 1_048_576, maxFiles: 2 } : { maxBytes: 20_000_000, maxFiles: 5 });
         if (composer === 'uploadheld') return held(res);

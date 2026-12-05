@@ -142,6 +142,23 @@ public func bannerCards(_ banners: Banners, now: Date = Date(), calendar: Calend
     [loginCard(banners.login, now: now, calendar: calendar), outCard(banners.accounts), autoCard(banners.accounts), chromeCard(banners.chrome), updateCard(banners.update)].compactMap { $0 }
 }
 
+/// The page shows the out, switched and Chrome banners only on a server with accounts (public/app.js:368), and leaves Chrome to the Accounts screen while it is open.
+public func shownBanners(_ cards: [BannerCard], accounts: Bool, accountsOpen: Bool) -> [BannerCard] {
+    cards.filter { card in
+        switch card.kind {
+        case .out, .auto: accounts
+        case .chrome: accounts && !accountsOpen
+        case .login, .update: true
+        }
+    }
+}
+
+/// The page keeps the smaller of 200pt and 35 percent of the screen for the session list while a banner shows (public/app.css:769).
+/// `chrome` is the height the header and footer take, so the stack gets only what is left.
+public func bannerStackLimit(screen: CGFloat, chrome: CGFloat) -> CGFloat {
+    max(0, screen - min(200, screen * 0.35) - chrome)
+}
+
 public let bannerFastPoll: TimeInterval = 2
 public let bannerSlowPoll: TimeInterval = 15
 /// A server with no banners route is asked again slowly, so the banners appear once it is updated.

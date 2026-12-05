@@ -22,6 +22,12 @@ extension View {
             .listRowSeparatorTint(Color.ghost.border)
     }
 
+    /// The page's line height over a Geist size, drawn as leading plus half of it above and below, as CSS does. Geist's own line is about 1.3 of its size, so a height at or under that adds nothing.
+    func ghostLeading(_ size: CGFloat, _ lineHeight: CGFloat = 1.5) -> some View {
+        let extra = max(0, size * (lineHeight - 1.3))
+        return lineSpacing(extra).padding(.vertical, extra / 2)
+    }
+
     /// The page's muted 14pt secondary line.
     func ghostMuted(_ size: CGFloat = 14) -> some View {
         font(.geist(size)).foregroundStyle(Color.ghost.mutedForeground)

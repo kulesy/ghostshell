@@ -211,6 +211,30 @@ final class AccountRulesTests: XCTestCase {
         XCTAssertEqual(bannerCards(decode("{}"), now: now, calendar: utc), [])
     }
 
+    func testOutSwitchedAndChromeNeedTheAccountsFeature() {
+        let all: Banners = decode("""
+        {"login":{"visible":true,"signedOut":true},"update":{"show":true,"count":1},
+         "accounts":{"out":{"text":"x","name":"W","to":{"id":"b","name":"H"}},"auto":{"from":{"id":"a","name":"W"},"to":{"id":"b","name":"H"}}},
+         "chrome":{"state":"unknown","to":{"id":"b","name":"H"}}}
+        """)
+        let cards = bannerCards(all, now: now, calendar: utc)
+        XCTAssertEqual(shownBanners(cards, accounts: true, accountsOpen: false).map(\.kind), [.login, .out, .auto, .chrome, .update])
+        XCTAssertEqual(shownBanners(cards, accounts: true, accountsOpen: true).map(\.kind), [.login, .out, .auto, .update])
+        XCTAssertEqual(shownBanners(cards, accounts: false, accountsOpen: false).map(\.kind), [.login, .update])
+    }
+
+    func testAFeatureTheServerOmitsReadsAsFalse() throws {
+        XCTAssertFalse(try JSONDecoder().decode(SessionFeatures.self, from: Data("{}".utf8)).accounts)
+        XCTAssertTrue(try JSONDecoder().decode(SessionFeatures.self, from: Data(#"{"accounts":true}"#.utf8)).accounts)
+    }
+
+    func testTheStackLeavesTheListItsShare() {
+        // 35 percent of a short screen is under 200pt, and of a tall one over it.
+        XCTAssertEqual(bannerStackLimit(screen: 500, chrome: 100), 225)
+        XCTAssertEqual(bannerStackLimit(screen: 900, chrome: 100), 600)
+        XCTAssertEqual(bannerStackLimit(screen: 200, chrome: 300), 0)
+    }
+
     func testPollingRate() {
         XCTAssertEqual(bannerPollInterval(nil), 15)
         XCTAssertEqual(bannerPollInterval(decode("{}")), 15)

@@ -8,15 +8,17 @@ public struct BannerStack: View {
     @State private var state = BannersState()
     @State private var height: CGFloat = 0
     @State private var shown: CGFloat = 0
-    private let cap: CGFloat = 220
+    @State private var remaining: CGFloat = .infinity
     private var presence = AccountsPresence.shared
+    private let limit: CGFloat
 
-    public init() {}
+    /// `limit` is the most height the phone's stack may take, so the list keeps its share. The Mac sizes the stack from its column.
+    public init(limit: CGFloat = .infinity) { self.limit = limit }
 
     private var cards: [BannerCard] {
         guard !state.absent, let banners = state.banners else { return [] }
         // The Accounts screen shows the Chrome banner itself.
-        return bannerCards(banners).filter { !($0.kind == .chrome && presence.open) }
+        return shownBanners(bannerCards(banners), accounts: model.index?.features?.accounts == true, accountsOpen: presence.open)
     }
 
     public var body: some View {
@@ -37,15 +39,18 @@ public struct BannerStack: View {
                 .scrollIndicators(.hidden)
                 // The page lets the stack take about half the column, so the cap follows the window.
                 .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, length * 0.5) }
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
-                // The page fades the end of a long stack out and does not cut it with a rule.
-                .overlay(alignment: .bottom) {
-                    if height > shown + 1 { LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: 24).allowsHitTesting(false) }
-                }
                 #else
-                .frame(height: min(height, cap))
-                .overlay(alignment: .bottom) { if height > cap { Divider() } }
+                .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentSize.height - $0.visibleRect.maxY) } action: { _, left in remaining = left }
+                .frame(height: min(height, limit))
                 #endif
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
+                // The page fades the end of a long stack out rather than cutting it with a rule: min(12%, 2.5rem), shrinking to nothing over the last 4rem of scroll (public/app.css:1992, :3374).
+                .overlay(alignment: .bottom) {
+                    let fade = macOr(24, min(shown * 0.12, 40) * min(1, remaining / 64))
+                    if height > shown + 1 && fade > 0.5 {
+                        LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: fade).allowsHitTesting(false)
+                    }
+                }
             }
         }
         .task(id: model.visible) {

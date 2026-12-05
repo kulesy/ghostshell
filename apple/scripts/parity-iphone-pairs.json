@@ -21,6 +21,8 @@
   {"iphone": "10c-settings", "page": "10b-settings"},
   {"iphone": "10d-settings-saved", "page": "10d-settings-saved"},
   {"iphone": "11-more-menu", "page": "11-account-menu"},
+  {"iphone": "12-banners", "page": "6-banners"},
+  {"iphone": "12b-banners-scrolled", "page": "6-banners", "note": "The page shot is not scrolled"},
   {"iphone": "organise-account-menu", "page": "11-account-menu"},
   {"iphone": "14-question-picked", "page": "14-question-picked"},
   {"iphone": "15-approval-edit", "page": "approval-edit"},

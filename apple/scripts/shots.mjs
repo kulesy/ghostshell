@@ -1480,7 +1480,7 @@ async function accountsFlow(bundle, appearance) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         return void res.write(`event: status\ndata: ${JSON.stringify({ state: 'idle', running: true, model: 'claude-sonnet-5-5', effort: 'high', mode: 'manual', live: '' })}\n\n`);
       }
-      return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true } });
+      return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true, accounts: true } });
     });
   });
   const app = await appOn(stub, bundle, appearance, '6');
@@ -1621,7 +1621,7 @@ async function bannerStatesFlow(bundle, appearance) {
         const { pathname } = new URL(req.url, 'http://stub');
         if (pathname === '/login') return res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
         if (pathname === '/api/banners') return send(res, bannerState(name));
-        return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true } });
+        return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true, accounts: true } });
       });
     });
     const app = await appOn(stub, bundle, appearance, '6');

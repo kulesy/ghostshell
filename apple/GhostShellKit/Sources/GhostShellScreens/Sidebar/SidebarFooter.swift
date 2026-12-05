@@ -50,7 +50,8 @@ private struct AccountMenu: View {
 
     var body: some View {
         Menu {
-            Button("Accounts", systemImage: "person.2") { model.navigator.show { AccountsScreen() } }
+            // Only a server that has accounts lists the screen, as the page's menu does.
+            if model.index?.features?.accounts == true { Button("Accounts", systemImage: "person.2") { model.navigator.show { AccountsScreen() } } }
             Button { model.navigator.show { PasskeysScreen() } } label: { Label("Passkeys", page: .keyRound) }
             // Only a server that has the setting offers it, as the page's menu does.
             if model.index?.features?.sendReach == true { Button("Settings", systemImage: "slider.horizontal.3") { model.navigator.show { SettingsScreen() } } }
