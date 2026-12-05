@@ -4,7 +4,7 @@ This ledger tracks how closely the Mac app matches the web page. The web page un
 
 - **Pair run.** `npm run apple:parity` lays each Mac shot beside its web shot. The `parity` job in the `Swift app` workflow runs it after the Mac shots and keeps the side-by-side images as the `parity-pairs` artifact. `apple/scripts/parity-pairs.json` maps the shot names that differ, and `apple/README.md` says how to read a run.
 - **Built.** 21 Nov 2026 from commit d19857db, with one side-by-side pass. The Pass log at the end says what it covered. Rows touched by https://github.com/kulesy/ghostshell/issues/277 (the screens the iPhone shares) were set from code on 4 Dec 2026 and wait for a pair pass. The banner and settings rows were checked again on 4 Dec 2026 for https://github.com/kulesy/ghostshell/issues/288.
-- **Rows.** 415: direct 190, translated 4, partial 139, missing 51, unsupported 10, extra 18, manual 3.
+- **Rows.** 415: direct 191, translated 4, partial 138, missing 51, unsupported 10, extra 18, manual 3.
 
 ## Statuses
 
