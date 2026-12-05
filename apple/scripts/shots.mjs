@@ -1343,7 +1343,7 @@ async function marks(bundle, appearance) {
   const stub = http.createServer((req, res) => {
     req.resume();
     if (req.url === '/login') { if (hold) held.push(res); else answer(res); }
-    else res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(req.url.startsWith('/api/archived') ? { archived } : index));
+    else res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(req.url.startsWith('/api/pull-links') ? { links: {}, reading: false } : req.url.startsWith('/api/archived') ? { archived } : index));
   });
   await new Promise(resolve => stub.listen(0, '127.0.0.1', resolve));
   const app = new App(bundle, { address: `http://localhost:${stub.address().port}`, appearance, tag: '5', notify: true });

@@ -46,6 +46,8 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
     public var dot: SessionDot?
     public var lastActivityAt: Date?
     public var sortAt: Date?
+    /// When the session was archived, which only `api/archived` sends.
+    public var archivedAt: Date?
     public var pinned: Bool
     public var archived: Bool
     public var group: String?
@@ -63,7 +65,7 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
     public var turnStart: Date?
 
     private enum Key: String, CodingKey {
-        case id, title, cwd, branch, state, dot, lastActivityAt, sortAt, pinned, archived, group, parent, routine, source, account, accountPin, accountOverflow, children, turnMs
+        case id, title, cwd, branch, state, dot, lastActivityAt, sortAt, archivedAt, pinned, archived, group, parent, routine, source, account, accountPin, accountOverflow, children, turnMs
     }
 
     /// Only the id is required. Anything else the server leaves out or words differently reads as empty.
@@ -77,6 +79,7 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
         dot = try? c.decode(SessionDot.self, forKey: .dot)
         lastActivityAt = c.millis(.lastActivityAt)
         sortAt = c.millis(.sortAt)
+        archivedAt = c.millis(.archivedAt)
         pinned = (try? c.decode(Bool.self, forKey: .pinned)) ?? false
         archived = (try? c.decode(Bool.self, forKey: .archived)) ?? false
         group = try? c.decode(String.self, forKey: .group)
@@ -91,11 +94,12 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
     }
 
     public init(id: String, title: String = "", cwd: String = "", branch: String = "", state: SessionState = .idle, dot: SessionDot? = nil,
-                lastActivityAt: Date? = nil, sortAt: Date? = nil, pinned: Bool = false, archived: Bool = false, group: String? = nil,
+                lastActivityAt: Date? = nil, sortAt: Date? = nil, archivedAt: Date? = nil, pinned: Bool = false, archived: Bool = false, group: String? = nil,
                 parent: String? = nil, routine: String? = nil, source: String? = nil, account: String? = nil, accountPin: String? = nil, accountOverflow: String? = nil, children: [SessionRow] = [], turnStart: Date? = nil) {
         (self.id, self.title, self.cwd, self.branch, self.state, self.dot) = (id, title, cwd, branch, state, dot)
         (self.lastActivityAt, self.sortAt, self.pinned, self.archived) = (lastActivityAt, sortAt, pinned, archived)
         (self.group, self.parent, self.routine, self.source, self.children, self.turnStart) = (group, parent, routine, source, children, turnStart)
+        self.archivedAt = archivedAt
         (self.account, self.accountPin, self.accountOverflow) = (account, accountPin, accountOverflow)
     }
 

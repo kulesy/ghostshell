@@ -125,6 +125,7 @@ export function routinesStub({ accept = false, empty = false, variant = '' } = {
       if (pathname === '/api/schedule') return send(res, 200, { next: [iso(at(monday, 9)), iso(at(monday + 7, 9)), iso(at(monday + 14, 9))] });
       if (pathname === '/api/folders') return send(res, 200, { folders: ['/Users/me/Projects/site', '/Users/me/Projects/web'] });
       if (pathname === '/api/accounts') return send(res, 200, { accounts: [{ id: 'work', name: 'Work', active: true }, { id: 'home', name: 'Home' }] });
+      if (pathname === '/api/pull-links') return send(res, 200, { links: {}, reading: false });
       return send(res, 200, pathname.startsWith('/api/archived') ? { archived: [] } : index);
     });
   });

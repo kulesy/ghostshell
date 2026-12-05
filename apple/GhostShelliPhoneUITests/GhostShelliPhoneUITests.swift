@@ -1505,16 +1505,22 @@ final class GhostShelliPhoneUITests: XCTestCase {
         search.tap()
         let box = app.textFields["Search"]
         XCTAssertTrue(box.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Recents'")).firstMatch.waitForExistence(timeout: 5), "An empty search shows the recents\n\(app.debugDescription)")
         shot("organise-search-open")
-        box.typeText("migration")
-        let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Write the migration guide'")).firstMatch
+        box.typeText("release")
+        // An earlier test may have renamed Plan the release notes, so any hit with the word will do.
+        let hit = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'release' AND label CONTAINS ', '")).firstMatch
         XCTAssertTrue(hit.waitForExistence(timeout: 5), "Search finds the row\n\(app.debugDescription)")
         shot("organise-search-results")
-        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "migration".count) + "zzzz-no-match")
-        XCTAssertTrue(app.staticTexts["Nothing matches that search."].waitForExistence(timeout: 5), app.debugDescription)
+        box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "release".count))
+        app.buttons["Groups"].tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Recents'")).firstMatch.waitForNonExistence(timeout: 5), "A chip narrows the search to its sections\n\(app.debugDescription)")
+        app.buttons["All"].tap()
+        box.typeText("zzzz-no-match")
+        XCTAssertTrue(app.staticTexts["Nothing matches."].waitForExistence(timeout: 5), app.debugDescription)
         shot("organise-empty-list")
         app.buttons["Close search"].tap()
-        XCTAssertTrue(box.waitForNonExistence(timeout: 5), "Close hides the field")
+        XCTAssertTrue(box.waitForNonExistence(timeout: 5), "Close hides the dialog")
     }
 
     func testNewSessionInTheOpenProjectsFirstGroupShowsTheStartChip() async throws {
