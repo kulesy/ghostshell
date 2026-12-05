@@ -219,7 +219,7 @@ struct GroupHeadingMenu: View {
         let at = ids.firstIndex(of: group.id)
         if organise.features.groupEdits {
             if organise.features.groupRename { Button { organise.rename(group) } label: { Label("Rename", page: .pencil) } }
-            Button("New session", systemImage: "square.and.pencil") { app.navigator.show { NewSessionScreen(group: group.id) } }
+            Button { app.navigator.show { NewSessionScreen(group: group.id) } } label: { Label("New session", page: .messageSquarePlus) }
             if let at, at > 0 { Button("Move up", systemImage: "arrow.up") { organise.order(group, .before, beside: ids[at - 1]) } }
             if let at, at < ids.count - 1 { Button("Move down", systemImage: "arrow.down") { organise.order(group, .after, beside: ids[at + 1]) } }
         }
