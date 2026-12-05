@@ -5,6 +5,7 @@ import SwiftUI
 /// the count follows it, and the fold chevron ends the row. A rule above it separates it from the group before.
 // NOTE: [11 Nov 2026] EK - Not a Section header: a header takes a long press as a tap on the fold and never opens a context menu. See SidebarSections.
 struct HeadingRow: View {
+    @Environment(AppModel.self) private var app
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise
     let heading: SidebarHeading
@@ -18,7 +19,7 @@ struct HeadingRow: View {
         // On a phone the name opens the chat and only the chevron folds, as on the page.
         let opensChat: Bool = {
             #if os(iOS)
-            heading.kind == .group
+            hasChat(heading, app, state)
             #else
             false
             #endif

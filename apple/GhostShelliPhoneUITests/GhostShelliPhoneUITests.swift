@@ -1520,6 +1520,25 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(rowStarting(app, "Investigate slow startup").waitForExistence(timeout: 10), "Undo puts the session back\n\(app.debugDescription)")
     }
 
+    func testThePinnedHeadingOpensItsChatAndStartsAPinnedSession() throws {
+        let app = organiseApp()
+        menu(app, "Add dark mode to the chart", "Pin")
+        XCTAssertTrue(heading(app, "Pinned").waitForExistence(timeout: 10), app.debugDescription)
+        for button in ["Open the Pinned chat", "New session in Pinned", "Fold Pinned"] {
+            let found = app.buttons.matching(NSPredicate(format: "label ==[c] %@", button)).firstMatch
+            XCTAssertTrue(found.waitForExistence(timeout: 5), "The Pinned heading has \(button)\n\(app.debugDescription)")
+            assertTouchable(found, button)
+        }
+        XCTAssertFalse(app.buttons["Actions for Pinned"].exists, "Pinned has no menu, as on the page")
+        app.buttons["New session in Pinned"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start without pinning"].firstMatch.waitForExistence(timeout: 10), "New session in Pinned starts a pinned session\n\(app.debugDescription)")
+        back(app)
+
+        // The pin goes again, so the later tests see the list they were written for.
+        menu(app, "Add dark mode to the chart", "Unpin")
+        XCTAssertTrue(heading(app, "Pinned").waitForNonExistence(timeout: 10))
+    }
+
     func testANewParentFromASelectionAndANewSessionUnderAFamily() throws {
         let app = organiseApp()
         menu(app, "Write the migration guide", "Select")
