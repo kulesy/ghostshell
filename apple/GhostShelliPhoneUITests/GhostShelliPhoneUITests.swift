@@ -1151,7 +1151,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
                     }
                     return element
                 }
-                if down { app.swipeUp() } else { app.swipeDown() }
+                // Drag in the left margin: a swipe at the centre lands on the prompt box on a small phone, and the box takes the scroll.
+                let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.3)), bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
+                if down { bottom.press(forDuration: 0.05, thenDragTo: top) } else { top.press(forDuration: 0.05, thenDragTo: bottom) }
                 swiped = true
             }
         }
