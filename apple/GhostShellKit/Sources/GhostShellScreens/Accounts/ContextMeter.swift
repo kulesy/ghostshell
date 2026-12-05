@@ -23,8 +23,12 @@ private struct MeterBody: View {
     /// The page's icon-sm button, 2rem square.
     private static let side = 2 * GhostMetrics.current.rem
     #endif
-    /// The popover opens above the box.
+    /// The popover opens above the box. iOS reads the edge as the way the arrow points, so a phone's popover needs the opposite one.
+    #if os(iOS)
+    private static let edge = Edge.bottom
+    #else
     private static let edge = Edge.top
+    #endif
 
     /// What the chosen chat's row says, which is when its figure may have moved.
     private struct Trigger: Hashable {
