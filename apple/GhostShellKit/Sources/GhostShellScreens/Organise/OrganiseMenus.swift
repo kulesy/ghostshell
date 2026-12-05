@@ -46,7 +46,11 @@ private struct SingleRowMenu: View {
         let running = OrganiseRules.isRunning(row)
         let below = OrganiseRules.subsRunning(OrganiseRules.every(index), row.id) > 0
         let picked = state.isPicked(row.id)
-        if row.routine == nil { Button("Rename\u{2026}", systemImage: "pencil") { organise.rename(row) } }
+        if let routine = titledRoutine(index, row.id) {
+            Button("Rename\u{2026}", systemImage: "pencil") { organise.rename(row, routine: routine) }
+        } else if !isEarlierRun(index, row.id) {
+            Button("Rename\u{2026}", systemImage: "pencil") { organise.rename(row) }
+        }
         if let parent { Button("Move out of \u{201C}\(parent.title.isEmpty ? "Untitled" : parent.title)\u{201D}", systemImage: "arrow.up.left") { organise.nest(row, under: nil) } }
         if !under.isEmpty { NestMenu(rows: under) { organise.nest(row, under: $0) } }
         if !places.isEmpty { PlaceMenu(entries: places) { organise.place(row, section: $0) } }

@@ -30,11 +30,12 @@ struct HeadingRow: View {
                         .font(.geist(metrics.headingFont, weight: sub ? .medium : .semibold, relativeTo: .caption))
                         .textCase(sub ? nil : .uppercase)
                         .tracking(sub ? 0 : 0.96)
-                        .foregroundStyle(Color.ghost.sidebarForeground)
+                        .foregroundStyle(sub ? Color.ghost.sidebarMuted : Color.ghost.sidebarForeground)
                         .lineLimit(1)
                     Text("\(count)").font(.geist(metrics.countFont, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
                         .accessibilityLabel("\(count) session\(count == 1 ? "" : "s")")
                     Spacer(minLength: 4)
+                    RoutineHeadingTool(heading: heading)
                     // The page keeps the chat icon for real groups. Ungrouped and the built-in sections have no group chat there.
                     if heading.kind == .group { HeadingAccessorySlot(heading: heading) }
                     FoldButton(fold: RowFold(open: open, label: open ? "Fold \(heading.title)" : "Unfold \(heading.title)") { state.setOpen(heading.id, !open) })

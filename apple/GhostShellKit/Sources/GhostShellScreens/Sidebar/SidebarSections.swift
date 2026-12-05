@@ -4,11 +4,12 @@ import SwiftUI
 /// The sections of the chosen view, each folding on its heading and keeping that fold in SidebarState.
 struct SidebarSections: View {
     @Environment(SidebarState.self) private var state
+    @Environment(AppModel.self) private var model
     let sections: [OutlineSection]
 
     var body: some View {
         ForEach(Array(sections.enumerated()), id: \.element.id) { at, section in
-            HeadingRow(heading: SidebarHeading(section), count: section.count, first: at == 0)
+            HeadingRow(heading: SidebarHeading(section), count: section.count, first: at == 0 && !ScheduledSection.isShown(model, project: state.project))
             if state.isOpen(section.id) {
                 if section.kind == .routines { RoutineBuckets(buckets: section.buckets) } else { FamilyRows(rows: section.rows) }
             }
@@ -25,8 +26,8 @@ private struct RoutineBuckets: View {
         ForEach(buckets.filter { $0.heading == nil }) { Rows(bucket: $0) }
         ForEach(buckets.filter { $0.heading != nil }) { bucket in
             HeadingRow(heading: SidebarHeading(id: bucket.id, title: bucket.heading ?? "", kind: .routineHeading), count: bucket.routines.count + bucket.idle.count)
-            // The page sets a named group's routines 19pt in under its heading on a pointer.
-            if state.isOpen(bucket.id) { Rows(bucket: bucket).padding(.leading, GhostMetrics.current.touch ? 0 : 19) }
+            // The page sets a named group's routines in under its heading, 19pt on a pointer and 20pt on a touch screen.
+            if state.isOpen(bucket.id) { Rows(bucket: bucket).padding(.leading, GhostMetrics.current.touch ? 20 : 19) }
         }
     }
 
