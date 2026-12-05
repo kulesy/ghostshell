@@ -49,8 +49,10 @@ private struct NewSessionBody: View {
             .overlay(alignment: .bottom) { Hairline() }
             Text("Say what Claude should do. Your first message starts the session.")
                 .font(.geist(0.875 * Self.rem)).lineSpacing(0.875 * Self.rem * 0.16).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
+                // Keeps both lines when the keyboard is up on the SE, where the space below gives way first.
+                .fixedSize(horizontal: false, vertical: true)
                 // The page's .new-hint: the transcript's 1rem, the hint's 1rem out and 3rem in at the top, so the line sits 5rem down, 2.5rem in from the sides, on a 1.5 line.
-                .padding(.horizontal, 2.5 * Self.rem).padding(.top, 5 * Self.rem).padding(.bottom, 3 * Self.rem)
+                .padding(.horizontal, 2.5 * Self.rem).padding(.top, 5 * Self.rem)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             ComposerView(model: model, autofocus: true)
         }
