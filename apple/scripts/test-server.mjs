@@ -109,7 +109,8 @@ export async function startScratch({ empty = false, claude = false, password: gi
   child.stderr.on('data', c => { errors += c; });
   await new Promise((resolve, reject) => {
     let out = '';
-    const timer = setTimeout(() => { child.kill(); reject(new Error(`The scratch server did not start. ${errors}`)); }, 20_000);
+    // A busy CI runner starting the iPhone run's three scratch servers has taken over 20 seconds for one.
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`The scratch server did not start. ${errors}`)); }, 60_000);
     child.stdout.on('data', c => { out += c; if (out.includes('Capcom on')) { clearTimeout(timer); resolve(); } });
     child.once('exit', code => { clearTimeout(timer); reject(new Error(`The scratch server exited with ${code}. ${errors}`)); });
   });
