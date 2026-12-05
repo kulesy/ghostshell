@@ -208,10 +208,10 @@ extension GhostShellClient {
         try await get("api/defaults", query: [URLQueryItem(name: "cwd", value: cwd)])
     }
 
-    /// Starts a session with its first message and returns its id.
-    public func startSession(_ request: NewSessionRequest) async throws -> String {
+    /// Starts a session with its first message. `notNested` is true when the server started it but could not nest it under its parent.
+    public func startSession(_ request: NewSessionRequest) async throws -> StartedSession {
         let reply: NewReply = try await post("api/new", json: request.body)
-        return reply.id
+        return StartedSession(id: reply.id, notNested: reply.notNested == true)
     }
 
     // MARK: Inside
@@ -227,11 +227,17 @@ extension GhostShellClient {
     private struct ModeReply: Decodable, Sendable { let mode: String }
     private struct CommandsReply: Decodable, Sendable { let commands: [SlashCommand] }
     private struct ModelsReply: Decodable, Sendable { let models: [ListedModel] }
-    private struct NewReply: Decodable, Sendable { let id: String }
+    private struct NewReply: Decodable, Sendable { let id: String; let notNested: Bool? }
 
     private static let unreserved = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
 
     private static func sessionPath(_ id: String, _ action: String) throws -> String {
         "api/sessions/\(try pathID(id))/\(action)"
     }
+}
+
+/// What the server made for a new session.
+public struct StartedSession: Sendable, Equatable {
+    public let id: String
+    public let notNested: Bool
 }

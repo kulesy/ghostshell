@@ -34,7 +34,8 @@ private struct NewSessionBody: View {
         self.app = app
         self.group = group
         self.parent = parent
-        _model = State(initialValue: ComposerModel.newSession(client: client, group: group, parent: parent, refreshIndex: { [app] in await app.refreshIndex() }) { app.navigator.openSession($0) })
+        _model = State(initialValue: ComposerModel.newSession(client: client, group: group, parent: parent, refreshIndex: { [app] in await app.refreshIndex() },
+                                                                  notNested: { [weak app] in app?.organise?.say("Started the session, but could not nest it under its parent.", problem: true) }) { app.navigator.openSession($0) })
     }
 
     private static let rem = GhostMetrics.current.rem

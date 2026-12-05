@@ -30,6 +30,8 @@ final class ComposerModel {
     let chat: ChatContext?
     private let store = ComposerStore.shared
     @ObservationIgnored private let started: (String) -> Void
+    /// Called after `started` when the server could not nest the new session under its parent.
+    @ObservationIgnored private let notNested: @MainActor () -> Void
     /// The group a new session starts in, or nil for Home. The New Session screen updates it when it is shown again for another one.
     var group: String?
     /// The session a new session is nested under, set from the row's New session under button.
@@ -55,13 +57,14 @@ final class ComposerModel {
     private var dismissed: String?
     private var chosen: (query: String?, at: Int) = (nil, 0)
 
-    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void) {
+    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void, notNested: @escaping @MainActor () -> Void = {}) {
         self.client = client
         self.chat = chat
         self.group = group
         self.parent = parent
         self.refreshIndex = refreshIndex
         self.started = started
+        self.notNested = notNested
         text = ComposerStore.shared.text(for: chat?.sessionID ?? DraftTexts.new)
     }
 
@@ -71,8 +74,8 @@ final class ComposerModel {
     }
 
     /// The composer of the New Session screen. `started` hears the id of the session the server made, `group` is where it starts and `parent` the session it nests under.
-    static func newSession(client: GhostShellClient, group: String?, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void) -> ComposerModel {
-        ComposerModel(client: client, chat: nil, group: group, parent: parent, refreshIndex: refreshIndex, started: started)
+    static func newSession(client: GhostShellClient, group: String?, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, notNested: @escaping @MainActor () -> Void = {}, started: @escaping (String) -> Void) -> ComposerModel {
+        ComposerModel(client: client, chat: nil, group: group, parent: parent, refreshIndex: refreshIndex, started: started, notNested: notNested)
     }
 
     var draftID: String { chat?.sessionID ?? DraftTexts.new }
@@ -217,9 +220,10 @@ final class ComposerModel {
                                         fast: fresh.touched.contains("fast") ? fresh.fast : nil, group: group,
                                         account: fresh.touched.contains("account") ? fresh.account : nil, parent: parent)
         do {
-            let id = try await client.startSession(request)
+            let made = try await client.startSession(request)
             await refreshIndex()
-            started(id)
+            started(made.id)
+            if made.notNested { notNested() }
             return true
         } catch {
             notice = "Not started: \(error.localizedDescription)"

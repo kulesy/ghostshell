@@ -182,8 +182,8 @@ final class ComposerEndpointTests: XCTestCase {
 
     func testNewSessionSendsOnlyWhatWasChanged() async throws {
         ComposerStub.reset { _ in (200, #"{"id":"new-1"}"#) }
-        let id = try await client().startSession(NewSessionRequest(cwd: "/work", message: OutgoingMessage(text: "go", mode: "auto")))
-        XCTAssertEqual(id, "new-1")
+        let started = try await client().startSession(NewSessionRequest(cwd: "/work", message: OutgoingMessage(text: "go", mode: "auto")))
+        XCTAssertEqual(started, StartedSession(id: "new-1", notNested: false))
         XCTAssertEqual(ComposerStub.last()?.request.url?.path, "/api/new")
         XCTAssertEqual(try json(ComposerStub.last()?.body).keys.sorted(), ["cwd", "mode", "text"])
         _ = try await client().startSession(NewSessionRequest(cwd: "/work", message: OutgoingMessage(text: "go", mode: "plan", files: ["f"]), model: "m", effort: "low", fast: false))
@@ -192,6 +192,12 @@ final class ComposerEndpointTests: XCTestCase {
         XCTAssertNil(body["account"])
         XCTAssertNil(body["group"])
         XCTAssertNil(body["parent"])
+    }
+
+    func testNewSessionSaysWhenTheServerCouldNotNestIt() async throws {
+        ComposerStub.reset { _ in (200, #"{"id":"new-2","notNested":true}"#) }
+        let started = try await client().startSession(NewSessionRequest(cwd: "/work", message: OutgoingMessage(text: "go"), parent: "p-1"))
+        XCTAssertEqual(started, StartedSession(id: "new-2", notNested: true))
     }
 
     func testNewSessionWithNoFolderLeavesItOutForTheServerToChoose() async throws {
