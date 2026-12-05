@@ -780,28 +780,11 @@ const SCREENS = {
       await page.getByRole('textbox', { name: 'Message to Draft the release notes' }).fill('Hello from the phone');
     }, 'phone'],
     ['organise-projects-menu', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.projects-toggle').click(); await sleep(600); }],
-    ['organise-project-menu', async (page, ctx) => {
-      await ctx.go('#/');
-      await page.locator('button.projects-toggle').click();
-      await page.locator('.rail .scopes button.more').first().click();
-      await page.locator('[role=menu]').waitFor();
-    }, 'phone'],
-    ['organise-group-menu', async (page, ctx) => {
-      await ctx.go('#/');
-      await page.locator('.bar:has(.group-head) button.more').first().click();
-      await page.locator('[role=menu]').waitFor();
-    }, 'phone'],
     ['organise-toast-undo', async (page, ctx) => {
       await ctx.go('#/');
       await page.locator('button.more[aria-label^="Actions for"]').first().click();
       await page.getByRole('menuitem', { name: /^Archive/ }).first().click();
       await page.locator('[data-sonner-toast]').first().waitFor();
-      await sleep(500);
-    }, 'phone'],
-    ['organise-parent-form', async (page, ctx) => {
-      await selectMode(page, ctx);
-      await page.locator('a.row:not([data-picked])').first().click({ modifiers: ['ControlOrMeta'] });
-      await page.locator('button.pick-new').click();
       await sleep(500);
     }, 'phone'],
     // The Mac groups flow's cards, last in the set because the panel stays open in the browser once a screen opens it.
@@ -1192,12 +1175,33 @@ const SCREENS = {
       await page.locator('.pick-bar .pick-new').click();
       await page.locator('[role=menu]').waitFor();
     }, 'phone'],
+    ['organise-parent-form', async (page, ctx) => {
+      await selectMode(page, ctx);
+      await page.locator('a.row:not([data-picked])').first().click({ modifiers: ['ControlOrMeta'] });
+      await page.locator('button.pick-new').click();
+      await page.getByRole('menuitem', { name: 'New parent session' }).click();
+      await sleep(500);
+    }, 'phone'],
+    ['organise-group-menu', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.add').click();
+      await page.getByRole('menuitem', { name: 'New group' }).click();
+      await page.keyboard.type('Heading three\n');
+      await page.getByRole('button', { name: 'Actions for Heading three' }).click();
+      await page.locator('[role=menu]').waitFor();
+    }, 'phone'],
   ],
   routines: [
     ['sidebar-routines', (page, ctx) => ctx.go('#/')],
     ['routines-list', (page, ctx) => ctx.go('#/routines')],
     ['routine-form', async (page, ctx) => { await ctx.go('#/routines'); await page.getByText('Weekly report').locator('visible=true').first().click(); await sleep(1000); }],
     ['scheduled-list', (page, ctx) => ctx.go('#/scheduled')],
+    ['organise-project-menu', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.projects-toggle').click();
+      await page.getByRole('button', { name: 'Actions for Website' }).click();
+      await page.locator('[role=menu]').waitFor();
+    }, 'phone'],
     ['routines-3-form-top', async (page, ctx) => { await newRoutine(page, ctx); await page.getByLabel('Title', { exact: true }).fill('Phone check'); }, 'phone'],
     ['routines-4-form-bottom', async (page, ctx) => { await newRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
     ['routines-8-form-delete', async (page, ctx) => { await editRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
