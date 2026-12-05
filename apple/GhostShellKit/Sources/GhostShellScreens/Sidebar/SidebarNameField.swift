@@ -20,6 +20,7 @@ struct SidebarNameField: View {
     }
 
     // The page's phone field is as tall as a row, with a 2px ring (its border and an inset ring) and rounded corners.
+    // A session row's field takes the row less the 2pt gap the page leaves between rows, so the list does not move when it opens.
     private var box: RoundedRectangle {
         #if os(iOS)
         RoundedRectangle(cornerRadius: 6)
@@ -36,9 +37,16 @@ struct SidebarNameField: View {
     }
     private var boxHeight: CGFloat {
         #if os(iOS)
-        metrics.target
+        heading ? metrics.target : metrics.row - 2
         #else
         metrics.input
+        #endif
+    }
+    private var verticalPadding: CGFloat {
+        #if os(iOS)
+        heading ? 4 : 1
+        #else
+        4
         #endif
     }
 
@@ -70,7 +78,7 @@ struct SidebarNameField: View {
                 Text(problem).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.destructive)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, verticalPadding)
         .padding(.trailing, 8)
         .frame(minHeight: metrics.field)
         .onAppear {
