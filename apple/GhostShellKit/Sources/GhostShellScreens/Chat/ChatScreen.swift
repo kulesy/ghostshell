@@ -75,11 +75,20 @@ private struct ChatLayout: View {
     let title: String
     let archivable: Bool
     @State private var height = EnvironmentValues().chatHeight
+    @State private var toast: ChatToast?
     #if os(macOS)
     @State private var paneWidth: CGFloat = 1000
     /// The page's `PANEL`: the panel is 448 wide by default, at least 288, and leaves the thread 320. A pane narrower than 704 has no room for both.
     private static let sideFrom: CGFloat = 704
     private static func sideWidth(_ pane: CGFloat) -> CGFloat { min(448, max(288, pane - 320)) }
+    #endif
+
+    #if os(macOS)
+    private static let toastCorner = Alignment.bottomTrailing
+    private static let toastInset: CGFloat = 24
+    #else
+    private static let toastCorner = Alignment.bottom
+    private static let toastInset: CGFloat = 16
     #endif
 
     private func thread(_ chat: ChatContext) -> some View {
@@ -88,11 +97,11 @@ private struct ChatLayout: View {
             ChatHeader(title: title, archivable: archivable)
             #endif
             ChatThreadView()
-            NoticeBar()
             #if os(iOS)
             AgentStrip()
             #endif
             ChatSlots.prompts(chat)
+            ChatNotices()
             ChatSlots.composer(chat)
         }
     }
@@ -160,6 +169,16 @@ private struct ChatLayout: View {
         .overlay { if chat.filePanelOpen { ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal) } }
         #endif
         .overlay { ChatSlots.viewer(chat) }
+        .environment(\.chatToast) { toast = $0 }
+        .overlay(alignment: Self.toastCorner) {
+            if let toast { ChatToastCard(toast: toast).padding(Self.toastInset).transition(.move(edge: .bottom).combined(with: .opacity)) }
+        }
+        .animation(.easeOut(duration: 0.2), value: toast)
+        .task(id: toast?.id) {
+            guard toast != nil else { return }
+            try? await Task.sleep(for: .seconds(2))
+            toast = nil
+        }
         .environment(\.openURL, OpenURLAction { url in
             guard let link = ChatLink(url: url) else { return .discarded }
             return ChatSlots.openLink(link, chat) ? .handled : .discarded

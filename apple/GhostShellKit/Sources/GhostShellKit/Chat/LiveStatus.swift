@@ -10,7 +10,7 @@ extension ChatStatus {
         case .approval(let prompt): pending = pending.filter { $0.requestID != prompt.requestID } + [prompt]
         case .approvalResolved(let id): pending = pending.filter { $0.requestID != id }
         case .hold(let hold): holds = holds.filter { $0.id != hold.id } + [hold]
-        case .holdEnded(let id): holds = holds.filter { $0.id != id }
+        case .holdEnded(let id, _, _, _): holds = holds.filter { $0.id != id }
         case .mode(let mode): self.mode = mode
         case .model(let model): (self.model, shownModel) = (model, model)
         case .effort(let effort): self.effort = effort

@@ -36,7 +36,8 @@ struct TerminalRunButton: View {
     var body: some View {
         if chat.terminalAvailable, let runnable = TerminalRules.runnableBlock(language: block.language, text: block.text) {
             Button("Run") { run() }
-                .buttonStyle(.borderless).font(ChatStyle.caption).foregroundStyle(runnable.hidden ? .tertiary : .secondary)
+                .buttonStyle(.borderless).font(ChatStyle.codeAction).foregroundStyle(ChatStyle.text)
+                .opacity(runnable.hidden ? 0.5 : 1)
                 .phoneIconTouch()
                 .disabled(runnable.hidden)
                 .help(runnable.hidden ? "This block holds hidden characters, so it cannot be run" : "Run in terminal")
