@@ -1,7 +1,9 @@
 [
   {"iphone": "01-sign-in", "page": "01-sign-in"},
   {"iphone": "01b-sign-in-wrong", "page": "1-wrong-password", "note": "The page's wrong-password shot is from the scratch server"},
-  {"iphone": "17-signin-no-passkey", "page": "01-sign-in", "note": "The page shows a passkey button only where the browser supports passkeys"},
+  {"iphone": "17-signin-no-passkey", "page": "01-sign-in", "note": "The iPhone says This app cannot use passkeys. where the build has no passkey setup. The page says nothing here, because its browser can"},
+  {"iphone": "17b-signin-passkey", "page": "17b-signin-passkey"},
+  {"iphone": "17c-signin-server-has-none", "page": "17c-signin-server-has-none"},
   {"iphone": "02-sidebar", "page": "02-sidebar"},
   {"iphone": "03-chat-rich", "page": "03-chat-rich"},
   {"iphone": "04-chat-scrolled", "page": "04-chat-scrolled", "note": "scroll positions differ"},
@@ -18,6 +20,7 @@
   {"iphone": "09c-accounts-empty", "page": "accounts-empty"},
   {"iphone": "10-passkeys", "page": "10-passkeys"},
   {"iphone": "10b-passkeys-empty", "page": "passkeys-empty"},
+  {"iphone": "10e-passkeys-removed", "page": "10e-passkeys-removed"},
   {"iphone": "10c-settings", "page": "10b-settings"},
   {"iphone": "10d-settings-saved", "page": "10d-settings-saved"},
   {"iphone": "11-more-menu", "page": "11-account-menu"},

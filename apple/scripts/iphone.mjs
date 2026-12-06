@@ -164,7 +164,7 @@ function startFixtures(stub, { empty = false, blank = false, group = false } = {
     if (pathname === '/api/accounts' || pathname === '/api/accounts/plan') return req.resume(), json(res, accounts);
     if (pathname === '/api/banners') return req.resume(), json(res, {});
     if (pathname === '/api/passkeys' && req.method === 'GET') return req.resume(), json(res, passkeys);
-    if (req.method === 'POST' && ['/passkey-options', '/passkey-login', '/api/passkeys/options', '/api/passkeys'].includes(pathname)) {
+    if (req.method === 'POST' && ['/passkey-options', '/passkey-login', '/api/passkeys/options', '/api/passkeys', '/api/passkeys/remove'].includes(pathname)) {
       let body = '';
       req.on('data', chunk => { body += chunk; });
       req.on('end', () => {
@@ -182,6 +182,8 @@ function startFixtures(stub, { empty = false, blank = false, group = false } = {
           return json(res, { challenge: base64url('stub-new-challenge'), rp: { id: hostOf(req), name: 'GhostShell' }, user: { id: base64url('stub-user-id'), name: 'owner', displayName: 'owner' },
             pubKeyCredParams: [{ type: 'public-key', alg: -7 }], excludeCredentials: [] });
         }
+        // Removing answers with the list less that row and keeps nothing, so a later test still finds it.
+        if (pathname === '/api/passkeys/remove') return json(res, { passkeys: passkeys.passkeys.filter(p => p.id !== sent.id) });
         json(res, { passkeys: [...passkeys.passkeys, { id: 'pk-new', device: 'iPhone, GhostShell', rpId: hostOf(req), created: new Date().toISOString(), used: null }] });
       });
       return;

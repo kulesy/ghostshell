@@ -17,7 +17,8 @@ public struct AccountsScreen: View {
             }
             Text(state.list.map(accountsLead) ?? "Chats and routines run on the active account.").ghostMuted(ghostBodySize).fixedSize(horizontal: false, vertical: true)
             if let list = state.list {
-                if !list.accounts.isEmpty {
+                // The page's list draws its top rule even with no accounts in it.
+                if !list.accounts.isEmpty || macOr(false, true) {
                     VStack(alignment: .leading, spacing: 0) {
                         Rule()
                         ForEach(list.accounts) { account in
@@ -60,12 +61,21 @@ public struct AccountsScreen: View {
         Task { await state.act(key, client, call) }
     }
 
+    // The page's placeholder is the muted grey, and the phone's system grey is lighter.
+    private var namePrompt: Text {
+        #if os(iOS)
+        Text("Name, such as Work").foregroundStyle(Color.ghost.mutedForeground)
+        #else
+        Text("Name, such as Work")
+        #endif
+    }
+
     private func addForm(_ list: AccountList) -> some View {
         let clean = cleanName(name)
         return VStack(alignment: .leading, spacing: 6) {
             Text("Add an account").font(.geist(14, weight: .medium)).foregroundStyle(Color.ghost.foreground)
             HStack(spacing: 8) {
-                TextField("Name", text: $name, prompt: Text("Name, such as Work"))
+                TextField("Name", text: $name, prompt: namePrompt)
                     .onChange(of: name) { _, text in if text.count > addNameLimit { name = String(text.prefix(addNameLimit)) } }
                     .onSubmit { add(clean, list) }
                     .ghostInput()
@@ -91,6 +101,9 @@ struct AccountRow: View {
     let state: AccountsState
     @State private var renaming = false
     @State private var draft = ""
+    @State private var saving = false
+    @FocusState private var renameField: Bool
+    @AccessibilityFocusState private var renameButton: Bool
 
     var body: some View {
         let waiting = account.stage == .waiting
@@ -102,8 +115,8 @@ struct AccountRow: View {
                 HStack(alignment: .top, spacing: 8) { details; Spacer(minLength: 8); actions(waiting: waiting) }
                 VStack(alignment: .leading, spacing: 8) { details; actions(waiting: waiting) }
             }
-            if let out = account.out { Notice(text: outWords(out)) }
-            if !same.isEmpty { Notice(text: same) }
+            if let out = account.out { Warning(text: outWords(out), mac: macOr(true, false)) }
+            if !same.isEmpty { Warning(text: same, mac: macOr(true, false)) }
             if waiting { Text(waitingWords(account)).ghostMuted().fixedSize(horizontal: false, vertical: true) }
             if let words = state.refused[account.id] ?? (account.stage == .failed && !account.problem.isEmpty ? account.problem : nil) { Notice(text: words) }
             if !plan.isEmpty, let at = account.plan?.at {
@@ -135,13 +148,25 @@ struct AccountRow: View {
             Text(account.name).font(.geist(ghostBodySize, weight: .semibold)).foregroundStyle(Color.ghost.foreground)
             if account.active {
                 Text("Active").font(.geist(12, weight: .medium)).foregroundStyle(Color.ghost.foreground).padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(Color.ghost.muted, in: GhostShape(GhostRadius.sm))
+                    .background(Color.ghost.muted, in: macOr(AnyShape(GhostShape(GhostRadius.sm)), AnyShape(Capsule())))
             }
         }
         .accessibilityElement(children: .combine)
     }
 
     private var renameForm: some View {
+        #if os(iOS)
+        // The page shows the field alone: Return saves, and leaving the field cancels.
+        TextField("Rename \(account.name)", text: $draft)
+            .labelsHidden()
+            .onChange(of: draft) { _, text in if text.count > renameLimit { draft = String(text.prefix(renameLimit)) } }
+            .submitLabel(.done)
+            .onSubmit(save)
+            .focused($renameField)
+            .onAppear { renameField = true }
+            .onChange(of: renameField) { _, focused in if !focused && !saving { closeRename() } }
+            .ghostInput()
+        #else
         HStack {
             TextField("Rename \(account.name)", text: $draft)
                 .labelsHidden()
@@ -151,12 +176,33 @@ struct AccountRow: View {
             Button("Save", action: save).disabled(cleanName(draft).isEmpty).buttonStyle(.ghost(.primary, size: .compact))
             Button("Cancel") { renaming = false }.buttonStyle(.ghost(.outline, size: .compact))
         }
+        #endif
+    }
+
+    private func closeRename() {
+        renaming = false
+        saving = false
+        #if os(iOS)
+        DispatchQueue.main.async { renameButton = true }
+        #endif
     }
 
     private func save() {
         let text = cleanName(draft)
+        #if os(iOS)
+        // A blank or unchanged name ends the form without a request, as the page's does.
+        if text.isEmpty || text == cleanName(account.name) { closeRename(); return }
+        #endif
         guard !text.isEmpty, let client = model.client else { return }
-        Task { if await state.act(account.id, client, { try await $0.rename(account: account.id, name: text) }) { renaming = false } }
+        saving = true
+        Task {
+            if await state.act(account.id, client, { try await $0.rename(account: account.id, name: text) }) { closeRename() } else {
+                saving = false
+                #if os(iOS)
+                renameField = true
+                #endif
+            }
+        }
     }
 
     @ViewBuilder private func actions(waiting: Bool) -> some View {
@@ -168,12 +214,13 @@ struct AccountRow: View {
             if needsSignIn(account) {
                 Button(waiting ? "Waiting for the Mac" : "Sign in") { run { try await $0.signIn(account: account.id) } }
                     .disabled(busy || waiting || list.waiting)
-                    .buttonStyle(.ghost(.primary, size: .compact))
+                    .buttonStyle(.ghost(macOr(GhostButtonStyle.Kind.primary, account.signedOut ? .primary : .outline), size: .compact))
             }
             if !renaming {
                 Button("Rename") { draft = account.name; renaming = true }
                     .buttonStyle(.ghost(.ghost, size: .compact))
                     .accessibilityLabel("Rename \(account.name)")
+                    .accessibilityFocused($renameButton)
             }
         }
     }
@@ -186,14 +233,28 @@ struct AccountRow: View {
     private var chats: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Running chats").font(.geist(12, weight: .semibold)).foregroundStyle(Color.ghost.mutedForeground)
-            ForEach(account.chats) { chat in
-                HStack {
-                    Button { model.navigator.openSession(chat.id) } label: { Text(chat.title.isEmpty ? "Untitled" : chat.title).font(.geist(14)).lineLimit(1) }
-                        .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).phoneField().contentShape(Rectangle())
-                    Spacer(minLength: 8)
-                    Text(chatStateWords(chat.state)).ghostMuted(12)
-                }
-            }
+            ForEach(account.chats) { chat in chatRow(chat) }
         }
+    }
+
+    @ViewBuilder private func chatRow(_ chat: RunningChat) -> some View {
+        #if os(iOS)
+        // The page links the title in ink with an underline, and the state drops under it when the two do not fit on a line.
+        let link = Button { model.navigator.openSession(chat.id) } label: { Text(chat.title).font(.geist(14)).underline().multilineTextAlignment(.leading) }
+            .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).phoneField()
+            .accessibilityLabel(chat.title.isEmpty ? "Untitled" : chat.title)
+        let state = Text(chatStateWords(chat.state)).ghostMuted(14)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) { link; state }
+            VStack(alignment: .leading, spacing: 0) { link; state }
+        }
+        #else
+        HStack {
+            Button { model.navigator.openSession(chat.id) } label: { Text(chat.title.isEmpty ? "Untitled" : chat.title).font(.geist(14)).lineLimit(1) }
+                .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).phoneField().contentShape(Rectangle())
+            Spacer(minLength: 8)
+            Text(chatStateWords(chat.state)).ghostMuted(12)
+        }
+        #endif
     }
 }

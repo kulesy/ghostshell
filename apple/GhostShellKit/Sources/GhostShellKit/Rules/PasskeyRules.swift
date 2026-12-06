@@ -20,3 +20,13 @@ public func lastUsedWords(_ used: Date?, now: Date = Date(), calendar: Calendar 
 public let passkeyLead = "A passkey signs you in with a fingerprint, face or screen lock. The password keeps working."
 public let passkeyFootnote = "Removing a passkey here stops it signing in. Delete it from the device or password manager that holds it as well."
 public let passkeyUnavailable = "This address is not in passkeyOrigins, so GhostShell cannot use passkeys here."
+/// What the sign-in screen says where this build has no passkey support, or may not use it at the typed address.
+public let passkeyBuildWords = "This app cannot use passkeys."
+
+/// The words public/ui/webauthn.js `describeFailure` shows for a failed passkey, and nothing when the person backed out.
+public func passkeyFailureWords(_ error: Error) -> String {
+    if error is CancellationError { return "" }
+    if case .unreachable? = error as? GhostShellError { return "Could not reach GhostShell." }
+    let words = error.localizedDescription
+    return words.isEmpty ? "The passkey did not work." : words
+}
