@@ -22,7 +22,6 @@ struct ViewMenuSlot: View {
 
     var body: some View {
         ProjectMenuItems(project: project)
-        RoutineMenuItems()
     }
 }
 
@@ -98,5 +97,6 @@ struct SidebarWatchSlot: ViewModifier {
         content
             .modifier(RoutineIdleWatch())
             .modifier(OrganiseEditMode())
+            .noteBar(onSidebar: true)
     }
 }

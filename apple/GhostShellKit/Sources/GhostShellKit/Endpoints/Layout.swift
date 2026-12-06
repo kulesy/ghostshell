@@ -81,7 +81,7 @@ private struct GroupAddBody: Encodable, Sendable {
     }
 }
 
-private struct GroupMoveBody: Encodable, Sendable {
+private struct ProjectMoveBody: Encodable, Sendable {
     var id: String
     var project: String?
     private enum Key: String, CodingKey { case id, project }
@@ -227,7 +227,12 @@ extension GhostShellClient {
     }
 
     public func moveGroup(_ id: String, project: String?) async throws {
-        try await send("api/layout/group/move", json: GroupMoveBody(id: id, project: project))
+        try await send("api/layout/group/move", json: ProjectMoveBody(id: id, project: project))
+    }
+
+    /// Puts a routine in a project, or in Home with nil.
+    public func moveRoutine(_ id: String, project: String?) async throws {
+        try await send("api/layout/routine/move", json: ProjectMoveBody(id: id, project: project))
     }
 
     public func orderGroup(_ id: String, _ side: OrderSide, beside: String) async throws {

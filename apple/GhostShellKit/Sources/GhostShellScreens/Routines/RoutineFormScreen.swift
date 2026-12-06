@@ -15,7 +15,7 @@ struct RoutineFormScreen: View {
     var body: some View {
         Group {
             switch load {
-            case .loading: ProgressView(id == nil ? "Loading" : "Loading the routine").frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .loading: LoadingLine(text: id == nil ? "Loading" : "Loading the routine")
             case .missing: unavailable("That routine is not here any more.")
             case .failed(let why): unavailable(why)
             case .ready(let baseline):
@@ -32,11 +32,7 @@ struct RoutineFormScreen: View {
     }
 
     private func unavailable(_ text: String) -> some View {
-        ContentUnavailableView {
-            Label(text, systemImage: "calendar.badge.exclamationmark")
-        } actions: {
-            Button("Back to routines") { model.navigator.show { RoutinesScreen() } }
-        }
+        ListFailure(text: text, button: "Back to routines", ruled: false) { model.navigator.show { RoutinesScreen() } }
     }
 
     private func open() async {
@@ -76,7 +72,6 @@ private struct RoutineFields: View {
     @State private var saving = false
     @State private var deleting = false
     @State private var preview = Preview.idle
-    @State private var folders: [String] = []
     @State private var accounts: [Account] = []
     @FocusState private var focus: Focus?
 
@@ -117,14 +112,14 @@ private struct RoutineFields: View {
                 }
             }
             FormField(label: "Title", message: problems["title"]) {
-                TextField("Title", text: $draft.title).labelsHidden().ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
+                TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
             }
             if store.features.routineHeadings {
                 FormField(label: "Group", hint: "Routines with the same group show under one heading in Home. Leave it empty for none.", message: problems["heading"]) {
                     SuggestField(label: "Group", text: $draft.heading, options: headingNames(store.routines ?? []), invalid: problems["heading"] != nil, focus: $focus, tag: .heading)
                 }
             }
-            FormField(label: "Schedule", hint: "Five fields: minute, hour, day of the month, month and day of the week, \(serverZoneWords(store.serverZone)). For example 30 7 * * 1-5.",
+            FormField(label: "Schedule", hint: "Five fields: minute, hour, day of the month, month and day of the week, \(serverZoneWords). For example 30 7 * * 1-5.",
                       message: problems["cron"] ?? previewProblem) {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Schedule", text: $draft.cron, prompt: Text("30 7 * * 1-5")).labelsHidden().autocorrectionDisabled().ghostInput(mono: true, invalid: problems["cron"] != nil).phoneField($focus, .cron)
@@ -136,19 +131,20 @@ private struct RoutineFields: View {
                 TextField("Jitter in seconds", text: $draft.jitterSeconds).labelsHidden().ghostInput(invalid: problems["jitterSeconds"] != nil).phoneField($focus, .jitterSeconds).frame(maxWidth: 160)
             }
             FormField(label: "Folder", hint: "The full path of the folder each run starts in.", message: problems["cwd"]) {
-                SuggestField(label: "Folder", text: $draft.cwd, options: folders, mono: true, invalid: problems["cwd"] != nil, focus: $focus, tag: .cwd)
+                TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
             }
-            SideBySide(alignment: .top, spacing: 20) {
+            FieldGrid {
                 FormField(label: "Model", message: problems["model"]) {
                     ChoicePicker(label: "Model", value: $draft.model, choices: modelChoices(current: baseline?.routine.model)).focused($focus, equals: .model)
                 }
                 FormField(label: "Effort", message: problems["effort"]) {
                     ChoicePicker(label: "Effort", value: $draft.effort, choices: effortChoices(current: baseline?.routine.effort)).focused($focus, equals: .effort)
                 }
-                FormField(label: "Permission mode", hint: defaultFollowsNote, message: problems["mode"]) {
+                FormField(label: "Permission mode", message: problems["mode"]) {
                     ChoicePicker(label: "Permission mode", value: $draft.mode, choices: modeChoices(current: baseline?.routine.mode)).focused($focus, equals: .mode)
                 }
             }
+            Text(defaultFollowsNote).ghostMuted(13).fixedSize(horizontal: false, vertical: true).padding(.top, -12)
             if offersAccount {
                 FormField(label: "Account", hint: "\(accountPickNote) \(chromeNote(accounts))", message: problems["account"]) {
                     ChoicePicker(label: "Account", value: $draft.account, choices: accountChoices(accounts, current: baseline?.routine.account)).focused($focus, equals: .account)
@@ -163,23 +159,15 @@ private struct RoutineFields: View {
                 Text(adding ? "A new routine starts counting from the moment it is on." : "Off keeps the routine here without running it.")
                     .ghostMuted(13).fixedSize(horizontal: false, vertical: true)
             }
-            PhoneDeleteSection(show: !adding) { deleting = true }
-            #if os(macOS)
             FormButtons(canDelete: !adding, saving: saving, canSave: store.featuresLoaded, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
-            #endif
         }
         .disabled(saving)
-        #if os(iOS)
-        .toolbar {
-            FormToolbar(canDelete: !adding, saving: saving, canSave: store.featuresLoaded, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
-        }
-        #endif
         .noteBar()
         .task(id: PreviewKey(cron: draft.cron, jitter: draft.jitterSeconds)) { await refreshPreview() }
         .task { await loadPickers() }
-        .confirmationDialog("Delete “\(baseline?.routine.title ?? draft.title)”?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete routine", role: .destructive) { Task { await delete() } }
+        .alert("Delete routine “\(baseline?.routine.title ?? draft.title)”?", isPresented: $deleting) {
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("Delete routine", role: .destructive) { Task { await delete() } }
         } message: {
             Text(baseline.map { deleteDetail($0.routine) } ?? "")
         }
@@ -190,34 +178,36 @@ private struct RoutineFields: View {
 
     @ViewBuilder private var promptSection: some View {
         let was = baseline?.kind
-        VStack(alignment: .leading, spacing: 12) {
-            if files {
+        // The read error belongs to the prompt as loaded, so it shows only until the person changes what it describes.
+        let message = fileMode ? problems["file"] ?? (loadedUnchanged ? loaded.error : nil) : problems["prompt"] ?? (loadedUnchanged ? loaded.error : nil)
+        if files {
+            VStack(alignment: .leading, spacing: 6.4) {
+                Text("Prompt").font(.geist(14, weight: .medium)).foregroundStyle(Color.ghost.foreground).accessibilityAddTraits(.isHeader)
                 PhoneRadios(selection: $draft.promptKind, options: [("GhostShell's own text", .text), ("A prompt file", .file)])
-            }
-            if fileMode {
-                FormField(label: "Prompt file", message: problems["file"] ?? (loadedUnchanged ? loaded.error : nil)) {
-                    TextField("Full path of the prompt file", text: $draft.file, prompt: Text("/Users/you/prompts/daily-scrum.md")).labelsHidden()
+                if fileMode {
+                    TextField("", text: $draft.file, prompt: Text("/Users/you/prompts/daily-scrum.md")).accessibilityLabel("Full path of the prompt file").noAutoCaps()
                         .ghostInput(mono: true, invalid: problems["file"] != nil).phoneField($focus, .file)
+                } else {
+                    promptEditor(label: "Prompt text")
                 }
-            } else {
-                promptEditor
+                Text(promptHint(draft.promptKind, was: was)).ghostMuted(13).fixedSize(horizontal: false, vertical: true)
+                if let message { FieldMessage(text: message) }
             }
-            Text(files ? promptHint(draft.promptKind, was: was) : adding ? "GhostShell keeps the prompt in its own folder." : promptSource(loaded))
-                .ghostMuted(13).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+        } else {
+            FormField(label: "Prompt", hint: adding ? "GhostShell keeps the prompt in its own folder." : promptSource(loaded), message: message) {
+                promptEditor(label: "Prompt")
+            }
         }
     }
 
-    private var promptEditor: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            TextEditor(text: $draft.prompt)
-                .disabled(!store.featuresLoaded)
-                .ghostEditor(invalid: problems["prompt"] != nil)
-                .focused($focus, equals: .prompt)
-                .accessibilityLabel("Prompt")
-            if let text = problems["prompt"] ?? (!fileMode && loadedUnchanged ? loaded.error : nil) {
-                Label(text, systemImage: "exclamationmark.circle.fill").font(.geist(13)).foregroundStyle(Color.ghost.destructive)
-            }
-        }
+    private func promptEditor(label: String) -> some View {
+        TextEditor(text: $draft.prompt)
+            .disabled(!store.featuresLoaded)
+            .ghostEditor(invalid: problems["prompt"] != nil)
+            .focused($focus, equals: .prompt)
+            .accessibilityLabel(label)
     }
 
     // MARK: Preview
@@ -235,11 +225,7 @@ private struct RoutineFields: View {
                 switch preview {
                 case .fires(let times):
                     // Non-breaking spaces, so a narrow form wraps only between times.
-                    #if os(macOS)
                     Text("Next   \(times.map { fireTime($0).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: "   "))").font(.geistMono(12)).foregroundStyle(Color.ghost.mutedForeground)
-                    #else
-                    Text("Next \(times.map { fireTime($0).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: " · "))").ghostMuted(13)
-                    #endif
                 case .never where jitter != nil:
                     Text("This schedule never fires.").ghostMuted(13)
                 default: EmptyView()
@@ -266,9 +252,8 @@ private struct RoutineFields: View {
 
     private func loadPickers() async {
         guard let client = model.client else { return }
-        folders = (try? await client.folders()) ?? []
         // The server's own home is its first folder, which a phone has no other way to know.
-        if adding, draft.cwd.isEmpty, let home = folders.first { draft.cwd = home }
+        if adding, let home = try? await client.folders().first, draft.cwd.isEmpty { draft.cwd = home }
         if store.features.accountPins { accounts = (try? await client.accounts())?.accounts ?? [] }
     }
 

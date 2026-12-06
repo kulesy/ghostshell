@@ -16,19 +16,13 @@ struct ScheduledScreen: View {
     var body: some View {
         Group {
             if !store.features.scheduled && store.routines != nil {
-                ContentUnavailableView("This GhostShell does not have scheduled sessions.", systemImage: "clock.badge.xmark")
+                ListFailure(text: "This GhostShell does not have scheduled sessions.", ruled: false)
             } else if let list = store.scheduled {
                 if list.isEmpty { empty } else { rows(ordered(list)) }
             } else if let failure = store.failure {
-                ContentUnavailableView {
-                    Label("Could not load scheduled sessions", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text("Could not load scheduled sessions: \(failure)")
-                } actions: {
-                    Button("Try again") { Task { await store.refresh() } }.phoneTouch(boxed: true)
-                }
+                ListFailure(text: "Could not load scheduled sessions: \(failure)") { Task { await store.refresh() } }
             } else {
-                ProgressView("Loading scheduled sessions").frame(maxWidth: .infinity, maxHeight: .infinity)
+                LoadingLine(text: "Loading scheduled sessions")
             }
         }
         .pageHeader("Scheduled sessions", button: store.features.scheduled ? "Schedule a session" : nil, perform: { model.navigator.show { ScheduledFormScreen(id: nil) } })
@@ -53,10 +47,9 @@ struct ScheduledScreen: View {
         .task(id: store.scheduled?.count) {
             if let id = confirmFirst, !asked, let s = store.scheduled?.first(where: { $0.id == id }) { asked = true; deleting = s }
         }
-        .confirmationDialog("Delete “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                            titleVisibility: .visible, presenting: deleting) { s in
-            Button("Delete scheduled session", role: .destructive) { Task { await store.delete(s) } }
+        .alert("Delete scheduled session “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { s in
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("Delete scheduled session", role: .destructive) { Task { await store.delete(s) } }
         } message: { s in
             Text(deleteDetail(s))
         }
@@ -65,7 +58,7 @@ struct ScheduledScreen: View {
     private var empty: some View {
         FlatEmpty(title: "No scheduled sessions.",
                   text: "A scheduled session starts once, at the date and time you pick, with the prompt you give it. For something that repeats, use a routine.") {
-            Button("Schedule a session") { model.navigator.show { ScheduledFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: GhostRadius.base))
+            Button("Schedule a session") { model.navigator.show { ScheduledFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
         }
     }
 
@@ -93,15 +86,15 @@ private struct ScheduledRow: View {
 
     private var info: some View {
         let s = entry
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 3.2) {
             Text(s.title).font(.geist(16, weight: .semibold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
             status
             place
-            if let problem = s.problem, !problem.isEmpty { alert(problem, Color.ghost.destructive) }
+            if let problem = s.problem, !problem.isEmpty { RowAlert(text: problem) }
             if let retry = s.retry, s.status == "pending" {
-                alert("\(retryWords(retry)). The last try said: \(s.lastError ?? "no reason given")", Color.ghost.warningForeground)
+                RowAlert(text: "\(retryWords(retry)). The last try said: \(s.lastError ?? "no reason given")", tint: Color.ghost.warningForeground)
             } else if let error = s.lastError, !error.isEmpty, s.status == "skipped" || s.status == "started" {
-                alert(error, macOr(Color.ghost.destructive, Color.ghost.warningForeground))
+                RowAlert(text: error)
             }
         }
     }
@@ -109,7 +102,7 @@ private struct ScheduledRow: View {
     private var controls: some View {
         HStack(spacing: 10) {
             if entry.isPending {
-                Button("Start now") { busy = true; Task { await model.routines.startNow(entry); busy = false } }.disabled(entry.running || busy).buttonStyle(.ghost(.outline, size: .compact))
+                Button("Start now") { busy = true; Task { await model.routines.startNow(entry); busy = false } }.disabled(entry.running || busy).buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
             }
             Menu {
                 ScheduledMenu(entry: entry, askDelete: askDelete)
@@ -122,11 +115,12 @@ private struct ScheduledRow: View {
 
     @ViewBuilder private var status: some View {
         if entry.status == "started", let id = entry.sessionId, !id.isEmpty {
-            Button { model.navigator.openSession(id) } label: { macOr(Text("Started ") + Text(fireTime(entry.startedAt)).underline(), Text("Started \(fireTime(entry.startedAt))").underline()) }
+            // The page links only the time.
+            Button { model.navigator.openSession(id) } label: { Text("Started ") + Text(fireTime(entry.startedAt)).underline() }
                 .buttonStyle(.plain).font(.geist(ghostBodySize)).foregroundStyle(Color.ghost.foreground).phoneField()
         } else {
             let when = ["pending", "cancelled", "skipped"].contains(entry.status) ? fireTime(entry.at) : ""
-            HStack(spacing: 24) {
+            HStack(spacing: 12) {
                 Text(statusWords(entry))
                 if !when.isEmpty { Text(when) }
             }
@@ -136,15 +130,11 @@ private struct ScheduledRow: View {
 
     private var place: some View {
         let group = entry.group.map { _ in entry.groupName.map { "Group \($0)" } ?? "A group that has been deleted" } ?? "Home"
-        return HStack(spacing: 24) {
+        return HStack(spacing: 14.4) {
             Text(entry.cwd).lineLimit(1).truncationMode(.middle)
             Text(group).layoutPriority(1)
         }
-        .ghostMuted()
-    }
-
-    private func alert(_ text: String, _ tint: Color) -> some View {
-        Label(text, systemImage: macOr("exclamationmark.triangle", "exclamationmark.triangle.fill")).font(.geist(14)).foregroundStyle(tint).fixedSize(horizontal: false, vertical: true)
+        .ghostMuted(13)
     }
 }
 
@@ -156,10 +146,10 @@ struct ScheduledMenu: View {
 
     var body: some View {
         let can = takes(entry)
-        if can.start { Button("Start now") { Task { await model.routines.startNow(entry) } }.disabled(entry.running) }
-        if can.edit { Button("Edit") { model.navigator.show { ScheduledFormScreen(id: entry.id) } } }
-        if can.cancel { Button("Cancel") { Task { await model.routines.cancel(entry) } }.disabled(entry.running) }
-        Button("Delete", role: .destructive) {
+        if can.start { Button("Start now", systemImage: "play.circle") { Task { await model.routines.startNow(entry) } }.disabled(entry.running) }
+        if can.edit { Button("Edit", systemImage: "pencil") { model.navigator.show { ScheduledFormScreen(id: entry.id) } } }
+        if can.cancel { Button("Cancel", systemImage: "xmark") { Task { await model.routines.cancel(entry) } }.disabled(entry.running) }
+        Button("Delete", systemImage: "trash", role: .destructive) {
             if let askDelete { askDelete() } else { model.navigator.show { ScheduledScreen(confirmDelete: entry.id) } }
         }
     }

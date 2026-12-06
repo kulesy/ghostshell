@@ -12,7 +12,7 @@ struct ScheduledFormScreen: View {
     var body: some View {
         Group {
             switch load {
-            case .loading: ProgressView("Loading").frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .loading: LoadingLine(text: "Loading the scheduled session")
             case .missing: unavailable("That scheduled session is not here any more.")
             case .failed(let why), .settled(let why): unavailable(why)
             case .ready(let was): ScheduledFields(was: was, zone: model.routines.serverZone ?? .current)
@@ -28,11 +28,7 @@ struct ScheduledFormScreen: View {
     }
 
     private func unavailable(_ text: String) -> some View {
-        ContentUnavailableView {
-            Label(text, systemImage: "clock.badge.exclamationmark")
-        } actions: {
-            Button("Back to scheduled sessions") { model.navigator.show { ScheduledScreen() } }
-        }
+        ListFailure(text: text, button: "Back to scheduled sessions", ruled: false) { model.navigator.show { ScheduledScreen() } }
     }
 
     private func open() async {
@@ -57,7 +53,6 @@ private struct ScheduledFields: View {
     @State private var notice: String?
     @State private var saving = false
     @State private var deleting = false
-    @State private var folders: [String] = []
     @FocusState private var focus: Focus?
 
     init(was: ScheduledSummary?, zone: TimeZone) {
@@ -73,7 +68,7 @@ private struct ScheduledFields: View {
                 Label(notice, systemImage: "exclamationmark.triangle.fill").font(.geist(14)).foregroundStyle(Color.ghost.destructive)
             }
             FormField(label: "Title", hint: "The session is called this.", message: problems["title"]) {
-                TextField("Title", text: $draft.title).labelsHidden().ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
+                TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
             }
             FormField(label: "Date and time", hint: "In the GhostShell server's time zone. If GhostShell is off then, it starts as soon as it is back, unless that is more than 12 hours late.",
                       message: problems["at"]) {
@@ -81,19 +76,20 @@ private struct ScheduledFields: View {
                     .environment(\.timeZone, draft.zone).focused($focus, equals: .at)
             }
             FormField(label: "Folder", hint: "The full path of the folder the session starts in.", message: problems["cwd"]) {
-                SuggestField(label: "Folder", text: $draft.cwd, options: folders, mono: true, invalid: problems["cwd"] != nil, focus: $focus, tag: .cwd)
+                TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
             }
-            SideBySide(alignment: .top, spacing: 20) {
+            FieldGrid {
                 FormField(label: "Model", message: problems["model"]) {
                     ChoicePicker(label: "Model", value: $draft.model, choices: modelChoices(current: was?.model)).focused($focus, equals: .model)
                 }
                 FormField(label: "Effort", message: problems["effort"]) {
                     ChoicePicker(label: "Effort", value: $draft.effort, choices: effortChoices(current: was?.effort)).focused($focus, equals: .effort)
                 }
-                FormField(label: "Permission mode", hint: defaultFollowsNote, message: problems["mode"]) {
+                FormField(label: "Permission mode", message: problems["mode"]) {
                     ChoicePicker(label: "Permission mode", value: $draft.mode, choices: modeChoices(current: was?.mode)).focused($focus, equals: .mode)
                 }
             }
+            Text(defaultFollowsNote).ghostMuted(13).fixedSize(horizontal: false, vertical: true).padding(.top, -12)
             FormField(label: "Group", hint: "The session goes into this group when it starts. With none it starts on Home.", message: problems["group"]) {
                 ChoicePicker(label: "Group", value: $draft.group, choices: groupChoices(model.index?.groups ?? [], current: was?.group)).focused($focus, equals: .group)
             }
@@ -103,26 +99,18 @@ private struct ScheduledFields: View {
                     .focused($focus, equals: .prompt)
                     .accessibilityLabel("Prompt")
             }
-            PhoneDeleteSection(show: was != nil) { deleting = true }
-            #if os(macOS)
             FormButtons(canDelete: was != nil, saving: saving, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
-            #endif
         }
         .disabled(saving)
-        #if os(iOS)
-        .toolbar {
-            FormToolbar(canDelete: was != nil, saving: saving, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
-        }
-        #endif
         .noteBar()
         .task {
-            folders = (try? await model.client?.folders()) ?? []
             // The server's own home is its first folder, which a phone has no other way to know.
-            if was == nil, draft.cwd.isEmpty, let home = folders.first { draft.cwd = home }
+            guard was == nil, let home = try? await model.client?.folders().first else { return }
+            if draft.cwd.isEmpty { draft.cwd = home }
         }
-        .confirmationDialog("Delete “\(was?.title ?? draft.title)”?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete scheduled session", role: .destructive) { Task { if let was, await store.delete(was) { leave() } } }
+        .alert("Delete scheduled session “\(was?.title ?? draft.title)”?", isPresented: $deleting) {
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("Delete scheduled session", role: .destructive) { Task { if let was, await store.delete(was) { leave() } } }
         } message: {
             Text(was.map { deleteDetail($0) } ?? "")
         }
