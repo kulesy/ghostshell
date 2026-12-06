@@ -4,7 +4,7 @@ This ledger tracks how closely the Mac app matches the web page. The web page un
 
 - **Pair run.** `npm run apple:parity` lays each Mac shot beside its web shot. The `parity` job in the `Swift app` workflow runs it after the Mac shots and keeps the side-by-side images as the `parity-pairs` artifact. `apple/scripts/parity-pairs.json` maps the shot names that differ, and `apple/README.md` says how to read a run.
 - **Built.** 21 Nov 2026 from commit d19857db, with one side-by-side pass. The Pass log at the end says what it covered. Rows touched by https://github.com/kulesy/ghostshell/issues/277 (the screens the iPhone shares) were set from code on 4 Dec 2026 and wait for a pair pass.
-- **Rows.** 415: direct 199, translated 5, partial 131, missing 49, unsupported 10, extra 18, manual 3.
+- **Rows.** 415: direct 198, translated 5, partial 132, missing 49, unsupported 10, extra 18, manual 3.
 
 ## Statuses
 
@@ -112,7 +112,7 @@ The web page is how the app looks and works. A Mac difference is `translated` or
 | 1.71 | Polling and optimistic place, nest, archive | partial | `public/app.js:129` | `apple/GhostShellKit/Sources/GhostShellScreens/Organise/OrganiseModel.swift:8` | - | - | See 1.71a and 1.71b |
 | 1.72 | Reload bar after an update | unsupported | `public/ui/reload.js:1` | `apple/GhostShell/GhostShellApp.swift:29` | - | - | Platform limit: the Mac app's code ships in its own build, so a server update leaves nothing on the Mac to reload. The Update banner covers the server, see Banners |
 | 1.73 | Toast region and stacked toasts | missing | `public/ui/toast.js:142` | `would go near apple/GhostShellKit/Sources/GhostShellScreens/Shell/RootView.swift:45` | - | - | No general toast layer; Mac has an alert for errors only |
-| 1.74 | Manage routines and Manage scheduled buttons on the Routines and Scheduled headings | direct | `public/ui/routines.js:29` | `apple/GhostShellKit/Sources/GhostShellScreens/Routines/RoutineSlots.swift:4` | 9-sidebar-routines | routines/sidebar-routines | The Routines and Scheduled headings each end in an icon that opens the screen, as on the page (`public/ui/scheduled.js:22`). The view menu no longer has the two Manage items |
+| 1.74 | Manage routines and Manage scheduled buttons on the Routines and Scheduled headings | partial | `public/ui/routines.js:29` | `apple/GhostShellKit/Sources/GhostShellScreens/Routines/RoutineSlots.swift:4` | 9-sidebar-routines | routines/sidebar-routines | The Routines and Scheduled headings each end in an icon that opens the screen, as on the page (`public/ui/scheduled.js:22`). The view menu no longer has the two Manage items See 1.74a |
 | 1.75 | Search with no query: Recents, Projects and Actions | missing | `public/ui/search-rules.js:118-122` | would go near `apple/GhostShellKit/Sources/GhostShellScreens/Sidebar/SidebarSearch.swift:11` | - | groups/organise-find | The page lists Recents, Projects and Actions when nothing is typed. The Mac has no browse view (grepped Recents in apple/GhostShellKit/Sources: only the New session folder picker). Rows 1.16 and 1.17 cover typed queries |
 
 ## 2. Organise
@@ -562,6 +562,7 @@ Each entry comes from a side-by-side pair. A gap is a difference to close. A con
 | 1.52a | gap, minor | 6-accounts | The Mac's account menu always shows Accounts. The page shows it only when the server supports accounts. |
 | 1.71a | gap | - | The page moves a row at once when you place, nest or archive it, and puts it back if the request fails (`app.js:129`). The Mac sends the request and reads the index at once, so the row moves after the round trip (`OrganiseModel.swift:8`). From code. |
 | 1.71b | question | - | The page polls the index every 15 seconds (`app.js:286`) and the Mac every 3 (`SessionIndexFeed.swift:28`). No platform rule or decision chose either. From code. |
+| 1.74a | gap, minor | 9-sidebar-routines-light-min | The Mac always shows both Manage icons, as the system calendar.badge.clock and calendar.badge.plus symbols. At desktop width the page hides them until the heading is hovered (`public/app.css:847-851`) and draws its own icons. |
 | 2.1b | convention | 8-rename-field | The Mac label reads "Rename..." and the page's "Rename". macOS HIG, Menus: an ellipsis marks a command that needs more input. From code. |
 | 2.2a | gap, minor | 8-moved-into-group | For an untitled parent the page says "Untitled session" (`order.js:4`) and the Mac says "Untitled" (`OrganiseMenus.swift:54`). The icon differs too (indentDecrease against arrow.up.left). From code. |
 | 2.5a | gap | - | The page has no Pin or Unpin item: a row is pinned by Move to, Pinned (`tree.js:52`, `sessions-list.js:975`). The Mac takes Pinned out of Move to and adds Pin and Unpin items (`OrganiseMenus.swift:44`, `:53-58`). No PR or PBI weighed the page's way. From code. |
@@ -783,6 +784,8 @@ Each entry comes from a side-by-side pair. A gap is a difference to close. A con
 | 14.10c | question | 11-details | After an archive the page moves focus to a neighbouring card (`subs.js:245`). The Mac side was not checked for a landing. From code. |
 
 ## Pass log
+
+**6 Dec 2026, [run 47606826538](https://github.com/kulesy/ghostshell/actions/runs/47606826538) on commit c3b28cdd, https://github.com/kulesy/ghostshell/pull/289.** The routines pairs at both sizes were laid against the page. Row 1.74 is `partial`, because the Mac always shows the Manage icons and the page hides them until hover (1.74a). Rows 11.10, 11.16 and 2.11 match. No Mac pair reaches the end of the form, so 11.17, 11.18 and 11.21 rest on the code, and 2.1, 11.12 and 11.36 have no Mac shot. In the j-routines pairs the Mac window renders inactive, so its switches look grey whether on or off.
 
 **4 Dec 2026, issue 286.** Rows 1.43, 1.74, 2.1, 2.11, 11.10, 11.12, 11.14, 11.15, 11.16, 11.17, 11.18, 11.19, 11.21, 11.27, 11.36 and 11.38 were updated for the shared routines changes made for the iPhone: the list menu is Edit and Delete, Title and Group have no placeholders, the prompt group has the page's legend and labels, Group uses typing suggestions, the selects sit in the page's grid with the Default follows sentence under all three, the zone words match the page, a routine's latest run can be renamed from the sidebar, the Routines and Scheduled headings carry Manage icons in place of the view menu items, and the delete questions carry the page's titles. 11.12a, 11.14a, 11.16a, 11.17a, 11.18a, 11.19a, 11.36a, 11.37c, 11.37d and 2.1a are closed. Line anchors into the files this change moved were re-pointed. Statuses come from the code and wait for the next side-by-side pass.
 
