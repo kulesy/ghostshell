@@ -1139,6 +1139,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         _ = element.waitForExistence(timeout: 3)
         var swiped = false
+        // On a small phone the form's last buttons stay behind the keyboard at the bottom of the scroll, so drag the keyboard away first as a person would.
+        let keys = app.keyboards.firstMatch
+        if keys.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.15)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.95)))
+            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keys)], timeout: 3)
+            swiped = true
+        }
         for down in [true, false] {
             for _ in 0..<8 {
                 // The keyboard covers the bottom of the screen while a field is being typed in.
