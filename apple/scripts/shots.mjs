@@ -2165,7 +2165,7 @@ async function terminalFlow(bundle, appearance) {
     app.resize(DEFAULT_SIZE);
     await sleep(1200);
     // At this size the panel covers the chat, so a pointer user closes it to reach a block's Run button, and Run opens it again.
-    check(app.press('Close terminal'), 'the panel has a Close button');
+    check(app.press('Close panel'), 'the panel has a Close button');
     check(await until('run button', () => { app.scrollThread(0); return app.hasButton('Run in terminal'); }, 10) && app.press('Run in terminal'), 'a block can be run');
     check(await until('ran', () => called('run', body => body.source === 'block' && body.command === 'npm test -- upload'), 10), 'the Run button sends the block as a block run');
     await sleep(1200);
@@ -2189,7 +2189,7 @@ async function terminalFlow(bundle, appearance) {
     await app.both('term-after-stop');
 
     // The file panel covers the whole chat pane and its modal hides the chat's own buttons, so a file is opened with the terminal closed, closed from the toolbar, and the terminal is opened again.
-    check(app.press('Close terminal'), 'the panel is closed to reach the reply');
+    check(app.press('Close panel'), 'the panel is closed to reach the reply');
     check(await until('file link', () => { app.scrollThread(0); return app.clickLink('NOTES.md'); }, 10), 'the reply has a file link');
     check(await until('file', () => app.hasText('Run the upload test, then the build.'), 15), 'the file opens in its panel');
     await sleep(1200);
@@ -2249,18 +2249,18 @@ async function terminalStatesFlow(bundle, appearance) {
   const open = async id => {
     app.chooseRow(rowOf(stub, id));
     // A panel left open covers the chat, so either the chat's reply or the panel's Close button shows the chat is open.
-    check(await until(id, () => app.hasText('It is open and waiting for a command.') || app.hasButton('Close terminal'), 20), `the ${id} chat opens`);
-    if (!app.hasButton('Close terminal')) check(app.press('Terminal'), 'the chat head has a Terminal button');
-    check(await until(`${id} panel`, () => app.hasButton('Close terminal'), 20), `the ${id} panel opens`);
+    check(await until(id, () => app.hasText('It is open and waiting for a command.') || app.hasButton('Close panel'), 20), `the ${id} chat opens`);
+    if (!app.hasButton('Close panel')) check(app.press('Terminal'), 'the chat head has a Terminal button');
+    check(await until(`${id} panel`, () => app.hasButton('Close panel'), 20), `the ${id} panel opens`);
     await sleep(800);
   };
   try {
     await signInToChatStub(app, stub);
     await open('termconnecting');
     await app.both('terminal-connecting');
-    // Closed first, so the next chat's wait can't pass on this panel's Close terminal button.
-    check(app.press('Close terminal'), 'the connecting panel closes');
-    check(await until('panel closed', () => !app.hasButton('Close terminal'), 10), 'the connecting panel is gone');
+    // Closed first, so the next chat's wait can't pass on this panel's Close panel button.
+    check(app.press('Close panel'), 'the connecting panel closes');
+    check(await until('panel closed', () => !app.hasButton('Close panel'), 10), 'the connecting panel is gone');
     await open('termempty');
     await app.both('terminal-empty');
     const field = await until('input', () => input(), 10) && input();

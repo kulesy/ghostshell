@@ -126,6 +126,18 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frame.width, least, "\(name) is \(frame.width)pt wide", file: file, line: line)
     }
 
+    /// A tap a tenth of the way in from the left edge of the element's frame, which is where a thumb that misses the glyph lands.
+    private func tapBesideGlyph(_ element: XCUIElement) {
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
+    }
+
+    /// `isHittable` can say no for a button in the panel's scroll view that is plainly on screen, so the block's tools are tapped to prove them instead.
+    private func assertFrame(_ element: XCUIElement, _ name: String, least: CGSize, file: StaticString = #filePath, line: UInt = #line) {
+        let frame = element.frame
+        XCTAssertGreaterThanOrEqual(frame.width, least.width - 0.5, "\(name) is \(frame.width) by \(frame.height)pt", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.height, least.height - 0.5, "\(name) is \(frame.width) by \(frame.height)pt", file: file, line: line)
+    }
+
     private func get(_ path: String, stub: String? = nil) async throws -> [[String: Any]] {
         let base = stub.flatMap { env["GS_ADDRESS_\($0.uppercased())"] } ?? address
         let (data, _) = try await URLSession.shared.data(from: URL(string: base + path)!)
@@ -406,6 +418,24 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     // MARK: Terminal
 
+    func testTerminalBlockStopStopsTheRunningCommand() async throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Check the build output", expecting: "Run the upload test and show me what the build says.")
+        let toggle = app.buttons["Terminal"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
+        toggle.tap()
+        let stop = app.buttons["Stop command"].firstMatch
+        XCTAssertTrue(stop.waitForExistence(timeout: 15), "Stop command is on the running block\n\(app.debugDescription)")
+        let requests = try await terminalRequests().count
+        tapBesideGlyph(stop)
+        try await Task.sleep(for: .seconds(2))
+        let stopped = try await terminalRequests()
+        XCTAssertEqual(stopped.count, requests + 1, "One request: \(stopped)")
+        XCTAssertEqual(stopped.last?["route"] as? String, "stop")
+        XCTAssertEqual((stopped.last?["body"] as? [String: Any])?["run"] as? String, "r3")
+    }
+
     func testTerminalRunsStopsAndRecalls() async throws {
         let app = launch()
         signIn(app)
@@ -418,13 +448,30 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(input.waitForExistence(timeout: 15), "The terminal opens full screen with npm run dev running\n\(app.debugDescription)")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "The keyboard stays down until the box is tapped")
         let requests = try await terminalRequests().count
-        for name in ["Ctrl+C", "Ctrl+D", "Tab", "Previous command", "Next command", "Send line", "Stop command", "Clear"] {
+        for name in ["Ctrl+C", "Ctrl+D", "Tab", "Previous command", "Next command", "Clear finished commands", "Close panel"] {
             let element = app.buttons[name].firstMatch
             XCTAssertTrue(element.exists, "\(name) is in the terminal\n\(app.debugDescription)")
             assertTouchable(element, name)
         }
+        let send = app.buttons["Send line"].firstMatch
+        XCTAssertTrue(send.exists, "Send line is in the terminal\n\(app.debugDescription)")
+        assertFrame(send, "Send line", least: CGSize(width: 32, height: 32))
+        XCTAssertTrue(send.isHittable, "Send line is hittable")
+        let stop = app.buttons["Stop command"].firstMatch
+        XCTAssertTrue(stop.exists, "Stop command is on the running block\n\(app.debugDescription)")
+        assertFrame(stop, "Stop command", least: CGSize(width: 44, height: 24))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Stop command'")).count, 1, "Stop is on the run's block only")
+        XCTAssertFalse(app.navigationBars.firstMatch.buttons["Back"].exists, "The panel's own head covers the chat's, so there is no Back")
         XCTAssertFalse(app.buttons["Escape"].exists, "Esc is left out of the key row")
         shot("terminal-1-running")
+
+        // Copy output on the running block, tapped beside its glyph, toasts for two seconds.
+        let copies = app.buttons.matching(NSPredicate(format: "label == 'Copy output'"))
+        let copy = copies.element(boundBy: copies.count - 1)
+        assertFrame(copy, "Copy output", least: CGSize(width: 44, height: 24))
+        tapBesideGlyph(copy)
+        XCTAssertTrue(app.staticTexts["Output copied"].firstMatch.waitForExistence(timeout: 3), "Copy toasts\n\(app.debugDescription)")
+        shot("terminal-1c-copied")
 
         // Ctrl-D ends the running command's input while the box is empty.
         app.buttons["Ctrl+D"].firstMatch.tap()
@@ -434,7 +481,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(ended.last?["route"] as? String, "input")
         XCTAssertEqual((ended.last?["body"] as? [String: Any])?["eof"] as? Bool, true)
 
-        // Ctrl-C stops the running command.
+        // Ctrl-C stops the running command. The block's own Stop is proved in testTerminalBlockStopStopsTheRunningCommand.
         app.buttons["Ctrl+C"].firstMatch.tap()
         try await Task.sleep(for: .seconds(2))
         let stopped = try await terminalRequests()
@@ -450,6 +497,11 @@ final class GhostShelliPhoneUITests: XCTestCase {
         box.typeText("echo hi")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         shot("terminal-2-keyboard")
+        // Ctrl-C clears the box when nothing is running.
+        app.buttons["Ctrl+C"].firstMatch.tap()
+        XCTAssertTrue(waitForValue(box, "Run a command"), "Ctrl+C clears the box: \(box.value ?? "")")
+        focusByEdge(box, "Terminal box")
+        box.typeText("echo hi")
         for name in ["Ctrl+C", "Tab", "Previous command", "Run command"] { XCTAssertTrue(app.buttons[name].firstMatch.isHittable, "\(name) is reachable with the keyboard up\n\(app.debugDescription)") }
         app.buttons["Run command"].firstMatch.tap()
         try await Task.sleep(for: .seconds(2))
@@ -466,11 +518,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         app.buttons["Tab"].firstMatch.tap()
         XCTAssertTrue((again.value as? String ?? "").contains("\t"), "Tab puts a tab in the box: \(again.value ?? "")")
 
-        // Back closes the terminal and shows the chat.
-        let backButton = app.navigationBars.firstMatch.buttons["Back"].firstMatch
-        XCTAssertTrue(backButton.exists, app.debugDescription)
-        assertTouchable(backButton, "Back")
-        backButton.tap()
+        // Close panel closes the terminal and shows the chat.
+        app.buttons["Close panel"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Run the upload test and show me what the build says."].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.buttons["Ctrl+C"].exists, "The terminal is closed")
     }

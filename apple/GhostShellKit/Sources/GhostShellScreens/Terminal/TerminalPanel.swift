@@ -30,9 +30,6 @@ struct TerminalPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            #if os(iOS)
-            Divider()
-            #endif
             runs
             if !state.error.isEmpty { errorLine }
             TerminalInput(chat: chat, store: store)
@@ -40,6 +37,8 @@ struct TerminalPanel: View {
         #if os(iOS)
         .background(.background)
         #endif
+        .overlay(alignment: .bottom) { if let toast = store.toast { toastView(toast) } }
+        .animation(.easeOut(duration: 0.15), value: store.toast)
         .task { store.start() }
         .onChange(of: state.announceCount) { AccessibilityNotification.Announcement(state.announce).post() }
         .accessibilityElement(children: .contain)
@@ -48,59 +47,24 @@ struct TerminalPanel: View {
 
     // MARK: Parts
 
-    #if os(macOS)
-    /// The page's panel head: the Terminal tab, then clear and close.
+    /// The page's panel head: the Terminal tab, then clear and close. A phone draws it over the chat's own header.
     private var header: some View {
-        let rem = GhostMetrics.current.rem
-        return HStack(spacing: 0.25 * rem) {
-            HStack(spacing: 0.375 * rem) {
-                Image(systemName: "terminal")
-                Text("Terminal")
-            }
-            .font(.geist(0.875 * rem, weight: .medium)).foregroundStyle(Color.ghost.foreground)
-            .padding(.horizontal, 0.625 * rem).frame(height: 2 * rem)
-            .background(Color.ghost.muted, in: GhostCorner(GhostMetrics.current.md))
-            Spacer(minLength: 0)
-            headerButton("Clear finished commands", "trash") { Task { await store.clear() } }
+        PanelHead(tabs: [.terminal], selected: PanelTab.terminal.id, close: { chat.terminalOpen = false }) {
+            PanelHeadButton(label: "Clear finished commands", symbol: "trash") { Task { await store.clear() } }
                 .disabled(state.runs.allSatisfy(\.running))
-            headerButton("Close terminal", "xmark") { chat.terminalOpen = false }
         }
-        .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: 0.5 * rem))
-        .frame(minHeight: 3.375 * rem)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
     }
 
-    private func headerButton(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).frame(width: 2 * GhostMetrics.current.rem, height: 2 * GhostMetrics.current.rem).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).help(label).accessibilityLabel(label)
+    /// The page's toast: a popover-coloured card at the foot of the panel.
+    private func toastView(_ words: String) -> some View {
+        Text(words).font(.geist(0.8125 * GhostMetrics.current.rem)).foregroundStyle(Color.ghost.foreground)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(GhostMetrics.current.rem)
+            .background(Color.ghost.popover, in: GhostCorner(GhostMetrics.current.lg))
+            .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(Color.ghost.border))
+            .padding(GhostMetrics.current.rem).transition(.opacity)
+            .accessibilityElement(children: .combine)
+            .allowsHitTesting(false)
     }
-    #else
-    /// Narrow columns drop the title word and keep the icon. The path's ideal width is 0 so it truncates before either does.
-    private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            headerRow(Label("Terminal", systemImage: "terminal").labelStyle(.titleAndIcon))
-            headerRow(Label("Terminal", systemImage: "terminal").labelStyle(.iconOnly))
-        }
-        .padding(.horizontal, 12).padding(.vertical, 4)
-    }
-    #endif
-
-    #if os(iOS)
-    private func headerRow(_ title: some View) -> some View {
-        HStack(spacing: 8) {
-            title.font(ChatStyle.small.weight(.medium)).lineLimit(1).fixedSize()
-            Text(TerminalRules.inHome(state.cwd, home: state.home))
-                .font(ChatStyle.monoSmall).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
-                .frame(idealWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .help(state.cwd)
-            Button("Clear") { Task { await store.clear() } }
-                .buttonStyle(.borderless).font(ChatStyle.small).lineLimit(1).fixedSize()
-                .phoneIconTouch()
-                .disabled(state.runs.allSatisfy(\.running))
-                .help("Clear finished commands")
-        }
-    }
-    #endif
 
     private var runs: some View {
         ScrollView {
@@ -157,7 +121,6 @@ struct TerminalRunBlock: View, Equatable {
     @State private var rendered: AnsiOutput?
     @State private var lastDraw: ContinuousClock.Instant?
     @State private var drawnRevision = -1
-    @State private var copied = false
 
     nonisolated static func == (a: TerminalRunBlock, b: TerminalRunBlock) -> Bool { a.run == b.run && a.home == b.home }
 
@@ -221,13 +184,12 @@ struct TerminalRunBlock: View, Equatable {
             }
             .foregroundStyle(Color.ghost.mutedForeground)
             Text(run.command).foregroundStyle(Color.ghost.foreground).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 0.125 * rem) {
-                if live { tool("Stop command", "stop") { Task { if let id = run.id { await store.stop(id) } } } }
+            HStack(spacing: Self.toolGap) {
+                if live { tool("Stop command", "square") { Task { if let id = run.id { await store.stop(id) } } } }
                 if !run.output.isEmpty {
-                    tool(copied ? "Output copied" : "Copy output", copied ? "checkmark" : "doc.on.doc") {
+                    tool("Copy output", "square.on.square") {
                         ChatLinks.copy(TerminalAnsi.plain(run.output))
-                        copied = true
-                        Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+                        store.say("Output copied")
                     }
                 }
                 if !run.running {
@@ -238,12 +200,28 @@ struct TerminalRunBlock: View, Equatable {
             }
         }
         .font(.geistMono(0.8125 * rem))
-        .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: 0.25 * rem))
+        .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: Self.toolEdge))
     }
 
+    #if os(iOS)
+    private static let toolGap: CGFloat = 0
+    private static let toolEdge: CGFloat = 0
+    #else
+    private static let toolGap = 0.125 * GhostMetrics.current.rem
+    private static let toolEdge = 0.25 * GhostMetrics.current.rem
+    #endif
+
+    /// The page's icon-xs button, 1.5rem square. A phone gives each one a 44pt cell in the row and the head's own padding above and below, so no icon's
+    /// touch area is covered by its neighbour, the output or the block's edge.
     private func tool(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: 0.8 * rem)).frame(width: 1.5 * rem, height: 1.5 * rem).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).phoneIconTouch().help(label).accessibilityLabel(label)
+        Button(action: action) {
+            #if os(iOS)
+            Image(systemName: symbol).font(.system(size: 0.8 * rem)).frame(width: 44, height: 2 * rem).contentShape(Rectangle()).padding(.vertical, -0.25 * rem)
+            #else
+            Image(systemName: symbol).font(.system(size: 0.8 * rem)).frame(width: 1.5 * rem, height: 1.5 * rem).contentShape(Rectangle())
+            #endif
+        }
+        .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).help(label).accessibilityLabel(label)
     }
 
     private func foot(_ styler: AnsiStyler) -> some View {
