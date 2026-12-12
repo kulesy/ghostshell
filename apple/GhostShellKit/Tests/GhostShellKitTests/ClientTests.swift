@@ -97,6 +97,7 @@ final class ClientTests: XCTestCase {
             (429, "", .locked),
             (-1, "", .unreachable),
             (500, "", .server(status: 500)),
+            (503, "<h1>Set a password</h1>", .refused(status: 503, message: "No password is set yet, so GhostShell is refusing everything. On the Mac, in ~/Projects/agent-chat, run npm run set-password, then try again.")),
             (303, "", .server(status: 303)),
         ]
         for (status, body, expected) in cases {

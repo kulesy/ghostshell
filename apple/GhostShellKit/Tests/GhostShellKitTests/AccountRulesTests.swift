@@ -72,6 +72,17 @@ final class AccountRulesTests: XCTestCase {
 
     // MARK: Banners
 
+    func testPasskeyOfferCards() {
+        let asking = passkeyOfferCard(busy: false, problem: "")
+        XCTAssertEqual([asking.title, asking.action?.label, asking.dismiss], ["Sign in with a passkey", "Add a passkey", "Not now"])
+        let busy = passkeyOfferCard(busy: true, problem: "The passkey did not work.")
+        XCTAssertEqual([busy.action?.label, busy.problem], ["Adding a passkey", "The passkey did not work."])
+        XCTAssertEqual(busy.action?.busy, true)
+        let added = passkeyAddedCard()
+        XCTAssertEqual([added.title, added.text], ["", "Passkey added. It is listed under Passkeys."])
+        XCTAssertNil(added.action)
+    }
+
     func testLoginCard() {
         XCTAssertNil(loginCard(nil, now: now, calendar: utc))
         XCTAssertNil(loginCard(decode(#"{"visible":false,"signedOut":true}"#), now: now, calendar: utc))

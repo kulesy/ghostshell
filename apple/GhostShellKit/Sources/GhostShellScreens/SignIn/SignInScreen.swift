@@ -7,14 +7,15 @@ public struct SignInScreen: View {
     @State private var password = ""
     @State private var failure: GhostShellError?
     @State private var working = false
-    @State private var passkeyOffered = false
+    @State private var offer = PasskeyOffer(options: false, why: "")
     @State private var passkeyWorking = false
     @FocusState private var focus: Field?
 
     private enum Field { case address, password }
+    private static let top = "top"
 
     #if os(iOS)
-    private static let addressPrompt = "https://your-mac.your-tailnet.ts.net"
+    private static let addressPrompt = "https://mac.tailnet.ts.net"
     #else
     private static let addressPrompt = "http://localhost:4310"
     #endif
@@ -31,33 +32,43 @@ public struct SignInScreen: View {
 
     public var body: some View {
         GeometryReader { screen in
+            // The card sits in the middle of the screen, and the keyboard lifts it as it lifts the page's.
             ScrollViewReader { scroll in
                 ScrollView {
                     card
                         .frame(maxWidth: 384)
                         .padding(24)
-                        .frame(maxWidth: .infinity, minHeight: screen.size.height)
+                        .frame(maxWidth: .infinity, minHeight: screen.size.height, alignment: .center)
                         .id(Self.top)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                // The keyboard scrolls the card up to show the field. When it goes away or a problem appears, the card returns to the top, below the status bar.
+                // On the phone the keyboard scrolls the card up under the status bar, so it goes back to the middle once the keyboard leaves or a sign-in fails. The Mac stays where it is.
+                #if os(iOS)
                 .onChange(of: focus) { if focus == nil { scroll.scrollTo(Self.top, anchor: .top) } }
                 .onChange(of: failure == nil) { scroll.scrollTo(Self.top, anchor: .top) }
+                #endif
             }
         }
         .background(Self.ground.ignoresSafeArea())
         .onAppear {
             address = model.addressText
+            // Safari on iOS does not raise the keyboard on autofocus, so the phone opens centred without it.
+            #if !os(iOS)
             focus = address.isEmpty ? .address : .password
+            #endif
         }
         // Waits for the typing to settle before asking the typed address whether it has a passkey.
         .task(id: address) {
-            passkeyOffered = false
+            offer = PasskeyOffer(options: false, why: "")
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
-            let offered = await model.offersPasskey(address: address)
-            if !Task.isCancelled { passkeyOffered = offered }
+            let answer = await model.offersPasskey(address: address)
+            if !Task.isCancelled { offer = answer }
         }
+        #if os(iOS)
+        // The passkey is listed in the keyboard's suggestions, as the page lists it in the password field's autofill. A sign-in under way pauses it.
+        .task(id: offer.options && !passkeyWorking && !working ? address : nil) { await listenForAutoFill() }
+        #endif
     }
 
     private var card: some View {
@@ -90,42 +101,50 @@ public struct SignInScreen: View {
                         .onSubmit { focus = .password }
                         #if os(iOS)
                         .keyboardType(.URL)
+                        .textContentType(.URL)
                         .textInputAutocapitalization(.never)
                         #endif
                         .autocorrectionDisabled()
                 }
                 field("Password", problem: passwordProblem, focused: focus == .password) {
-                    #if os(macOS)
+                    // The page's password field has no placeholder, the label above it says what it is.
                     SecureField(text: $password, prompt: Text("")) { Text("Password") }
+                        #if os(iOS)
+                        .textContentType(.password)
+                        #endif
                         .focused($focus, equals: .password)
                         .submitLabel(.go)
                         .onSubmit(signIn)
-                    #else
-                    SecureField("Password", text: $password)
-                        .focused($focus, equals: .password)
-                        .submitLabel(.go)
-                        .onSubmit(signIn)
-                    #endif
                 }
+            }
+            // The page's order: Sign in, then the outline passkey button where the server has a passkey, then the reason when it has none.
+            VStack(spacing: 12) {
+                Button(action: signIn) {
+                    HStack(spacing: 8) {
+                        if working { ProgressView().controlSize(.small) }
+                        Text(working ? "Signing in" : "Sign in")
+                    }
+                }
+                .buttonStyle(.ghost(.primary, radius: Self.fieldRadius, fills: true))
+                .keyboardShortcut(.defaultAction)
+                .disabled(working || passkeyWorking)
                 #if os(iOS)
-                if passkeyOffered {
+                if offer.options {
                     Button(action: signInWithPasskey) {
                         Text(passkeyWorking ? "Signing in" : "Sign in with a passkey")
                     }
                     .buttonStyle(.ghost(.outline, radius: Self.fieldRadius, fills: true))
                     .disabled(working || passkeyWorking)
+                } else if !offer.why.isEmpty {
+                    Text(offer.why)
+                        .font(.geist(14, relativeTo: .subheadline))
+                        .foregroundStyle(Color.ghost.mutedForeground)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("passkey-hint")
                 }
                 #endif
             }
-            Button(action: signIn) {
-                HStack(spacing: 8) {
-                    if working { ProgressView().controlSize(.small) }
-                    Text(working ? "Signing in" : "Sign in")
-                }
-            }
-            .buttonStyle(.ghost(.primary, radius: Self.fieldRadius, fills: true))
-            .keyboardShortcut(.defaultAction)
-            .disabled(working || passkeyWorking || (Self.needsPassword && password.isEmpty))
         }
         .textFieldStyle(.plain)
         .padding(24)
@@ -143,11 +162,8 @@ public struct SignInScreen: View {
     private static let fieldSize: CGFloat = 14
     private static let wordmarkSize: CGFloat = 22
     private static let wordmarkWeight = Font.Weight.regular
-    private static let needsPassword = false
     private static let ringRadius = GhostRadius.sm
-    private static let ground = Color(light: .init(0.97), dark: .init(0.269))
-    private static let cardFill = Color(light: .init(1), dark: .init(0.205))
-    private static let line = Color(light: .init(0.922), dark: .init(1, alpha: 0.10))
+    private static let labelGap: CGFloat = 8
     private static let inputLine = Color(light: .init(0.922), dark: .init(1, alpha: 0.15))
     #else
     private static let cardRadius: CGFloat = 14
@@ -156,17 +172,17 @@ public struct SignInScreen: View {
     private static let fieldSize: CGFloat = 16
     private static let wordmarkSize: CGFloat = 26
     private static let wordmarkWeight = Font.Weight.medium
-    private static let needsPassword = true
     private static let ringRadius: CGFloat = 9.5
-    private static let ground = Color.ghost.muted
-    private static let cardFill = Color.ghost.card
-    private static let line = Color.ghost.border
+    private static let labelGap: CGFloat = 12
     private static let inputLine = Color.ghost.input
     #endif
-    private static let top = "top"
+    // The page's own light grey and white, which GhostPalette's muted, card and border are a shade off.
+    private static let ground = Color(light: .init(0.97), dark: .init(0.269))
+    private static let cardFill = Color(light: .init(1), dark: .init(0.205))
+    private static let line = Color(light: .init(0.922), dark: .init(1, alpha: 0.10))
 
     private func field<Input: View>(_ label: String, problem: String?, focused: Bool, @ViewBuilder input: () -> Input) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Self.labelGap) {
             Text(label).font(.geist(14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
             input()
                 .font(.geist(Self.fieldSize))
@@ -196,7 +212,9 @@ public struct SignInScreen: View {
     }
 
     private func signIn() {
-        guard !working, !password.isEmpty else { return }
+        guard !working, !passkeyWorking else { return }
+        // Sign in stays live with nothing typed, and sends the person to the password field.
+        guard !password.isEmpty else { focus = .password; return }
         working = true
         failure = nil
         Task {
@@ -211,6 +229,38 @@ public struct SignInScreen: View {
             working = false
         }
     }
+
+    #if os(iOS)
+    private enum AutoFillEnd: Sendable { case signedIn, renew, failed(any Error) }
+
+    // The server forgets a challenge after five minutes, so the request starts over every four, as public/login.js does.
+    private func listenForAutoFill() async {
+        // The offer can still be the last address's while a new one is typed, so an address this build may not use ends AutoFill without a word.
+        guard offer.options, !passkeyWorking, !working, let support = self.model.passkeySupport, let typed = ServerAddress(self.address), support.allows(typed) else { return }
+        let (model, address) = (self.model, self.address)
+        while !Task.isCancelled {
+            let end = await withTaskGroup(of: AutoFillEnd.self) { group in
+                group.addTask {
+                    do { try await model.signInWithPasskey(address: address, fromAutoFill: true); return .signedIn } catch { return .failed(error) }
+                }
+                group.addTask { try? await Task.sleep(for: .seconds(240)); return .renew }
+                defer { group.cancelAll() }
+                return await group.next() ?? .renew
+            }
+            guard !Task.isCancelled else { return }
+            switch end {
+            case .signedIn: return
+            case .renew: continue
+            // The person backed out of Face ID, or the server had no options this time. AutoFill stays quiet and asks again.
+            case .failed(let error) where error is CancellationError || error is PasskeyAutoFillNotReady:
+                try? await Task.sleep(for: .seconds(error is CancellationError ? 5 : 30))
+            case .failed(let error):
+                failure = error as? GhostShellError ?? .unreachable
+                return
+            }
+        }
+    }
+    #endif
 
     private func signInWithPasskey() {
         guard !working, !passkeyWorking else { return }

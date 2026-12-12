@@ -50,6 +50,11 @@ private final class FixedCeremony: PasskeyCeremony, @unchecked Sendable {
         return PasskeyAssertion(credentialID: Data("id".utf8), clientDataJSON: Data("client".utf8), authenticatorData: Data("auth".utf8), signature: Data("sig".utf8), userHandle: Data("user".utf8))
     }
 
+    func assertFromAutoFill(challenge: Data, rpId: String) async throws -> PasskeyAssertion {
+        asked.append("autofill \(rpId)")
+        return try await assert(challenge: challenge, rpId: rpId)
+    }
+
     func register(challenge: Data, rpId: String, name: String, userID: Data, excluding: [Data]) async throws -> PasskeyRegistration {
         excluded = excluding
         asked.append("register \(rpId) \(name) \(String(decoding: userID, as: UTF8.self))"); challenges.append(challenge)
@@ -164,6 +169,17 @@ final class PasskeyTests: XCTestCase {
         XCTAssertEqual(saved, token)
     }
 
+    func testAPasskeyPickedFromAutoFillSignsInThroughTheSamePath() async throws {
+        Routes.reset(["/passkey-options": options(), "/passkey-login": (200, ["Set-Cookie": "capcom=\(token); Path=/; HttpOnly"], #"{"ok":true}"#)])
+        let ceremony = FixedCeremony()
+        let (client, store) = client()
+        try await client.signIn(passkeyUsing: PasskeySupport(ceremony: ceremony, domain: "ghost.example.com"), fromAutoFill: true)
+        XCTAssertEqual(Routes.requests().map { $0.request.url?.path }, ["/passkey-options", "/passkey-login"])
+        XCTAssertEqual(ceremony.asked, ["autofill ghost.example.com", "assert ghost.example.com"])
+        let saved = await store.token(for: address)
+        XCTAssertEqual(saved, token)
+    }
+
     func testSignInStopsBeforeTheSheetWhenTheServerNamesAnotherHost() async {
         Routes.reset(["/passkey-options": options(rpId: "example.com")])
         let ceremony = FixedCeremony()
@@ -184,8 +200,40 @@ final class PasskeyTests: XCTestCase {
         let other = try XCTUnwrap(ServerAddress("https://other.example.com"))
         let (client, _) = client(other)
         let offered = await client.offersPasskey(using: PasskeySupport(ceremony: ceremony, domain: "ghost.example.com"))
-        XCTAssertFalse(offered)
+        XCTAssertEqual(offered, PasskeyOffer(options: false, why: "This app cannot use passkeys."))
         XCTAssertEqual(Routes.requests().count, 0, "A build that may not use passkeys here does not even ask")
+    }
+
+    func testAPasskeySignInOutsideTheDomainSendsNothing() async throws {
+        Routes.reset([:])
+        let (client, _) = client(try XCTUnwrap(ServerAddress("https://other.example.com")))
+        do {
+            try await client.signIn(passkeyUsing: PasskeySupport(ceremony: FixedCeremony(), domain: "ghost.example.com"), fromAutoFill: true)
+            XCTFail("Expected a refusal")
+        } catch {
+            XCTAssertEqual(Routes.requests().count, 0, "The options request waits for the address check")
+        }
+    }
+
+    func testAutoFillWithNoOptionsIsNotReadyAndShowsNoFailure() async {
+        Routes.reset(["/passkey-options": (200, [:], #"{"options":null,"why":"none"}"#)])
+        let (client, _) = client()
+        do {
+            try await client.signIn(passkeyUsing: PasskeySupport(ceremony: FixedCeremony(), domain: "ghost.example.com"), fromAutoFill: true)
+            XCTFail("Expected not ready")
+        } catch { XCTAssertTrue(error is PasskeyAutoFillNotReady) }
+    }
+
+    func testTheOfferFlagIsPerServer() throws {
+        let suite = "PasskeyOfferFlagTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let other = try XCTUnwrap(ServerAddress("https://other.example.com"))
+        let flag = PasskeyOfferFlag(defaults: defaults)
+        XCTAssertFalse(flag.isMade(at: address))
+        flag.markMade(at: address)
+        XCTAssertTrue(flag.isMade(at: address))
+        XCTAssertFalse(flag.isMade(at: other), "Another server has its own offer")
     }
 
     func testBackingOutOfTheSheetIsACancellationAndSignsNothing() async {
@@ -223,13 +271,22 @@ final class PasskeyTests: XCTestCase {
         let support = PasskeySupport(ceremony: FixedCeremony(), domain: "ghost.example.com")
         Routes.reset(["/passkey-options": options()])
         var offered = await client().0.offersPasskey(using: support)
-        XCTAssertTrue(offered)
+        XCTAssertTrue(offered.options)
         Routes.reset(["/passkey-options": (200, [:], #"{"options":null,"why":"No passkeys are added yet."}"#)])
         offered = await client().0.offersPasskey(using: support)
-        XCTAssertFalse(offered)
+        XCTAssertEqual(offered, PasskeyOffer(options: false, why: "No passkeys are added yet."), "The server's words come back for the hint")
+        Routes.reset(["/passkey-options": (500, [:], #"{"error":"Passkeys are off."}"#)])
+        offered = await client().0.offersPasskey(using: support)
+        XCTAssertEqual(offered, PasskeyOffer(options: false, why: "Passkeys are off."))
         Routes.reset([:])
         offered = await client().0.offersPasskey(using: support)
-        XCTAssertFalse(offered, "A server without the route offers none")
+        XCTAssertFalse(offered.options, "A server without the route offers none")
+    }
+
+    func testFailureWordsFollowThePagesDescribeFailure() {
+        XCTAssertEqual(passkeyFailureWords(CancellationError()), "", "Backing out says nothing")
+        XCTAssertEqual(passkeyFailureWords(GhostShellError.unreachable), "Could not reach GhostShell.")
+        XCTAssertEqual(passkeyFailureWords(GhostShellError.refused(status: 0, message: "This address cannot use passkeys.")), "This address cannot use passkeys.")
     }
 
     // MARK: Add

@@ -16,15 +16,26 @@ struct BannerCardView: View {
     var body: some View {
         let shape = GhostShape(GhostRadius.base)
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if card.warning { Image(systemName: "exclamationmark.triangle").accessibilityHidden(true) }
-                Text(card.title).font(.geist(14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+            if !card.title.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if card.warning { Image(systemName: "exclamationmark.triangle").accessibilityHidden(true) }
+                    Text(card.title).font(.geist(14, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Text(card.text).font(.geist(13)).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
             if !card.steps.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(card.steps.enumerated()), id: \.offset) { n, step in
+                        #if os(iOS)
+                        // The page's list hangs each step from its number.
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text(verbatim: "\(n + 1).").frame(width: 18, alignment: .trailing)
+                            Text(step).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.geist(13))
+                        #else
                         Text(verbatim: "\(n + 1). \(step)").font(.geist(13)).fixedSize(horizontal: false, vertical: true)
+                        #endif
                     }
                 }
                 .padding(.leading, macOr(16, 0))

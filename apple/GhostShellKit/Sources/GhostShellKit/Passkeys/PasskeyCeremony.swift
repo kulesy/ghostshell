@@ -59,8 +59,18 @@ public struct PasskeyRegistration: Sendable, Equatable, Encodable {
 /// The two passkey ceremonies. The real one is the system sheet (GhostShellScreens, iOS only). A person backing out throws `CancellationError`.
 public protocol PasskeyCeremony: Sendable {
     func assert(challenge: Data, rpId: String) async throws -> PasskeyAssertion
+    /// The AutoFill-assisted request: waits until a person picks the passkey from the keyboard's suggestions, and ends when its task is cancelled.
+    func assertFromAutoFill(challenge: Data, rpId: String) async throws -> PasskeyAssertion
     /// `excluding` holds the credential IDs this server already has, so the system refuses a second passkey on the same device.
     func register(challenge: Data, rpId: String, name: String, userID: Data, excluding: [Data]) async throws -> PasskeyRegistration
+}
+
+extension PasskeyCeremony {
+    /// A ceremony with no AutoFill never answers, so it waits until its task is cancelled.
+    public func assertFromAutoFill(challenge: Data, rpId: String) async throws -> PasskeyAssertion {
+        try await Task.sleep(for: .seconds(31_536_000))
+        throw CancellationError()
+    }
 }
 
 /// A ceremony and the host this build may use it for. Only a build with the Associated Domains entitlement for `domain` has one, so a build without it offers no passkey.
@@ -81,13 +91,30 @@ public struct PasskeySupport: Sendable {
     }
 
     /// Refuses a ceremony the server would only fail later with a vague word: the address is not the one this build is entitled for, or the
-    /// server's relying party is another host than the address.
-    public func check(rpId: String, address: ServerAddress) throws {
+    /// server's relying party is another host than the address. The address-only form runs before any request is sent.
+    public func check(address: ServerAddress) throws {
         guard allows(address) else {
             throw GhostShellError.refused(status: 0, message: "This app can use passkeys only at \(domain ?? ""). Sign in at that address.")
         }
+    }
+
+    public func check(rpId: String, address: ServerAddress) throws {
+        try check(address: address)
         guard rpId.lowercased() == address.baseURL.host?.lowercased() else {
             throw GhostShellError.refused(status: 0, message: "The server's passkeys belong to another address than this one.")
         }
     }
+}
+
+/// Whether the one-time passkey offer was made at a server, kept per origin as the page keeps it (public/ui/passkeys.js).
+public struct PasskeyOfferFlag {
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults) { self.defaults = defaults }
+
+    private func key(_ address: ServerAddress) -> String { "passkeyOffered:" + address.origin }
+
+    public func isMade(at address: ServerAddress) -> Bool { defaults.bool(forKey: key(address)) }
+
+    public func markMade(at address: ServerAddress) { defaults.set(true, forKey: key(address)) }
 }
