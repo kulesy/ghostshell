@@ -79,25 +79,26 @@ struct ChatThreadView: View {
                             .disabled(model.loadingEarlier)
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 16)
+                            .threadRow()
                     }
                     let rows = model.rows
                     ForEach(Array(rows.enumerated()), id: \.element.id) { n, row in
                         ChatRowView(row: row, opened: model.opened, running: isRunning(row, last: n == rows.count - 1), fileLinks: model.chat.fileLinks,
                                     connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : 20))
                             .equatable()
+                            .threadRow()
                     }
-                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20) }
-                    LiveArea().padding(.top, 20)
+                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRow() }
+                    LiveArea().padding(.top, 20).threadRow()
                 }
                 .scrollTargetLayout()
-                .frame(width: min(max(geo.size.width - 2 * ChatStyle.threadInset, 0), ChatStyle.column), alignment: .leading)
-                .padding(ChatStyle.threadInset)
+                .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
+                .padding(.vertical, ChatStyle.threadInset)
                 .frame(width: geo.size.width)
                 .chatText()
             }
             .scrollPosition($position)
-            // A leading anchor, because `.bottom` centres x, so content a moment wider than the screen opened 16pt left (issue 280).
-            .defaultScrollAnchor(.bottomLeading, for: .initialOffset)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
             .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
@@ -130,7 +131,7 @@ struct ChatThreadView: View {
         restoring = Task {
             // The list of rows in view follows the jump a moment later, so the first tries are not judged by it.
             for attempt in 0..<10 {
-                position.scrollTo(id: anchor, anchor: .topLeading)
+                position.scrollTo(id: anchor, anchor: .top)
                 try? await Task.sleep(for: .milliseconds(120))
                 let rows = model.rows
                 guard !Task.isCancelled, let want = rows.firstIndex(where: { $0.id == anchor }),
@@ -161,5 +162,12 @@ struct ChatThreadView: View {
             default: false
             }
         }
+    }
+}
+
+private extension View {
+    /// Each row spans the thread and carries the inset itself. With the inset outside the rows, a scroll to the end could line a row's edge up with the screen's and leave the chat 16pt left (issue 280).
+    func threadRow() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, ChatStyle.threadInset)
     }
 }
