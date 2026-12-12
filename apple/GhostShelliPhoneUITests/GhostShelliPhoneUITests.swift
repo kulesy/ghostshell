@@ -48,12 +48,22 @@ final class GhostShelliPhoneUITests: XCTestCase {
         if next.waitForExistence(timeout: 2) { next.tap() }
     }
 
+    /// The phone's sign-in opens with no field focused, as Safari does, and a tap while the screen settles can miss, so it taps until the field has the keyboard.
+    private func focusField(_ field: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let focused = NSPredicate { object, _ in (object as? XCUIElement)?.value(forKey: "hasKeyboardFocus") as? Bool == true }
+        for _ in 0..<3 {
+            field.tap()
+            dismissKeyboardIntro(app)
+            if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 5) == .completed { return }
+        }
+        XCTFail("The field never took the keyboard\n\(app.debugDescription)", file: file, line: line)
+    }
+
     /// `expecting` is a label the stub's list shows once signed in.
     private func signIn(_ app: XCUIApplication, stub: String? = nil, expecting: String? = "Fix the flaky upload test") {
         let password = app.secureTextFields.firstMatch
         XCTAssertTrue(password.waitForExistence(timeout: 15), app.debugDescription)
-        password.tap()
-        dismissKeyboardIntro(app)
+        focusField(password, in: app)
         password.typeText(stub?.hasPrefix("organise") == true ? env["GS_PASSWORD_ORGANISE"] ?? "" : "any-password")
         app.buttons["Sign in"].tap()
         if let expecting { awaitList(app, expecting: expecting) }
@@ -168,8 +178,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertEqual(field.placeholderValue, "https://mac.tailnet.ts.net", "A new install shows a generic placeholder and no host.")
         shot("01-sign-in")
-        field.tap()
-        dismissKeyboardIntro(app)
+        focusField(field, in: app)
         field.typeText(address)
         signIn(app)
         shot("02-sidebar")
@@ -210,8 +219,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let app = launch()
         let password = app.secureTextFields.firstMatch
         XCTAssertTrue(password.waitForExistence(timeout: 15), app.debugDescription)
-        password.tap()
-        dismissKeyboardIntro(app)
+        focusField(password, in: app)
         password.typeText("wrong-password")
         assertTouchable(app.buttons["Sign in"], "Sign in")
         app.buttons["Sign in"].tap()
