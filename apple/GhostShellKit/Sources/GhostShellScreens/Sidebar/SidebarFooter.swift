@@ -10,7 +10,10 @@ struct SidebarFooter: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.hasLoaded, model.connection == .unreachable { UnreachableLine() }
-            if state.editing { SidebarSelectBar() }
+            if let making = organise.making {
+                Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
+                OrganiseParentForm(making: making).id(making.ids)
+            } else if state.editing { SidebarSelectBar() }
             // A phone's footer rides up on the keyboard, so it steps aside while a row is being named or it covers that row.
             if !GhostMetrics.current.touch || organise.naming?.inline != true {
                 Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
@@ -26,6 +29,8 @@ struct SidebarFooter: View {
             }
         }
         .background(Color.ghost.sidebar)
+        // The form belongs to the sessions chosen when it opened, so a different choice closes it.
+        .onChange(of: state.selection) { if let making = organise.making, Set(making.ids) != state.selection { organise.cancelParent() } }
     }
 
     private func footLink(_ title: String, page: String, action: @escaping () -> Void) -> some View {
@@ -89,6 +94,11 @@ struct SidebarSelectBar: View {
                 // A menu opening upward from the bar is reversed by default, which would put Nest under above Move to.
                 .menuOrder(.fixed)
                 .disabled(ids.isEmpty)
+            } else if organise.makesParent(ids) {
+                Button { organise.startParent(ids) } label: {
+                    HStack(spacing: 6) { PageIcon(.indentIncrease); Text("New parent") }
+                }
+                .buttonStyle(.ghost(.outline, size: .compact))
             }
             Button { organise.archiveMany(ids) } label: {
                 HStack(spacing: 6) { PageIcon(.archive); Text("Archive") }

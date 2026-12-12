@@ -246,4 +246,25 @@ final class OrganiseRulesTests: XCTestCase {
         let folded = [OpenSection(id: "pinned", rows: ["p"]), OpenSection(id: "g1", rows: []), OpenSection(id: "ungrouped", rows: ["u"])]
         XCTAssertEqual(OrganiseRules.nextOpen(index, sections: folded, gone: ["b"]), "u", "a row in a collapsed section goes by its section")
     }
+
+    func testNotesCopyThePagesWords() {
+        XCTAssertEqual(OrganiseRules.manyUndoNote(2), "Put 2 sessions back.")
+        XCTAssertEqual(OrganiseRules.parentNote("Fix", count: 1), "Made \u{201C}Fix\u{201D} the parent of 1 session.")
+        XCTAssertEqual(OrganiseRules.parentUndoNote("Fix", removed: true, stopped: false), "Took back \u{201C}Fix\u{201D}.")
+        XCTAssertEqual(OrganiseRules.parentUndoNote("Fix", removed: false, stopped: true), "Took back \u{201C}Fix\u{201D}, stopped it and archived it, since it was working.")
+        XCTAssertEqual(OrganiseRules.unarchiveNote(restored: 1, total: 2, reason: "Gone"), "Unarchived 1 of 2 sessions. Not unarchived: Gone.")
+    }
+
+    func testAParentTitleKeepsWhatTheTitlesShareOrCountsTheRest() {
+        XCTAssertEqual(OrganiseRules.parentTitle(["Fix the login bug", "Fix the login page"]), "Fix the login")
+        XCTAssertEqual(OrganiseRules.parentTitle(["Alpha", "Beta", "Gamma"]), "Alpha and 2 more")
+        XCTAssertEqual(OrganiseRules.parentTitle(["Only one"]), "Only one")
+    }
+
+    func testParentPlacesListEachPlaceOnceByTheFamilysOwn() {
+        let index = index
+        let places = OrganiseRules.parentPlaces(index, ["a1", "a", "p", "u"])
+        XCTAssertEqual(places.map(\.label), ["Release", "Pinned", "Started here"])
+        XCTAssertEqual(places[1].place, ParentPlace(group: nil, pinned: true))
+    }
 }

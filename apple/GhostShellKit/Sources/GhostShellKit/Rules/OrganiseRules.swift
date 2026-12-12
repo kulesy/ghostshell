@@ -36,6 +36,14 @@ public struct OpenSection: Hashable, Sendable {
     public init(id: String, rows: [String]) { (self.id, self.rows) = (id, rows) }
 }
 
+/// One place a new parent can go when the picked sessions sit in different places, as the page's select lists them.
+public struct ParentPlaceOption: Hashable, Sendable, Identifiable {
+    public var key: String
+    public var label: String
+    public var place: ParentPlace
+    public var id: String { key }
+}
+
 public enum OrganiseRules {
     public static let titleMax = 120
     public static let nameMax = 80
@@ -277,6 +285,78 @@ public enum OrganiseRules {
     public static func pinnedNote(_ n: Int) -> String { "Pinned \(sessions(n))." }
     public static func nestedNote(_ n: Int, under title: String) -> String { "Nested \(sessions(n)) under \u{201C}\(title)\u{201D}." }
     public static func unnestedNote(_ n: Int) -> String { "Moved \(sessions(n)) out of \(n == 1 ? "its parent" : "their parents")." }
+
+    public static func movedOneNote(_ title: String, to place: String) -> String { "Moved \u{201C}\(title)\u{201D} to \(place)." }
+    public static func pinnedOneNote(_ title: String) -> String { "Pinned \u{201C}\(title)\u{201D}." }
+    public static func nestedOneNote(_ title: String, under parent: String) -> String { "Nested \u{201C}\(title)\u{201D} under \u{201C}\(parent)\u{201D}." }
+    public static func unnestedOneNote(_ title: String, from parent: String) -> String { "Moved \u{201C}\(title)\u{201D} out of \u{201C}\(parent)\u{201D}." }
+    public static func manyUndoNote(_ n: Int) -> String { "Put \(sessions(n)) back." }
+    public static func orderedNote(_ name: String, up: Bool) -> String { "Moved \u{201C}\(name)\u{201D} \(up ? "up" : "down")." }
+    public static func orderedBesideNote(_ name: String, beside: String, side: OrderSide) -> String { "Moved \u{201C}\(name)\u{201D} \(side == .before ? "above" : "below") \u{201C}\(beside)\u{201D}." }
+    public static func movedGroupNote(_ name: String, to project: String) -> String { "Moved \u{201C}\(name)\u{201D} to \(project)." }
+    public static func parentNote(_ title: String, count: Int) -> String { "Made \u{201C}\(title)\u{201D} the parent of \(sessions(count))." }
+
+    /// What the note says once a new parent is taken back: gone when it had no messages, archived when it had, and stopped too when it was working.
+    public static func parentUndoNote(_ title: String, removed: Bool, stopped: Bool) -> String {
+        let name = "\u{201C}\(title)\u{201D}"
+        if removed { return "Took back \(name)." }
+        return stopped ? "Took back \(name), stopped it and archived it, since it was working." : "Took back \(name) and archived it, since it has messages."
+    }
+
+    public static func unarchiveNote(restored: Int, total: Int, subs: Int = 0, reason: String = "") -> String {
+        if restored == total { return "Unarchived \(sessions(total))\(withSubs(subs))." }
+        if restored == 0 { return "Not unarchived: \(sentence(reason))" }
+        return "Unarchived \(restored) of \(sessions(total))\(withSubs(subs)). Not unarchived: \(sentence(reason))"
+    }
+
+    // MARK: New parent
+
+    private static let trailing = try! NSRegularExpression(pattern: "[\\s\\-:\\u2010-\\u2015\\u2212]+$")
+
+    /// Cuts a title to `room` characters at a word boundary, or in the middle of a word when its first word is longer than that.
+    private static func cutAt(_ title: String, _ room: Int) -> String {
+        let letters = Array(title)
+        if letters.count <= room { return title }
+        var kept = ""
+        for word in title.split(separator: " ", omittingEmptySubsequences: false) {
+            let next = kept.isEmpty ? String(word) : "\(kept) \(word)"
+            if next.count > room { break }
+            kept = next
+        }
+        return kept.isEmpty ? String(letters.prefix(room)) : kept
+    }
+
+    /// The title a new parent starts with: the words the titles begin with in common when that is two words or eight characters, else the first title and how many more there are.
+    public static func parentTitle(_ titles: [String], max: Int = titleMax) -> String {
+        let words = titles.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
+        let first = (words.first ?? []).joined(separator: " ")
+        if words.count < 2 { return cutAt(first, max) }
+        var lead: [String] = []
+        for (at, word) in words[0].enumerated() {
+            if !words.allSatisfy({ $0.indices.contains(at) && $0[at].lowercased() == word.lowercased() }) { break }
+            lead.append(word)
+        }
+        var common = lead.joined(separator: " ")
+        common = trailing.stringByReplacingMatches(in: common, range: NSRange(common.startIndex..., in: common), withTemplate: "")
+        if common.split(separator: " ").count >= 2 || common.count >= 8 { return cutAt(common, max) }
+        let more = " and \(words.count - 1) more"
+        return "\(cutAt(first, max - more.count))\(more)"
+    }
+
+    private static func placeKey(_ r: SessionRow) -> String { r.pinned ? "pinned" : r.group ?? "loose" }
+
+    /// The places the picked sessions are in, once each in the order given, for the choice a new parent asks for when they differ.
+    public static func parentPlaces(_ index: SessionIndex, _ ids: [String]) -> [ParentPlaceOption] {
+        var found: [ParentPlaceOption] = []
+        for id in ids {
+            guard let r = root(index, id) else { continue }
+            let key = placeKey(r)
+            if found.contains(where: { $0.key == key }) { continue }
+            let label = r.pinned ? "Pinned" : r.group.map { g in index.groups.first { $0.id == g }?.name ?? g } ?? looseNames["started"]!
+            found.append(ParentPlaceOption(key: key, label: label, place: ParentPlace(group: r.pinned ? nil : r.group, pinned: r.pinned)))
+        }
+        return found
+    }
 
     /// What the question says before archiving one session whose family has sessions running or waiting on the owner. `itself` is whether the session is one of them.
     public static func familyDetail(subs: Int, itself: Bool) -> String {

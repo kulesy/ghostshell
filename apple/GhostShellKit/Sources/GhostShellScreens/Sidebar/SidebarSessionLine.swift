@@ -11,19 +11,21 @@ struct SessionLine: View {
     var fold: RowFold?
     var nested = false
     var last = false
+    /// A parent's row has a button that starts a session under it, as the page's has.
+    var startsUnder = false
 
     var body: some View {
         let shown = title ?? row.title
         if let naming = organise.naming, naming.target == .session(row.id) {
             SidebarNameField(naming: naming).id(naming.id).padding(.leading, nested ? 19 : 0).sidebarListRow()
         } else {
-            SidebarSessionRow(row: row, title: shown, dot: dot ?? row.dot, fold: fold, nested: nested, last: last)
+            SidebarSessionRow(row: row, title: shown, dot: dot ?? row.dot, fold: fold, nested: nested, last: last, startsUnder: startsUnder)
                 .tag(row.id)
                 .help(SidebarOutline.tooltip(row, title: shown))
                 .contextMenu { SessionRowMenuSlot(row: row) }
                 .modifier(SessionRowSlot(row: row))
                 .modifier(ArchiveSwipe(row: row))
-                .sidebarListRow(picked: state.isPicked(row.id))
+                .sidebarListRow(picked: state.isPicked(row.id) || state.menuRow == row.id)
         }
     }
 }
@@ -65,7 +67,8 @@ struct FamilyRows: View {
                 let open = state.isUnfolded(row.id)
                 let note = SidebarOutline.familyNote(row)
                 SessionLine(row: row, dot: open ? nil : note.dot,
-                            fold: RowFold(open: open, label: open ? SidebarOutline.nested(row.children.count) : note.label) { state.setUnfolded(row.id, !open) })
+                            fold: RowFold(open: open, label: open ? SidebarOutline.nested(row.children.count) : note.label) { state.setUnfolded(row.id, !open) },
+                            startsUnder: true)
                 if open { ForEach(row.children) { SessionLine(row: $0, nested: true, last: $0.id == row.children.last?.id) } }
             }
         }

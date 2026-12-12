@@ -228,15 +228,17 @@ async function startStubs() {
   // The plus menu and the select bar are shot on scratch servers of their own, so what the other tests rename, move and archive never reaches those shots. They share the first one's password.
   const menus = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   const select = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
+  // Starting a pinned session adds one for good, so that test has a scratch server of its own, with a CLI that starts sessions.
+  const pinned = await startScratch({ fake: true, password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   return {
-    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address },
+    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address, organisepin: pinned.address },
     password: fs.readFileSync(scratch.passwordFile, 'utf8').trim(),
     stop: async () => {
       files.stop();
       chip.stop();
       groups.stop();
       for (const { server } of [routines, routinesEmpty]) { server.closeAllConnections(); server.close(); }
-      await Promise.all([scratch.stop(), menus.stop(), select.stop()]);
+      await Promise.all([scratch.stop(), menus.stop(), select.stop(), pinned.stop()]);
     },
   };
 }

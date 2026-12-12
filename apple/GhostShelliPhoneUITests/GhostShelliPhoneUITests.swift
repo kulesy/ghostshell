@@ -99,7 +99,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let height = app.windows.firstMatch.frame.height
         let bar = app.navigationBars.firstMatch
         let header = app.buttons["New"].firstMatch
-        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists ? header.frame.maxY : 0) + 8
+        // The list's problem line sits over the first rows under the header, so it counts as a bar too.
+        let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Desktop groups unavailable'")).firstMatch
+        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists ? header.frame.maxY : 0, problem.exists ? problem.frame.maxY : 0) + 8
         // A chat's thread ends where the composer starts, and the list's footer takes about the last 110pt.
         let thread = app.scrollViews["Messages"].firstMatch
         let bottom = min(height * 0.8, thread.exists ? thread.frame.maxY - 8 : height)
@@ -1240,20 +1242,11 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Sub sessions"].firstMatch.waitForExistence(timeout: 15), "The group chat opens\n\(app.debugDescription)")
     }
 
-    func testAGroupHeadingOpensItsChatFromTheIconAndTheLongPress() throws {
+    func testAGroupHeadingOpensItsChatFromTheIcon() throws {
         let app = launch(stub: "groups")
         signIn(app, expecting: "A session outside the group")
         assertTouchable(headingIcon(app), "The heading's chat icon")
-        // Sign-in scrolls a small phone down to its last row, which takes the heading under the bar.
-        let heading = reveal(app, rowStarting(app, "Release"))
-        heading.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).press(forDuration: 1.0)
-        let item = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Open group chat")).firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "A long press on the heading offers Open group chat\n\(app.debugDescription)")
-        shot("groups-1b-heading-menu")
-        // A menu row is the system's own size, which iOS 27 makes 42pt.
-        if #unavailable(iOS 27) { assertTouchable(item, "Open group chat") }
-        item.tap()
-        XCTAssertTrue(app.buttons["Sub sessions"].firstMatch.waitForExistence(timeout: 15), "The menu opens the group chat\n\(app.debugDescription)")
+        openGroupChat(app)
     }
 
     func testAGroupChatShowsItsChipsAndSubSessions() throws {
@@ -1555,9 +1548,21 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("routine-projects-1-home")
 
         app.buttons["Projects"].tap()
-        let website = app.buttons["Website (2)"]
-        XCTAssertTrue(website.waitForExistence(timeout: 5), "The Website project counts its group session and its routine once\n\(app.debugDescription)")
+        let website = app.buttons["Website"]
+        XCTAssertTrue(website.waitForExistence(timeout: 5), "The projects sheet lists Website\n\(app.debugDescription)")
+        XCTAssertEqual(website.value as? String, "2 sessions", "The Website project counts its group session and its routine once\n\(app.debugDescription)")
+        assertTouchable(website, "Website")
+        assertTouchable(app.buttons["Actions for Website"], "Actions for Website")
+        shot("organise-projects-sheet")
+        app.buttons["Actions for Website"].tap()
+        for item in ["New group here", "Rename", "Delete project"] {
+            XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The project menu has \(item)\n\(app.debugDescription)")
+        }
+        shot("organise-project-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(website.waitForExistence(timeout: 5), "A tap off the menu leaves the sheet open")
         website.tap()
+        XCTAssertTrue(website.waitForNonExistence(timeout: 5), "A pick closes the sheet\n\(app.debugDescription)")
         XCTAssertTrue(app.staticTexts["Site deploy"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.staticTexts["Nightly check"].exists, "Home's routine is not in the project")
         // The footer also has a Routines link, so the heading is the highest element with that name.
@@ -1714,7 +1719,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         assertTouchable(app.buttons["New"], "New")
 
         // Rename.
-        menu(app, "Plan the release notes", "Rename\u{2026}")
+        menu(app, "Plan the release notes", "Rename")
         name(app, as: "Release plan", prompt: "Title", shot: "organise-inline-rename")
         XCTAssertTrue(rowStarting(app, "Release plan").waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(rowStarting(app, "Plan the release notes").exists)
@@ -1761,7 +1766,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // Rename, from the long-press menu.
         heading(app, "Heading one").press(forDuration: 1.0)
-        let rename = app.buttons["Rename\u{2026}"].firstMatch
+        let rename = app.buttons["Rename"].firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 5), "A heading's long press opens its menu\n\(app.debugDescription)")
         shot("organise-groups-2-heading-menu")
         rename.tap()
@@ -1781,7 +1786,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // Delete, with the question.
         uno.press(forDuration: 1.0)
-        let remove = app.buttons["Delete group\u{2026}"].firstMatch
+        let remove = app.buttons["Delete group"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5), app.debugDescription)
         remove.tap()
         let confirm = app.buttons["Delete group"].firstMatch
@@ -1792,13 +1797,114 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(heading(app, "Heading two").exists)
     }
 
+    func testAGroupHeadingHasItsNameNewSessionMoreAndChevron() throws {
+        let app = organiseApp()
+        newGroup(app)
+        name(app, as: "Heading three")
+        XCTAssertTrue(heading(app, "Heading three").waitForExistence(timeout: 10), app.debugDescription)
+        let start = app.buttons["New session in Heading three"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 10), "A group heading has New session in the group\n\(app.debugDescription)")
+        for button in ["Open the Heading three chat", "New session in Heading three", "Actions for Heading three", "Fold Heading three"] {
+            assertTouchable(app.buttons.matching(NSPredicate(format: "label ==[c] %@", button)).firstMatch, button)
+        }
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Open the Heading three chat")).count, 1, "The heading has one chat button")
+        shot("organise-groups-heading-buttons")
+        app.buttons["Actions for Heading three"].firstMatch.tap()
+        for item in ["Rename", "New session", "Delete group"] {
+            XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The group's more menu has \(item)\n\(app.debugDescription)")
+        }
+        shot("organise-groups-heading-more-menu")
+        app.buttons["New session"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start outside Heading three"].firstMatch.waitForExistence(timeout: 10), "The menu opens the new session screen in the group\n\(app.debugDescription)")
+        back(app)
+        start.tap()
+        XCTAssertTrue(app.buttons["Start outside Heading three"].firstMatch.waitForExistence(timeout: 10), "New session in a group names the group\n\(app.debugDescription)")
+        back(app)
+
+        // The group goes again, so the later tests see the list they were written for.
+        let more = app.buttons["Actions for Heading three"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10), app.debugDescription)
+        more.tap()
+        app.buttons["Delete group"].firstMatch.tap()
+        let confirm = app.buttons["Delete group"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), app.debugDescription)
+        confirm.tap()
+        XCTAssertTrue(heading(app, "Heading three").waitForNonExistence(timeout: 10), "The group is deleted")
+    }
+
+    func testAnArchiveSaysSoWithAnUndoThatPutsTheSessionBack() throws {
+        let app = organiseApp()
+        menu(app, "Investigate slow startup", "Archive")
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "An archive offers Undo\n\(app.debugDescription)")
+        XCTAssertEqual(app.alerts.count, 0, "The note is a toast, not an alert")
+        shot("organise-toast-undo")
+        undo.tap()
+        XCTAssertTrue(rowStarting(app, "Investigate slow startup").waitForExistence(timeout: 10), "Undo puts the session back\n\(app.debugDescription)")
+    }
+
+    func testThePinnedHeadingOpensItsChatAndStartsAPinnedSession() throws {
+        let app = organiseApp("organisepin")
+        menu(app, "Add dark mode to the chart", "Pin")
+        XCTAssertTrue(heading(app, "Pinned").waitForExistence(timeout: 10), app.debugDescription)
+        for button in ["Open the Pinned chat", "New session in Pinned", "Fold Pinned"] {
+            let found = app.buttons.matching(NSPredicate(format: "label ==[c] %@", button)).firstMatch
+            XCTAssertTrue(found.waitForExistence(timeout: 5), "The Pinned heading has \(button)\n\(app.debugDescription)")
+            assertTouchable(found, button)
+        }
+        XCTAssertFalse(app.buttons["Actions for Pinned"].exists, "Pinned has no menu, as on the page")
+        let chat = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Open the Pinned chat")).firstMatch
+        XCTAssertEqual(chat.value as? String, "1 session", "Pinned holds the one session pinned above\n\(app.debugDescription)")
+        app.buttons["New session in Pinned"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Start without pinning"].firstMatch.waitForExistence(timeout: 10), "New session in Pinned starts a pinned session\n\(app.debugDescription)")
+        focusByEdge(message(app), "Message")
+        message(app).typeText("Start from the pin")
+        let start = app.buttons["Start session"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5), app.debugDescription)
+        start.tap()
+        XCTAssertTrue(app.buttons["Start without pinning"].firstMatch.waitForNonExistence(timeout: 20), "The chat opens once the session starts\n\(app.debugDescription)")
+        let refused = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Not started'")).firstMatch
+        XCTAssertFalse(refused.exists, "The server takes the start, as Pinned is not a group it knows\n\(app.debugDescription)")
+        // The list is back once the chat is left, and the new session counts under Pinned, so a failed pin would leave it at 1.
+        for _ in 0..<3 where !chat.waitForExistence(timeout: 3) { back(app) }
+        XCTAssertTrue(chat.exists, "Back returns to the list\n\(app.debugDescription)")
+        for _ in 0..<20 where chat.value as? String != "2 sessions" { usleep(500_000) }
+        XCTAssertEqual(chat.value as? String, "2 sessions", "The new session landed under Pinned\n\(app.debugDescription)")
+        XCTAssertTrue(rowStarting(app, "Start from the pin").waitForExistence(timeout: 5), "The new session has a row\n\(app.debugDescription)")
+    }
+
+    func testANewParentFromASelectionAndANewSessionUnderAFamily() throws {
+        let app = organiseApp()
+        menu(app, "Write the migration guide", "Select")
+        reveal(app, rowStarting(app, "Check the nightly build")).tap()
+        XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5), app.debugDescription)
+        app.buttons["Move"].tap()
+        let item = app.buttons["New parent session"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "A selection of several offers New parent session\n\(app.debugDescription)")
+        item.tap()
+        let field = app.textFields.matching(NSPredicate(format: "label CONTAINS[c] 'parent'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "The parent form has a title field\n\(app.debugDescription)")
+        shot("organise-parent-form")
+        // The form starts with a suggested title, which is cleared first.
+        let suggested = (field.value as? String) ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: suggested.count) + "Release work\n")
+        XCTAssertTrue(rowStarting(app, "Release work").waitForExistence(timeout: 10), "The new parent has a row\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 10), "The new parent offers Undo\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["New session under Release work"].firstMatch.waitForExistence(timeout: 10), "A family row can start a session under it\n\(app.debugDescription)")
+        shot("organise-family-new-session")
+
+        // Undo takes the parent away, so the later tests see the sessions as they were seeded.
+        app.buttons["Undo"].firstMatch.tap()
+        XCTAssertTrue(rowStarting(app, "Release work").waitForNonExistence(timeout: 10), "Undo removes the new parent\n\(app.debugDescription)")
+    }
+
     func testTheRowMoreMenuRenamesInline() throws {
         let app = organiseApp()
         // Edit mode archives the nightly build row earlier in the same run, and a pinned row stays on screen.
         let more = reveal(app, app.buttons["Actions for Add dark mode to the chart"])
         assertTouchable(more, "Actions for Add dark mode to the chart")
         more.tap()
-        let rename = app.buttons["Rename\u{2026}"].firstMatch
+        let rename = app.buttons["Rename"].firstMatch
         XCTAssertTrue(rename.waitForExistence(timeout: 5), "The row's menu has the long press's items\n\(app.debugDescription)")
         shot("organise-row-more-menu")
         rename.tap()
@@ -1885,6 +1991,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         archive.tap()
         XCTAssertTrue(rowStarting(app, "Check the nightly build").waitForNonExistence(timeout: 10), "Archive takes the row off the list\n\(app.debugDescription)")
         shot("organise-swipe-archive-done")
+        // On the SE the Archived toast covers the next row, and a drag across it dismisses the toast instead, so a tap takes it away first.
+        let toast = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Archived'")).firstMatch
+        if toast.waitForExistence(timeout: 5) { toast.tap() }
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 5), "A tap takes the toast away\n\(app.debugDescription)")
         // A swipe the other way, all the way across, archives without the tap.
         // XCUIElement.swipeRight is a flick that only opens the row on its Archive button, so the drag runs the row's whole width, high on the row where the footer does not cover it.
         let next = reveal(app, rowStarting(app, "Write the migration guide"))
