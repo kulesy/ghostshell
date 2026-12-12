@@ -1182,8 +1182,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         // A long chat opens scrolled to its end, which once left it 16pt left. 16 and 17 are the thread inset and the card's padding.
         let title = app.staticTexts["Tidy the release scripts"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10))
-        XCTAssertEqual(title.frame.minX, 16 + 17, accuracy: 1, "The card keeps the thread's margin: \(title.frame)")
         shot("groups-2-group-chat")
+        XCTAssertEqual(title.frame.minX, 16 + 17, accuracy: 1, "The card keeps the thread's margin: \(title.frame)\n\(app.debugDescription)")
 
         // The first Start is refused by the stub, which says so under the chip.
         XCTAssertTrue(app.buttons["Start session"].firstMatch.waitForExistence(timeout: 5), "A suggested task has Start session\n\(app.debugDescription)")

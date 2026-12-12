@@ -96,7 +96,8 @@ struct ChatThreadView: View {
                 .chatText()
             }
             .scrollPosition($position)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            // A leading anchor, because `.bottom` centres x, so content a moment wider than the screen opened 16pt left (issue 280).
+            .defaultScrollAnchor(.bottomLeading, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
             .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
@@ -129,7 +130,7 @@ struct ChatThreadView: View {
         restoring = Task {
             // The list of rows in view follows the jump a moment later, so the first tries are not judged by it.
             for attempt in 0..<10 {
-                position.scrollTo(id: anchor, anchor: .top)
+                position.scrollTo(id: anchor, anchor: .topLeading)
                 try? await Task.sleep(for: .milliseconds(120))
                 let rows = model.rows
                 guard !Task.isCancelled, let want = rows.firstIndex(where: { $0.id == anchor }),
