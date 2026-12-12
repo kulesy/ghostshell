@@ -1323,6 +1323,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
                 let keyboard = app.keyboards.firstMatch
                 var seen = app.frame
                 if keyboard.exists { seen.size.height = keyboard.frame.minY - seen.minY }
+                // In a chat the composer covers the screen below the thread, and a drag that starts on it scrolls nothing.
+                let thread = app.scrollViews["Messages"].firstMatch
+                if thread.exists, thread.isHittable { seen.size.height = min(seen.height, thread.frame.maxY - seen.minY) }
                 // Whole frame in view: a tall text box showing only its top edge counts as hittable, and a tap at its centre misses.
                 if element.exists, element.isHittable, seen.contains(element.frame) || element.frame.height > seen.height {
                     // A tap while the list still coasts from a swipe only stops the scroll, so wait for the frame to hold still.
