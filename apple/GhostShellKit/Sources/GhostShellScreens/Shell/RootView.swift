@@ -45,9 +45,6 @@ public struct RootView: View {
                 .overlay { if model.navigator.overlay != nil { Color.black.opacity(model.navigator.overlayDim).ignoresSafeArea() } }
                 .toolbar(removing: .sidebarToggle)
                 #endif
-                #if os(iOS)
-                .safeAreaInset(edge: .top, spacing: 0) { BannerStack() }
-                #endif
                 // NOTE: [18 Nov 2026] EK - on macOS 27.0 a toolbar modifier after this one drops the width, and the column falls to about 145pt.
                 .navigationSplitViewColumnWidth(sidebarWidth)
         } detail: {

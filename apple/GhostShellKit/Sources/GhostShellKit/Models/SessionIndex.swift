@@ -226,8 +226,9 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
     public var sendReach: Bool
     public var projectOrder: Bool
     public var newParent: Bool
+    public var accounts: Bool
 
-    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent }
+    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent, accounts }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         many = (try? c.decode(Bool.self, forKey: .many)) ?? false
@@ -242,14 +243,15 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
         sendReach = (try? c.decode(Bool.self, forKey: .sendReach)) ?? false
         projectOrder = (try? c.decode(Bool.self, forKey: .projectOrder)) ?? false
         newParent = (try? c.decode(Bool.self, forKey: .newParent)) ?? false
+        accounts = (try? c.decode(Bool.self, forKey: .accounts)) ?? false
     }
     public init(many: Bool = false, groupEdits: Bool = false, groupRename: Bool = false, accountPins: Bool = false,
                 groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, routineProjects: Bool = false, sendReach: Bool = false,
-                projectOrder: Bool = false, newParent: Bool = false) {
+                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false) {
         (self.many, self.groupEdits, self.groupRename, self.accountPins) = (many, groupEdits, groupRename, accountPins)
         (self.groupSessions, self.sectionSessions, self.subStatus, self.pullStatus) = (groupSessions, sectionSessions, subStatus, pullStatus)
         (self.routineProjects, self.sendReach) = (routineProjects, sendReach)
-        (self.projectOrder, self.newParent) = (projectOrder, newParent)
+        (self.projectOrder, self.newParent, self.accounts) = (projectOrder, newParent, accounts)
     }
 }
 
