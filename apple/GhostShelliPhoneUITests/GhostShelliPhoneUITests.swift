@@ -784,6 +784,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("15-approval-edit")
         app.buttons["All input"].firstMatch.tap()
         shot("16-approval-all-input")
+        // Opening All input scrolls the card's body to the fold, so the buttons stay on screen with no swipe.
+        for name in ["Allow", "Always allow", "Deny"] {
+            let button = app.buttons[name].firstMatch
+            assertTouchable(button, name)
+            XCTAssertTrue(button.isHittable, "\(name) stays in view with All input open\n\(app.debugDescription)")
+        }
     }
 
 

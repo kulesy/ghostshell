@@ -5,6 +5,8 @@ import SwiftUI
 struct ApprovalPrompts: View {
     let chat: ChatContext
     @Environment(\.chatHeight) private var chatHeight
+    @Environment(\.threadHeight) private var threadHeight
+    @State private var dockHeight: CGFloat = 0
 
     #if os(macOS)
     // The page's 0.5rem over the cards and, with the composer's own 0.5rem, its 0.75rem under them.
@@ -31,8 +33,11 @@ struct ApprovalPrompts: View {
                     .frame(maxWidth: ChatStyle.column)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16).padding(.top, Self.topPadding).padding(.bottom, Self.bottomPadding)
+                    // The dock and the thread share one room, so a short room caps each card's body and its buttons stay in view. CardFrame takes an error line off it.
+                    .environment(\.approvalBodyCap, max(threadHeight + dockHeight - Self.topPadding - Self.bottomPadding - ChatStyle.cardChrome, 60))
                 }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }
             .background(ChatStyle.dock)
             // Under the composer's 1, so a composer holding chips takes its room first and the stack scrolls in what is left. Over the thread's 0.
             .layoutPriority(0.5)

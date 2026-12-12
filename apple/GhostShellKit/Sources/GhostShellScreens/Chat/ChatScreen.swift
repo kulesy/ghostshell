@@ -52,6 +52,8 @@ extension EnvironmentValues {
     @Entry var chatHeight: CGFloat = 560
     /// The height of the window, which the page's `45dvh` follows. The chat screen measures it as its column plus the safe areas around it.
     @Entry var windowHeight: CGFloat = 800
+    /// The height of the thread above the prompt dock. The thread takes what the dock leaves, so thread plus dock is the room the dock can have, and a stack that measures it never feeds back.
+    @Entry var threadHeight: CGFloat = 400
 }
 
 #if os(iOS)
@@ -79,6 +81,7 @@ private struct ChatLayout: View {
     @State private var height = EnvironmentValues().chatHeight
     @State private var toast: ChatToast?
     @State private var windowHeight = EnvironmentValues().windowHeight
+    @State private var threadHeight = EnvironmentValues().threadHeight
     #if os(macOS)
     @State private var paneWidth: CGFloat = 1000
     /// The page's `PANEL`: the panel is 448 wide by default, at least 288, and leaves the thread 320. A pane narrower than 704 has no room for both.
@@ -100,6 +103,7 @@ private struct ChatLayout: View {
             ChatHeader(title: title, archivable: archivable)
             #endif
             ChatThreadView()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
             #if os(iOS)
             AgentStrip()
             #endif
@@ -107,6 +111,7 @@ private struct ChatLayout: View {
             ChatNotices()
             ChatSlots.composer(chat)
         }
+        .environment(\.threadHeight, threadHeight)
     }
 
     #if os(macOS)

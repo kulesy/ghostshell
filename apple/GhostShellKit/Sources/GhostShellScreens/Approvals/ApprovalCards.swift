@@ -4,12 +4,20 @@ import SwiftUI
 // Every string a card shows came from the server or the model, so it goes through `Text(verbatim:)` and never as Markdown.
 // No button here takes a keyboard shortcut or the default action, so Return in the composer can never approve anything.
 
-/// The frame all three cards share: a waiting lamp, a title, the body and the buttons. The body takes the height it needs and the dock scrolls, as on the page.
+extension EnvironmentValues {
+    /// How tall a card's body may grow before it scrolls, so the card's buttons stay in the prompt stack's view. The default caps nothing.
+    @Entry var approvalBodyCap: CGFloat = 10_000
+}
+
+/// The frame all three cards share: a waiting lamp, a title, the body and the buttons. The body takes the height it needs and scrolls only when the dock is short.
 private struct CardFrame<Content: View, Actions: View>: View {
     let title: String
     let state: ApprovalCardState
+    /// A card with notes, such as a nest's consequences, lays its body out in full and lets the stack scroll, so Allow cannot be pressed with a line cut off above it.
+    var uncapped = false
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
+    @Environment(\.approvalBodyCap) private var bodyCap
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -18,8 +26,17 @@ private struct CardFrame<Content: View, Actions: View>: View {
                 Text(verbatim: title).font(ChatStyle.body).fontWeight(.semibold).foregroundStyle(ChatStyle.warningText)
                     .frame(minHeight: ChatStyle.titleHeight).textSelection(.enabled)
             }
-            VStack(alignment: .leading, spacing: 10) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if uncapped {
+                lines
+            } else {
+                ScrollViewReader { proxy in
+                    HuggingScroll(maxHeight: state.error == nil ? bodyCap : max(bodyCap - 25, 60), fades: true) { lines }
+                        .onChange(of: state.inputOpen) { _, open in
+                            // The well joins the layout in this update, so the scroll waits one turn to land on it.
+                            if open { Task { @MainActor in withAnimation { proxy.scrollTo(AllInput.scrollID, anchor: .top) } } }
+                        }
+                }
+            }
             if let error = state.error {
                 Text(verbatim: error).font(ChatStyle.small).foregroundStyle(ChatStyle.removed).fixedSize(horizontal: false, vertical: true)
             }
@@ -37,6 +54,11 @@ private struct CardFrame<Content: View, Actions: View>: View {
         .overlay(GhostCorner(ChatStyle.radiusCard).strokeBorder(ChatStyle.approvalEdge))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
+    }
+
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: 10) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -81,6 +103,7 @@ private struct DiffBlock: View {
 }
 
 private struct AllInput: View {
+    static let scrollID = "all-input"
     let prompt: PendingApproval
     @Bindable var state: ApprovalCardState
 
@@ -99,6 +122,7 @@ private struct AllInput: View {
             if state.inputOpen { ToolIO(text: Approvals.allInput(of: prompt), maxHeight: ChatStyle.openWellHeight, command: true) }
         }
         .foregroundStyle(ChatStyle.muted)
+        .id(Self.scrollID)
     }
 }
 
@@ -118,7 +142,7 @@ struct PermissionCard: View {
     var body: some View {
         let parts = Approvals.parts(of: prompt, connectors: chat.session.connectors)
         let id = prompt.requestID
-        CardFrame(title: parts.title, state: state) {
+        CardFrame(title: parts.title, state: state, uncapped: !parts.notes.isEmpty) {
             if let path = parts.path, !path.isEmpty {
                 Text(verbatim: path).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled)
             }
@@ -157,14 +181,16 @@ struct QuestionCard: View {
     let model: ApprovalsModel
     @Bindable var state: ApprovalCardState
     @Environment(\.windowHeight) private var windowHeight
+    @Environment(\.approvalBodyCap) private var bodyCap
 
     var body: some View {
         let questions = Approvals.questions(of: prompt)
         let id = prompt.requestID
         let answers = Approvals.answers(for: questions, picks: picks(questions.count))
-        CardFrame(title: "Claude is asking", state: state) {
+        // Its own scroll below takes the cap, so the frame adds none.
+        CardFrame(title: "Claude is asking", state: state, uncapped: true) {
             // The page's `.ask-body`: it scrolls inside min(45% of the window, 28rem) and fades at an edge that has more.
-            HuggingScroll(maxHeight: min(0.45 * windowHeight, 28 * GhostMetrics.current.rem), fades: true) {
+            HuggingScroll(maxHeight: min(0.45 * windowHeight, 28 * GhostMetrics.current.rem, bodyCap), fades: true) {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(questions.enumerated()), id: \.offset) { n, question in
                         QuestionBlock(question: question, pick: pickBinding(n, questions.count), busy: state.busy)
