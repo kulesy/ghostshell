@@ -68,6 +68,14 @@ final class ComposerEndpointTests: XCTestCase {
         XCTAssertTrue(reply.unarchived)
     }
 
+    func testSendCarriesTheFormItSettles() async throws {
+        ComposerStub.reset { _ in (200, ComposerEndpointTests.status) }
+        _ = try await client().sendMessage(OutgoingMessage(text: "Skipped the form \"Plan\".", form: OutgoingForm(id: "fm1", skipped: true)), to: "s")
+        let form = try XCTUnwrap(try json(ComposerStub.last()?.body)["form"] as? [String: Any])
+        XCTAssertEqual(form["id"] as? String, "fm1")
+        XCTAssertEqual(form["skipped"] as? Bool, true)
+    }
+
     func testSendCarriesImagesAndFiles() async throws {
         ComposerStub.reset { _ in (200, ComposerEndpointTests.status) }
         let message = OutgoingMessage(text: "see", images: [OutgoingImage(mediaType: "image/png", data: "AAAA")], files: ["f1", "f2"])

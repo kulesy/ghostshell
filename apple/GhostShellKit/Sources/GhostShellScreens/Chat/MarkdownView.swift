@@ -10,8 +10,10 @@ enum ChatStyle {
     private static let k = GhostMetrics.current.scale
 
     // MARK: Text
-    static let body = Font.geist(14 * k)
-    static let small = Font.geist(12 * k, relativeTo: .caption)
+    static let bodyFace = GhostFace.sans(14 * k)
+    static let smallFace = GhostFace.sans(12 * k, relativeTo: .caption)
+    static let body = bodyFace.font
+    static let small = smallFace.font
     static let caption = Font.geist(11 * k, relativeTo: .caption2)
     static let mono = Font.geistMono(13 * k)
     static let monoSmall = Font.geistMono(12 * k, relativeTo: .caption)
@@ -22,8 +24,10 @@ enum ChatStyle {
     static let chipFont = Font.geist(12 * k, weight: .medium, relativeTo: .caption)
     static let optionDescription = body
     static let fieldFont = Font.geist(16 * k)
-    /// A narrow space either side of inline code stands in for padding, which an attributed string can't give.
-    static let codePad = "\u{202F}"
+    /// A no-break space either side of inline code stands in for padding, which an attributed string can't give. In mono it is 0.6em wide, and the kern
+    /// takes it down to the page's 0.3rem.
+    static let codePad = "\u{00A0}"
+    static let codePadKern = -(0.6 * 13 - 0.3 * 16) * k
     static let summary = body
     static let toolSummary = monoSmall
     static let detailValue = monoSmall
@@ -85,6 +89,9 @@ enum ChatStyle {
     /// The page's bubble has a transparent 1pt border, so its padding starts one point further in.
     static let bubblePadding = EdgeInsets(top: 9 * k, leading: 13 * k, bottom: 9 * k, trailing: 13 * k)
     static let listMarkerWidth: CGFloat = 16 * k
+    /// WebKit draws a disc two thirds of the font's ascent, halved, so about 5pt at 14. Its centre sits about 5pt above the baseline.
+    static let discSize: CGFloat = 5 * k
+    static let discLift: CGFloat = 2.5 * k
     static let headingTop: CGFloat = 8 * k
     static let headingBottom: CGFloat = -4 * k
     static let ruleGap: CGFloat = 8 * k
@@ -167,14 +174,14 @@ extension View {
 
 /// Turns the Markdown tree's inline runs into one styled string. A link carries a URL that `ChatLink` reads when it is tapped.
 enum MarkdownText {
-    static func attributed(_ inlines: [MDInline], font: Font = ChatStyle.body) -> AttributedString {
+    static func attributed(_ inlines: [MDInline], face: GhostFace = ChatStyle.bodyFace) -> AttributedString {
         var out = AttributedString()
-        append(inlines, to: &out, style: Style(font: font))
+        append(inlines, to: &out, style: Style(face: face))
         return out
     }
 
     private struct Style {
-        var font: Font
+        var face: GhostFace
         var bold = false
         var italic = false
         var struck = false
@@ -187,7 +194,9 @@ enum MarkdownText {
             case .text(let text):
                 out += run(text, style)
             case .code(let text):
-                var code = run("\(ChatStyle.codePad)\(text)\(ChatStyle.codePad)", style)
+                var pad = run(ChatStyle.codePad, style)
+                pad.kern = ChatStyle.codePadKern
+                var code = pad + run(text, style) + pad
                 code.font = style.bold ? ChatStyle.mono.bold() : ChatStyle.mono
                 code.backgroundColor = ChatStyle.inlineCode
                 out += code
@@ -226,11 +235,8 @@ enum MarkdownText {
 
     private static func run(_ text: String, _ style: Style) -> AttributedString {
         var piece = AttributedString(text)
-        var font = style.font
-        if style.bold { font = font.bold() }
-        if style.italic { font = font.italic() }
-        if style.link, !style.bold { font = font.weight(ChatStyle.linkWeight) }
-        piece.font = font
+        let weight: Font.Weight = style.bold ? .bold : style.link ? ChatStyle.linkWeight : style.face.weight
+        piece.font = style.italic ? style.face.oblique(weight: weight) : (style.bold ? style.face.font.bold() : style.link ? style.face.font.weight(weight) : style.face.font)
         if style.struck { piece.strikethroughStyle = .single }
         return piece
     }
@@ -245,13 +251,13 @@ private extension EnvironmentValues {
 struct MarkdownView: View {
     @State private var refused: Set<String> = []
     let blocks: [MDBlock]
-    var font: Font = ChatStyle.body
+    var face: GhostFace = ChatStyle.bodyFace
     var canRun = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                MarkdownBlockView(block: block, font: font, depth: 0)
+                MarkdownBlockView(block: block, face: face, depth: 0)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -264,15 +270,15 @@ struct MarkdownView: View {
 
 private struct MarkdownBlockView: View {
     let block: MDBlock
-    let font: Font
+    let face: GhostFace
     let depth: Int
 
     var body: some View {
         switch block {
         case .paragraph(let inlines):
-            InlineRuns(inlines: inlines, font: font, lineSpacing: ChatStyle.lineSpacing)
+            InlineRuns(inlines: inlines, face: face, lineSpacing: ChatStyle.lineSpacing)
         case .heading(let level, let inlines):
-            InlineRuns(inlines: inlines, font: Self.headingFont(level))
+            InlineRuns(inlines: inlines, face: Self.headingFace(level))
                 .fontWeight(.semibold)
                 .padding(.top, ChatStyle.headingTop)
                 .padding(.bottom, ChatStyle.headingBottom)
@@ -286,13 +292,11 @@ private struct MarkdownBlockView: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.offset) { n, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(ordered ? "\(start + n)." : (depth == 0 ? "\u{2022}" : "\u{25E6}"))
-                            .font(font).monospacedDigit().foregroundStyle(ChatStyle.marker)
-                            .frame(minWidth: ChatStyle.listMarkerWidth, alignment: .trailing)
+                        marker(ordered ? "\(start + n)." : nil, depth: depth)
                         VStack(alignment: .leading, spacing: 4) {
-                            InlineRuns(inlines: item.text, font: font, lineSpacing: ChatStyle.lineSpacing)
+                            InlineRuns(inlines: item.text, face: face, lineSpacing: ChatStyle.lineSpacing)
                             ForEach(Array(item.children.enumerated()), id: \.offset) { _, child in
-                                MarkdownBlockView(block: child, font: font, depth: depth + 1)
+                                MarkdownBlockView(block: child, face: face, depth: depth + 1)
                             }
                         }
                     }
@@ -302,26 +306,42 @@ private struct MarkdownBlockView: View {
             HStack(alignment: .top, spacing: ChatStyle.quoteGap) {
                 RoundedRectangle(cornerRadius: 1).fill(ChatStyle.quoteBar).frame(width: 2)
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(inner.enumerated()), id: \.offset) { _, child in MarkdownBlockView(block: child, font: font, depth: depth) }
+                    ForEach(Array(inner.enumerated()), id: \.offset) { _, child in MarkdownBlockView(block: child, face: face, depth: depth) }
                 }
                 .foregroundStyle(ChatStyle.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .table(let head, let rows):
-            TableView(head: head, rows: rows, font: font)
+            TableView(head: head, rows: rows, face: face)
         }
     }
 
-    private static func headingFont(_ level: Int) -> Font {
+    private static func headingFace(_ level: Int) -> GhostFace {
         let size: CGFloat = switch level { case 1: 20; case 2: 18; case 3: 16; default: 14 }
-        return Font.geist(size, relativeTo: .headline)
+        return GhostFace.sans(size, relativeTo: .headline)
+    }
+
+    /// The page's `list-style: disc`, and `circle` one level in, each a drawn shape because the bullet glyph is smaller than the page's.
+    @ViewBuilder private func marker(_ number: String?, depth: Int) -> some View {
+        Group {
+            if let number {
+                Text(number).font(face.font).monospacedDigit().foregroundStyle(ChatStyle.marker)
+            } else if depth == 0 {
+                Circle().fill(ChatStyle.marker).frame(width: ChatStyle.discSize, height: ChatStyle.discSize)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + ChatStyle.discLift }
+            } else {
+                Circle().strokeBorder(ChatStyle.marker, lineWidth: 1).frame(width: ChatStyle.discSize, height: ChatStyle.discSize)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + ChatStyle.discLift }
+            }
+        }
+        .frame(minWidth: ChatStyle.listMarkerWidth, alignment: .trailing)
     }
 }
 
 private struct TableView: View {
     let head: [[MDInline]]
     let rows: [[[MDInline]]]
-    let font: Font
+    let face: GhostFace
 
     var body: some View {
         // A table wider than the thread scrolls sideways, as on the page. Left to size itself it widens the whole thread past the screen.
@@ -350,7 +370,7 @@ private struct TableView: View {
     }
 
     private func cellText(_ cell: [MDInline]) -> some View {
-        InlineRuns(inlines: cell, font: font, lineSpacing: ChatStyle.tableLineSpacing).frame(maxWidth: .infinity, alignment: .leading)
+        InlineRuns(inlines: cell, face: face, lineSpacing: ChatStyle.tableLineSpacing).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -365,7 +385,15 @@ struct CodeBlockView: View {
     @Environment(ChatModel.self) private var model
     @Environment(\.codeCanRun) private var canRun
     let block: ChatCodeBlock
+    @Environment(\.chatToast) private var toast
     @State private var copied = false
+
+    private func copy() {
+        ChatLinks.copy(block.text)
+        if let toast { toast(ChatToast(text: "Copied to clipboard")); return }
+        copied = true
+        Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+    }
 
     private var wraps: Bool {
         canRun && model.chat.terminalAvailable && TerminalRules.runnableBlock(language: block.language, text: block.text) != nil
@@ -376,15 +404,14 @@ struct CodeBlockView: View {
             HStack(spacing: 8) {
                 if !block.language.isEmpty { Text(block.language).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted) }
                 Spacer(minLength: 0)
-                if canRun { ChatSlots.runButton(block, model.chat) }
-                Button(copied ? "Copied" : "Copy") {
-                    ChatLinks.copy(block.text)
-                    copied = true
-                    Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+                // The page's Copy and Run are both ghost buttons in the text colour, Copy first.
+                HStack(spacing: 4) {
+                    Button(copied ? "Copied" : "Copy") { copy() }
+                        .buttonStyle(.borderless).font(ChatStyle.codeAction).foregroundStyle(ChatStyle.text)
+                        .padding(.horizontal, ChatStyle.codeActionPadding)
+                        .accessibilityLabel("Copy code")
+                    if canRun { ChatSlots.runButton(block, model.chat) }
                 }
-                .buttonStyle(.borderless).font(ChatStyle.codeAction).foregroundStyle(ChatStyle.muted)
-                .padding(.horizontal, ChatStyle.codeActionPadding)
-                .accessibilityLabel("Copy code")
             }
             .frame(minHeight: ChatStyle.codeHeadHeight)
             .padding(ChatStyle.codeHead)

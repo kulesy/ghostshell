@@ -101,7 +101,7 @@ function boot(udid) {
 
 // MARK: Servers
 
-// The chat stub does not know the accounts, banners, passkeys or settings routes, and answers an approval with 404. This sits in front of it, answers those,
+// The chat stub does not know the accounts, passkeys or settings routes, and answers an approval with 404. This sits in front of it, answers those,
 // forwards the rest, and keeps what the tests need to read: the widget sends, the approval decisions and the settings posts.
 // `empty` serves no accounts and no passkeys, for the empty states. `blank` serves a session list with nothing in it, which `/__project` gives an empty project and `/__problem` a problem line.
 // `group` is a blank list with a project that holds one group with no sessions, for starting a session in a group.
@@ -162,7 +162,6 @@ function startFixtures(stub, { empty = false, blank = false, group = false } = {
       return;
     }
     if (pathname === '/api/accounts' || pathname === '/api/accounts/plan') return req.resume(), json(res, accounts);
-    if (pathname === '/api/banners') return req.resume(), json(res, {});
     if (pathname === '/api/passkeys' && req.method === 'GET') return req.resume(), json(res, passkeys);
     if (req.method === 'POST' && ['/passkey-options', '/passkey-login', '/api/passkeys/options', '/api/passkeys'].includes(pathname)) {
       let body = '';

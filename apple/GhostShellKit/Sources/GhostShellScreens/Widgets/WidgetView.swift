@@ -61,7 +61,7 @@ private struct WidgetBody: View {
                 .background(Self.cardColor(mode), in: GhostCorner(Self.radius))
                 .clipShape(GhostCorner(Self.radius))
                 .overlay(GhostCorner(Self.radius).strokeBorder(ChatStyle.border))
-                .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
+                .modifier(CardShadow())
         } else {
             web.frame(maxWidth: .infinity).frame(height: height)
         }
@@ -87,5 +87,16 @@ private struct PendingRatio: ViewModifier {
 
     func body(content: Content) -> some View {
         if let ratio { content.aspectRatio(ratio, contentMode: .fit) } else { content }
+    }
+}
+
+/// The page's widget card has no shadow at phone width, so only the pointer layout draws one.
+private struct CardShadow: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+        #else
+        content.shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
+        #endif
     }
 }
