@@ -29,6 +29,7 @@ private struct SidebarHost: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
             .background(Color.ghost.sidebar.ignoresSafeArea())
             #if os(iOS)
+            .modifier(ProjectsSheet())
             .toolbar(.hidden, for: .navigationBar)
             #endif
             .modifier(SidebarWatchSlot())

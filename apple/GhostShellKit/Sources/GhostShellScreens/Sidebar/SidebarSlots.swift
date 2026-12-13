@@ -62,7 +62,6 @@ struct HeadingMenuSlot: View {
 
     var body: some View {
         GroupHeadingMenu(heading: heading)
-        GroupHeadingMenuItem(heading: heading)
     }
 }
 

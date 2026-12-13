@@ -20,7 +20,7 @@ public final class AppModel {
     public let navigator = Navigator()
     public let routines = RoutinesStore()
     /// The sidebar's organising state, set when the sidebar appears, so the chat header can archive through the same landing.
-    @ObservationIgnored weak var organise: OrganiseModel?
+    weak var organise: OrganiseModel?
 
     /// Set by an app that may use passkeys (the iPhone's, with its Associated Domains entitlement). Nil hides every passkey control.
     public var passkeySupport: PasskeySupport?

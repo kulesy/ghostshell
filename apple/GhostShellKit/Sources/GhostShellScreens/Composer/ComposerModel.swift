@@ -30,8 +30,14 @@ final class ComposerModel {
     let chat: ChatContext?
     private let store = ComposerStore.shared
     @ObservationIgnored private let started: (String) -> Void
+    /// Called after `started` when the server could not nest the new session under its parent.
+    @ObservationIgnored private let notNested: @MainActor () -> Void
+    /// Called after `started` with the reason when the session started but could not be pinned, as the page's Pinned start.
+    @ObservationIgnored private let notPinned: @MainActor (String) -> Void
     /// The group a new session starts in, or nil for Home. The New Session screen updates it when it is shown again for another one.
     var group: String?
+    /// The session a new session is nested under, set from the row's New session under button.
+    var parent: String?
     /// Reads the session list again after a write, so the sidebar does not wait for the next poll.
     @ObservationIgnored private let refreshIndex: @MainActor () async -> Void
 
@@ -53,12 +59,15 @@ final class ComposerModel {
     private var dismissed: String?
     private var chosen: (query: String?, at: Int) = (nil, 0)
 
-    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void) {
+    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }) {
         self.client = client
         self.chat = chat
         self.group = group
+        self.parent = parent
         self.refreshIndex = refreshIndex
         self.started = started
+        self.notNested = notNested
+        self.notPinned = notPinned
         text = ComposerStore.shared.text(for: chat?.sessionID ?? DraftTexts.new)
     }
 
@@ -67,10 +76,13 @@ final class ComposerModel {
         chat.store(ComposerModel.self) { ComposerModel(client: chat.client, chat: chat, refreshIndex: refreshIndex, started: { _ in }) }
     }
 
-    /// The composer of the New Session screen. `started` hears the id of the session the server made, and `group` is where it starts.
-    static func newSession(client: GhostShellClient, group: String?, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void) -> ComposerModel {
-        ComposerModel(client: client, chat: nil, group: group, refreshIndex: refreshIndex, started: started)
+    /// The composer of the New Session screen. `started` hears the id of the session the server made, `group` is where it starts and `parent` the session it nests under.
+    static func newSession(client: GhostShellClient, group: String?, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }, started: @escaping (String) -> Void) -> ComposerModel {
+        ComposerModel(client: client, chat: nil, group: group, parent: parent, refreshIndex: refreshIndex, started: started, notNested: notNested, notPinned: notPinned)
     }
+
+    /// The id the Pinned heading starts a session in.
+    static let pinnedSection = "pinned"
 
     var draftID: String { chat?.sessionID ?? DraftTexts.new }
     func requestFocus() { focusRequests += 1 }
@@ -208,15 +220,23 @@ final class ComposerModel {
             }
         }
         let place = folder.trimmingCharacters(in: .whitespaces)
+        // Pinned is a section, not a group the server knows: the session starts loose and is pinned after.
+        let pinning = group == ComposerModel.pinnedSection && parent == nil
         let request = NewSessionRequest(cwd: place.isEmpty ? nil : place, message: message,
                                         model: fresh.touched.contains("model") ? fresh.model : nil,
                                         effort: fresh.touched.contains("effort") ? fresh.effort : nil,
-                                        fast: fresh.touched.contains("fast") ? fresh.fast : nil, group: group,
-                                        account: fresh.touched.contains("account") ? fresh.account : nil)
+                                        fast: fresh.touched.contains("fast") ? fresh.fast : nil, group: group == ComposerModel.pinnedSection ? nil : group,
+                                        account: fresh.touched.contains("account") ? fresh.account : nil, parent: parent)
         do {
-            let id = try await client.startSession(request)
+            let made = try await client.startSession(request)
+            var pinFailure: String?
+            if pinning {
+                do { try await client.pinSession(made.id) } catch { pinFailure = error.localizedDescription }
+            }
             await refreshIndex()
-            started(id)
+            started(made.id)
+            if made.notNested { notNested() }
+            if let pinFailure { notPinned(pinFailure) }
             return true
         } catch {
             notice = "Not started: \(error.localizedDescription)"

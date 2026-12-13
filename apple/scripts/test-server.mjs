@@ -65,7 +65,39 @@ export function copyTranscript(server, id) {
   fs.copyFileSync(source, path.join(link, `${id}.jsonl`));
 }
 
-export async function startScratch({ empty = false, claude = false, password: given, base = '/private/tmp/claude-501/gs-scratch' } = {}) {
+// A CLI that starts a session without a model: it names a new session, writes its transcript from the first message and ends the turn. The server runs it as it runs claude.
+function fakeClaude(file) {
+  const script = `${file}.cjs`;
+  fs.writeFileSync(script, `const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const readline = require('node:readline');
+const say = m => process.stdout.write(JSON.stringify(m) + '\\n');
+let begun = false;
+readline.createInterface({ input: process.stdin }).on('line', line => {
+  let m;
+  try { m = JSON.parse(line); } catch { return; }
+  if (m.type === 'control_request') return say({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: {} } });
+  if (m.type !== 'user' || begun) return;
+  begun = true;
+  const id = crypto.randomUUID();
+  const cwd = process.cwd();
+  const text = Array.isArray(m.message.content) ? m.message.content.filter(b => b.type === 'text').map(b => b.text).join('\\n') : String(m.message.content);
+  const folder = path.join(process.env.HOME, '.claude', 'projects', cwd.replace(/[/.]/g, '-'));
+  fs.mkdirSync(folder, { recursive: true });
+  const at = new Date().toISOString();
+  fs.writeFileSync(path.join(folder, id + '.jsonl'), [
+    { type: 'user', cwd, gitBranch: 'main', timestamp: at, message: { role: 'user', content: text }, uuid: crypto.randomUUID() },
+    { type: 'assistant', cwd, timestamp: at, message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: 'Done.' }] }, uuid: crypto.randomUUID() },
+  ].map(l => JSON.stringify(l)).join('\\n') + '\\n');
+  say({ type: 'system', subtype: 'init', session_id: id, model: 'stub' });
+  say({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0 });
+}).on('close', () => process.exit(0));
+`);
+  fs.writeFileSync(file, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(script)} "$@"\n`, { mode: 0o755 });
+}
+
+export async function startScratch({ empty = false, claude = false, fake = false, password: given, base = '/private/tmp/claude-501/gs-scratch' } = {}) {
   fs.mkdirSync(base, { recursive: true });
   const dir = fs.mkdtempSync(path.join(base, 'run-'));
   const home = path.join(dir, 'home');
@@ -95,11 +127,12 @@ export async function startScratch({ empty = false, claude = false, password: gi
     fs.mkdirSync(real, { recursive: true });
     fs.symlinkSync(real, path.join(projects, folderName(TEST_CWD)));
   }
+  if (fake) fakeClaude(cli);
 
   const port = await freePort();
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CAPCOM_|CLAUDECODE|CLAUDE_CODE_|CLAUDE_CONFIG_DIR$|PORT$)/.test(k)));
   Object.assign(env, {
-    HOME: home, PORT: String(port), CAPCOM_STATE: state, CAPCOM_CLAUDE: claude ? cli : stub, CAPCOM_SECURITY: stub, CAPCOM_OPEN: stub,
+    HOME: home, PORT: String(port), CAPCOM_STATE: state, CAPCOM_CLAUDE: claude || fake ? cli : stub, CAPCOM_SECURITY: stub, CAPCOM_OPEN: stub,
     CAPCOM_GH: stub, CAPCOM_UPDATE_ROOT: path.join(dir, 'update-root'), CAPCOM_AUTO_TITLE: '0', CAPCOM_SURVEY_DELAY_MS: '2000000000',
     CAPCOM_UPDATE_DELAY_MS: '2000000000', CAPCOM_RETIRE_QUIET_MS: '300',
   });

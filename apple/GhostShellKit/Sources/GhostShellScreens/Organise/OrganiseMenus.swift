@@ -10,9 +10,31 @@ struct ProjectMenuItems: View {
         Button("New project\u{2026}", systemImage: "folder.badge.plus") { organise?.newProject() }
             .disabled(organise == nil)
         if let organise, let shown = organise.index.projects.first(where: { $0.id == project }) {
-            Button("Rename project\u{2026}", systemImage: "pencil") { organise.rename(shown) }
+            Button { organise.rename(shown) } label: { Label("Rename project\u{2026}", page: .pencil) }
             Button("Delete project\u{2026}", systemImage: "trash", role: .destructive) { organise.delete(shown) }
         }
+    }
+}
+
+/// A project's own actions in the projects panel, in the page's order.
+struct ProjectActionsMenu: View {
+    @Environment(OrganiseModel.self) private var organise
+    let project: SessionProject
+    var onNewGroup: () -> Void = {}
+
+    var body: some View {
+        let ids = organise.index.projects.map(\.id)
+        let at = ids.firstIndex(of: project.id)
+        let ordering = organise.features.projectOrder
+        Button("New group here", systemImage: "folder.badge.plus") { onNewGroup(); organise.newGroup(in: project) }
+        Button { organise.rename(project) } label: { Label("Rename", page: .pencil) }
+        if ordering, let at, at > 0 { Button("Move up", systemImage: "arrow.up") { organise.order(project, .before, beside: ids[at - 1]) } }
+        if ordering, let at, at < ids.count - 1 { Button("Move down", systemImage: "arrow.down") { organise.order(project, .after, beside: ids[at + 1]) } }
+        if OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: project.account), let accounts = organise.accounts {
+            PinAccountMenu(accounts: accounts, kind: .project, id: project.id, pin: project.account, overflow: project.overflow)
+        }
+        Divider()
+        Button("Delete project", systemImage: "trash", role: .destructive) { organise.delete(project) }
     }
 }
 
@@ -47,11 +69,11 @@ private struct SingleRowMenu: View {
         let below = OrganiseRules.subsRunning(OrganiseRules.every(index), row.id) > 0
         let picked = state.isPicked(row.id)
         if let routine = titledRoutine(index, row.id) {
-            Button("Rename\u{2026}", systemImage: "pencil") { organise.rename(row, routine: routine) }
+            Button { organise.rename(row, routine: routine) } label: { Label("Rename", page: .pencil) }
         } else if !isEarlierRun(index, row.id) {
-            Button("Rename\u{2026}", systemImage: "pencil") { organise.rename(row) }
+            Button { organise.rename(row) } label: { Label("Rename", page: .pencil) }
         }
-        if let parent { Button("Move out of \u{201C}\(parent.title.isEmpty ? "Untitled" : parent.title)\u{201D}", systemImage: "arrow.up.left") { organise.nest(row, under: nil) } }
+        if let parent { Button("Move out of \u{201C}\(parent.title.isEmpty ? "Untitled" : parent.title)\u{201D}", systemImage: "decrease.indent") { organise.nest(row, under: nil) } }
         if !under.isEmpty { NestMenu(rows: under) { organise.nest(row, under: $0) } }
         if !places.isEmpty { PlaceMenu(entries: places) { organise.place(row, section: $0) } }
         if row.pinned {
@@ -112,22 +134,25 @@ struct AccountChoices: View {
     }
 }
 
-/// The moves a selection takes: Move to, Nest under and Move out of. The select bar's Move button holds only these.
+/// The moves a selection takes, as the page's pick bar Move menu lists them: Move to, Nest under, Move out of, then New parent session.
 struct SelectionMoveMenu: View {
     @Environment(OrganiseModel.self) private var organise
     let ids: [String]
 
     var body: some View {
         let index = organise.index
-        let rows = OrganiseRules.carried(index, ids)
-        let places = OrganiseRules.manyTargets(index, rows)
-        let under = OrganiseRules.manyNestTargets(index, ids)
-        let out = OrganiseRules.leavers(index, rows)
-        if !places.isEmpty { PlaceMenu(entries: places) { organise.moveMany(ids, section: $0) } }
-        if !under.isEmpty { NestMenu(rows: under) { organise.nestMany(ids, under: $0) } }
-        if !out.rows.isEmpty {
-            Button(out.parent.map { "Move out of \u{201C}\($0.title.isEmpty ? "Untitled" : $0.title)\u{201D}" } ?? "Move out of parent", systemImage: "arrow.up.left") { organise.nestMany(ids, under: nil) }
+        if organise.features.many {
+            let rows = OrganiseRules.carried(index, ids)
+            let places = OrganiseRules.manyTargets(index, rows)
+            let under = OrganiseRules.manyNestTargets(index, ids)
+            let out = OrganiseRules.leavers(index, rows)
+            if !places.isEmpty { PlaceMenu(entries: places) { organise.moveMany(ids, section: $0) } }
+            if !under.isEmpty { NestMenu(rows: under) { organise.nestMany(ids, under: $0) } }
+            if !out.rows.isEmpty {
+                Button(out.parent.map { "Move out of \u{201C}\($0.title.isEmpty ? "Untitled" : $0.title)\u{201D}" } ?? "Move out of parent", systemImage: "arrow.up.left") { organise.nestMany(ids, under: nil) }
+            }
         }
+        if organise.makesParent(ids) { Button { organise.startParent(ids) } label: { Label("New parent session", page: .indentIncrease) } }
     }
 }
 
@@ -141,7 +166,7 @@ struct SelectionMenu: View {
         let all = OrganiseRules.every(index)
         let busy = top.contains { OrganiseRules.isRunning($0) || OrganiseRules.subsRunning(all, $0.id) > 0 }
         let below = top.reduce(0) { $0 + OrganiseRules.descendants(all, of: $1.id).count }
-        if organise.features.many {
+        if organise.features.many || organise.makesParent(ids) {
             SelectionMoveMenu(ids: ids)
             Divider()
         }
@@ -157,7 +182,7 @@ private struct PlaceMenu: View {
     let pick: (String) -> Void
 
     var body: some View {
-        Menu("Move to", systemImage: "folder") {
+        Menu {
             ForEach(entries) { entry in
                 switch entry {
                 case .place(let place): Button(place.label) { pick(place.section) }
@@ -165,7 +190,7 @@ private struct PlaceMenu: View {
                     Section(name) { ForEach(items) { place in Button(place.label) { pick(place.section) } } }
                 }
             }
-        }
+        } label: { Label("Move to", page: .folderInput) }
     }
 }
 
@@ -174,14 +199,15 @@ private struct NestMenu: View {
     let pick: (String) -> Void
 
     var body: some View {
-        Menu("Nest under", systemImage: "arrow.down.right") {
+        Menu {
             ForEach(rows) { row in Button(row.title.isEmpty ? "Untitled" : row.title) { pick(row.id) } }
-        }
+        } label: { Label("Nest under", page: .indentIncrease) }
     }
 }
 
-/// The right-click menu on a group's heading. Without the server's group edits only the moves are offered, as on the page.
+/// The menu on a group's heading, in the page's order. Without the server's group edits only the moves are offered, as on the page.
 struct GroupHeadingMenu: View {
+    @Environment(AppModel.self) private var app
     @Environment(OrganiseModel.self) private var organise
     let heading: SidebarHeading
 
@@ -196,14 +222,36 @@ struct GroupHeadingMenu: View {
         let ids = OrganiseRules.groups(index, view: organise.view).map(\.id)
         let at = ids.firstIndex(of: group.id)
         if organise.features.groupEdits {
-            if organise.features.groupRename { Button("Rename\u{2026}", systemImage: "pencil") { organise.rename(group) } }
+            if organise.features.groupRename { Button { organise.rename(group) } label: { Label("Rename", page: .pencil) } }
+            Button { app.navigator.show { NewSessionScreen(group: group.id) } } label: { Label("New session", page: .messageSquarePlus) }
             if let at, at > 0 { Button("Move up", systemImage: "arrow.up") { organise.order(group, .before, beside: ids[at - 1]) } }
             if let at, at < ids.count - 1 { Button("Move down", systemImage: "arrow.down") { organise.order(group, .after, beside: ids[at + 1]) } }
         }
-        ForEach(moves) { move in Button(move.label, systemImage: "folder") { organise.move(group, toProject: move.project) } }
+        ForEach(moves) { move in Button { organise.move(group, toProject: move.project) } label: { Label(move.label, page: .folderInput) } }
         if organise.features.groupEdits {
+            if OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: group.account), let accounts = organise.accounts {
+                PinAccountMenu(accounts: accounts, kind: .group, id: group.id, pin: group.account, overflow: group.overflow)
+            }
             Divider()
-            Button("Delete group\u{2026}", systemImage: "trash", role: .destructive) { organise.delete(group) }
+            Button("Delete group", systemImage: "trash", role: .destructive) { organise.delete(group) }
+        }
+    }
+}
+
+/// A group's or project's Account menu: the pin, and where it spills to when it runs out.
+struct PinAccountMenu: View {
+    @Environment(OrganiseModel.self) private var organise
+    let accounts: [Account]
+    let kind: PinKind
+    let id: String
+    let pin: String?
+    let overflow: String?
+
+    var body: some View {
+        Menu("Account", systemImage: "person.crop.circle") {
+            AccountChoices(accounts: accounts, pin: pin, follows: "", overflow: overflow,
+                           pick: { organise.pinAccount(kind, id: id, to: $0) },
+                           pickOverflow: { organise.pinAccount(kind, id: id, to: pin, overflow: .some($0)) })
         }
     }
 }
