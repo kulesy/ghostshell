@@ -20,8 +20,9 @@ private struct SidebarHost: View {
 
     var body: some View {
         // The page's own top bar and footer replace the navigation bar, the search field and the toolbar. The title stays for the Back button of a chat.
-        SidebarList()
-            .flatScrollEdges()
+        // One container, so the insets below hold one banner stack. On SidebarList itself they would land on its loading line and its list in turn,
+        // and the swap would rebuild the stack and cancel its one-time passkey offer.
+        ZStack { SidebarList().flatScrollEdges() }
             // The page draws the banners under the logo row (public/ui/sessions-list.js:1403).
             .safeAreaInset(edge: .top, spacing: 0) { BannerStack(limit: stackLimit) }
             #if os(iOS)
