@@ -516,7 +516,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
         if (raw.toString().includes('password=wrong-password')) return void res.writeHead(401, { 'Content-Type': 'text/html' }).end('That password did not match.');
         return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       }
-      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true } });
+      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true } });
       if (url.pathname === '/api/banners') {
         const to = { id: 'personal', name: 'Personal' };
         return json(res, 200, outOfUsage > 0 ? { accounts: { out: { name: 'Work', text: 'Resets at 5:00 pm', at: NOW, to } } } : {});

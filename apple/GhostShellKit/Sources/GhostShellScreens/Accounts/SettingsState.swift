@@ -11,6 +11,8 @@ final class SettingsState {
     private(set) var saving = false
     private(set) var problem = ""
     private(set) var status = ""
+    /// Counts refused saves, so the screen can move the focus back to the chosen row each time.
+    private(set) var refusals = 0
 
     func load(_ client: GhostShellClient) async {
         do {
@@ -35,7 +37,10 @@ final class SettingsState {
             // The server may have saved it and the answer been lost, so it is asked what it holds.
             if let held = try? await client.sendReach() { saved = held }
             shown = saved
-            if !(error is CancellationError) { problem = error.localizedDescription }
+            if !(error is CancellationError) {
+                problem = error.localizedDescription
+                refusals += 1
+            }
         }
     }
 }

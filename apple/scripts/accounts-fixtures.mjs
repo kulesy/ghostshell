@@ -52,7 +52,7 @@ export async function startAccountsStub(variant) {
         passkeys = passkeys.filter(p => p.id !== id);
         return send(200, { available: true, passkeys });
       }
-      send(200, { ungrouped: ACCOUNT_ROWS, features: { sendReach: true, accountPins: true } });
+      send(200, { ungrouped: ACCOUNT_ROWS, features: { sendReach: true, accountPins: true, accounts: true } });
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

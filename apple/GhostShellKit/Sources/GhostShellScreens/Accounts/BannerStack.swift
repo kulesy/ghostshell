@@ -7,19 +7,22 @@ public struct BannerStack: View {
     @State private var state = BannersState()
     @State private var height: CGFloat = 0
     @State private var shown: CGFloat = 0
+    @State private var remaining: CGFloat = .infinity
     /// The passkey offer: nil until a password sign-in earns it, then asking, then added for a few seconds.
     @State private var offer: Offer?
     @State private var offerBusy = false
     @State private var offerProblem = ""
     private enum Offer { case asking, added }
-    private let cap: CGFloat = 220
     private var presence = AccountsPresence.shared
+    private let limit: CGFloat
 
-    public init() {}
+    /// `limit` is the most height the phone's stack may take, so the list keeps its share. The Mac sizes the stack from its column.
+    public init(limit: CGFloat = .infinity) { self.limit = limit }
 
     private var cards: [BannerCard] {
         // The Accounts screen shows the Chrome banner itself.
-        let server = !state.absent ? state.banners.map { bannerCards($0).filter { !($0.kind == .chrome && presence.open) } } ?? [] : []
+        let accounts = model.index?.features?.accounts == true
+        let server = !state.absent ? state.banners.map { shownBanners(bannerCards($0), accounts: accounts, accountsOpen: presence.open) } ?? [] : []
         return server + (offerCard.map { [$0] } ?? [])
     }
 
@@ -49,15 +52,18 @@ public struct BannerStack: View {
                 .scrollIndicators(.hidden)
                 // The page lets the stack take about half the column, so the cap follows the window.
                 .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, length * 0.5) }
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
-                // The page fades the end of a long stack out and does not cut it with a rule.
-                .overlay(alignment: .bottom) {
-                    if height > shown + 1 { LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: 24).allowsHitTesting(false) }
-                }
                 #else
-                .frame(height: min(height, cap))
-                .overlay(alignment: .bottom) { if height > cap { Divider() } }
+                .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentSize.height - $0.visibleRect.maxY) } action: { _, left in remaining = left }
+                .frame(height: min(height, limit))
                 #endif
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
+                // The page fades the end of a long stack out rather than cutting it with a rule: min(12%, 2.5rem), shrinking to nothing over the last 4rem of scroll (public/app.css:1992, :3374).
+                .overlay(alignment: .bottom) {
+                    let fade = macOr(24, min(shown * 0.12, 40) * min(1, remaining / 64))
+                    if height > shown + 1 && fade > 0.5 {
+                        LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: fade).allowsHitTesting(false)
+                    }
+                }
             }
         }
         .task(id: model.passkeyOfferDue) { if await model.takePasskeyOffer() { offer = .asking } }
