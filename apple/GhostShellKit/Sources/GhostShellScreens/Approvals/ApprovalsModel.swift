@@ -29,8 +29,7 @@ final class ApprovalsModel {
         states = states.filter { requestIDs.contains($0.key) }
     }
 
-    /// Sends one decision for the card of `requestID`. The card leaves `pending` once the server took it or says it was answered elsewhere (410).
-    /// Any other failure frees the buttons and shows its reason on that card.
+    /// The card stays until `approval-resolved`, as the page does. A 410 means the prompt is already gone, so the card goes at once.
     func decide(_ decision: ApprovalDecision, requestID: String, in chat: ChatContext) {
         let state = state(for: requestID)
         guard !state.busy else { return }
@@ -38,9 +37,8 @@ final class ApprovalsModel {
         state.error = nil
         Task {
             do {
-                _ = try await chat.client.decide(sessionID: chat.sessionID, requestID: requestID, decision)
-                // NOTE: [8 Nov 2026] EK - The page waits for the stream's `approval-resolved` to drop the card. Here it goes at once, because a dropped stream has no notice yet.
-                guard var fresh = chat.status else { return }
+                let outcome = try await chat.client.decide(sessionID: chat.sessionID, requestID: requestID, decision)
+                guard outcome == .answeredElsewhere, var fresh = chat.status else { return }
                 fresh.pending.removeAll { $0.requestID == requestID }
                 chat.apply(status: fresh)
             } catch {

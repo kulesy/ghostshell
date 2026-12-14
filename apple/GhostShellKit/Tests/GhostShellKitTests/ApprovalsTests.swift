@@ -1,5 +1,6 @@
 import XCTest
 @testable import GhostShellKit
+@testable import GhostShellScreens
 
 /// Answers every request from a closure and records what was asked. The token in these tests is fake.
 private final class ApprovalStub: URLProtocol, @unchecked Sendable {
@@ -30,9 +31,9 @@ private final class ApprovalStub: URLProtocol, @unchecked Sendable {
 }
 
 final class ApprovalsTests: XCTestCase {
-    private let address = ServerAddress("https://ghost.example.com")!
+    private static let address = ServerAddress("https://ghost.example.com")!
 
-    private func client() async -> GhostShellClient {
+    private static func client() async -> GhostShellClient {
         let store = MemoryTokenStore()
         await store.save(String(repeating: "ab12", count: 16), for: address)
         return GhostShellClient(address: address, store: store, protocols: [ApprovalStub.self])
@@ -51,7 +52,7 @@ final class ApprovalsTests: XCTestCase {
     // MARK: The request
 
     func testEachDecisionPostsItsWordAndTheRequestID() async throws {
-        let client = await client()
+        let client = await Self.client()
         let cases: [(ApprovalDecision, String)] = [(.allow, "allow"), (.always, "always"), (.deny, "deny")]
         for (decision, word) in cases {
             ApprovalStub.reset(status: 200)
@@ -69,7 +70,7 @@ final class ApprovalsTests: XCTestCase {
     }
 
     func testAnAnswerCarriesItsAnswers() async throws {
-        let client = await client()
+        let client = await Self.client()
         ApprovalStub.reset(status: 200)
         _ = try await client.decide(sessionID: "abc", requestID: "r2", .answer(["Which one?": "A, B"]))
         let sent = try body(try XCTUnwrap(ApprovalStub.requests().first))
@@ -78,7 +79,7 @@ final class ApprovalsTests: XCTestCase {
     }
 
     func testA410IsAnsweredElsewhereAndOtherFailuresThrow() async throws {
-        let client = await client()
+        let client = await Self.client()
         ApprovalStub.reset(status: 410)
         let outcome = try await client.decide(sessionID: "abc", requestID: "r1", .allow)
         XCTAssertEqual(outcome, .answeredElsewhere)
@@ -95,7 +96,7 @@ final class ApprovalsTests: XCTestCase {
     }
 
     func testABadSessionIDIsRefusedBeforeAnyRequest() async {
-        let client = await client()
+        let client = await Self.client()
         ApprovalStub.reset(status: 200)
         for id in ["", "a/b", "../x"] {
             do { _ = try await client.decide(sessionID: id, requestID: "r", .allow); XCTFail("sent for \(id)") } catch {
@@ -103,6 +104,34 @@ final class ApprovalsTests: XCTestCase {
             }
         }
         XCTAssertTrue(ApprovalStub.requests().isEmpty)
+    }
+
+    // MARK: The model
+
+    @MainActor
+    private func decide(answering status: Int) async throws -> (ApprovalCardState, ChatContext) {
+        ApprovalStub.reset(status: status)
+        let chat = ChatContext(sessionID: "abc", client: await Self.client())
+        chat.apply(status: ChatStatus(pending: [PendingApproval(requestID: "r1", tool: "Bash")]))
+        let model = ApprovalsModel()
+        model.decide(.allow, requestID: "r1", in: chat)
+        for _ in 0..<300 where ApprovalStub.requests().isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        // The decision's reply is handled a moment after the request is seen.
+        try await Task.sleep(for: .milliseconds(100))
+        return (model.state(for: "r1"), chat)
+    }
+
+    @MainActor
+    func testAResolvedDecisionKeepsTheCardBusyUntilTheStreamDropsIt() async throws {
+        let (state, chat) = try await decide(answering: 200)
+        XCTAssertTrue(state.busy)
+        XCTAssertEqual(chat.status?.pending.map(\.requestID), ["r1"])
+    }
+
+    @MainActor
+    func testAnAnsweredElsewhereDecisionTakesTheCardAtOnce() async throws {
+        let (_, chat) = try await decide(answering: 410)
+        XCTAssertEqual(chat.status?.pending.count, 0)
     }
 
     // MARK: Card parts
@@ -254,6 +283,13 @@ final class ApprovalsTests: XCTestCase {
         XCTAssertEqual(Approvals.kind(of: try prompt("ExitPlanMode", "{}")), .permission, "no plan text falls back to the plain card")
         XCTAssertEqual(Approvals.kind(of: try prompt("ExitPlanMode", "{\"plan\":\"\"}")), .permission)
         XCTAssertEqual(Approvals.kind(of: try prompt("Bash", "{\"plan\":\"x\"}")), .permission)
+    }
+
+    func testAPlanIsDrawnAsTheGenericCard() throws {
+        let parts = Approvals.parts(of: try prompt("ExitPlanMode", "{\"plan\":\"## Steps\\n1. one\"}", label: "ExitPlanMode"), connectors: [:])
+        XCTAssertEqual(parts.title, "ExitPlanMode wants to run")
+        XCTAssertEqual(parts.fields.map(\.label), ["plan"])
+        XCTAssertEqual(parts.fields.first?.value, "## Steps\n1. one", "the plan stays raw text in its well")
     }
 
     func testAllInputHoldsTheWholeCall() throws {

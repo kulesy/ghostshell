@@ -157,6 +157,15 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(frame.height, least.height - 0.5, "\(name) is \(frame.width) by \(frame.height)pt", file: file, line: line)
     }
 
+    /// A card's button is reachable when it is on screen, or the prompt stack scrolls it there. A card has no inner scroll, so a short chat leaves its buttons below the fold.
+    private func assertReachable(_ app: XCUIApplication, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let element = app.buttons[name].firstMatch
+        assertTouchable(element, name, file: file, line: line)
+        let dock = app.descendants(matching: .any)["Waiting for your answer"].firstMatch
+        for _ in 0..<4 where !element.isHittable { (dock.exists ? dock : app).swipeUp() }
+        XCTAssertTrue(element.isHittable, "\(name) is reachable by scrolling the prompt stack: \(element.frame)", file: file, line: line)
+    }
+
     private func get(_ path: String, stub: String? = nil) async throws -> [[String: Any]] {
         let base = stub.flatMap { env["GS_ADDRESS_\($0.uppercased())"] } ?? address
         let (data, _) = try await URLSession.shared.data(from: URL(string: base + path)!)
@@ -414,17 +423,15 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("06-approval-question")
         for name in ["Send answers", "Skip"] { assertTouchable(app.buttons[name].firstMatch, name) }
         back(app)
-        open(app, "Approve the retry plan", expecting: "Claude has a plan")
+        open(app, "Approve the retry plan", expecting: "ExitPlanMode wants to run")
         shot("07-approval-plan")
-        for name in ["Approve plan", "Always allow", "Keep planning"] { assertTouchable(app.buttons[name].firstMatch, name) }
-        // The dock scrolls once it passes half the chat, so the last button must be reachable by a swipe on the SE.
-        app.buttons["Approve plan"].firstMatch.swipeUp()
-        XCTAssertTrue(app.buttons["Keep planning"].firstMatch.isHittable, app.debugDescription)
+        // The page draws a plan as its generic card, so its three buttons must be reachable.
+        for name in ["Allow", "Always allow", "Deny"] { assertReachable(app, name) }
         shot("07b-approval-plan-buttons")
         back(app)
         open(app, "Push the upload fix", expecting: "Bash wants to run a command")
         shot("08-approval-bash")
-        for name in ["Allow", "Always allow", "Deny"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        for name in ["Allow", "Always allow", "Deny"] { assertReachable(app, name) }
         app.buttons["Allow"].firstMatch.tap()
         try await Task.sleep(for: .seconds(2))
         let decisions = try await get("/__decisions")
@@ -459,7 +466,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         assertThreadMargin(app, reply: "I need your go-ahead before I go on.", user: "Go ahead and fix it.")
         shot("margin-2-question")
         back(app)
-        open(app, "Approve the retry plan", expecting: "Claude has a plan")
+        open(app, "Approve the retry plan", expecting: "ExitPlanMode wants to run")
         assertThreadMargin(app, reply: "I need your go-ahead before I go on.", user: "Go ahead and fix it.")
         back(app)
         open(app, "Revenue by region", expecting: "Say the word and I will go further on any region.")
@@ -777,6 +784,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("15-approval-edit")
         app.buttons["All input"].firstMatch.tap()
         shot("16-approval-all-input")
+        // Opening All input scrolls the card's body to the fold, so the buttons stay on screen with no swipe.
+        for name in ["Allow", "Always allow", "Deny"] {
+            let button = app.buttons[name].firstMatch
+            assertTouchable(button, name)
+            XCTAssertTrue(button.isHittable, "\(name) stays in view with All input open\n\(app.debugDescription)")
+        }
     }
 
 
