@@ -41,7 +41,7 @@ struct ScheduledScreen: View {
         #endif
         .noteBar()
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let problem = store.scheduledProblem { ProblemBanner(text: problem) }
+            if let problem = store.scheduledProblem, macOr(store.scheduled?.isEmpty != false, true) { ProblemBanner(text: problem).pinnedBanner() }
         }
         .task { await store.refresh() }
         .task(id: store.scheduled?.count) {
@@ -63,7 +63,7 @@ struct ScheduledScreen: View {
     }
 
     private func rows(_ list: [ScheduledSummary]) -> some View {
-        GhostRows(items: list) { s in
+        GhostRows(items: list, problem: store.scheduledProblem) { s in
             ScheduledRow(entry: s) { deleting = s }
         }
     }
@@ -74,6 +74,8 @@ private struct ScheduledRow: View {
     let entry: ScheduledSummary
     let askDelete: () -> Void
     @State private var busy = false
+    private var scale: CGFloat { GhostMetrics.current.scale }
+    private var statusSize: CGFloat { macOr(14 * scale, ghostBodySize) }
 
     var body: some View {
         let s = entry
@@ -85,8 +87,8 @@ private struct ScheduledRow: View {
 
     private var info: some View {
         let s = entry
-        return VStack(alignment: .leading, spacing: 3.2) {
-            Text(s.title).font(.geist(16, weight: .semibold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
+        return VStack(alignment: .leading, spacing: 3.2 * scale) {
+            Text(s.title).font(.geist(16 * scale, weight: .semibold)).foregroundStyle(Color.ghost.foreground).rowLine(16, 1.4).lineLimit(macOr(nil, 1))
             status
             place
             if let problem = s.problem, !problem.isEmpty { RowAlert(text: problem) }
@@ -99,7 +101,7 @@ private struct ScheduledRow: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: macOr(8 * scale, 10)) {
             if entry.isPending {
                 Button("Start now") { busy = true; Task { await model.routines.startNow(entry); busy = false } }.disabled(entry.running || busy).buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
             }
@@ -116,24 +118,24 @@ private struct ScheduledRow: View {
         if entry.status == "started", let id = entry.sessionId, !id.isEmpty {
             // The page links only the time.
             Button { model.navigator.openSession(id) } label: { Text("Started ") + Text(fireTime(entry.startedAt)).underline() }
-                .buttonStyle(.plain).font(.geist(ghostBodySize)).foregroundStyle(Color.ghost.foreground).phoneField()
+                .buttonStyle(.plain).font(.geist(statusSize)).foregroundStyle(Color.ghost.foreground).rowLine(14).phoneField()
         } else {
             let when = ["pending", "cancelled", "skipped"].contains(entry.status) ? fireTime(entry.at) : ""
-            HStack(spacing: 12) {
+            HStack(spacing: 12 * scale) {
                 Text(statusWords(entry))
                 if !when.isEmpty { Text(when) }
             }
-            .font(.geist(ghostBodySize)).foregroundStyle(Color.ghost.foreground)
+            .font(.geist(statusSize)).foregroundStyle(Color.ghost.foreground).rowLine(14)
         }
     }
 
     private var place: some View {
         let group = entry.group.map { _ in entry.groupName.map { "Group \($0)" } ?? "A group that has been deleted" } ?? "Home"
-        return HStack(spacing: 14.4) {
+        return HStack(spacing: 14.4 * scale) {
             Text(entry.cwd).lineLimit(1).truncationMode(.middle)
             Text(group).layoutPriority(1)
         }
-        .ghostMuted(13)
+        .ghostMuted(13 * scale).rowLine(13)
     }
 }
 
