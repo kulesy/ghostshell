@@ -81,8 +81,8 @@ struct HeadingBar: View {
 
     /// The page's lamp: lit while the heading's own session works or waits.
     private var lamp: SessionDot? {
-        let session = heading.group?.session?.state ?? app.index?.sections.first { $0.id == heading.id }?.session?.state
-        return session == .working ? .running : session == .waiting ? .awaiting : nil
+        let state = headingChat(heading, app)?.state
+        return state == .working ? .running : state == .waiting ? .awaiting : nil
     }
 
     private func hasActions(_ group: SessionGroup) -> Bool {
@@ -94,6 +94,11 @@ struct HeadingBar: View {
 @MainActor func hasChat(_ heading: SidebarHeading, _ app: AppModel, _ state: SidebarState) -> Bool {
     if heading.kind == .routines, let index = app.index, SidebarOutline.view(state.project, in: index) != nil { return false }
     return heading.kind != .routineHeading
+}
+
+/// The session behind a heading's name, once its chat has been booked.
+@MainActor func headingChat(_ heading: SidebarHeading, _ app: AppModel) -> GroupChat? {
+    heading.group?.session ?? app.index?.sections.first { $0.id == heading.id }?.session
 }
 
 @MainActor func openGroupChat(_ heading: SidebarHeading, in app: AppModel) {
