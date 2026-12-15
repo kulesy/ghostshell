@@ -53,7 +53,7 @@ struct SidebarSessionRow: View {
                 // The page's button on a parent's row: always on a touch screen, else with the chevron and the menu button, while the row is hovered or its menu is open.
                 if startsUnder, !state.editing {
                     Button { app.navigator.startSession(NewSessionStart(parent: row.id)) } label: {
-                        PageIcon(.messageSquarePlus).foregroundStyle(Color.ghost.sidebarForeground)
+                        PageIcon(.messageSquarePlus, size: metrics.touch ? 16 : 15).foregroundStyle(Color.ghost.sidebarForeground)
                             .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)

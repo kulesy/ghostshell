@@ -33,7 +33,7 @@ struct HeadingBar: View {
                 .onTapGesture { openGroupChat(heading, in: app) }
             if let start {
                 Button { app.navigator.startSession(NewSessionStart(group: start.group)) } label: {
-                    PageIcon(.messageSquarePlus).foregroundStyle(Color.ghost.sidebarForeground)
+                    PageIcon(.messageSquarePlus, size: metrics.touch ? 16 : 15).foregroundStyle(Color.ghost.sidebarForeground)
                         .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
