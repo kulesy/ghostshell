@@ -28,7 +28,7 @@ struct PanelHead<Tools: View>: View {
 
     var body: some View {
         HStack(spacing: 0.25 * rem) {
-            HStack(spacing: 0.25 * rem) { ForEach(tabs) { tab in tabButton(tab) } }
+            tabRow
                 .onKeyPress(.leftArrow) { move(.left) }
                 .onKeyPress(.rightArrow) { move(.right) }
                 .onKeyPress(.home) { move(.home) }
@@ -57,6 +57,18 @@ struct PanelHead<Tools: View>: View {
         #else
         nil
         #endif
+    }
+
+    /// Tabs keep their whole label, and a row too wide for the panel scrolls sideways, as the page's `.panel-tabs` does.
+    @ViewBuilder private var tabRow: some View {
+        let row = HStack(spacing: 0.25 * rem) { ForEach(tabs) { tab in tabButton(tab) } }
+        if select == nil { row } else {
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal) { row.fixedSize() }
+                    .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal).fixedSize(horizontal: false, vertical: true)
+                    .onChange(of: selected, initial: true) { scroll.scrollTo(selected) }
+            }
+        }
     }
 
     @ViewBuilder private func tabButton(_ tab: PanelTab) -> some View {
