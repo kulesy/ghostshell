@@ -7,6 +7,7 @@ import SwiftUI
 /// left edge to resize it when it sits beside the chat. A narrower pane has no room beside the chat, so the panel covers it and has no handle. It is a plain split in the chat's
 /// column and never an `.inspector`, which crashed the app (https://github.com/kulesy/ghostshell/issues/173).
 struct SidePanel: View {
+    @Environment(AppModel.self) private var app
     let chat: ChatContext
     let over: Bool
     let paneWidth: CGFloat
@@ -20,7 +21,7 @@ struct SidePanel: View {
                 // Every tab stays mounted, so a tab put away keeps its scroll, its draft and its terminal as it was.
                 ZStack {
                     ForEach(tabs, id: \.self) { tab in
-                        pane(tab, active: tab == shown)
+                        pane(tab, active: tab == shown && app.visible)
                             .opacity(tab == shown ? 1 : 0).allowsHitTesting(tab == shown).disabled(tab != shown).accessibilityHidden(tab != shown)
                     }
                 }

@@ -95,7 +95,6 @@ private struct ChatLayout: View {
     /// What the panel's automatic opening depends on, so it is worked out again only when one of them moves.
     private struct Settle: Equatable {
         var offered: Bool
-        var agents: Bool
         var side: Bool
         var measured: Bool
     }
@@ -142,10 +141,11 @@ private struct ChatLayout: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0; measured = true }
+        // Set apart from the panel's own rules below, so a first subagent does not put a tab the owner chose back to Sub sessions.
+        .onChange(of: ChatAgents.tabOffered(app.index?.features, model.agents), initial: true) { _, now in chat.agentsOffered = now }
         // A panel the owner has not chosen opens on Sub sessions when the chat has some and there is room, and goes when there is not.
-        .onChange(of: Settle(offered: GroupRules.subsOffered(app.index, chat: chat.sessionID), agents: ChatAgents.tabOffered(app.index?.features, model.agents), side: !over, measured: measured), initial: true) { _, now in
+        .onChange(of: Settle(offered: GroupRules.subsOffered(app.index, chat: chat.sessionID), side: !over, measured: measured), initial: true) { _, now in
             chat.subsOffered = now.offered
-            chat.agentsOffered = now.agents
             chat.panelOver = !now.side
             guard now.measured else { return }
             if PanelRules.opensByDefault(saved: chat.panels.isSaved(chat.sessionID), offered: now.offered, mode: now.side ? .side : .over) {

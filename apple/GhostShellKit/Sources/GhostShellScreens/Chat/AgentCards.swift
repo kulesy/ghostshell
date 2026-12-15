@@ -24,6 +24,8 @@ struct AgentCards: View {
     @State private var foldOpen = false
     @State private var foldHover = false
     @FocusState private var focus: String?
+    /// The focused card, kept one turn longer than `focus`, which can clear before the move of that card is seen.
+    @State private var lastFocus: String?
     private static let rem = GhostMetrics.current.rem
     private static let touch = GhostMetrics.current.touch
 
@@ -37,7 +39,7 @@ struct AgentCards: View {
                 }
             }
             if !finished.isEmpty {
-                VStack(alignment: .leading, spacing: 0.5 * Self.rem) {
+                VStack(alignment: .leading, spacing: Self.touch ? 0.5 * Self.rem : 0) {
                     fold(finished.count)
                     if foldOpen { cards(finished) }
                 }
@@ -45,10 +47,13 @@ struct AgentCards: View {
         }
         // A card that was open or focused and has just finished moves to the fold, which opens for it so it does not vanish from under the reader.
         // The move draws the card anew, so focus goes back to it.
+        .onChange(of: focus) { _, now in
+            if let now { lastFocus = now } else { DispatchQueue.main.async { if focus == nil { lastFocus = nil } } }
+        }
         .onChange(of: agents) { before, now in
             let moved = ChatAgents.movedToFinished(before: before, agents: now)
             guard !moved.isEmpty else { return }
-            let held = focus
+            let held = focus ?? lastFocus
             if ChatAgents.foldMustOpen(moved: moved, opened: opened, focused: held) { foldOpen = true }
             if let held, moved.contains(held) { DispatchQueue.main.async { focus = held } }
         }
@@ -59,7 +64,7 @@ struct AgentCards: View {
         let ink = AnyShapeStyle(foldHover ? Color.ghost.accentForeground : Color.ghost.foreground)
         return Button { foldOpen.toggle() } label: {
             HStack(spacing: 0.5 * Self.rem) {
-                Text(verbatim: label).fontWeight(.medium)
+                Text(verbatim: label).fontWeight(Self.touch ? .medium : .semibold)
                 Spacer(minLength: 0.5 * Self.rem)
                 Chevron(open: foldOpen, size: Self.rem, phone: 9).foregroundStyle(Self.touch ? ChatStyle.muted : ink)
             }
@@ -121,6 +126,8 @@ private struct AgentCard: View {
     private static let pollSeconds = 3.0
     private static let rem = GhostMetrics.current.rem
     private static let touch = GhostMetrics.current.touch
+
+    private static let replyRadius = touch ? ChatStyle.radiusInner : GhostMetrics.current.md
 
     private var failed: Bool { heard.agent.state == .failed }
     private var tint: Color { failed ? (Self.touch ? Color.ghost.destructive : Color.ghost.foreground.mix(with: Color.ghost.destructive, by: 0.6)) : Color.ghost.foreground }
@@ -222,13 +229,13 @@ private struct AgentCard: View {
                 }
                 if !detail.reply.isEmpty {
                     HuggingScroll(maxHeight: 18 * Self.rem) {
-                        MarkdownView(blocks: ChatMarkdown.parse(detail.reply, fileLinks: model.chat.fileLinks), face: ChatStyle.smallFace)
+                        MarkdownView(blocks: ChatMarkdown.parse(detail.reply, fileLinks: model.chat.fileLinks), face: Self.touch ? ChatStyle.smallFace : GhostFace.sans(0.8125 * Self.rem, relativeTo: .caption))
                             .textSelection(.enabled)
                             .padding(.horizontal, 0.75 * Self.rem).padding(.vertical, 0.5 * Self.rem)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .background(Color.ghost.background, in: GhostCorner(ChatStyle.radiusInner))
-                    .overlay(GhostCorner(ChatStyle.radiusInner).strokeBorder(ChatStyle.border))
+                    .background(Color.ghost.background, in: GhostCorner(Self.replyRadius))
+                    .overlay(GhostCorner(Self.replyRadius).strokeBorder(ChatStyle.border))
                     .accessibilityLabel("Reply of \(heard.agent.description.isEmpty ? heard.agent.type : heard.agent.description)")
                 }
                 if !problem.isEmpty { Text(verbatim: "Could not refresh: \(problem)").font(ChatStyle.small).foregroundStyle(ChatStyle.removed) }

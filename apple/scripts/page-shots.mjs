@@ -409,6 +409,8 @@ const agentsScreen = finished => async (page, ctx) => {
     await page.locator('[data-agent="ag-done"] .agent-card').click();
     await page.locator('[data-agent="ag-done"] .agent-reply').waitFor({ timeout: 15_000 });
   }
+  // The Mac shots press without a pointer, so no card shows its hover there.
+  await page.mouse.move(0, 0);
   await sleep(800);
 };
 const stopTerminal = async page => {
