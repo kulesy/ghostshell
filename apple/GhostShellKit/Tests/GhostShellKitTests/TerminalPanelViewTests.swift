@@ -35,7 +35,9 @@ final class TerminalPanelViewTests: XCTestCase {
         let chat = ChatContext(sessionID: "s1", client: GhostShellClient(address: address, store: tokens, protocols: [TerminalStub.self]))
         chat.terminalAvailable = true
         chat.terminalOpen = true
-        let host = NSHostingView(rootView: TerminalPanel(chat: chat).frame(width: 700, height: 470))
+        // The input line reads the app from the environment, as it does in the chat screen.
+        let app = AppModel(store: tokens, defaults: UserDefaults(suiteName: "TerminalPanelViewTests")!)
+        let host = NSHostingView(rootView: TerminalPanel(chat: chat).environment(app).frame(width: 700, height: 470))
         let window = NSWindow(contentRect: NSRect(x: -3000, y: -3000, width: 700, height: 470), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         window.orderFront(nil)
