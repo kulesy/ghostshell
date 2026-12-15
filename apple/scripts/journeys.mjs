@@ -8,7 +8,7 @@
 //   { press: '<button>', mac, card, nth }     press a button by its name (`mac` where the Mac's name differs); `card` and `nth` name a card's buttons by hover text and place, which the Mac can't read by name
 //   { pick: ['<question>', <option>, ...] }   choose options (counted from 0) on a question card
 //   { link: '<link text>' }                   follow a link in the chat
-//   { search: '<text>' }                      open the sidebar's search and type into it
+//   { search: '<text>' }                      open the search dialog and type into it
 //   { choose: <n> }                           choose the nth result (from 0) of the search
 //   { menu: '<button>' }                      open the menu a button holds, leaving it open
 //   { item: '<name>' }                        choose an item of the open menu by its name

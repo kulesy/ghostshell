@@ -805,8 +805,15 @@ const SCREENS = {
       await page.locator('a.row').nth(2).click({ modifiers: ['Shift'] });
       await sleep(600);
     }],
-    // The Mac marks flow's search with no match.
-    ['5-search-none', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz'); await sleep(600); }],
+    // The Mac search flow's no match, and its Archived chip with the archived hit selected, so the footer offers Unarchive.
+    ['14-find-none', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz'); await sleep(600); }],
+    ['14-find-archived', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.find').click();
+      await page.getByRole('tab', { name: 'Archived' }).click();
+      await page.keyboard.type('release');
+      await sleep(600);
+    }],
     ['organise-find', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await sleep(600); }],
     ['organise-find-results', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('release'); await sleep(600); }],
     ['organise-find-empty', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz-no-match'); await sleep(600); }, 'phone'],

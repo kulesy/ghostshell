@@ -2,7 +2,7 @@
 // Drives the Debug app through accessibility, in the background (XCUITest is not available here), and saves every state in light and dark.
 // The app draws its own window into a PNG because screen capture permission is off. See apple/README.md.
 //
-//   node apple/scripts/shots.mjs [--out <folder>] [--only light|dark] [--no-chat] [--chats-only] [--widgets-only] [--approvals-only] [--flow main|marks|chats|widgets|accounts|approvals|organise|routines|files|groups|terminal|composer|journeys, comma separated] [--files-only] [--no-files] [--journey <id, comma separated>]
+//   node apple/scripts/shots.mjs [--out <folder>] [--only light|dark] [--no-chat] [--chats-only] [--widgets-only] [--approvals-only] [--flow main|marks|chats|widgets|accounts|approvals|organise|routines|files|groups|terminal|composer|chips|search|journeys, comma separated] [--files-only] [--no-files] [--journey <id, comma separated>]
 // The journeys flow plays apple/scripts/journeys.mjs in light at the default size and runs only when named. It saves a shot after each step and writes journeys-mac.json beside them.
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -24,7 +24,7 @@ import { BANNER_STATES, bannerState } from './banner-fixtures.mjs';
 import { CHROME_CLOSED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
 import { settingsFixture } from './settings-fixtures.mjs';
-import { marksData } from './sidebar-fixtures.mjs';
+import { marksData, startSidebarStub } from './sidebar-fixtures.mjs';
 import { copyTranscript, startScratch, TEST_CWD } from './test-server.mjs';
 
 const argv = process.argv.slice(2);
@@ -32,7 +32,7 @@ const option = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? ''
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(option('--out') || path.join(here, '..', 'screenshots'));
 const FLOW = option('--flow')?.split(',');
-const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'journeys'];
+const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'search', 'journeys'];
 if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(flow)))) {
   console.error(`${FLOW[0] ? `Unknown --flow ${FLOW.join(',')}.` : '--flow needs a value.'} The flows are: ${FLOWS.join(', ')}.`);
   process.exit(2);
@@ -232,18 +232,18 @@ class App {
     const close = this.settingsOpen() && this.find(node => node.path.length === 1 && node.subrole === 'AXCloseButton');
     return !!close && this.act(close);
   }
-  // Session rows only. With sections, the nth AXRow is often a heading, and the search field is a row too.
+  // Session rows only. With sections, the nth AXRow is often a heading.
   // A heading is a group named for the section whose second text is its count, "8 sessions". A row's group holds only its title, dot and buttons.
   isHeading(node) { return node?.role === 'AXGroup' && node.kid(1)?.role === 'AXStaticText' && /^\d+ sessions?$/.test(node.kid(1).value ?? ''); }
   sessionRowNodes() {
     return this.findAll(node => {
       if (node.role !== 'AXRow') return false;
       const inner = node.kid(0, 0);
-      return !!inner && inner.role !== 'AXTextField' && !this.isHeading(inner);
+      return !!inner && !this.isHeading(inner);
     });
   }
   rows() { return this.sessionRowNodes().length; }
-  // Chooses the nth session row (from 0), skipping the section headings and the search field.
+  // Chooses the nth session row (from 0), skipping the section headings.
   chooseRow(index = 0) {
     const row = this.sessionRowNodes()[index];
     return !!row && this.set(row, 'AXSelected', true);
@@ -342,13 +342,34 @@ class App {
     }
     return false;
   }
-  // Opens the sidebar's search field from its icon, then sets its text.
-  search(text) {
-    const field = () => this.find(node => node.role === 'AXTextField' && node.path.length > 4 && this.find(near => near.role === 'AXButton' && near.desc === 'Search' && near.path.slice(0, 4).join() === node.path.slice(0, 4).join()));
-    if (!field() && !this.press('Search')) return false;
-    const box = this.waitFor(field);
-    return !!box && this.set(box, 'AXFocused', true) && this.set(box, 'AXValue', text);
+  // The search dialog is drawn over the whole window. Its field is the text field labelled Search, and each hit carries the identifier search-hit, with the value "selected" on the chosen one.
+  searchField() { return this.find(node => node.role === 'AXTextField' && [node.desc, node.title, node.help].includes('Search')); }
+  hits() { return this.findAll(node => node.id === 'search-hit'); }
+  // The hit's text is read from the texts under it, so a title and a time are found whatever the nesting.
+  hitText(hit) {
+    const under = hit.path.join();
+    return [hit.desc, hit.title, ...this.findAll(node => node.role === 'AXStaticText' && node.path.length > hit.path.length && node.path.slice(0, hit.path.length).join() === under).map(node => node.value)].filter(Boolean).join(' | ');
   }
+  selectedHit() { return this.hits().findIndex(hit => hit.value === 'selected'); }
+  hasHit(text) { return this.hits().some(hit => this.hitText(hit).includes(text)); }
+  // Opens the dialog from the sidebar's Search button, unless it is open already.
+  openFind() {
+    if (!this.searchField() && !this.press('Search')) return false;
+    return !!this.waitFor(() => this.searchField());
+  }
+  // Sets the query in the dialog's field, which opens the dialog first.
+  search(text) {
+    if (!this.openFind()) return false;
+    const box = this.searchField();
+    return this.set(box, 'AXFocused', true) && this.set(box, 'AXValue', text);
+  }
+  // A chip is a tab in the dialog, named for what it searches.
+  // The dialog is drawn last, so its button wins over a same-named one in the sidebar.
+  chip(name) { return this.press(name, { last: true }); }
+  // The line is whole, because the toast after an unarchive also says Unarchived.
+  hasLine(text) { return this.texts().split('\n').includes(text); }
+  // Puts the caret back in the dialog's field after a chip press, so the next real key goes to it.
+  focusField() { const box = this.searchField(); return !!box && this.set(box, 'AXFocused', true); }
   // The account button in the sidebar footer opens a menu with Accounts, Passkeys, Settings, the notification switch and Sign out.
   notifications() {
     const button = this.find(node => node.role === 'AXMenuButton' && [node.title, node.desc].some(name => ['Account', 'account'].includes(name)));
@@ -1351,7 +1372,7 @@ async function badAddresses(bundle, appearance) {
 // A chat waiting on an approval or a failed turn can't be had on demand from a scratch server, so a stub answers the routes the list uses.
 // Its index, from apple/scripts/sidebar-fixtures.mjs, has a pinned row, a family, a routine with earlier runs, two groups (one in a project) and every mark.
 async function marks(bundle, appearance) {
-  console.log(`\n== ${appearance}: every status mark, sections, project, search, fold kept`);
+  console.log(`\n== ${appearance}: every status mark, sections, project, fold kept`);
   const { index, archived, rows } = marksData();
   // The login reply is held until the signing-in shot is taken.
   let hold = true;
@@ -1406,14 +1427,6 @@ async function marks(bundle, appearance) {
     const saysNoGroups = () => app.texts().split('\n').filter(line => line === 'No groups yet').length;
     check(await until('empty project', () => app.headings() === 0 && app.sessionRows().length === 0 && saysNoGroups() === 1), 'an empty project says "No groups yet" once');
     await app.both('empty-project');
-
-    app.search('release');
-    // Typing is slower than the list, so the row count is what shows the whole word has arrived.
-    check(await until('archived hit', () => app.headings() === 2 && app.sessionRows().length === 2 && lines().some(help => help.includes('Projects/old'))), 'searching shows a live hit and an archived hit');
-    await app.both('search-archived');
-    app.search('zzzz');
-    check(await until('no hits', () => app.sessionRows().length === 0), 'a search with no match lists nothing');
-    await app.both('search-none');
 
     // Two rows wait at the start, which is the Dock count. A row that then starts waiting raises one alert and moves the count to three.
     check(app.alerts().includes('badge 2') && !app.alerts().some(line => line.startsWith('post ')), 'the first list sets the Dock count to 2 and raises no alert');
@@ -1771,6 +1784,86 @@ async function organiseFlow(bundle, appearance) {
   } finally {
     await app.quit();
     await server.stop();
+  }
+}
+
+// The search dialog, against the sidebar stub the page's shots use. It is drawn over the whole window, so the default and the smallest window are both shot.
+// The stub accepts an archive and records it, so Shift+Return on an archived hit is shown to POST the unarchive.
+async function searchFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: the search dialog`);
+  const stub = await startSidebarStub();
+  const app = new App(bundle, { address: stub.address, appearance, tag: '14' });
+  const closed = () => until('closed', () => !app.searchField(), 10);
+  // Opens the dialog with Cmd+F, which works whatever has the focus, then waits for the field.
+  const findWithKeys = async () => (await app.keys('cmd-f'), await until('open', () => !!app.searchField(), 10));
+  const query = async text => { app.focusField(); return app.set(app.searchField(), 'AXValue', text); };
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    check(await until('rows', () => app.sessionRows().length > 0), 'signing in lists the stub sessions');
+
+    check(app.openFind(), 'the Search button opens the dialog');
+    check(await until('recents', () => app.hits().length > 0), 'opened empty, the dialog lists Recents, Projects and Actions');
+    check(app.hasLine('Change type') && app.hasLine('Open') && !app.hasLine('Unarchive'), 'the footer says Close, Change type and Open, and Unarchive only for an archived hit');
+    await app.both('find-empty');
+
+    await query('release');
+    check(await until('hits', () => app.hasHit('Ship the release')), 'a query lists the sessions that match it');
+    check(app.selectedHit() === 0, 'the first hit is selected');
+    await app.both('find-results');
+
+    await query('zzzz');
+    check(await until('none', () => app.hits().length === 0 && app.hasLine('Nothing matches.')), 'a query with no match says "Nothing matches."');
+    await app.both('find-none');
+
+    check(app.chip('Archived'), 'the Archived chip is pressed');
+    await query('release');
+    check(await until('archived', () => app.hasHit('Old release rehearsal') && app.selectedHit() === 0 && app.hasLine('Unarchive')), 'an archived hit is found under Archived and the footer offers Unarchive');
+    await app.both('find-archived');
+    await app.keys('escape');
+    check(await closed(), 'Esc closes the dialog');
+
+    // Real key events, so the shortcuts are tried the way a person would press them.
+    check(await findWithKeys(), 'Cmd+F opens the dialog');
+    check(app.chip('Projects'), 'the Projects chip is pressed');
+    await query('website');
+    check(await until('project', () => app.hasHit('Website')), 'a project is found by name');
+    app.focusField();
+    await app.keys('return');
+    check(await closed(), 'Return on a project closes the dialog');
+    check(await until('project view', () => app.sessionRows().some(([, help]) => help.includes('Projects/web'))), 'choosing the project shows its own sessions');
+
+    check(await findWithKeys(), 'Cmd+F opens the dialog again');
+    check(app.chip('Groups'), 'the Groups chip is pressed');
+    await query('release');
+    check(await until('group', () => app.hasHit('Release')), 'a group is found by name');
+    app.focusField();
+    await app.keys('return');
+    check(await closed(), 'Return on a group closes the dialog');
+
+    check(await findWithKeys(), 'Cmd+F opens the dialog for an archived session');
+    check(app.chip('Archived'), 'the Archived chip is pressed again');
+    await query('rehearsal');
+    check(await until('archived', () => app.hasHit('Old release rehearsal') && app.selectedHit() === 0), 'an archived session is found');
+    app.focusField();
+    await app.keys('return');
+    check(await closed(), 'Return on an archived session closes the dialog');
+
+    check(await findWithKeys(), 'Cmd+F opens the dialog to unarchive');
+    check(app.chip('Archived'), 'the Archived chip is pressed a third time');
+    await query('rehearsal');
+    check(await until('archived', () => app.selectedHit() === 0 && app.hasLine('Unarchive')), 'the archived hit is selected');
+    app.focusField();
+    await app.keys('shift-return');
+    check(await until('unarchived', () => stub.calls.some(call => call.includes('arch-1') && call.includes('false')), 10), 'Shift+Return posts the unarchive');
+    check(await until('gone', () => !app.hasHit('Old release rehearsal')), 'the unarchived hit leaves the list');
+    await app.keys('escape');
+    check(await closed(), 'Esc closes the dialog again');
+    app.signOutFromMenu();
+  } finally {
+    await app.quit();
+    stub.stop();
   }
 }
 
@@ -2372,20 +2465,15 @@ const MAC_VERBS = {
     let at = -1;
     if (!await until(text, () => app.clickLink(text) || (app.scrollChat(Math.min(1, (at += 1) * 0.1)), false), 20)) throw new Error(`the chat has no link ${text}`);
   },
-  // The field is found under the search icon by position, so it is found however the window's tree is nested.
   search: async (app, stub, text) => {
-    const icon = () => app.find(node => node.role === 'AXButton' && node.desc === 'Search');
-    const field = () => { const at = icon(); return at && app.find(node => node.role === 'AXTextField' && node.pos[1] > at.pos[1] && node.pos[1] < at.pos[1] + 90 && node.pos[0] < at.pos[0]); };
-    if (!field() && !app.press('Search')) throw new Error(`no Search button (the window offers: ${offered(app)})`);
-    let box;
-    await until('search field', () => (box = field()), 10);
-    if (!box) throw new Error(`no search field under the icon (text fields: ${app.findAll(node => node.role === 'AXTextField').map(node => node.pos.join('x')).join(', ') || 'none'})`);
+    if (!app.openFind()) throw new Error(`no Search button (the window offers: ${offered(app)})`);
+    const box = app.searchField();
     app.set(box, 'AXFocused', true);
     const put = app.run('set', JSON.stringify(box.path), 'AXValue', JSON.stringify(text));
     if (put.ok !== true) throw new Error(`the search field would not take text: ${put.error ?? JSON.stringify(put)} (field ${box.pos.join('x')} role ${box.role} path ${box.path.join('.')})`);
   },
-  // A search's section heading is a row of its own above the results, so the results are counted without it and skipped past.
-  choose: async (app, stub, n) => { if (!app.chooseRow(n + app.rows() - results(app))) throw new Error(`the sidebar has no result ${n}`); },
+  // A hit is pressed where it is, and the dialog closes on the choice.
+  choose: async (app, stub, n) => { const hit = app.hits()[n]; if (!hit || !app.act(hit)) throw new Error(`the dialog has no result ${n}`); },
   route: async (app, stub, name) => { if (!app.press(name[0].toUpperCase() + name.slice(1))) throw new Error(`no ${name} link in the sidebar footer`); },
   // A menu button is a menu button, a pop-up button or a plain button by how the window draws it, so it is found by name in all three.
   menu: async (app, stub, name) => {
@@ -2405,8 +2493,8 @@ const MAC_VERBS = {
   },
 };
 
-// A search's results are the sidebar rows whose cell is not a section heading. A result row has no hover text there.
-const results = app => app.sessionRowNodes().filter(row => row.kid(0, 0)?.role !== 'AXHeading').length;
+// A search's results are the dialog's hits.
+const results = app => app.hits().length;
 // Each sidebar row's roles and hover text, for a failed count.
 const rowDump = app => {
   const nodes = app.tree();
@@ -2524,6 +2612,7 @@ try {
     if (flows.includes('composer')) await composerFlow(bundle, appearance);
     if (flows.includes('composer')) await composerStatesFlow(bundle, appearance);
     if (flows.includes('chips')) await chipsFlow(bundle, appearance);
+    if (flows.includes('search')) await searchFlow(bundle, appearance);
     if (flows.includes('journeys') && appearance === 'light') await journeysFlow(bundle, appearance);
   }
   // watch() has already failed a check for each app that came forward.
