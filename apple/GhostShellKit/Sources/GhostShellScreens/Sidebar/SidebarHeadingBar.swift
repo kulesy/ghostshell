@@ -98,7 +98,7 @@ struct HeadingBar: View {
 
 /// The session behind a heading's name, once its chat has been booked.
 @MainActor func headingChat(_ heading: SidebarHeading, _ app: AppModel) -> GroupChat? {
-    heading.group?.session ?? app.index?.sections.first { $0.id == heading.id }?.session
+    app.index.flatMap { GroupRules.target($0, heading.id)?.chat }
 }
 
 @MainActor func openGroupChat(_ heading: SidebarHeading, in app: AppModel) {
