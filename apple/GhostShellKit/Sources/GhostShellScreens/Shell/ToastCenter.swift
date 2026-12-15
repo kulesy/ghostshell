@@ -1,6 +1,9 @@
 import GhostShellKit
 import Observation
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// What a note's button does, such as Undo.
 struct ToastAction {
@@ -37,10 +40,32 @@ final class ToastCenter {
     }
 
     func dismiss() {
+        let hadFocus = focus
         task?.cancel()
         note = nil
         (pointer, focus) = (false, false)
+        #if os(macOS)
+        if hadFocus { giveFocusBack() }
+        #endif
     }
+
+    #if os(macOS)
+    @ObservationIgnored private weak var back: NSView?
+
+    /// Notes where the keyboard was before Option+T takes it, so that it goes back there when the note goes, as `toast.js:51` does.
+    func remember() {
+        let responder = NSApp.keyWindow?.firstResponder
+        if let text = responder as? NSTextView, text.isFieldEditor, let field = text.delegate as? NSView { back = field } else { back = responder as? NSView }
+    }
+
+    private func giveFocusBack() {
+        Task { [weak self] in
+            guard let back = self?.back, let window = back.window, !(window.firstResponder is NSTextView) else { return }
+            window.makeFirstResponder(back)
+            self?.back = nil
+        }
+    }
+    #endif
 
     private func sync() {
         guard let id = note?.id else { return }
@@ -73,7 +98,7 @@ struct ToastRegion: View {
     }
 
     /// The page's `transition: transform 400ms, opacity 400ms`, and the 200ms it waits before it takes a removed note out.
-    private static let enter = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.4)
+    static let enter = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.4)
     private static let leave = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.2)
 
     #if os(macOS)

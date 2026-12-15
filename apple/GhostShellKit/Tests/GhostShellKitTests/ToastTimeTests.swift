@@ -35,4 +35,43 @@ final class ToastTimeTests: XCTestCase {
         time.set(held: true, at: start.addingTimeInterval(60))
         XCTAssertEqual(time.left, 0)
     }
+
+    func testTheFirstMoveOnlyPicksTheAxis() {
+        var swipe = ToastSwipe()
+        swipe.move(dx: 0.5, dy: 0.5)
+        XCTAssertNil(swipe.axis)
+        swipe.move(dx: 5, dy: 2)
+        XCTAssertEqual(swipe.axis, .x)
+        XCTAssertEqual(swipe.amount, 0)
+        swipe.move(dx: 30, dy: 90)
+        XCTAssertEqual(swipe.amount, 30)
+    }
+
+    func testAMoveTheOtherWayGivesWayLessThanTheFinger() {
+        var swipe = ToastSwipe()
+        swipe.move(dx: 1, dy: 4)
+        XCTAssertEqual(swipe.axis, .y)
+        swipe.move(dx: 0, dy: -20)
+        XCTAssertEqual(swipe.amount, -20 / 2.5, accuracy: 0.0001)
+        XCTAssertFalse(swipe.dismisses(after: 0.001))
+    }
+
+    func testASwipePastFortyFiveDismissesAndAShortSlowOneDoesNot() {
+        var far = ToastSwipe()
+        far.move(dx: 2, dy: 0)
+        far.move(dx: 45, dy: 0)
+        XCTAssertTrue(far.dismisses(after: 5))
+        var short = ToastSwipe()
+        short.move(dx: 2, dy: 0)
+        short.move(dx: 44, dy: 0)
+        XCTAssertFalse(short.dismisses(after: 5))
+    }
+
+    func testAShortQuickSwipeDismisses() {
+        var swipe = ToastSwipe()
+        swipe.move(dx: 0, dy: 2)
+        swipe.move(dx: 0, dy: 20)
+        XCTAssertTrue(swipe.dismisses(after: 0.1))
+        XCTAssertFalse(swipe.dismisses(after: 0.2))
+    }
 }

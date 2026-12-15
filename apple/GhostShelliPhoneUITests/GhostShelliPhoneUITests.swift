@@ -2019,10 +2019,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         archive.tap()
         XCTAssertTrue(rowStarting(app, "Check the nightly build").waitForNonExistence(timeout: 10), "Archive takes the row off the list\n\(app.debugDescription)")
         shot("organise-swipe-archive-done")
-        // On the SE the Archived toast covers the next row, and a drag across it dismisses the toast instead, so a tap takes it away first.
+        // On the SE the Archived toast covers the next row, and a drag across it moves the toast instead, so a swipe right takes it away first.
         let toast = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Archived'")).firstMatch
-        if toast.waitForExistence(timeout: 5) { toast.tap() }
-        XCTAssertTrue(toast.waitForNonExistence(timeout: 5), "A tap takes the toast away\n\(app.debugDescription)")
+        if toast.waitForExistence(timeout: 5) { toast.swipeRight() }
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 5), "A swipe right takes the toast away\n\(app.debugDescription)")
         // A swipe the other way, all the way across, archives without the tap.
         // XCUIElement.swipeRight is a flick that only opens the row on its Archive button, so the drag runs the row's whole width, high on the row where the footer does not cover it.
         let next = reveal(app, rowStarting(app, "Write the migration guide"))
