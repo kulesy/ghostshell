@@ -71,8 +71,11 @@ struct ComposerTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? ComposerNSTextView else { return }
         context.coordinator.model = model
-        let wanted = model.inBang ? Self.monoFont : Self.font
-        if view.font != wanted { view.font = wanted }
+        // `view.font` is the first character's font, which is a fallback for an emoji or CJK one, so the mode decides and never that.
+        if context.coordinator.mono != model.inBang, !view.hasMarkedText() {
+            context.coordinator.mono = model.inBang
+            view.font = model.inBang ? Self.monoFont : Self.font
+        }
         view.setAccessibilityHelp(model.inBang ? model.bangHint : nil)
         // Text typed through an input method is the box's until the method commits it.
         // `text` can be a keystroke behind the box, so the model's own value decides, or the box would drop what was typed since.
@@ -121,6 +124,7 @@ struct ComposerTextView: NSViewRepresentable {
         var model: ComposerModel
         var focusRequests = 0
         var settled = 0
+        var mono = false
 
         init(_ model: ComposerModel) { self.model = model }
 
