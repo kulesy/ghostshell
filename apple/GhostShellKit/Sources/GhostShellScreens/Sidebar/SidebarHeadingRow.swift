@@ -19,6 +19,8 @@ struct HeadingRow: View {
         let sub = heading.kind == .routineHeading
         // The name opens the chat and only the chevron folds, as on the page. A routine's heading has no chat, so the whole heading folds.
         let opensChat = hasChat(heading, app, state)
+        // The page fills the heading whose chat is open, as it does an open session's row.
+        let current = opensChat && (app.navigator.page == OrganiseRules.groupPage(heading.id) || headingChat(heading, app).map { $0.id == app.navigator.selectedSessionID } ?? false)
         let renaming: OrganiseModel.Naming? = {
             guard let named = organise.naming, let group = heading.group, named.target == .group(group.id) else { return nil }
             return named
@@ -43,7 +45,7 @@ struct HeadingRow: View {
             .padding(.leading, metrics.inset)
             .padding(.trailing, metrics.end)
             .frame(minHeight: metrics.heading)
-            .sidebarBox(hovered && renaming == nil)
+            .sidebarBox((hovered || current) && renaming == nil)
             .onHover { hovered = $0 }
         }
         .contentShape(Rectangle())
