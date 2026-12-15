@@ -182,7 +182,7 @@ struct ChatNotices: View {
     }
 
     private func openRoutine(_ id: String) {
-        if app.routines.features.routineEdits { app.navigator.show(page: "routine:\(id)") { RoutineFormScreen(id: id) } } else { app.navigator.show { RoutinesScreen() } }
+        if app.routines.features.routineEdits { app.navigator.show(page: routinePage(id)) { RoutineFormScreen(id: id) } } else { app.navigator.show { RoutinesScreen() } }
     }
 }
 

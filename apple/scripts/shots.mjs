@@ -1885,6 +1885,8 @@ async function routinesFlow(bundle, appearance) {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
     check(await until('routines', () => sees('Weekdays at 07:30') && sees('Off')), 'the Routines page lists the routines');
     await app.both('routines-list');
+    // 11.1a: a List in the detail pane made the window drop the sidebar header and footer. The header's New button and the footer's Account button must stay with rows showing.
+    check(['New', 'Account'].every(label => app.tree().some(node => node.desc === label || node.title === label)), 'the sidebar keeps its header and footer beside the Routines list');
 
     check(app.press('Weekly report', { prefix: true }), 'an idle routine in the sidebar can be pressed');
     check(await until('form', () => sees('The full path of the folder each run starts in.')), 'the routine form opens');
@@ -1909,6 +1911,7 @@ async function routinesFlow(bundle, appearance) {
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
     check(await until('scheduled', () => sees('Archive the old logs')), 'the Scheduled page lists the sessions');
     await app.both('scheduled-list');
+    check(['New', 'Account'].every(label => app.tree().some(node => node.desc === label || node.title === label)), 'the sidebar keeps its header and footer beside the Scheduled list');
 
     check(app.press('Quarterly review', { prefix: true }), 'a pending row in the sidebar can be pressed');
     check(await until('scheduled form', () => sees('The session is called this.')), 'the scheduled form opens');
