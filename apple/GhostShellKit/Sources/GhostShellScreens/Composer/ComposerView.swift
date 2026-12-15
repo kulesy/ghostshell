@@ -9,7 +9,8 @@ import PhotosUI
 /// attach button, the pickers and Send. It stays inside the thread's column.
 struct ComposerView: View {
     let model: ComposerModel
-    var placeholder = "Type / for commands"
+    /// Nil takes the model's own words, which add the ! tip where the box can run a command.
+    var placeholder: String?
     var autofocus = false
     @State private var importing = false
     @State private var targeted = false
@@ -25,6 +26,8 @@ struct ComposerView: View {
         .background(Self.dock)
         .layoutPriority(1)
         .task(id: model.wantsCommands) { if model.wantsCommands { await model.loadCommands() } }
+        .task(id: model.inBang) { if model.inBang { model.prepareTerminal() } }
+        .onChange(of: model.inBang) { _, now in if now { AccessibilityNotification.Announcement(model.bangAnnouncement).post() } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { model.attach(urls: urls); model.requestFocus() }
         }
@@ -67,6 +70,7 @@ struct ComposerView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ComposerChips(model: model)
                 field
+                bangLine
                 ViewThatFits(in: .horizontal) {
                     footer(compact: false)
                     footer(compact: true)
@@ -103,6 +107,7 @@ struct ComposerView: View {
                     SendButton(model: model).padding(.bottom, 0.375 * rem)
                 }
                 .padding(.horizontal, 0.375 * rem)
+                bangLine.padding(.horizontal, rem).padding(.bottom, 0.625 * rem)
             }
             .background(targeted ? Color.ghost.accent : (scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear), in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(targeted || model.focused ? Color.ghost.ring : Color.ghost.input, style: StrokeStyle(lineWidth: 1, dash: targeted ? [4, 3] : [])))
@@ -131,15 +136,23 @@ struct ComposerView: View {
         }
     }
 
+    /// The page's `.bang-hint`: where a command will run, shown only in command mode.
+    @ViewBuilder private var bangLine: some View {
+        if model.inBang {
+            Text(verbatim: model.bangHint).font(ChatStyle.small).foregroundStyle(Self.hintInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var field: some View {
         ZStack(alignment: .topLeading) {
-            if model.text.isEmpty { Text(placeholder).foregroundStyle(Self.hintInk).allowsHitTesting(false) }
+            if model.text.isEmpty { Text(placeholder ?? model.placeholder).foregroundStyle(Self.hintInk).allowsHitTesting(false) }
             if !model.hint.isEmpty {
                 (Text(verbatim: model.text).foregroundStyle(.clear) + Text(verbatim: model.hint).foregroundStyle(Self.hintInk)).lineLimit(1).allowsHitTesting(false)
             }
             ComposerTextView(model: model, text: model.text, settle: model.settle, focusRequests: model.focusRequests, autofocus: autofocus)
         }
-        .font(ChatStyle.body)
+        .font(model.inBang ? ChatStyle.bodyMono : ChatStyle.body)
     }
 
     #if os(iOS)
@@ -207,14 +220,14 @@ private struct SendButton: View {
 
     var body: some View {
         let stop = model.showsStop
-        let label = model.chat == nil ? "Start session" : (stop ? "Stop" : "Send")
+        let label = stop ? "Stop" : (model.inBang ? "Run command" : (model.chat == nil ? "Start session" : "Send"))
         Button { Task { if stop { await model.stop() } else { await model.send() } } } label: {
             ZStack {
                 Circle().fill(fill(ready: stop || model.canSend))
                 if model.sending {
                     Spinner().tint(scheme == .dark ? .black : .white)
                 } else {
-                    Image(systemName: stop ? "stop.fill" : "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(glyph(ready: stop || model.canSend))
+                    Image(systemName: stop ? "stop.fill" : (model.inBang ? "play.fill" : "arrow.up")).font(.system(size: 11, weight: .bold)).foregroundStyle(glyph(ready: stop || model.canSend))
                 }
             }
             .frame(width: Self.disc, height: Self.disc)
