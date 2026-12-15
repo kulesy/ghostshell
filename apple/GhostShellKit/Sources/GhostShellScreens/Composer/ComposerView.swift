@@ -267,7 +267,13 @@ struct ComposerHost: View {
     @Environment(AppModel.self) private var app
     let chat: ChatContext
 
-    var body: some View { ComposerView(model: ComposerModel.of(chat) { [app] in await app.refreshIndex() }, autofocus: true) }
+    var body: some View {
+        let model = ComposerModel.of(chat) { [app] in await app.refreshIndex() }
+        ComposerView(model: model, autofocus: true)
+        #if os(macOS)
+        .background(EscapeStop(model: model, viewer: { FilesSlot.store(chat).viewer != nil }))
+        #endif
+    }
 }
 
 /// "Quote" in the menu of a user or assistant message. It adds the whole message to the quotes every composer in the app shows.
