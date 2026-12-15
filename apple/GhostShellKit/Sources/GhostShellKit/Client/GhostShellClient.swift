@@ -53,7 +53,7 @@ public actor GhostShellClient {
         let (data, response) = try await transport(request)
         switch response.statusCode {
         case 303:
-            guard let fresh = Self.cookieToken(response) else { throw GhostShellError.server(status: 303) }
+            guard let fresh = Self.cookieToken(response) else { throw GhostShellError.server(status: 0) }
             await accept(fresh)
         case 401, 429:
             throw String(decoding: data.prefix(20_000), as: UTF8.self).contains("Too many tries") || response.statusCode == 429 ? GhostShellError.locked : GhostShellError.wrongPassword
@@ -70,7 +70,7 @@ public actor GhostShellClient {
         let (data, response) = try await openPost("passkey-login", json: body)
         switch response.statusCode {
         case 200:
-            guard let fresh = Self.cookieToken(response) else { throw GhostShellError.server(status: 200) }
+            guard let fresh = Self.cookieToken(response) else { throw GhostShellError.server(status: 0) }
             await accept(fresh)
         // `refusal` reads the words of a 400 and leaves a 401 or 429 as a bare status, so these two borrow the 400 reading.
         case 401, 429: throw Self.refusal(400, data)

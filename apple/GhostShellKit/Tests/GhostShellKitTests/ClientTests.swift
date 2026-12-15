@@ -98,7 +98,7 @@ final class ClientTests: XCTestCase {
             (-1, "", .unreachable),
             (500, "", .server(status: 500)),
             (503, "<h1>Set a password</h1>", .refused(status: 503, message: "No password is set yet, so GhostShell is refusing everything. On the Mac, in ~/Projects/agent-chat, run npm run set-password, then try again.")),
-            (303, "", .server(status: 303)),
+            (303, "", .server(status: 0)),
         ]
         for (status, body, expected) in cases {
             Stub.reset { _ in (status, [:], body, nil) }
@@ -108,7 +108,7 @@ final class ClientTests: XCTestCase {
 
     func testACookieWithOddCharactersIsNotAccepted() async {
         Stub.reset { _ in (303, ["Set-Cookie": "capcom=bad value\r\nX: y; Path=/"], "", nil) }
-        do { try await client().signIn(password: "x"); XCTFail("accepted") } catch { XCTAssertEqual(error as? GhostShellError, .server(status: 303)) }
+        do { try await client().signIn(password: "x"); XCTFail("accepted") } catch { XCTAssertEqual(error as? GhostShellError, .server(status: 0)) }
     }
 
     func testCallsCarryTheCookieAndOriginOnlyOnWrites() async throws {
