@@ -88,11 +88,12 @@ struct RowAlert: View {
     var tint = Color.ghost.destructive
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6.4) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(tint).frame(width: 16, height: 16).padding(.top, 1).accessibilityHidden(true)
-            Text(text).font(.geist(13)).foregroundStyle(tint).fixedSize(horizontal: false, vertical: true)
+        let scale = GhostMetrics.current.scale
+        HStack(alignment: .top, spacing: 6.4 * scale) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 13 * scale)).foregroundStyle(tint).frame(width: 16 * scale, height: 16 * scale).padding(.top, scale).accessibilityHidden(true)
+            Text(text).font(.geist(13 * scale)).foregroundStyle(tint).rowLine(13, 1.4).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.top, 2.4)
+        .padding(.top, 2.4 * scale)
         .accessibilityElement(children: .combine)
     }
 }
@@ -303,6 +304,13 @@ struct PhoneRadios<Value: Hashable>: View {
     }
 }
 
+extension View {
+    /// The page's line height on a list row's text, `size` being the page's at 16px a rem. The phone keeps Geist's own.
+    func rowLine(_ size: CGFloat, _ lineHeight: CGFloat = 1.5) -> some View {
+        ghostLeading(size * GhostMetrics.current.scale, macOr(lineHeight, 1.3))
+    }
+}
+
 /// A list row's text with its controls beside it, or under it when the pane is too narrow. A phone always puts them under, so no row wraps its buttons.
 struct RowLayout<Info: View, Controls: View>: View {
     @ViewBuilder var info: Info
@@ -313,7 +321,8 @@ struct RowLayout<Info: View, Controls: View>: View {
         VStack(alignment: .leading, spacing: 8) { info; controls }
         #else
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 14) { info; Spacer(minLength: 8); controls }
+            // The text asks for 16rem and wraps in whatever is left, as the page's `minmax(0, 1fr)` column does, so a long line never moves the controls.
+            HStack(alignment: .top, spacing: GhostMetrics.current.rem) { info.frame(minWidth: 0, idealWidth: 16 * GhostMetrics.current.rem, maxWidth: .infinity, alignment: .leading); controls }
             VStack(alignment: .leading, spacing: 8) { info; controls }
         }
         #endif

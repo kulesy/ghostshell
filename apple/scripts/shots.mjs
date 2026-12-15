@@ -329,6 +329,10 @@ class App {
   }
   // The sidebar header's projects button. Its value says when another view needs you or is working.
   viewPopup() { return this.find(node => node.role === 'AXMenuButton' && ['Projects', 'split view horizontally left'].some(name => [node.title, node.desc].includes(name))); }
+  // The sidebar footer's account button. Some launches give a drawn menu label the image's name, so both names count.
+  accountPopup() { return this.find(node => node.role === 'AXMenuButton' && ['Account', 'account'].some(name => [node.title, node.desc].includes(name))); }
+  // A Mac menu that can't draw its label keeps an empty, zero-width button in the tree, so its size is what shows it.
+  popupShown(node) { return node?.size?.[0] >= 16 && node.size[1] >= 16; }
   // What the projects button says about the other views: "View", "View, another view needs you" or "View, another view is working".
   viewMenu() { const popup = this.viewPopup(); return popup ? `View${popup.value ? `, ${String(popup.value).toLowerCase()}` : ''}` : ''; }
   // Picks a project (or Home) from the Projects menu in the sidebar's header. A project's item reads "Name (count)".
@@ -1165,10 +1169,8 @@ async function mainFlow(bundle, appearance, withChat) {
     app.submit();
     check(await until('rows', () => app.sessionRows().length === 8), 'signing in shows the 8 seeded sessions');
     await app.both('list-rows');
-    // A Mac menu that can't draw its label keeps an empty, zero-width button in the tree, so its size is what shows it.
-    const shown = node => node?.size?.[0] >= 16 && node.size[1] >= 16;
-    check(shown(app.viewPopup()), 'the sidebar header shows the Projects button');
-    check(shown(app.find(node => node.role === 'AXMenuButton' && [node.title, node.desc].some(name => ['Account', 'account'].includes(name)))), 'the sidebar footer shows the Account button');
+    check(app.popupShown(app.viewPopup()), 'the sidebar header shows the Projects button');
+    check(app.popupShown(app.accountPopup()), 'the sidebar footer shows the Account button');
 
     // The bell starts on (-GSNotify), turns notifications off and on again, and the pane agrees with it.
     check(app.notifications() === 'On', 'the account menu\'s notification switch starts on');
@@ -1817,8 +1819,8 @@ async function routinesFlow(bundle, appearance) {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
     check(await until('routines', () => sees('Weekdays at 07:30') && sees('Off')), 'the Routines page lists the routines');
     await app.both('routines-list');
-    // 11.1a: a List in the detail pane made the window drop the sidebar header and footer. The header's New button and the footer's Account button must stay with rows showing.
-    check(['New', 'Account'].every(label => app.tree().some(node => node.desc === label || node.title === label)), 'the sidebar keeps its header and footer beside the Routines list');
+    // 11.1a: a List in the detail pane made the window drop the sidebar header and footer. Both have to stay with rows showing.
+    check(app.popupShown(app.viewPopup()) && app.popupShown(app.accountPopup()), 'the sidebar keeps its header and footer beside the Routines list');
 
     check(app.press('Weekly report', { prefix: true }), 'an idle routine in the sidebar can be pressed');
     check(await until('form', () => sees('The full path of the folder each run starts in.')), 'the routine form opens');
@@ -1843,7 +1845,7 @@ async function routinesFlow(bundle, appearance) {
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
     check(await until('scheduled', () => sees('Archive the old logs')), 'the Scheduled page lists the sessions');
     await app.both('scheduled-list');
-    check(['New', 'Account'].every(label => app.tree().some(node => node.desc === label || node.title === label)), 'the sidebar keeps its header and footer beside the Scheduled list');
+    check(app.popupShown(app.viewPopup()) && app.popupShown(app.accountPopup()), 'the sidebar keeps its header and footer beside the Scheduled list');
 
     check(app.press('Quarterly review', { prefix: true }), 'a pending row in the sidebar can be pressed');
     check(await until('scheduled form', () => sees('The session is called this.')), 'the scheduled form opens');
