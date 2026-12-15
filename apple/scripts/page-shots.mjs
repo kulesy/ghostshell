@@ -169,6 +169,12 @@ const SETS = {
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
+  // The chat stub with a chat that has two sessions under it, for the Sub sessions button and panel.
+  async subs() {
+    const stub = await startChatStub({ nested: true });
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
   // The chat set with the chats only the page draws: sent quotes, thread dividers and a thread that fails to load.
   async chatmore() {
     const stub = await startChatStub({ more: true });
@@ -321,7 +327,7 @@ const SETS = {
 
 // MARK: Screens
 
-// Each screen is [name, run(page, ctx)], and a third entry of 'phone' keeps it to the phone widths so the Mac run is unchanged. `ctx.go(hash)` opens a route and waits for the page to draw, and `ctx.shot()` saves the current look under the screen's name.
+// Each screen is [name, run(page, ctx)], and a third entry of 'phone' keeps it to the phone widths so the Mac run is unchanged, 'desktop' keeps it to the Mac's two, and 'wide' to 960 with the viewport widened for a panel beside the chat. `ctx.go(hash)` opens a route and waits for the page to draw, and `ctx.shot()` saves the current look under the screen's name.
 // The page's own scroll box in a chat, scrolled from its end by `back` pixels.
 const scrollThread = (page, back) => page.evaluate(b => { const t = document.querySelector('.transcript'); t.scrollTop = Math.max(0, t.scrollHeight - t.clientHeight - b); }, back);
 // The sign-in page after the server answered the passkey question with `reply`. A headless browser has no autofill passkeys, so the autofill request that
@@ -379,6 +385,14 @@ const openTerminal = async page => {
   await page.getByRole('button', { name: 'Terminal', exact: true }).or(page.locator('#term-input')).first().waitFor({ timeout: 15_000 });
   if (!await page.locator('#term-input').count()) await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   await page.locator('#term-input').waitFor({ timeout: 15_000 });
+};
+// The Mac's wide shots have the chat pane 704pt or more across, with the sidebar at 270pt. The page's sidebar is 288pt, so the viewport is 1010pt for the same pane.
+// A screen marked 'wide' runs at 960 only, and the run puts the viewport back after its shot.
+const WIDE = 1010;
+const wide = run => async (page, ctx) => {
+  await page.setViewportSize({ width: WIDE, height: SIZES[960] });
+  await page.evaluate(() => localStorage.clear());
+  await run(page, ctx);
 };
 const stopTerminal = async page => {
   await openTerminal(page);
@@ -535,6 +549,18 @@ const SCREENS = {
       await page.getByText('localhost:5173').first().waitFor({ timeout: 15_000 });
       await sleep(1200);
     })],
+    // The panel beside the chat, and the file as its other tab.
+    ['term-wide', wide(chatScreen('term', 'Both blocks have a Run button', async page => {
+      await openTerminal(page);
+      await page.getByText('localhost:5173').first().waitFor({ timeout: 15_000 });
+      await sleep(1200);
+    })), 'wide'],
+    ['term-wide-file', wide(chatScreen('term', 'Both blocks have a Run button', async page => {
+      await openTerminal(page);
+      await page.getByText('NOTES.md', { exact: true }).first().click();
+      await page.getByText('Run the upload test, then the build.').first().waitFor({ timeout: 15_000 });
+      await sleep(1200);
+    })), 'wide'],
     // The screens below are the iPhone's, which the Mac run has no shot of.
     ['new-session-1', async (page, ctx) => { await ctx.go('#/new'); await page.locator('#text').waitFor(); }, 'phone'],
     ['new-session-2-keyboard', async (page, ctx) => { await ctx.go('#/new'); await page.locator('#text').fill('Start from the phone'); }, 'phone'],
@@ -997,6 +1023,25 @@ const SCREENS = {
   settingsloadfailed: [
     ['6-settings-load-failed', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Could not load the settings: HTTP 500').waitFor({ timeout: 15_000 }); }],
   ],
+  // A chat with two sessions under it: the header button, the panel over the chat (the page's narrow modal), and the panel that opens by itself beside it.
+  subs: [
+    ['subs-button', chatScreen('nested', 'Two sessions are running under this chat.', async page => {
+      await page.locator('#subsButton').waitFor({ timeout: 15_000 });
+    }), 'desktop'],
+    ['subs-over', async (page, ctx) => {
+      await ctx.go('#/s/nested');
+      await page.evaluate(() => localStorage.clear());
+      await ctx.go('#/s/nested');
+      await page.getByText('Two sessions are running under this chat.').first().waitFor({ timeout: 15_000 });
+      await page.locator('#subsButton').click();
+      await page.getByText('Draft the release notes').first().waitFor({ timeout: 15_000 });
+      await sleep(800);
+    }, 'desktop'],
+    ['subs-beside', wide(chatScreen('nested', 'Two sessions are running under this chat.', async page => {
+      await page.getByText('Draft the release notes').first().waitFor({ timeout: 15_000 });
+      await sleep(800);
+    })), 'wide'],
+  ],
   chatmore: [
     ['6-chat-quotes', chatScreen('quotes', 'The second read is left over from the old retry loop', async page => { await page.getByText('What does the rest of this log say?').scrollIntoViewIfNeeded(); })],
     ['6-chat-dividers', chatScreen('dividers', 'Starting on the release notes now.')],
@@ -1334,6 +1379,8 @@ async function runSet(browser, name, width, scheme) {
     for (const [screen, run, where] of SCREENS[name]) {
       if (only && !screen.startsWith(only)) continue;
       if (where === 'phone' && !PHONES.includes(width)) continue;
+      if (where === 'desktop' && PHONES.includes(width)) continue;
+      if (where === 'wide' && width !== 960) continue;
       const ctx = {
         address: server.address,
         go: async hash => {
@@ -1347,9 +1394,11 @@ async function runSet(browser, name, width, scheme) {
       try {
         await run(page, ctx);
         await ctx.shot();
+        if (where === 'wide') await page.setViewportSize({ width, height });
       } catch (e) {
         failed.push(`${name}/${screen}: ${e.message.split('\n')[0]}`);
         await page.screenshot({ path: path.join(dir, `${screen}.FAILED.png`) }).catch(() => {});
+        if (where === 'wide') await page.setViewportSize({ width, height }).catch(() => {});
       }
     }
   } finally {

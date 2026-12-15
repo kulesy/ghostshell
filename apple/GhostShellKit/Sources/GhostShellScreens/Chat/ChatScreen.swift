@@ -38,7 +38,11 @@ private struct ChatHost: View {
         #endif
         .task {
             guard let client = app.client else { return }
-            let fresh = ChatModel(chat: ChatContext(sessionID: sessionID, client: client))
+            let context = ChatContext(sessionID: sessionID, client: client)
+            #if os(macOS)
+            context.panels = app.panels
+            #endif
+            let fresh = ChatModel(chat: context)
             model = fresh
             await fresh.run(reconnects: app.reconnects)
             fresh.close()
@@ -83,10 +87,17 @@ private struct ChatLayout: View {
     @State private var windowHeight = EnvironmentValues().windowHeight
     @State private var threadHeight = EnvironmentValues().threadHeight
     #if os(macOS)
+    @Environment(AppModel.self) private var app
     @State private var paneWidth: CGFloat = 1000
-    /// The page's `PANEL`: the panel is 448 wide by default, at least 288, and leaves the thread 320. A pane narrower than 704 has no room for both.
-    private static let sideFrom: CGFloat = 704
-    private static func sideWidth(_ pane: CGFloat) -> CGFloat { min(448, max(288, pane - 320)) }
+    @State private var measured = false
+    private var over: Bool { PanelRules.mode(Double(paneWidth)) == .over }
+
+    /// What the panel's automatic opening depends on, so it is worked out again only when one of them moves.
+    private struct Settle: Equatable {
+        var offered: Bool
+        var side: Bool
+        var measured: Bool
+    }
     #endif
 
     #if os(macOS)
@@ -115,16 +126,33 @@ private struct ChatLayout: View {
     }
 
     #if os(macOS)
-    /// As the page does (public/ui/terminal-rules.js): the terminal sits beside the thread in a pane 704pt wide or more, and covers it in a narrower one.
+    /// As the page does (public/ui/panel.js): the panel sits beside the header and the thread in a pane 704pt wide or more, and covers them in a narrower one.
     private func column(_ chat: ChatContext) -> some View {
         HStack(spacing: 0) {
-            thread(chat)
-            if paneWidth >= Self.sideFrom && chat.terminalOpen {
-                ChatSlots.terminal(chat).frame(width: Self.sideWidth(paneWidth)).background(Color.ghost.background)
-                    .overlay(alignment: .leading) { Rectangle().fill(Color.ghost.border).frame(width: 1) }
+            // A chat under the panel takes no keys, as the page makes it inert.
+            thread(chat).disabled(over && chat.shownTab != nil)
+            if !over, chat.shownTab != nil {
+                SidePanel(chat: chat, over: false, paneWidth: paneWidth).frame(width: PanelRules.clamp(chat.panels.width, paneWidth))
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0; measured = true }
+        // A panel the owner has not chosen opens on Sub sessions when the chat has some and there is room, and goes when there is not.
+        .onChange(of: Settle(offered: GroupRules.subsOffered(app.index, chat: chat.sessionID), side: !over, measured: measured), initial: true) { _, now in
+            chat.subsOffered = now.offered
+            chat.panelOver = !now.side
+            guard now.measured else { return }
+            if PanelRules.opensByDefault(saved: chat.panels.isSaved(chat.sessionID), offered: now.offered, mode: now.side ? .side : .over) {
+                chat.panels.openQuietly(chat.sessionID, .subs)
+            } else if !now.offered || !now.side {
+                chat.panels.closeQuietly(chat.sessionID)
+            }
+        }
+        // Ctrl+` shows the terminal, switches to it or closes the panel, as the Terminal button does.
+        .background {
+            Button("Terminal") { chat.panels.toggle(chat.sessionID, .terminal, shown: chat.shownTab) }
+                .keyboardShortcut("`", modifiers: .control).disabled(!chat.terminalAvailable)
+                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
     #endif
 
@@ -144,7 +172,6 @@ private struct ChatLayout: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom } action: { windowHeight = $0 }
         .environment(\.windowHeight, windowHeight)
         #if os(macOS)
-        .toolbar { BareToolbarItems { ToolbarItemGroup { ChatSlots.fileToolbar(chat) } } }
         // The page's header is solid. A clear one lets scrolled messages run under the title.
         .toolbarBackground(Color.ghost.background, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
@@ -171,13 +198,12 @@ private struct ChatLayout: View {
         // The composer under the terminal would keep the keyboard.
         .onChange(of: chat.terminalOpen) { _, open in if open { dismissKeyboard() } }
         #else
+        // A pane too narrow for the panel beside the chat gives it the whole chat, header included. An inspector squeezed the chat to a sliver and ran past the window's edge.
         .overlay {
-            if chat.terminalOpen && paneWidth < Self.sideFrom {
-                ChatSlots.terminal(chat).background(Color.ghost.background).accessibilityAddTraits(.isModal)
+            if over, chat.shownTab != nil {
+                SidePanel(chat: chat, over: true, paneWidth: paneWidth).background(Color.ghost.background).accessibilityAddTraits(.isModal)
             }
         }
-        // The page's file panel takes the whole main pane. An inspector squeezed the chat to a sliver and ran past the window's edge.
-        .overlay { if chat.filePanelOpen { ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal) } }
         #endif
         .overlay { ChatSlots.viewer(chat) }
         .environment(\.chatToast) { toast = $0 }

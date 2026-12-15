@@ -400,6 +400,22 @@ const json = (res, status, body) => void res.writeHead(status, { 'Content-Type':
 const idleStatus = (extra = {}) => ({ state: 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high', mode: 'manual', live: '', fast: false, ...extra });
 
 // Chats only the page's `chatmore` set asks for, so the Mac's list and the existing shots keep their rows. `broken` has a thread that fails to load.
+// A chat with two sessions under it, for the Sub sessions button and panel. `nested` adds it, and the list then says the server has subStatus.
+const NESTED_AT = Date.now();
+const NESTED_SUMMARIES = {
+  'n-wait': { line: 'Waiting for approval to run the tests.', ask: '', at: NESTED_AT - 120_000, pending: [{ tool: 'Bash', summary: 'npm test' }], reply: 'I need to run the tests before I write the notes.' },
+  'n-work': { line: 'Writing the changelog.', ask: '', at: NESTED_AT - 30_000, pending: [], reply: 'Going through the merged changes now.' },
+};
+function nestedChats() {
+  const kid = (id, title, extra) => ({ id, title, parent: 'nested', cwd: '/Users/me/Projects/site', branch: 'main', lastActivityAt: NESTED_AT - 120_000, sortAt: NESTED_AT - 120_000, ...extra });
+  return {
+    nested: { title: 'Ship the release', items: [user('Split the release into two sessions.', 8), reply('n1', 'Two sessions are running under this chat.', 7)], row: { children: [
+      kid('n-wait', 'Draft the release notes', { state: 'waiting', dot: 'awaiting' }),
+      kid('n-work', 'Write the changelog', { state: 'working', dot: 'running', lastActivityAt: NESTED_AT - 30_000 }),
+    ] } },
+  };
+}
+
 function moreChats() {
   const long = Array.from({ length: 8 }, (_, i) => `> Line ${i + 1} of a long quote from the failing log`).join('\n');
   return {
@@ -486,8 +502,8 @@ function terminalRoute(route, body, res, requests, chat) {
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
 // `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB) and `uploadheld` (an upload that never answers).
-export async function startChatStub({ decisions = false, more = false, composer = '' } = {}) {
-  const all = more ? { ...chats(), ...moreChats() } : chats();
+export async function startChatStub({ decisions = false, more = false, composer = '', nested = false } = {}) {
+  const all = { ...(more ? { ...chats(), ...moreChats() } : chats()), ...(nested ? nestedChats() : {}) };
   for (const chat of Object.values(all)) {
     if (composer === 'maxeffort') chat.effort = 'max';
     if (composer === 'nostatus') chat.noStatus = true;
@@ -516,7 +532,12 @@ export async function startChatStub({ decisions = false, more = false, composer 
         if (raw.toString().includes('password=wrong-password')) return void res.writeHead(401, { 'Content-Type': 'text/html' }).end('That password did not match.');
         return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       }
-      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true } });
+      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true, ...(nested && { subStatus: true }) } });
+      if (nested && url.pathname === '/api/summaries') {
+        const ids = (url.searchParams.get('ids') || '').split(',').filter(id => NESTED_SUMMARIES[id]);
+        return json(res, 200, { summaries: Object.fromEntries(ids.map(id => [id, NESTED_SUMMARIES[id]])) });
+      }
+      if (nested && url.pathname === '/api/pulls') return json(res, 200, { pulls: {}, settling: false });
       if (url.pathname === '/api/banners') {
         const to = { id: 'personal', name: 'Personal' };
         return json(res, 200, outOfUsage > 0 ? { accounts: { out: { name: 'Work', text: 'Resets at 5:00 pm', at: NOW, to } } } : {});

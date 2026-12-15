@@ -247,7 +247,16 @@ struct ComposerHost: View {
     @Environment(AppModel.self) private var app
     let chat: ChatContext
 
-    var body: some View { ComposerView(model: ComposerModel.of(chat) { [app] in await app.refreshIndex() }, autofocus: true) }
+    var body: some View {
+        let model = ComposerModel.of(chat) { [app] in await app.refreshIndex() }
+        ComposerView(model: model, autofocus: true)
+        #if os(macOS)
+            .onAppear {
+                chat.focusComposer = { model.requestFocus() }
+                model.typingOffered = { [app] in GroupRules.typingOffered(app.index, chat: chat.sessionID) }
+            }
+        #endif
+    }
 }
 
 /// "Quote" in the menu of a user or assistant message. It adds the whole message to the quotes every composer in the app shows.
