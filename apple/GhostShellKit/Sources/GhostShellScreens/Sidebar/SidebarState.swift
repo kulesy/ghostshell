@@ -33,6 +33,8 @@ final class SidebarState {
     @ObservationIgnored var pick = PickState.none
     /// The stop the keyboard is on, as the page's focus ring, kept apart from the open chat. A `WalkStop` key, or nil once a click or a typed key clears it.
     var ring: String?
+    /// The stop a Cmd or Shift click left the focus on, where the next key starts. The page draws no ring there.
+    @ObservationIgnored var walkFrom: String?
     /// The session row under the pointer, which a Cmd or Shift click reads to pick that row.
     @ObservationIgnored var hovered: String?
     #if os(macOS)
@@ -43,6 +45,7 @@ final class SidebarState {
     var projectsOpen = false
     /// The search field's text. Empty shows the sections.
     var query = ""
+    var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
     /// Routines that have never run, shown in Routines beside the ones that have. Issue 92 fills this from `/api/routines`.
     var idleRoutines: [IdleRoutine] = []
 
@@ -96,7 +99,10 @@ final class SidebarState {
     }
 
     /// Guarded, since every row reads the ring and each typed key comes here.
-    func clearRing() { if ring != nil { ring = nil } }
+    func clearRing() {
+        walkFrom = nil
+        if ring != nil { ring = nil }
+    }
 
     /// What is picked now, in screen order, keeping the anchor. A selection the list or a menu changed since leaves the base to start again from it.
     func pickNow(_ order: [String]) -> PickState {
@@ -117,10 +123,8 @@ final class SidebarState {
         if !editing { editing = true; selection = [id]; return }
         if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
         #else
-        var picked = picking ? selection : []
-        if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
-        // Letting go of the last pick leaves the open chat as the selection again.
-        if picked.isEmpty { setSelection(open.map { [$0] } ?? [], picking: false) } else { setSelection(picked, picking: true) }
+        // The row becomes the anchor of the next Shift range, as the page's `toggle` makes it.
+        apply(PickRules.toggle(pickNow(Array(selection)), id), open: open)
         #endif
     }
 

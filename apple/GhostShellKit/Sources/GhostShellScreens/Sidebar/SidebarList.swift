@@ -15,7 +15,7 @@ struct SidebarList: View {
     @State private var blockTop: CGFloat?
     @State private var fill: CGFloat = 0
 
-    private var searching: Bool { !state.query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var searching: Bool { state.searching }
 
     private var namingGroup: Bool { organise.naming?.target == .newGroup && organise.naming?.inline == true }
 

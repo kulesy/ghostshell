@@ -39,10 +39,12 @@ final class SidebarKeys {
         guard monitor == nil else { return }
         // NOTE: [15 Dec 2026] EK - A local monitor sees a key before the window's key equivalents, so Cmd+A can archive here and otherwise pass on to Select All.
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated {
-                guard let self else { return event }
-                return self.handle(event)
+            // NSEvent is not Sendable, so only a Bool leaves the main actor.
+            let passes = MainActor.assumeIsolated { () -> Bool in
+                guard let self else { return true }
+                return self.handle(event) != nil
             }
+            return passes ? event : nil
         }
     }
 
@@ -132,13 +134,19 @@ final class SidebarKeys {
         // The slash list and an input method keep their own keys, as the page's prompt box does.
         let carrying = state.walking && box.map { !$0.hasMarkedText() && !$0.string.hasPrefix("/") } == true
 
+        // The keys know the outline's rows and not the search hits, so a search keeps the list's own keys. A search never archives, as on the page.
+        if state.searching { return selectsAll ? (focus == .list ? nil : Self.selectAll()) : event }
         if selectsAll { return commandA(event, focus: focus, walking: carrying) }
         if event.keyCode == 53, mods.isEmpty, state.picking, focus == .list {
             organise.clearSelection()
             return nil
         }
         if carrying, WalkRules.isWalkKey(key, mods, composing: false) { return move(key, mods, in: window, fromBox: true) ? nil : event }
-        if focus == .list, mods.isEmpty || mods == .shift, move(key, mods, in: window, fromBox: false) { return nil }
+        if focus == .list, mods.isEmpty || mods == .shift {
+            if move(key, mods, in: window, fromBox: false) { return nil }
+            // A key with nowhere to go leaves the ring where it is, and the list's own arrows would move from the open row instead.
+            if key != .enter, WalkRules.isWalkKey(key, mods, composing: false) { return nil }
+        }
         state.walking = false
         // Typing takes the ring away, as it does the page's `:focus-visible`.
         state.clearRing()
@@ -152,12 +160,13 @@ final class SidebarKeys {
         state.walking = false
         state.clearRing()
         let mods = Self.mods(of: event)
-        guard mods == .command || mods == .shift, let id = state.hovered, let list = state.listView,
+        guard !state.searching, mods == .command || mods == .shift, let id = state.hovered, let list = state.listView,
               list.convert(list.bounds, to: nil).contains(event.locationInWindow), !Self.onControl(event, in: window) else { return event }
         let order = organise.drawn().flatMap(\.rows)
         guard order.contains(id) else { return event }
         let now = state.pickNow(order)
         state.apply(mods == .command ? PickRules.toggle(now, id) : PickRules.extend(now, order, id), open: app.navigator.selectedSessionID)
+        state.walkFrom = WalkStop.key(.session, id)
         if let table = Self.table(near: list) { window.makeFirstResponder(table) }
         return nil
     }
@@ -211,7 +220,7 @@ final class SidebarKeys {
         let (stops, headings) = organise.stops()
         let open = app.navigator.selectedSessionID
         let openAt = open.flatMap { id in stops.firstIndex { $0.key == WalkStop.key(.session, id) } }
-        let at = state.ring.flatMap { ring in stops.firstIndex { $0.key == ring } } ?? openAt
+        let at = (state.ring ?? state.walkFrom).flatMap { ring in stops.firstIndex { $0.key == ring } } ?? openAt
 
         if mods == .shift {
             // Shift+Arrow grows the pick from the row the walk is on, and the focus follows it.
@@ -292,7 +301,7 @@ final class SidebarKeys {
 enum SidebarActions {
     /// Alt+Down and Alt+Up: opens the session below or above in the list, or the first when none is open. A dialog or a name box is left alone.
     static func flip(_ app: AppModel, down: Bool) {
-        guard let organise = app.organise, let state = organise.state, NSApp.keyWindow?.attachedSheet == nil, organise.asking == nil, organise.naming == nil else { return }
+        guard let organise = app.organise, let state = organise.state, NSApp.keyWindow?.attachedSheet == nil, organise.asking == nil, organise.naming == nil, !state.searching else { return }
         let order = organise.drawn().flatMap(\.rows)
         guard let to = WalkRules.flip(order, from: app.navigator.selectedSessionID, down: down) else { return }
         state.walking = true

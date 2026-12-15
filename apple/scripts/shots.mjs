@@ -2251,6 +2251,8 @@ async function sidebarFlow(bundle, appearance) {
     check(app.chooseRow(0) && await until('first', () => openAt() === 0, 5), 'the first row is open for the click pick');
     await app.click(app.sessionRowNodes()[1], 'command');
     check(await until('one picked', () => app.selectedCount() === 1 && app.sessionRowNodes()[1]?.selected === true), 'a Cmd click picks the row under the pointer');
+    await app.keys('shift-down');
+    check(await until('two picked', () => app.selectedCount() === 2 && [1, 2].every(at => app.sessionRowNodes()[at]?.selected === true)), 'Shift+Down after a Cmd click grows the pick from the clicked row');
     await app.click(app.sessionRowNodes()[3], 'shift');
     check(await until('range', () => app.selectedCount() === 3 && [1, 2, 3].every(at => app.sessionRowNodes()[at]?.selected === true)), 'a Shift click picks the range from the Cmd clicked row');
     check(app.hasText('3 selected'), 'the bar says 3 selected');
