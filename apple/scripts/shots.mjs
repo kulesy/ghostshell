@@ -32,7 +32,7 @@ const option = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? ''
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(option('--out') || path.join(here, '..', 'screenshots'));
 const FLOW = option('--flow')?.split(',');
-const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'journeys'];
+const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'sidebar', 'journeys'];
 if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(flow)))) {
   console.error(`${FLOW[0] ? `Unknown --flow ${FLOW.join(',')}.` : '--flow needs a value.'} The flows are: ${FLOWS.join(', ')}.`);
   process.exit(2);
@@ -324,7 +324,7 @@ class App {
   // Opens or folds the nth section heading (from 0) with its fold button, which says Expanded or Collapsed.
   setSection(n, open) {
     const heading = this.findAll(node => this.isHeading(node))[n];
-    const fold = heading && this.find(node => node.role === 'AXButton' && node.help?.match(/^(Fold|Unfold) /) && node.path.slice(0, heading.path.length).join() === heading.path.join());
+    const fold = heading && this.find(node => node.role === 'AXButton' && node.help?.match(/^(Fold|Unfold|Sessions in) /) && node.path.slice(0, heading.path.length).join() === heading.path.join());
     return !!fold && ((fold.value === 'Expanded') === open || this.act(fold));
   }
   // The sidebar header's projects button. Its value says when another view needs you or is working.
@@ -2092,15 +2092,15 @@ async function groupsFlow(bundle, appearance) {
     await app.launch();
     app.type('whatever');
     app.submit();
-    check(await until('heading button', () => app.headingButton('Open the Release chat'), 20), 'the Release heading has its chat button');
+    check(await until('heading button', () => app.headingButton("Open Release's session"), 20), 'the Release heading has its chat link, named as the page names it');
     await app.both('sidebar-heading');
 
-    // A press on the heading itself folds the section and opens no chat, as it did before the chat button.
-    check(app.act(app.headingButton('Open the Release chat')) && await until('folded', () => app.sessionRows().length < 6, 5) && !sees('Draft the release notes, Waiting on you'), 'pressing the heading folds its section and opens no chat');
-    check(app.act(app.headingButton('Open the Release chat')) && await until('unfolded', () => app.sessionRows().length >= 6, 5), 'pressing it again opens the section');
-    check(app.pressHeadingButton('Open the Release chat'), 'the heading button opens the group');
+    // Only the chevron folds a group heading, as on the page, and the name opens the chat.
+    check(app.pressHeadingButton('Sessions in Release') && await until('folded', () => app.sessionRows().length < 6, 5) && !sees('Draft the release notes, Waiting on you'), 'pressing the chevron folds the section and opens no chat');
+    check(app.pressHeadingButton('Sessions in Release') && await until('unfolded', () => app.sessionRows().length >= 6, 5), 'pressing it again opens the section');
+    check(app.pressHeadingButton("Open Release's session"), 'the heading name opens the group');
     await sleep(800);
-    check(await until('fold', () => app.sessionRows().length >= 6, 5), 'the Release section stays open after its chat button is pressed');
+    check(await until('fold', () => app.sessionRows().length >= 6, 5), 'the Release section stays open after its chat is opened');
     check(await until('panel', () => sees('Draft the release notes, Waiting on you') && sees('Write the changelog, Working'), 20), 'the panel shows a waiting card and a working card');
     check(sees('Add the audit log, Waiting on you'), 'a pull request that needs a review counts as waiting on you');
     check(sees('Fix the flaky build, Idle') || sees('Fix the flaky build, Unread'), 'a merged pull request session is in the panel');
@@ -2138,6 +2138,37 @@ async function groupsFlow(bundle, appearance) {
     check(app.press('Start session') && await until('chip started', () => !app.hasButton('Start session'), 10), 'the second Start session settles the chip as started');
     check(stub.calls.filter(call => call.startsWith('/api/chips/start')).length === 2, 'Start was posted twice');
     await app.shot(`${app.tag}-chip-started-${appearance}-default`);
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
+// The sidebar's session rows and group headings on the group stub with groupEdits, which has a group with a chat, a family and a working child.
+// Hover is not staged: the app is driven through accessibility with no pointer, so the hovered row and heading are on the page's side only.
+async function sidebarFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: sidebar rows, group heading, family fold, delete group question`);
+  const stub = await startGroupStub('edits');
+  const app = new App(bundle, { address: stub.address, appearance, tag: '14' });
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    check(await until('heading', () => app.headingButton("Open Release's session"), 20), "the group heading is named as the page names it, with the group's state");
+    check(!!app.headingButton('Sessions in Release'), 'the chevron has the page\'s words');
+    await app.both('sidebar-heading');
+
+    // An open family's chevron says how many sessions are nested, and folded it says what the most urgent one is doing.
+    const open = app.sessionRows().length;
+    check(app.press('1 nested session'), 'the open family folds from its chevron');
+    check(await until('folded', () => app.sessionRows().length < open, 5), 'the family hides its child');
+    check(app.hasButton('1 nested session, 1 working'), 'the folded family says what its child is doing');
+    await app.both('sidebar-family-folded');
+
+    check(app.rowMenu('heading', 'Release', 'Delete group\u2026'), 'Delete group is pressed in the heading menu');
+    check(await until('ask', () => app.texts().includes('Delete group \u201CRelease\u201D?') || app.hasText('Delete group \u201CRelease\u201D?')), 'the question names the group in quotes after the words Delete group');
+    await app.both('delete-group-confirm');
+    check(app.press('Cancel'), 'the question is cancelled');
   } finally {
     await app.quit();
     stub.stop();
@@ -2524,6 +2555,7 @@ try {
     if (flows.includes('composer')) await composerFlow(bundle, appearance);
     if (flows.includes('composer')) await composerStatesFlow(bundle, appearance);
     if (flows.includes('chips')) await chipsFlow(bundle, appearance);
+    if (flows.includes('sidebar')) await sidebarFlow(bundle, appearance);
     if (flows.includes('journeys') && appearance === 'light') await journeysFlow(bundle, appearance);
   }
   // watch() has already failed a check for each app that came forward.
