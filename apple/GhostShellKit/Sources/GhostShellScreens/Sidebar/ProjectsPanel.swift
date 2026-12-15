@@ -52,6 +52,7 @@ struct ProjectsPanel: View {
         .onKeyPress(keys: [.upArrow, .downArrow, .home, .end]) { walk($0, stops: stops, current: current) }
         .onEscape { escape() }
         .onAppear { if !docked { focus = stops[current] } }
+        .onDisappear { endNaming() }
         #endif
     }
 
@@ -230,13 +231,14 @@ struct ProjectsPanel: View {
     #if os(macOS)
     /// Escape ends a half typed name first, then closes the sheet.
     private func escape() {
-        let target = organise.naming?.target
-        if target == .newProject {
-            organise.cancelName()
-        } else if case .project? = target {
-            organise.cancelName()
-        } else if !docked {
-            rail.closeSheet()
+        if !endNaming(), !docked { rail.closeSheet() }
+    }
+
+    /// Drops an open project name. Closing the rail does the same, as on the page.
+    @discardableResult private func endNaming() -> Bool {
+        switch organise.naming?.target {
+        case .newProject, .project: organise.cancelName(); return true
+        default: return false
         }
     }
 

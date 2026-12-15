@@ -106,7 +106,7 @@ public struct RootView: View {
         #if DEBUG
         if let debugSidebar { return debugSidebar + dock }
         #endif
-        return (windowWidth < 840 ? 270 : 382) + dock
+        return (ProjectsRail.isWide(windowWidth) ? 382 : 270) + dock
         #else
         260
         #endif
