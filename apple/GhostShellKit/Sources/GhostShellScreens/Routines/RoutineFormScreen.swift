@@ -99,10 +99,7 @@ private struct RoutineFields: View {
     }
 
     var body: some View {
-        FlatForm {
-            if let notice {
-                Label(notice, systemImage: "exclamationmark.triangle.fill").font(.geist(14)).foregroundStyle(Color.ghost.destructive)
-            }
+        FlatForm(spacing: 20 * GhostMetrics.current.scale) {
             if !store.featuresLoaded {
                 if let failure = store.featuresFailure {
                     Label("Could not check what this server supports, so Save waits until it answers. \(failure)", systemImage: "exclamationmark.triangle.fill")
@@ -128,7 +125,7 @@ private struct RoutineFields: View {
             }
             FormField(label: "Jitter in seconds", hint: "Added to every fire time, so runs do not all start on the minute.",
                       message: problems["jitterSeconds"] ?? (jitter == nil ? jitterProblem : nil)) {
-                TextField("Jitter in seconds", text: $draft.jitterSeconds).labelsHidden().ghostInput(invalid: problems["jitterSeconds"] != nil).phoneField($focus, .jitterSeconds).frame(maxWidth: 160)
+                TextField("Jitter in seconds", text: $draft.jitterSeconds).labelsHidden().ghostInput(invalid: problems["jitterSeconds"] != nil).phoneField($focus, .jitterSeconds).frame(maxWidth: 10 * GhostMetrics.current.rem)
             }
             FormField(label: "Folder", hint: "The full path of the folder each run starts in.", message: problems["cwd"]) {
                 TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
@@ -144,7 +141,7 @@ private struct RoutineFields: View {
                     ChoicePicker(label: "Permission mode", value: $draft.mode, choices: modeChoices(current: baseline?.routine.mode)).focused($focus, equals: .mode)
                 }
             }
-            Text(defaultFollowsNote).ghostMuted(13).fixedSize(horizontal: false, vertical: true).padding(.top, -12)
+            Text(defaultFollowsNote).ghostMuted(hintSize).fixedSize(horizontal: false, vertical: true).padding(.top, -0.75 * GhostMetrics.current.rem)
             if offersAccount {
                 FormField(label: "Account", hint: "\(accountPickNote) \(chromeNote(accounts))", message: problems["account"]) {
                     ChoicePicker(label: "Account", value: $draft.account, choices: accountChoices(accounts, current: baseline?.routine.account)).focused($focus, equals: .account)
@@ -152,13 +149,14 @@ private struct RoutineFields: View {
             }
             promptSection
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 12) {
-                    Text("Run on its schedule").font(.geist(14, weight: .medium)).foregroundStyle(Color.ghost.foreground)
+                HStack(spacing: 0.75 * GhostMetrics.current.rem) {
+                    FieldLabel(text: "Run on its schedule")
                     Toggle("Run on its schedule", isOn: $draft.enabled).toggleStyle(.switch).labelsHidden().tint(Color.ghost.primary)
                 }
                 Text(adding ? "A new routine starts counting from the moment it is on." : "Off keeps the routine here without running it.")
-                    .ghostMuted(13).fixedSize(horizontal: false, vertical: true)
+                    .ghostMuted(hintSize).fixedSize(horizontal: false, vertical: true)
             }
+            if let notice { Notice(text: notice) }
             FormButtons(canDelete: !adding, saving: saving, canSave: store.featuresLoaded, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
         }
         .disabled(saving)
@@ -181,8 +179,8 @@ private struct RoutineFields: View {
         // The read error belongs to the prompt as loaded, so it shows only until the person changes what it describes.
         let message = fileMode ? problems["file"] ?? (loadedUnchanged ? loaded.error : nil) : problems["prompt"] ?? (loadedUnchanged ? loaded.error : nil)
         if files {
-            VStack(alignment: .leading, spacing: 6.4) {
-                Text("Prompt").font(.geist(14, weight: .medium)).foregroundStyle(Color.ghost.foreground).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0.4 * GhostMetrics.current.rem) {
+                FieldLabel(text: "Prompt").accessibilityAddTraits(.isHeader)
                 PhoneRadios(selection: $draft.promptKind, options: [("GhostShell's own text", .text), ("A prompt file", .file)])
                 if fileMode {
                     TextField("", text: $draft.file, prompt: Text("/Users/you/prompts/daily-scrum.md")).accessibilityLabel("Full path of the prompt file").noAutoCaps()
@@ -190,7 +188,7 @@ private struct RoutineFields: View {
                 } else {
                     promptEditor(label: "Prompt text")
                 }
-                Text(promptHint(draft.promptKind, was: was)).ghostMuted(13).fixedSize(horizontal: false, vertical: true)
+                Text(promptHint(draft.promptKind, was: was)).ghostMuted(hintSize).fixedSize(horizontal: false, vertical: true)
                 if let message { FieldMessage(text: message) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,7 +219,7 @@ private struct RoutineFields: View {
         let cron = draft.cron.trimmingCharacters(in: .whitespaces)
         if !cron.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
-                if let words = scheduleWords(cron, jitterSeconds: jitter ?? 0) { Text(words).font(.geist(14)).foregroundStyle(Color.ghost.foreground) }
+                if let words = scheduleWords(cron, jitterSeconds: jitter ?? 0) { Text(words).font(.geist(labelSize)).foregroundStyle(Color.ghost.foreground) }
                 switch preview {
                 case .fires(let times):
                     // Non-breaking spaces, so a narrow form wraps only between times.

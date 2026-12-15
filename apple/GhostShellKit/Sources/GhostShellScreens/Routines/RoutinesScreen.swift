@@ -176,10 +176,12 @@ private struct RoutineRow: View {
 
     private var controls: some View {
         HStack(spacing: macOr(8 * scale, 10)) {
+            // The page holds the switch and Run now off while either write is in flight (`hold` in routines.js).
             Toggle("Run \(routine.title) on its schedule", isOn: Binding(get: { routine.enabled }, set: { on in
-                Task { await store.setEnabled(routine, on) }
+                busy = true
+                Task { await store.setEnabled(routine, on, says: false); busy = false }
             }))
-            .toggleStyle(.switch).labelsHidden().compactOnMac().tint(Color.ghost.primary)
+            .toggleStyle(.switch).labelsHidden().compactOnMac().tint(Color.ghost.primary).disabled(busy)
             Button("Run now") { busy = true; Task { await store.run(routine); busy = false } }
                 .disabled(routine.running || busy)
                 .buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))

@@ -331,6 +331,9 @@ const SETS = {
   routineproblem: () => SETS.routines({ variant: 'problem' }),
   routinefailing: () => SETS.routines({ variant: 'failing' }),
   routineloading: () => SETS.routines({ variant: 'loading' }),
+  routinerefused: () => SETS.routines(),
+  routinenotice: () => SETS.routines({ variant: 'notice' }),
+  routinescheduledform: () => SETS.routines(),
   routinereadonly: () => SETS.routines({ variant: 'readonly', features: { ...FEATURES, routineEdits: false } }),
   // The scratch server serves the real page, so the browser signs in to it with its password.
   async organise() {
@@ -1869,6 +1872,34 @@ const SCREENS = {
   routineloading: [
     ['9-routines-loading', async (page, ctx) => { await ctx.go('#/routines'); await page.getByText('Loading routines').first().waitFor(); }],
     ['9-scheduled-loading', async (page, ctx) => { await ctx.go('#/scheduled'); await page.getByText('Loading scheduled sessions').first().waitFor(); }],
+  ],
+  // The stub refuses every save with field problems, as the Mac's 9-routine-refused does after a title change.
+  routinerefused: [
+    ['9-routine-refused', async (page, ctx) => {
+      await ctx.go('#/routines');
+      await page.getByText('Weekly report').locator('visible=true').first().click();
+      await page.getByLabel('Title', { exact: true }).fill('Weekly report, Mondays');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('Use five fields, such as 30 7 * * 1-5.').first().waitFor();
+    }],
+  ],
+  routinenotice: [
+    ['9-routine-notice', async (page, ctx) => {
+      await ctx.go('#/routines');
+      await page.getByText('Weekly report').locator('visible=true').first().click();
+      await page.getByLabel('Title', { exact: true }).fill('Weekly report, Mondays');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('The server could not save that right now.').first().waitFor();
+      await scrollToEnd(page);
+    }],
+  ],
+  routinescheduledform: [
+    ['9-scheduled-form', async (page, ctx) => {
+      await ctx.go('#/scheduled');
+      await page.getByText('Quarterly review').locator('visible=true').first().click();
+      await page.getByLabel('Title', { exact: true }).waitFor();
+      await sleep(1000);
+    }],
   ],
   routinereadonly: [
     ['9-routines-readonly', async (page, ctx) => { await ctx.go('#/routines'); await page.getByText('Routines are listed here once they are in routines.json').first().waitFor(); }],

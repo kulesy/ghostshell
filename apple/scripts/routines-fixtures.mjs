@@ -112,6 +112,8 @@ export function routinesStub({ accept = false, empty = false, variant = '' } = {
         let body = {};
         try { body = JSON.parse(Buffer.concat(chunks).toString() || '{}'); } catch { /* not JSON */ }
         writes.push({ method: req.method, pathname, body });
+        // A refusal with a message and no `problems`, which both forms show as a notice after the last field.
+        if (variant === 'notice') return send(res, 400, { error: 'The server could not save that right now.' });
         if (accept) return apply(req.method, pathname, body, res);
         return send(res, 400, { error: 'That could not be saved.', problems: pathname.includes('scheduled')
           ? { title: 'Give it a title.', cwd: 'That folder is not there.' } : { cron: 'Use five fields, such as 30 7 * * 1-5.', cwd: 'That folder is not there.' } });
