@@ -1,49 +1,14 @@
 import GhostShellKit
 import SwiftUI
 
-/// Above the list, as the page draws it: the top bar, the search field when it is open, and the server's warning when it has one.
+/// Above the list, as the page draws it: the top bar and the server's warning when it has one.
 struct SidebarHeader: View {
     @Environment(AppModel.self) private var model
-    @Environment(SidebarState.self) private var state
-    @State private var searching = false
-    @FocusState private var focused: Bool
     private let metrics = GhostMetrics.current
 
-    private func close() {
-        searching = false
-        state.query = ""
-    }
-
     var body: some View {
-        @Bindable var state = state
         VStack(spacing: 0) {
-            SidebarTopBar(searching: $searching)
-            #if os(macOS)
-            if searching {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Color.ghost.sidebarMuted).accessibilityHidden(true)
-                    TextField("Search", text: $state.query)
-                        .textFieldStyle(.plain)
-                        .font(.geist(metrics.rowFont, relativeTo: .body))
-                        .focused($focused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                        .onEscape { close() }
-                    Button(action: close) {
-                        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Close search")
-                }
-                .padding(.leading, 10)
-                .frame(minHeight: metrics.target)
-                .background(Color.ghost.background, in: RoundedRectangle(cornerRadius: GhostRadius.md))
-                .overlay(RoundedRectangle(cornerRadius: GhostRadius.md).strokeBorder(Color.ghost.input, lineWidth: 1))
-                .padding(.horizontal, 8)
-                .padding(.bottom, 6)
-                .onAppear { focused = true }
-            }
-            #endif
+            SidebarTopBar()
             if let problem = model.index?.problem {
                 // The page's .problem: 14px text on a 1.5 line, 0.6rem by 0.75rem inside, 0.5rem out at the sides and below.
                 Text("\(problem).")
@@ -70,7 +35,6 @@ struct SidebarTopBar: View {
     @Environment(AppModel.self) private var model
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise: OrganiseModel?
-    @Binding var searching: Bool
     private let k = GhostMetrics.current.rem / 16
 
     private func projectsIcon(_ others: ViewLamp?) -> some View {
@@ -133,18 +97,10 @@ struct SidebarTopBar: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .accessibilityLabel("New")
-            Button {
-                #if os(iOS)
-                state.searchOpen = true
-                #else
-                if searching { state.query = "" }
-                searching.toggle()
-                #endif
-            } label: {
+            Button { model.navigator.searching = true } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }
             .buttonStyle(.borderless)
-            .keyboardShortcut("f", modifiers: .command)
             .accessibilityLabel("Search")
         }
         .padding(.horizontal, 4)

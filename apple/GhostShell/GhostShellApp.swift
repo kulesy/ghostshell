@@ -44,6 +44,10 @@ struct GhostShellApp: App {
                     .disabled(model.phase != .signedIn)
             }
             CommandGroup(after: .sidebar) {
+                // A menu key reaches the dialog from anywhere in the window, also while a chat or a text field has the keyboard.
+                Button("Find") { model.navigator.searching = true }
+                    .keyboardShortcut("f")
+                    .disabled(model.phase != .signedIn)
                 Button("Accounts") { model.navigator.show { AccountsScreen() } }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(model.phase != .signedIn)

@@ -191,29 +191,6 @@ final class SidebarOutlineTests: XCTestCase {
         XCTAssertEqual(SidebarOutline.tooltip(earlier, home: "/h", now: now, calendar: calendar, locale: en), "")
     }
 
-    func testSearchMatchesEveryWordInTitleCwdBranchAndRoutineNewestFirst() throws {
-        let ix = SessionIndex(started: [
-            row("old", "Fix upload", at: 100, cwd: "/work/site", branch: "main"),
-            row("new", "Tidy", at: 300, cwd: "/work/site", branch: "fix/upload"),
-            row("run", "Nightly", at: 200, routine: "upload-check"),
-            row("miss", "Other", at: 400, cwd: "/work/site"),
-        ])
-        XCTAssertEqual(SidebarOutline.search("UPLOAD", in: ix, archived: []).sessions.map(\.id), ["new", "run", "old"])
-        XCTAssertEqual(SidebarOutline.search("upload site", in: ix, archived: []).sessions.map(\.id), ["new", "old"])
-        XCTAssertTrue(SidebarOutline.search("   ", in: ix, archived: []).sessions.isEmpty)
-        let archived = [row("a1", "Old upload"), row("a2", "Old thing")]
-        XCTAssertEqual(SidebarOutline.search("upload", in: ix, archived: archived).archived.map(\.id), ["a1"])
-    }
-
-    func testSearchSplitsSubSessionsIntoTheirOwnList() {
-        let kids = (0..<60).map { SessionRow(id: "k\($0)", title: "match kid", lastActivityAt: Date(timeIntervalSince1970: Double($0 + 1)), parent: "h") }
-        let head = SessionRow(id: "h", title: "match head", lastActivityAt: Date(timeIntervalSince1970: 1), children: kids)
-        let hits = SidebarOutline.search("match", in: SessionIndex(started: [head]), archived: [])
-        XCTAssertEqual(hits.sessions.map(\.id), ["h"])
-        XCTAssertEqual(hits.subSessions.count, 50)
-        XCTAssertEqual(hits.subSessions.first?.id, "k59")
-    }
-
     func testViewLampCountAndOthersWaiting() throws {
         let ix = try index("""
         {"projects": [{"id": "p1", "name": "A"}, {"id": "p2", "name": "B"}],
@@ -309,15 +286,6 @@ final class SidebarOutlineTests: XCTestCase {
     func testNestedWordsAPlural() {
         XCTAssertEqual(SidebarOutline.nested(1), "1 nested session")
         XCTAssertEqual(SidebarOutline.nested(2), "2 nested sessions")
-    }
-
-    func testSearchCapsEachListAt50() {
-        let many = (0..<80).map { row("s\($0)", "match \($0)", at: Double($0 + 1)) }
-        let hits = SidebarOutline.search("match", in: SessionIndex(started: many), archived: many)
-        XCTAssertEqual(hits.sessions.count, 50)
-        XCTAssertEqual(hits.sessions.first?.id, "s79")
-        XCTAssertEqual(hits.archived.count, 50)
-        XCTAssertEqual(hits.archived.first?.id, "s0")
     }
 
     func testNewFieldsAreOptionalSoAnOldServerStillDecodes() throws {

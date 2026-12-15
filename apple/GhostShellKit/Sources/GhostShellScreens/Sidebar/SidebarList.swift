@@ -6,15 +6,11 @@ struct SidebarList: View {
     @Environment(AppModel.self) private var model
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise
-    @State private var archived: [SessionRow] = []
-
-    private var searching: Bool { !state.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         @Bindable var state = state
         let index = model.index ?? SessionIndex()
-        let hits = searching ? SidebarOutline.search(state.query, in: index, archived: archived) : SearchHits()
-        let sections = searching ? [] : SidebarOutline.sections(index, view: state.project, idleRoutines: state.idleRoutines)
+        let sections = SidebarOutline.sections(index, view: state.project, idleRoutines: state.idleRoutines)
         let noGroups = SidebarOutline.hasNoGroups(index, view: state.project)
         Group {
             if !model.hasLoaded {
@@ -27,16 +23,11 @@ struct SidebarList: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(Color.ghost.sidebar)
             } else {
-                // One list serves both the sections and the hits, so typing in the search field never swaps the list under it and drops its focus.
                 List(selection: $state.selection) {
                     NewGroupRow()
-                    if searching {
-                        SearchSections(hits: hits)
-                    } else {
-                        if SidebarOutline.view(state.project, in: index) == nil { HomeTopSectionsSlot() }
-                        SidebarSections(sections: sections)
-                        if noGroups, !sections.isEmpty { noGroupsNotice }
-                    }
+                    if SidebarOutline.view(state.project, in: index) == nil { HomeTopSectionsSlot() }
+                    SidebarSections(sections: sections)
+                    if noGroups, !sections.isEmpty { noGroupsNotice }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -45,9 +36,7 @@ struct SidebarList: View {
                     // A new group's field sits in the list, so the empty notice keeps out of its way.
                     if organise.naming?.target == .newGroup, organise.naming?.inline == true {
                         EmptyView()
-                    } else if searching, hits.sessions.isEmpty, hits.subSessions.isEmpty, hits.archived.isEmpty {
-                        EmptyNotice(noGroups: false, searching: true)
-                    } else if !searching, sections.isEmpty {
+                    } else if sections.isEmpty {
                         EmptyNotice(noGroups: noGroups)
                     }
                 }
@@ -57,14 +46,10 @@ struct SidebarList: View {
         // The AppKit list draws above any overlay, so it fades with the dim instead of being covered by it.
         .opacity(model.navigator.overlay == nil ? 1 : 1 - model.navigator.overlayDim)
         #endif
-        // The archive is read when the search opens and not again while it stays open, as on the page.
-        .task(id: searching) { if searching { archived = (try? await model.client?.archivedSessions()) ?? [] } }
         .onChange(of: state.selection) { _, chosen in
             if !state.editing, chosen.count == 1, let id = chosen.first, id != model.navigator.selectedSessionID { model.navigator.openSession(id) }
         }
-        #if os(iOS)
         .modifier(ScrollToRevealed())
-        #endif
         .onChange(of: model.navigator.selectedSessionID) { _, id in
             if let id, !state.selection.contains(id) { state.selection = [id] } else if id == nil { state.selection = [] }
             if let id { reveal(id) }
@@ -84,7 +69,6 @@ struct SidebarList: View {
     }
 }
 
-#if os(iOS)
 /// Brings the group the search dialog chose to the top of the list once its view has drawn.
 private struct ScrollToRevealed: ViewModifier {
     @Environment(SidebarState.self) private var state
@@ -100,4 +84,3 @@ private struct ScrollToRevealed: ViewModifier {
         }
     }
 }
-#endif

@@ -18,6 +18,7 @@ public struct PageIconShape: Sendable, Equatable {
     public static let folderInput = PageIconShape(paths: ["M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1", "M2 13h10", "m9 16 3-3-3-3"])
     public static let pencil = PageIconShape(paths: ["M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z", "m15 5 4 4"])
     public static let archive = PageIconShape(paths: ["M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "M10 12h4"])
+    public static let search = PageIconShape(paths: ["M3 11a8 8 0 1 0 16 0 8 8 0 1 0-16 0", "m21 21-4.3-4.3"])
     public static let x = PageIconShape(paths: ["M18 6 6 18", "m6 6 12 12"])
     public static let circleUser = PageIconShape(paths: ["M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0", "M18 20a6 6 0 0 0-12 0", "M8 10a4 4 0 1 0 8 0 4 4 0 1 0-8 0"])
     public static let keyRound = PageIconShape(paths: ["M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z", "M16.5 7.5h.01"])

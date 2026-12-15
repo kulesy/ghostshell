@@ -1,4 +1,3 @@
-#if os(iOS)
 import GhostShellKit
 import SwiftUI
 
@@ -14,6 +13,12 @@ final class SearchModel {
 
     var query = ""
     var chip = SearchChip.all
+    /// The selected result, held by key so results coming and going around it do not move it. It starts on the first.
+    var held = SearchHold.first
+    /// Counts what a key, typing or a chip did to the selection, so the list scrolls to it. The pointer selects what it is already over and does not.
+    var follow = 0
+    /// Where the pointer last was, so only a move selects.
+    var pointer: CGPoint?
     private(set) var archived: [SessionRow] = []
     private(set) var gone: Set<String> = []
     private(set) var pulls = PullLinks()
@@ -42,17 +47,19 @@ final class SearchModel {
         }
     }
 
-    /// Takes the session out of the list at once and asks the server to unarchive it. A refusal puts it back and says why.
-    func unarchive(_ row: SessionRow, client: GhostShellClient?, refresh: @escaping () async -> Void) async {
-        guard gone.insert(row.id).inserted else { return }
+    /// Takes the session out of the list at once and asks the server to unarchive it. A refusal puts it back, says why and returns false.
+    func unarchive(_ row: SessionRow, client: GhostShellClient?, refresh: @escaping () async -> Void) async -> Bool {
+        guard gone.insert(row.id).inserted else { return true }
         do {
             guard let client else { throw GhostShellError.unreachable }
             let reply = try await client.archiveSession(row.id, archived: false)
             say("Unarchived \u{201C}\(row.title.isEmpty ? SidebarOutline.untitled : row.title)\u{201D}\(OrganiseRules.withSubs(reply.subs)).")
             await refresh()
+            return true
         } catch {
             gone.remove(row.id)
             say(error.localizedDescription, problem: true)
+            return false
         }
     }
 
@@ -67,153 +74,117 @@ final class SearchModel {
     }
 }
 
-/// The page's search dialog at phone width: a card near the top over a dimmed page, with the field, the chips and what they find.
+/// The page's search dialog. A phone draws a card near the top of the sidebar's screen. The Mac draws it as the page does above 40rem: a 32rem card
+/// in the middle of the window over a dimmed page, with the key hints in a footer, and every key the page binds.
 struct SearchDialog: View {
     @Environment(AppModel.self) private var model
     @Environment(SidebarState.self) private var state
     @State private var search = SearchModel()
     @FocusState private var focused: Bool
+    @State private var caret: TextSelection?
     private let metrics = GhostMetrics.current
 
-    private func close() { state.searchOpen = false }
+    private func close() { model.navigator.searching = false }
 
-    private var sections: [SearchSection] {
-        guard let index = model.index else { return [] }
+    /// The sections on show, the results in one run, their keys and where each section starts, which the keys and the selection read.
+    private struct Laid {
+        var sections: [SearchSection] = []
+        var flat: [SearchItem] { sections.flatMap(\.items) }
+        var keys: [String] { flat.map(\.id) }
+        var starts: [Int] { var count = 0; return sections.map { defer { count += $0.items.count }; return count } }
+    }
+
+    private var laid: Laid {
+        guard let index = model.index else { return Laid() }
         let kept = search.archived.filter { !search.gone.contains($0.id) }
         let scheduled = model.routines.features.scheduled ? model.routines.scheduled ?? [] : []
-        return SearchRules.sections(search.chip, index: index, archived: kept, query: search.query, scheduled: scheduled, links: search.pulls.links, idleRoutines: state.idleRoutines)
-            .filter { !$0.items.isEmpty }
+        #if os(macOS)
+        let (newHint, newHomeHint): (String?, String?) = ("\u{2318}N", "\u{21E7}\u{2318}N")
+        #else
+        let (newHint, newHomeHint): (String?, String?) = (nil, nil)
+        #endif
+        return Laid(sections: SearchRules.sections(search.chip, index: index, archived: kept, query: search.query, scheduled: scheduled, links: search.pulls.links,
+                                                   idleRoutines: state.idleRoutines, newHint: newHint, newHomeHint: newHomeHint).filter { !$0.items.isEmpty })
     }
 
     var body: some View {
-        let sections = sections
-        GeometryReader { geo in
-            let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
-            let top = max(screen * 0.12 - geo.safeAreaInsets.top, 16)
-            let room = max(120, min(300, geo.size.height - top - 48 - 52 - 16))
-            ZStack(alignment: .top) {
-                Color.black.opacity(0.5).ignoresSafeArea()
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: close)
-                    .accessibilityHidden(true)
-                card(sections, room: room)
-                    .padding(.horizontal, 16)
-                    .padding(.top, top)
-                if let toast = search.toast {
-                    ToastLine(toast: toast).padding(.horizontal, 16).padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.15), value: search.toast)
-        }
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, close)
-        .task { await search.load(model.client) }
-        .onAppear { focused = true }
+        let laid = laid
+        let keys = laid.keys
+        let pick = search.held.selected(in: keys)
+        #if os(iOS)
+        phone(laid, pick: pick)
+        #else
+        desktop(laid, keys: keys, pick: pick)
+        #endif
     }
 
-    private func card(_ sections: [SearchSection], room: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            field
-            chips
-            results(sections, room: room)
-        }
-        .frame(maxWidth: .infinity)
-        .background(Color.ghost.popover)
-        .clipShape(RoundedRectangle(cornerRadius: metrics.md))
-        .padding(1)
-        .background(Color.ghost.background, in: RoundedRectangle(cornerRadius: metrics.lg))
-        .overlay(RoundedRectangle(cornerRadius: metrics.lg).strokeBorder(Color.ghost.border, lineWidth: 1))
-        .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+    // MARK: Shared
+
+    private func chooseChip(_ chip: SearchChip) {
+        search.chip = chip
+        focused = true
     }
 
-    private var field: some View {
-        @Bindable var search = search
-        return HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ghost.mutedForeground).opacity(0.7).accessibilityHidden(true)
-            TextField("", text: $search.query, prompt: Text("Search").foregroundStyle(Color.ghost.mutedForeground))
-                .textFieldStyle(.plain)
-                .font(.geist(16, relativeTo: .body))
-                .focused($focused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
-                .accessibilityLabel("Search")
-                .onSubmit { if let first = sections.first?.items.first { open(first) } }
-            Button(action: close) {
-                Image(systemName: "xmark").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ghost.mutedForeground).frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close search")
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 2)
-        .frame(height: 48)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
-    }
-
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                ForEach(SearchChip.allCases) { chip in
-                    let picked = search.chip == chip
-                    Button {
-                        search.chip = chip
-                        focused = true
-                    } label: {
-                        Text(chip.title).font(.geist(14, weight: .medium, relativeTo: .subheadline))
-                            .foregroundStyle(picked ? Color.ghost.accentForeground : Color.ghost.mutedForeground)
-                            .padding(.horizontal, 4)
-                            .frame(minHeight: 32)
-                            .background(picked ? Color.ghost.accent : .clear, in: RoundedRectangle(cornerRadius: metrics.md))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(chip.title)
-                    .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
-                }
-            }
-            .padding(.horizontal, 4)
-        }
-        .padding(.top, 8).padding(.bottom, 9.6)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
-    }
-
-    // The card fits its content, as the page's does, and scrolls only past `room`.
-    private func results(_ sections: [SearchSection], room: CGFloat) -> some View {
-        HuggingScroll(maxHeight: room) { list(sections) }
-            .scrollDismissesKeyboard(.interactively)
-    }
-
-    private func list(_ sections: [SearchSection]) -> some View {
-        VStack(spacing: 0) {
-            if sections.isEmpty {
+    private func results(_ laid: Laid, pick: Int) -> some View {
+        let selectedID = laid.flat.indices.contains(pick) ? laid.flat[pick].id : nil
+        return VStack(spacing: 0) {
+            if laid.sections.isEmpty {
                 Text(model.index == nil ? "Loading sessions" : SearchRules.emptyText(search.chip, query: search.query, reading: search.pulls.reading))
                     .font(.geist(14, relativeTo: .body)).multilineTextAlignment(.center).foregroundStyle(Color.ghost.foreground)
                     .frame(maxWidth: .infinity).padding(.vertical, 24).padding(.horizontal, 16)
             }
-            ForEach(Array(sections.enumerated()), id: \.element.id) { at, section in
+            ForEach(Array(laid.sections.enumerated()), id: \.element.id) { at, section in
                 VStack(spacing: 0) {
                     Text(section.title).font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
                         .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                    ForEach(section.items) { item in hit(item, selected: at == 0 && item.id == section.items.first?.id) }
+                        .id("heading:\(section.id)")
+                    ForEach(section.items) { item in hit(item, selected: item.id == selectedID, at: laid.keys.firstIndex(of: item.id) ?? 0, laid: laid) }
                 }
                 .padding(.horizontal, 8).padding(.top, at == 0 ? 4 : 0).padding(.bottom, 4)
             }
         }
     }
 
-    // The first hit is the one Return opens, so it carries the page's selected look.
-    @ViewBuilder private func hit(_ item: SearchItem, selected: Bool) -> some View {
+    @ViewBuilder private func hit(_ item: SearchItem, selected: Bool, at: Int, laid: Laid) -> some View {
         if case .session(let found) = item.content, found.row.archived {
-            SwipeToTake(onTake: { unarchive(found.row) }) { SearchHit(item: item, selected: selected) { open(item) } }
-                .accessibilityAction(named: "Unarchive") { unarchive(found.row) }
+            #if os(iOS)
+            SwipeToTake(onTake: { unarchive(item, laid: laid) }) { SearchHit(item: item, selected: selected) { open(item) } }
+                .accessibilityAction(named: "Unarchive") { unarchive(item, laid: laid) }
+            #else
+            row(item, selected: selected, at: at, laid: laid)
+                .accessibilityAction(named: "Unarchive") { unarchive(item, laid: laid) }
+            #endif
         } else {
-            SearchHit(item: item, selected: selected) { open(item) }
+            row(item, selected: selected, at: at, laid: laid)
         }
     }
 
-    private func unarchive(_ row: SessionRow) {
-        Task { await search.unarchive(row, client: model.client) { await model.refreshIndex() } }
+    @ViewBuilder private func row(_ item: SearchItem, selected: Bool, at: Int, laid: Laid) -> some View {
+        let hit = SearchHit(item: item, selected: selected) { open(item) }.id(item.id)
+        #if os(macOS)
+        // Only a move selects, so a list that scrolls under a still pointer keeps the selection a key gave it.
+        hit.onContinuousHover(coordinateSpace: .global) { phase in
+            guard case .active(let point) = phase, search.pointer != point else { return }
+            search.pointer = point
+            if at != search.held.selected(in: laid.keys) { search.held = .at(laid.keys, at) }
+        }
+        #else
+        hit
+        #endif
+    }
+
+    /// Takes an archived session out of the list at once and moves the selection beside it, held by key so the session coming back in Sessions does
+    /// not move it. A refusal puts the selection back on the session, unless it has been moved on since.
+    private func unarchive(_ item: SearchItem, laid: Laid) {
+        guard case .session(let found) = item.content, found.row.archived else { return }
+        let keys = laid.keys
+        let was = search.held.selected(in: keys)
+        let beside = keys.indices.contains(was) && keys[was] == item.id ? SearchHold.beside(keys, was) : nil
+        if let beside { search.held = beside; search.follow += 1 }
+        Task {
+            let done = await search.unarchive(found.row, client: model.client) { await model.refreshIndex() }
+            if !done, let beside, search.held.key == beside.key { search.held = SearchHold(key: item.id, at: was) }
+        }
     }
 
     /// A project or group shows its view and closes the search. A session opens its chat, which marks its row chosen, and the list shows where it lives.
@@ -240,7 +211,286 @@ struct SearchDialog: View {
         case .scheduledForm(let id): model.navigator.show { ScheduledFormScreen(id: id) }
         }
     }
+
+    // MARK: Phone
+
+    #if os(iOS)
+    private func phone(_ laid: Laid, pick: Int) -> some View {
+        GeometryReader { geo in
+            let screen = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            let top = max(screen * 0.12 - geo.safeAreaInsets.top, 16)
+            let room = max(120, min(300, geo.size.height - top - 48 - 52 - 16))
+            ZStack(alignment: .top) {
+                Color.black.opacity(0.5).ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: close)
+                    .accessibilityHidden(true)
+                card(laid, pick: pick, room: room)
+                    .padding(.horizontal, 16)
+                    .padding(.top, top)
+                if let toast = search.toast {
+                    ToastLine(toast: toast).padding(.horizontal, 16).padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: search.toast)
+        }
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, close)
+        .task { await search.load(model.client) }
+        .onAppear { focused = true }
+        .onChange(of: search.query) { search.held = .first }
+        .onChange(of: search.chip) { search.held = .first }
+    }
+
+    private func card(_ laid: Laid, pick: Int, room: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            field(laid, pick: pick)
+            chips
+            // The card fits its content, as the page's does, and scrolls only past `room`.
+            HuggingScroll(maxHeight: room) { results(laid, pick: pick) }
+                .scrollDismissesKeyboard(.interactively)
+        }
+        .frame(maxWidth: .infinity)
+        .background(Color.ghost.popover)
+        .clipShape(RoundedRectangle(cornerRadius: metrics.md))
+        .padding(1)
+        .background(Color.ghost.background, in: RoundedRectangle(cornerRadius: metrics.lg))
+        .overlay(RoundedRectangle(cornerRadius: metrics.lg).strokeBorder(Color.ghost.border, lineWidth: 1))
+        .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+    }
+
+    private func field(_ laid: Laid, pick: Int) -> some View {
+        @Bindable var search = search
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ghost.mutedForeground).opacity(0.7).accessibilityHidden(true)
+            TextField("", text: $search.query, prompt: Text("Search").foregroundStyle(Color.ghost.mutedForeground))
+                .textFieldStyle(.plain)
+                .font(.geist(16, relativeTo: .body))
+                .focused($focused)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .accessibilityLabel("Search")
+                .onSubmit { if let first = laid.flat.first { open(first) } }
+            Button(action: close) {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ghost.mutedForeground).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close search")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .frame(height: 48)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
+    }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(SearchChip.allCases) { chip in
+                    let picked = search.chip == chip
+                    Button { chooseChip(chip) } label: {
+                        Text(chip.title).font(.geist(14, weight: .medium, relativeTo: .subheadline))
+                            .foregroundStyle(picked ? Color.ghost.accentForeground : Color.ghost.mutedForeground)
+                            .padding(.horizontal, 4)
+                            .frame(minHeight: 32)
+                            .background(picked ? Color.ghost.accent : .clear, in: RoundedRectangle(cornerRadius: metrics.md))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(chip.title)
+                    .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            .padding(.horizontal, 4)
+        }
+        .padding(.top, 8).padding(.bottom, 9.6)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
+    }
+    #endif
+
+    // MARK: Mac
+
+    #if os(macOS)
+    private func desktop(_ laid: Laid, keys: [String], pick: Int) -> some View {
+        let flat = laid.flat
+        var canUnarchive = false
+        if flat.indices.contains(pick), case .session(let found) = flat[pick].content { canUnarchive = found.row.archived }
+        return ZStack {
+            Color.black.opacity(0.5)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: close)
+                .accessibilityHidden(true)
+            card(laid, keys: keys, pick: pick, canUnarchive: canUnarchive)
+                .frame(maxWidth: 32 * metrics.rem)
+                .padding(.horizontal, 16)
+            if let toast = search.toast {
+                ToastLine(toast: toast).frame(maxWidth: 32 * metrics.rem).padding(16).frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeOut(duration: 0.15), value: search.toast)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .onExitCommand(perform: close)
+        .task { await search.load(model.client) }
+        .onAppear { DispatchQueue.main.async { focused = true } }
+        .onChange(of: search.query) { search.held = .first; search.follow += 1 }
+        .onChange(of: search.chip) { search.held = .first; search.follow += 1 }
+    }
+
+    private func card(_ laid: Laid, keys: [String], pick: Int, canUnarchive: Bool) -> some View {
+        VStack(spacing: 0) {
+            field(laid, keys: keys, pick: pick, canUnarchive: canUnarchive)
+            chips
+            ScrollViewReader { proxy in
+                HuggingScroll(maxHeight: 300, fades: true) { results(laid, pick: pick) }
+                    .task(id: search.follow) {
+                        guard search.follow > 0 else { return }
+                        await Task.yield()
+                        let flat = laid.flat
+                        guard flat.indices.contains(pick) else { return }
+                        // The heading comes into sight with the first result under it, as the page's list does.
+                        if let section = laid.sections.first(where: { $0.items.first?.id == flat[pick].id }) { proxy.scrollTo("heading:\(section.id)") }
+                        proxy.scrollTo(flat[pick].id)
+                    }
+            }
+            footer(canUnarchive: canUnarchive)
+        }
+        .background(Color.ghost.background)
+        .clipShape(RoundedRectangle(cornerRadius: metrics.lg))
+        .overlay(RoundedRectangle(cornerRadius: metrics.lg).strokeBorder(Color.ghost.border, lineWidth: 1))
+        .shadow(color: .black.opacity(0.2), radius: 12, y: 6)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func field(_ laid: Laid, keys: [String], pick: Int, canUnarchive: Bool) -> some View {
+        @Bindable var search = search
+        return HStack(spacing: 8) {
+            PageIcon(.search, size: 16).foregroundStyle(Color.ghost.mutedForeground).opacity(0.5).accessibilityHidden(true)
+            TextField("", text: $search.query, selection: $caret, prompt: Text("Search").foregroundStyle(Color.ghost.mutedForeground))
+                .textFieldStyle(.plain)
+                .font(.geist(14, relativeTo: .body))
+                .focused($focused)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Search")
+                .onKeyPress(phases: [.down, .repeat]) { press in handle(press, laid: laid, keys: keys, pick: pick, canUnarchive: canUnarchive) }
+                .onSubmit { if laid.flat.indices.contains(pick) { open(laid.flat[pick]) } }
+        }
+        .padding(.horizontal, 12)
+        .padding(.trailing, 28)
+        .frame(height: 48)
+        .overlay(alignment: .trailing) {
+            Button(action: close) {
+                PageIcon(.x, size: 16).foregroundStyle(Color.ghost.foreground).opacity(0.7).frame(width: 16, height: 16).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.trailing, 16)
+            .accessibilityLabel("Close search")
+        }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
+    }
+
+    private var chips: some View {
+        HStack(spacing: 4) {
+            ForEach(SearchChip.allCases) { chip in
+                let picked = search.chip == chip
+                Button { chooseChip(chip) } label: {
+                    Text(chip.title).font(.geist(14, weight: .medium, relativeTo: .subheadline))
+                        .foregroundStyle(picked ? Color.ghost.accentForeground : Color.ghost.mutedForeground)
+                        .padding(.horizontal, 8)
+                        .frame(height: 32)
+                        .background(picked ? Color.ghost.accent : .clear, in: RoundedRectangle(cornerRadius: metrics.md))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(chip.title)
+                .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 8).padding(.bottom, 9.6).padding(.horizontal, 12)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
+    }
+
+    private func footer(canUnarchive: Bool) -> some View {
+        HStack(spacing: 20) {
+            hint("Close", "Esc")
+            hint("Change type", "\u{2190}", "\u{2192}")
+            hint("Open", "\u{21B5}")
+            if canUnarchive { hint("Unarchive", "\u{21E7}\u{21B5}") }
+            Spacer(minLength: 0)
+        }
+        .font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .overlay(alignment: .top) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func hint(_ words: String, _ caps: String...) -> some View {
+        HStack(spacing: 6) {
+            Text(words)
+            HStack(spacing: 2) { ForEach(caps, id: \.self) { KeyCap(text: $0) } }
+        }
+        .fixedSize()
+    }
+
+    /// The page's keys: Esc closes, the arrows change the type only from the edge of the text, up and down move the selection (Command to the ends,
+    /// Option by section), Home and End go to the ends, Return opens and Shift+Return unarchives.
+    private func handle(_ press: KeyPress, laid: Laid, keys: [String], pick: Int, canUnarchive: Bool) -> KeyPress.Result {
+        let flat = laid.flat
+        func go(_ to: SearchHold) { search.held = to; search.follow += 1 }
+        func shift(_ by: Int) {
+            search.chip = SearchChip.allCases[max(0, min(SearchChip.allCases.count - 1, (SearchChip.allCases.firstIndex(of: search.chip) ?? 0) + by))]
+            search.held = .first
+            search.follow += 1
+        }
+        let last = max(keys.count - 1, 0)
+        switch press.key {
+        case .escape: close()
+        case .rightArrow where atEdge(right: true): shift(1)
+        case .leftArrow where atEdge(right: false): shift(-1)
+        case .upArrow, .downArrow:
+            let by = press.key == .downArrow ? 1 : -1
+            if press.modifiers.contains(.command) { go(.at(keys, by > 0 ? last : 0)) }
+            else if press.modifiers.contains(.option) {
+                // Option jumps to the first result of the next or the previous section, and steps by one when there is none.
+                let starts = laid.starts
+                let here = starts.filter { $0 <= pick }.count - 1
+                let to = starts.indices.contains(here + by) && here + by >= 0 ? starts[here + by] : nil
+                go(to.map { SearchHold.at(keys, $0) } ?? SearchHold.step(keys, from: pick, by: by))
+            } else { go(SearchHold.step(keys, from: pick, by: by)) }
+        case .home: go(.at(keys, 0))
+        case .end: go(.at(keys, last))
+        case .return:
+            if press.modifiers.contains(.shift) { if canUnarchive { unarchive(flat[pick], laid: laid) } }
+            else if flat.indices.contains(pick) { open(flat[pick]) }
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    /// Whether the caret is at the start or the end of the text, where an arrow changes the type and elsewhere moves the caret.
+    private func atEdge(right: Bool) -> Bool {
+        let text = search.query
+        guard case .selection(let range)? = caret?.indices else { return text.isEmpty }
+        return right ? range.lowerBound == text.endIndex : range.upperBound == text.startIndex
+    }
+    #endif
 }
+
+#if os(macOS)
+/// The page's `kbd`: a muted chip 20pt tall, in 12pt medium.
+private struct KeyCap: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
+            .padding(.horizontal, 4).frame(minWidth: 20, minHeight: 20).fixedSize()
+            .background(Color.ghost.muted, in: GhostShape(GhostRadius.sm))
+    }
+}
+#endif
 
 /// One result: a 44pt row that fills the card's width, with the second line of a view or group under its name.
 private struct SearchHit: View {
@@ -259,6 +509,8 @@ private struct SearchHit: View {
         .buttonStyle(HitPress(radius: metrics.sm))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+        .accessibilityIdentifier("search-hit")
+        .accessibilityValue(selected ? "selected" : "")
     }
 
     @ViewBuilder private var content: some View {
@@ -390,6 +642,7 @@ private struct ToastLine: View {
     }
 }
 
+#if os(iOS)
 /// Swipes a row sideways, as Gmail does: the row follows the finger over a backdrop that names the action, and letting go far enough, or with a flick,
 /// takes it. Short of that it springs back. The edges are left to the system's back swipe.
 private struct SwipeToTake<Content: View>: View {

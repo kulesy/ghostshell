@@ -206,10 +206,10 @@ public enum SearchRules {
     private static func byRank(_ hits: [SearchItem]) -> [SearchSection] { SearchRank.allCases.map { rank in section(rank, hits.filter { $0.rank == rank }) } }
 
     /// The sections the dialog shows for a chip and a query. `scheduled` is what `api/scheduled` listed, `links` what `api/pull-links` listed and
-    /// `idleRoutines` the routines with no run, which a project's count includes. With words typed they follow the ranks and Archived comes last,
+    /// `idleRoutines` the routines with no run, which a project's count includes. `newHint` and `newHomeHint` are the keys the two new session actions show, which only a Mac has. With words typed they follow the ranks and Archived comes last,
     /// because those sessions are out of the list. With none it is browsing: All is recents, projects and actions, and Sessions is newest first.
     public static func sections(_ chip: SearchChip, index: SessionIndex, archived: [SessionRow], query: String, scheduled: [ScheduledSummary] = [],
-                                links: [String: [String]] = [:], idleRoutines: [IdleRoutine] = [], now: Date = Date()) -> [SearchSection] {
+                                links: [String: [String]] = [:], idleRoutines: [IdleRoutine] = [], newHint: String? = nil, newHomeHint: String? = nil, now: Date = Date()) -> [SearchSection] {
         let words = wordsOf(query)
         let asked = !words.isEmpty
         let keep = asked ? matcher(words, links) : { _ in true }
@@ -247,7 +247,7 @@ public enum SearchRules {
         if !asked {
             return [block("recents", "Recents", live.prefix(recent).map { item($0, links: [:], words: []) })]
                 + (shownProjects.isEmpty ? [] : [section(.project, shownProjects)])
-                + [block("actions", "Actions", [action("new", "New session", "square.and.pencil", .newSession), action("new-home", "New session in Home", "square.and.pencil", .newSessionInHome)])]
+                + [block("actions", "Actions", [action("new", "New session", "square.and.pencil", .newSession, hint: newHint), action("new-home", "New session in Home", "square.and.pencil", .newSessionInHome, hint: newHomeHint)])]
         }
         return byRank(ranked(shownProjects + groups + old(live))) + [block("archived", "Archived", Array(ranked(old(archived)).prefix(shown)))]
     }

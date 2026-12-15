@@ -13,6 +13,8 @@ public final class Navigator {
     /// How dark the sidebar goes while a layer is up, because the sidebar's list is drawn above anything in the window's own layer.
     public private(set) var overlayDim = 0.5
     private var overlayOwner: String?
+    /// Whether the search dialog is open. The Mac's Find command, which has no view to hold it, and the sidebar's search button both set it.
+    public var searching = false
 
     public init() {}
 

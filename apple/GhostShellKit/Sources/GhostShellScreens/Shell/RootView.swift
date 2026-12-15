@@ -7,8 +7,13 @@ import AppKit
 public struct RootView: View {
     @Bindable private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    /// The sidebar's state lives here so the Mac's search layer, which sits over the whole window, reads the same view and folds as the sidebar.
+    @State private var sidebarState: SidebarState
 
-    public init(model: AppModel) { self.model = model }
+    public init(model: AppModel) {
+        self.model = model
+        _sidebarState = State(initialValue: SidebarState(defaults: model.defaults))
+    }
 
     public var body: some View {
         Group {
@@ -19,6 +24,7 @@ public struct RootView: View {
             }
         }
         .environment(model)
+        .environment(sidebarState)
         .task { await model.start() }
         #if os(iOS)
         .onChange(of: scenePhase) { _, phase in model.setVisible(phase == .active) }
@@ -27,6 +33,10 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeOcclusionStateNotification)) { _ in
             model.setVisible(NSApp.occlusionState.contains(.visible))
         }
+        // The sidebar's AppKit list draws above any SwiftUI overlay in its own column, so the dialog is a view of its own on top of the window's content.
+        .background(WindowLayer(isUp: model.phase == .signedIn && model.navigator.searching) {
+            SearchDialog().environment(model).environment(sidebarState)
+        })
         #endif
     }
 

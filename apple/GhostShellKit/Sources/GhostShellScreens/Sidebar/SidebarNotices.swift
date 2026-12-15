@@ -5,7 +5,6 @@ import SwiftUI
 struct EmptyNotice: View {
     @Environment(OrganiseModel.self) private var organise
     let noGroups: Bool
-    var searching = false
 
     #if os(macOS)
     private static let newKey = "\u{2318}"
@@ -17,7 +16,7 @@ struct EmptyNotice: View {
         let touch = GhostMetrics.current.touch
         EmptyList(title: noGroups ? "No groups yet" : "No sessions found", icon: noGroups ? .folderPlus : .messageSquarePlus,
                   text: noGroups ? "Make one with New group, or move one here from a group's menu in Home."
-                      : searching ? "Nothing matches that search." : (touch ? "Tap + to start one." : "Press \(Self.newKey)N to start one."),
+                      : (touch ? "Tap + to start one." : "Press \(Self.newKey)N to start one."),
                   actionTitle: noGroups ? "New group" : nil, action: noGroups ? { organise.newGroup() } : nil)
     }
 }

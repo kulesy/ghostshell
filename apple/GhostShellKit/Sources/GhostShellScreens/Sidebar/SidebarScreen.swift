@@ -1,22 +1,20 @@
 import GhostShellKit
 import SwiftUI
 
-/// The sidebar. It holds the sidebar's state, header and footer, and leaves the list to SidebarList. Later features plug in through SidebarSlots.
+/// The sidebar. It holds the sidebar's header and footer, and leaves the list to SidebarList. Later features plug in through SidebarSlots.
 public struct SidebarScreen: View {
-    @Environment(AppModel.self) private var model
-
     public init() {}
 
     public var body: some View {
-        SidebarHost(defaults: model.defaults)
+        SidebarHost()
     }
 }
 
 private struct SidebarHost: View {
-    @State private var state: SidebarState
+    #if os(iOS)
+    @Environment(AppModel.self) private var model
+    #endif
     @State private var stackLimit: CGFloat = .infinity
-
-    init(defaults: UserDefaults) { _state = State(initialValue: SidebarState(defaults: defaults)) }
 
     var body: some View {
         // The page's own top bar and footer replace the navigation bar, the search field and the toolbar. The title stays for the Back button of a chat.
@@ -35,12 +33,11 @@ private struct SidebarHost: View {
             #if os(iOS)
             .modifier(ProjectsSheet())
             .toolbar(.hidden, for: .navigationBar)
-            .overlay { if state.searchOpen { SearchDialog() } }
+            // A phone's dialog fills the sidebar's screen. The Mac's is a layer over the whole window, which RootView hosts.
+            .overlay { if model.navigator.searching { SearchDialog() } }
             #endif
             .modifier(SidebarWatchSlot())
             .modifier(OrganiseHost())
             .navigationTitle("Sessions")
-            // Last, so the header, footer and watch slot all read the same state.
-            .environment(state)
     }
 }
