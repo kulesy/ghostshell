@@ -150,6 +150,8 @@ final class ComposerModel {
     /// What follows the `/` while the first word is being typed with the caret in it.
     var slashQuery: String? { caret.flatMap { SlashRules.typed(in: text, caret: $0)?.query } }
     var wantsCommands: Bool { text.hasPrefix("/") && focused }
+    /// The list to load, nil while none is wanted. A new session's folder can arrive after the `/`, so the list is asked for again then.
+    var commandsAsk: String? { wantsCommands ? listKey ?? "" : nil }
     var matches: [SlashCommand] { slashQuery.flatMap { q in commands.map { SlashRules.matching($0, query: q) } } ?? [] }
     /// Open while the commands load or fail to, which the page shows as one line, as well as with matches.
     var menuOpen: Bool { slashQuery != nil && focused && !composing && dismissed != slashQuery && (commands == nil || !matches.isEmpty) }
@@ -162,7 +164,10 @@ final class ComposerModel {
         guard let key = listKey, let target else { return }
         if let held = store.commandLists[key], Date().timeIntervalSince(held.at) < 60 { return }
         commandsError = nil
-        do { store.store(commands: try await client.commands(target), for: key) } catch { commandsError = error.localizedDescription }
+        do { store.store(commands: try await client.commands(target), for: key) } catch {
+            // A load dropped for a newer one says nothing.
+            if !Task.isCancelled { commandsError = error.localizedDescription }
+        }
     }
 
     func loadModels() async {

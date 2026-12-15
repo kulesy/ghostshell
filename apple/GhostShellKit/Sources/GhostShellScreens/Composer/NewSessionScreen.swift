@@ -19,7 +19,6 @@ private struct NewSessionBody: View {
     let app: AppModel
     let start: SidebarOutline.NewStart
     @State private var model: ComposerModel
-    @State private var beside: String?
     @State private var folders: [String] = []
 
     /// The page names the top of the family a new session nests under, and starts in its folder.
@@ -27,7 +26,7 @@ private struct NewSessionBody: View {
 
     /// The page's `folder`: the parent's folder, then the beside session's, else nil for Home.
     private var startFolder: String? {
-        let cwd = parentRoot?.cwd ?? beside.flatMap { id in app.index.flatMap { OrganiseRules.besideStart($0, id)?.cwd } }
+        let cwd = parentRoot?.cwd ?? start.beside.flatMap { id in app.index.flatMap { OrganiseRules.besideStart($0, id)?.cwd } }
         return cwd?.isEmpty == false ? cwd : nil
     }
 
@@ -39,7 +38,6 @@ private struct NewSessionBody: View {
         self.client = client
         self.app = app
         self.start = start
-        _beside = State(initialValue: start.beside)
         // The page sends the group in the start only when the server pins on start, and else moves the session after.
         _model = State(initialValue: ComposerModel.newSession(client: client, group: Self.group(app, start), parent: start.parent, joinsGroup: { [weak app] in app?.index?.features?.accountPins == true }, refreshIndex: { [app] in await app.refreshIndex() },
                                                                   notGrouped: { [weak app] why in app?.organise?.say("Started the session, but could not put it in the group: \(why)", problem: true) },
@@ -61,7 +59,7 @@ private struct NewSessionBody: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
                 if let name = startName {
-                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { model.group = nil; model.parent = nil; beside = nil }
+                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { app.navigator.startSession() }
                 }
             }
             .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
@@ -82,14 +80,14 @@ private struct NewSessionBody: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .task(id: startFolder) {
+            if let startFolder { model.folder = startFolder }
             folders = (try? await client.folders()) ?? []
-            if let folder = startFolder ?? folders.first { model.folder = folder }
+            if startFolder == nil, let home = folders.first { model.folder = home }
         }
         // The screen is reused when it is shown again, so the state above keeps the picks, and the start follows the new request.
         .onChange(of: start) {
             model.group = Self.group(app, start)
             model.parent = start.parent
-            beside = start.beside
         }
         .task(id: model.folder) {
             try? await Task.sleep(for: .milliseconds(300))

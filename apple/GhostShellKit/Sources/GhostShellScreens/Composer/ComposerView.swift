@@ -25,7 +25,7 @@ struct ComposerView: View {
         .frame(maxWidth: .infinity)
         .background(Self.dock)
         .layoutPriority(1)
-        .task(id: model.wantsCommands) { if model.wantsCommands { await model.loadCommands() } }
+        .task(id: model.commandsAsk) { if model.commandsAsk != nil { await model.loadCommands() } }
         .task(id: model.inBang) { if model.inBang { model.prepareTerminal() } }
         .onChange(of: model.inBang) { _, now in if now { AccessibilityNotification.Announcement(model.bangAnnouncement).post() } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
