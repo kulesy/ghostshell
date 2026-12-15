@@ -1834,7 +1834,7 @@ async function searchFlow(bundle, appearance) {
     app.focusField();
     await app.keys('return');
     check(await closed(), 'Return on a project closes the dialog');
-    check(await until('project view', () => app.sessionRows().some(([, help]) => help.includes('Projects/web'))), 'choosing the project shows its own sessions') || console.log(`     ${JSON.stringify(app.outline())}`);
+    check(await until('project view', () => app.headings() === 2 && app.sessionRows().length === 2), 'choosing the project shows Pinned and its own group only') || console.log(`     ${JSON.stringify(app.outline())}`);
 
     check(await findWithKeys(), 'Cmd+F opens the dialog again');
     check(app.chip('Groups'), 'the Groups chip is pressed');

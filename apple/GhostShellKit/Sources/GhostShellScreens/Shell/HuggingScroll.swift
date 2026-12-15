@@ -1,13 +1,13 @@
 import SwiftUI
 
 /// A vertical scroll as tall as its content, held between `minHeight` and `maxHeight`, that scrolls past the top. A stack can squeeze it down to
-/// `minHeight`, where `fixedSize` would hold it at its full height. With `fades` an edge that has more to scroll to fades out, as the page's `.ask-body` does.
+/// `minHeight`, where `fixedSize` would hold it at its full height. An edge in `fades` that has more to scroll to fades out, as the page's `.ask-body` does.
 struct HuggingScroll<Content: View>: View {
     var minHeight: CGFloat = 0
     let maxHeight: CGFloat
     /// Where the scroll rests when its content is taller than the cap; the page's held messages rest at the foot.
     var anchor: UnitPoint?
-    var fades = false
+    var fades: Edge.Set = []
     @ViewBuilder let content: Content
     @State private var contentHeight: CGFloat = 0
     @State private var edges = Edges()
@@ -27,7 +27,7 @@ struct HuggingScroll<Content: View>: View {
         .defaultScrollAnchor(anchor)
         .frame(minHeight: min(contentHeight, minHeight, maxHeight), maxHeight: min(contentHeight, maxHeight))
         .frame(maxWidth: .infinity, alignment: .leading)
-        if fades {
+        if !fades.isEmpty {
             scroll
                 .onScrollGeometryChange(for: Edges.self) { geometry in
                     Edges(above: max(0, geometry.visibleRect.minY).rounded(), below: max(0, geometry.contentSize.height - geometry.visibleRect.maxY).rounded(),
@@ -44,9 +44,9 @@ struct HuggingScroll<Content: View>: View {
         let rem = GhostMetrics.current.rem
         let reach = min(0.12 * edges.height, 2.5 * rem)
         return VStack(spacing: 0) {
-            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: reach * min(1, edges.above / (4 * rem)))
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fades.contains(.top) ? reach * min(1, edges.above / (4 * rem)) : 0)
             Color.black
-            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: reach * min(1, edges.below / (4 * rem)))
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fades.contains(.bottom) ? reach * min(1, edges.below / (4 * rem)) : 0)
         }
     }
 }

@@ -30,7 +30,7 @@ private struct CardFrame<Content: View, Actions: View>: View {
                 lines
             } else {
                 ScrollViewReader { proxy in
-                    HuggingScroll(maxHeight: state.error == nil ? bodyCap : max(bodyCap - 25, 60), fades: true) { lines }
+                    HuggingScroll(maxHeight: state.error == nil ? bodyCap : max(bodyCap - 25, 60), fades: .vertical) { lines }
                         .onChange(of: state.inputOpen) { _, open in
                             // The well joins the layout in this update, so the scroll waits one turn to land on it.
                             if open { Task { @MainActor in withAnimation { proxy.scrollTo(AllInput.scrollID, anchor: .top) } } }
@@ -190,7 +190,7 @@ struct QuestionCard: View {
         // Its own scroll below takes the cap, so the frame adds none.
         CardFrame(title: "Claude is asking", state: state, uncapped: true) {
             // The page's `.ask-body`: it scrolls inside min(45% of the window, 28rem) and fades at an edge that has more.
-            HuggingScroll(maxHeight: min(0.45 * windowHeight, 28 * GhostMetrics.current.rem, bodyCap), fades: true) {
+            HuggingScroll(maxHeight: min(0.45 * windowHeight, 28 * GhostMetrics.current.rem, bodyCap), fades: .vertical) {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(questions.enumerated()), id: \.offset) { n, question in
                         QuestionBlock(question: question, pick: pickBinding(n, questions.count), busy: state.busy)

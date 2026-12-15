@@ -19,7 +19,7 @@ export function marksData(now = Date.now()) {
     routines: [{ name: 'nightly', title: 'Nightly check', latest: row('run-3', 'Run', { routine: 'nightly' }), earlier: [row('run-2', 'Run', { lastActivityAt: now - 86_400_000 }), row('run-1', 'Run', { lastActivityAt: now - 172_800_000 })] }],
     ungrouped: rows,
   };
-  const archived = [row('arch-1', 'Old release rehearsal', { archived: true, cwd: '/Users/me/Projects/old' })];
+  const archived = [row('arch-1', 'Old release rehearsal', { archived: true, archivedAt: now - 3 * 86_400_000, cwd: '/Users/me/Projects/old' })];
   return { index, archived, rows };
 }
 

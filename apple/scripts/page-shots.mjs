@@ -805,15 +805,6 @@ const SCREENS = {
       await page.locator('a.row').nth(2).click({ modifiers: ['Shift'] });
       await sleep(600);
     }],
-    // The Mac search flow's no match, and its Archived chip with the archived hit selected, so the footer offers Unarchive.
-    ['14-find-none', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz'); await sleep(600); }],
-    ['14-find-archived', async (page, ctx) => {
-      await ctx.go('#/');
-      await page.locator('button.find').click();
-      await page.getByRole('tab', { name: 'Archived' }).click();
-      await page.keyboard.type('release');
-      await sleep(600);
-    }],
     ['organise-find', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await sleep(600); }],
     ['organise-find-results', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('release'); await sleep(600); }],
     ['organise-find-empty', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz-no-match'); await sleep(600); }, 'phone'],
@@ -892,6 +883,18 @@ const SCREENS = {
       await page.locator('li', { has: page.locator('a.row', { hasText: 'Nothing to look at' }) }).locator('button.more').first().click();
       await page.getByRole('menuitem', { name: /^Archive/ }).first().click();
       await page.getByText('Archived “Nothing to look at”.').first().waitFor({ timeout: 15_000 });
+    }],
+    // The Mac search flow's four states, on the list it reads.
+    ['14-find-empty', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.getByText('Recents').waitFor({ timeout: 15_000 }); await sleep(600); }],
+    ['14-find-results', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('release'); await sleep(600); }],
+    ['14-find-none', async (page, ctx) => { await ctx.go('#/'); await page.locator('button.find').click(); await page.keyboard.type('zzzz'); await page.getByText('Nothing matches.').waitFor({ timeout: 15_000 }); }],
+    ['14-find-archived', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.find').click();
+      await page.getByRole('tab', { name: 'Archived' }).click();
+      await page.keyboard.type('release');
+      await page.getByText('Old release rehearsal').waitFor({ timeout: 15_000 });
+      await sleep(600);
     }],
     // The fold and the view are kept between screens, so these two go last.
     ['5-fold-kept', async (page, ctx) => {
