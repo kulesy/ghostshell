@@ -1,5 +1,6 @@
 import XCTest
 @testable import GhostShellKit
+@testable import GhostShellScreens
 
 /// Ported from test/model-rules.test.mjs. Change them together.
 final class ModelMenuRulesTests: XCTestCase {
@@ -228,4 +229,30 @@ final class ModelMenuRulesTests: XCTestCase {
         XCTAssertEqual(label(nil, false, nil), "Model")
         XCTAssertEqual(ModelMenuRules.button(model: "claude-opus-5-5", effort: "max", fast: true, listed: nil).label, "Opus 5.5 Fast, Max effort")
     }
+
+    private var keys: [String: String] { ModelMenuRules.keys(ModelMenuRules.menu(model: nil, effort: nil, fast: false, listed: nil, error: nil)) }
+
+    func testTheFourModelsHaveTheKeysOneToFour() {
+        XCTAssertEqual(keys, ["Opus 5.5": "1", "Fable 5.2": "2", "Sonnet 5.5": "3", "Haiku 5.5": "4"])
+    }
+
+    #if os(macOS)
+    @MainActor func testTheNumberKeysAreOnTheRowsOnlyWhileTheMenuIsOpen() {
+        let menu = NSMenu()
+        for title in ["Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5", "More models"] { menu.addItem(withTitle: title, action: nil, keyEquivalent: "") }
+        ModelMenuKeys.opened(menu, keys: keys)
+        XCTAssertEqual(menu.items.map(\.keyEquivalent), ["1", "2", "3", "4", ""])
+        XCTAssertEqual(menu.items[1].keyEquivalentModifierMask, [])
+        ModelMenuKeys.closed(menu, keys: keys)
+        XCTAssertEqual(menu.items.map(\.keyEquivalent), ["", "", "", "", ""])
+    }
+
+    @MainActor func testAnotherMenuKeepsItsOwnKeys() {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Opus 5.5", action: nil, keyEquivalent: "o")
+        ModelMenuKeys.opened(menu, keys: keys)
+        ModelMenuKeys.closed(menu, keys: keys)
+        XCTAssertEqual(menu.items[0].keyEquivalent, "o")
+    }
+    #endif
 }

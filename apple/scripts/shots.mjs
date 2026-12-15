@@ -1102,7 +1102,11 @@ async function composerFlow(bundle, appearance) {
     await app.keys('escape');
     check(await until('escaped', () => stub.calls.stop.length === 2, 10), 'Escape stops a busy chat with the focus outside the box');
 
-    // The model menu's rows have no number shortcuts, so digits typed in the box reach the box and change no model.
+    // The model menu's number keys work while it is open, and a digit typed in the box after it closes goes to the box.
+    check(app.buttonMenuItems(MODEL_BUTTON).includes('Fable 5.2'), 'the model menu opens for its number keys');
+    await app.keys('2');
+    check(await until('key picked', () => stub.calls.pick.some(call => call.model === 'claude-fable-5-2'), 10), 'the key 2 picks the second model while the menu is open');
+    app.closeMenu();
     app.setComposer('');
     const picked = stub.calls.pick.length;
     await app.keys('1', '2', '3', '4');

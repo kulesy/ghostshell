@@ -23,8 +23,12 @@ struct ComposerPickers: View {
         }
         #if os(macOS)
         // The page asks again when the menu opens after a failure, or once a held list is a minute old. `loadModels` returns at once while a list is held, so this fetches only after a failure or while empty.
-        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { note in
+            if let menu = note.object as? NSMenu { ModelMenuKeys.opened(menu, keys: ModelMenuRules.keys(items)) }
             Task { await model.loadModels() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { note in
+            if let menu = note.object as? NSMenu { ModelMenuKeys.closed(menu, keys: ModelMenuRules.keys(items)) }
         }
         #endif
     }
@@ -126,8 +130,6 @@ struct ComposerPickers: View {
             Button(row.label) {}.disabled(true)
         } else {
             // A check, or the fast mode switch. A checked row does nothing, as on the page.
-            // The page's number keys 1 to 4 are left out. A plain-key shortcut on a menu row may be offered to a key typed in the box while the menu is closed, which
-            // would switch the model. An unshown window holds no menu to test that on.
             Toggle(isOn: Binding(get: { row.isOn ?? row.checked }, set: { _ in run(row.pick) })) { title(row.label, warn: row.warn) }
                 .help(row.tip ?? "")
         }
@@ -137,8 +139,12 @@ struct ComposerPickers: View {
         ForEach(rows) { rowView($0) }
     }
 
+    private var items: [ModelMenuRules.Item] {
+        ModelMenuRules.menu(model: model.shownModel, effort: model.effort, fast: model.fast, listed: model.listedModels, error: model.modelsError)
+    }
+
     @ViewBuilder private var modelItems: some View {
-        let items = ModelMenuRules.menu(model: model.shownModel, effort: model.effort, fast: model.fast, listed: model.listedModels, error: model.modelsError)
+        let items = items
         ForEach(Array(items.enumerated()), id: \.offset) { at, item in
             switch item {
             case .separator:
@@ -183,6 +189,35 @@ struct ComposerPickers: View {
         .accessibilityLabel("Permission mode: \(name)")
     }
 }
+
+#if os(macOS)
+/// The page's number keys, on the native rows only while their menu is open. A standing `keyboardShortcut` could take a digit typed in the message box.
+@MainActor enum ModelMenuKeys {
+    private static weak var open: NSMenu?
+
+    static func opened(_ menu: NSMenu, keys: [String: String]) {
+        open = menu
+        set(keys, on: menu)
+        // SwiftUI may fill the rows after tracking begins, so set them again from inside the open menu's run loop.
+        RunLoop.main.perform(inModes: [.eventTracking]) { MainActor.assumeIsolated { if let open { set(keys, on: open) } } }
+    }
+
+    static func closed(_ menu: NSMenu, keys: [String: String]) {
+        open = nil
+        set(keys.mapValues { _ in "" }, on: menu)
+    }
+
+    /// Does nothing on a menu that isn't the model menu, which is the one with a row for every key.
+    private static func set(_ keys: [String: String], on menu: NSMenu) {
+        guard !keys.isEmpty, keys.keys.allSatisfy({ menu.indexOfItem(withTitle: $0) >= 0 }) else { return }
+        for (title, key) in keys {
+            let row = menu.item(withTitle: title)
+            row?.keyEquivalentModifierMask = []
+            row?.keyEquivalent = key
+        }
+    }
+}
+#endif
 
 private extension ModelMenuRules.Item {
     var hasHeading: Bool { if case .group(_, true, _) = self { true } else { false } }
