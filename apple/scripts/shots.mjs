@@ -32,7 +32,7 @@ const option = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? ''
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(option('--out') || path.join(here, '..', 'screenshots'));
 const FLOW = option('--flow')?.split(',');
-const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'rail', 'journeys'];
+const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'rail', 'find', 'journeys'];
 if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(flow)))) {
   console.error(`${FLOW[0] ? `Unknown --flow ${FLOW.join(',')}.` : '--flow needs a value.'} The flows are: ${FLOWS.join(', ')}.`);
   process.exit(2);
@@ -359,6 +359,57 @@ class App {
       await this.shot(`${this.tag}-${state}-${this.appearance}-${label}`);
       await teardown();
       await this.closeRail();
+    }
+    this.resize(DEFAULT_SIZE);
+    await sleep(400);
+    return true;
+  }
+  // The popover a Mac Move to or Nest under opens in place of a submenu. Its field is named for the list, and each choice is a button named for its place or session, with the project as its value once something is typed.
+  isFindField(node) { return node.role === 'AXTextField' && ['Search places', 'Search sessions'].includes(node.desc || node.title); }
+  findField() { return this.find(node => this.isFindField(node)); }
+  findChoice(name, project) {
+    const under = this.find(node => node.role === 'AXPopover')?.path.join();
+    return this.find(node => node.role === 'AXButton' && node.desc === name && (project === undefined || node.value === project) && (!under || node.path.join().startsWith(`${under},`)));
+  }
+  // The place in the list (from 0) of the session row named `title`, or -1. The name is the row's own label, or sits on a node inside it.
+  rowTitled(title) {
+    const nodes = this.tree();
+    return this.sessionRowNodes().findIndex(row => nodes.some(node => `${node.path.join()},`.startsWith(`${row.path.join()},`) && [node.desc, node.title, node.value].includes(title)));
+  }
+  // Opens the menu of the session row named `title`, by a right click or, when that shows no menu, from the dots the row shows once it is chosen. Returns its items.
+  titledMenu(title) {
+    const n = this.rowTitled(title);
+    if (n < 0) return [];
+    let items = this.openMenu('row', n);
+    if (items.length) return items;
+    console.log(`     no menu from a right click on "${title}", so its dots are pressed`);
+    if (!this.chooseRow(n) || !this.openMenuButton(`Actions for ${title}`)) return [];
+    this.waitFor(node => node.role === 'AXMenuItem' && node.title);
+    return this.findAll(node => node.role === 'AXMenuItem' && node.title).map(node => node.title);
+  }
+  // Presses `item` in the menu of the session row named `title`, then waits for the list's field. The menu is tried again when the list does not come.
+  openFind(item, title) {
+    return until(`${item} list`, () => {
+      if (this.findField()) return true;
+      if (!this.titledMenu(title).length) return false;
+      const found = this.find(node => node.role === 'AXMenuItem' && node.title?.startsWith(item));
+      if (found && this.act(found) && this.waitFor(node => this.isFindField(node), 6)) return true;
+      this.closeMenu();
+      return false;
+    }, 25);
+  }
+  // The same open list at the default and the smallest size, with `query` typed when it is given and `see` on screen. A popover can close when the window is resized, so each size opens its own.
+  async findShots(state, item, title, { query, see } = {}) {
+    for (const [size, label] of [[DEFAULT_SIZE, 'default'], [MIN_SIZE, 'min']]) {
+      this.resize(size);
+      await sleep(700);
+      if (!check(await this.openFind(item, title), `${item} opens its list for ${state} at ${label}`)) return false;
+      if (query !== undefined && !check(this.set(this.findField(), 'AXValue', query), `the list takes "${query}" at ${label}`)) return false;
+      if (see && !check(await until('see', () => this.hasText(see), 6), `the list says "${see}" at ${label}`)) return false;
+      await sleep(500);
+      await this.shot(`${this.tag}-${state}-${this.appearance}-${label}`);
+      this.escape();
+      check(await until('closed', () => !this.findField(), 6), `Escape closes the list at ${label}`);
     }
     this.resize(DEFAULT_SIZE);
     await sleep(400);
@@ -1777,7 +1828,7 @@ async function organiseFlow(bundle, appearance) {
     console.log('selection menu:', bulk.join(' | '));
     check(bulk.some(item => item.startsWith('Archive 3 sessions')), 'a row inside the selection offers the bulk archive');
 
-    check(app.rowMenu('row', 1, 'Move to', 'Release work'), 'Move to Release work is pressed in the selection menu');
+    check(app.rowMenu('row', 1, 'Move to') && await until('choice', () => !!app.findChoice('Release work')) && app.act(app.findChoice('Release work')), 'Move to Release work is pressed in the selection menu, from the list it opens');
     check(await until('moved', () => app.sessionRows().length === 8 && app.headings() === before + 1), 'moving three rows into the group keeps all eight rows');
     await app.both('moved-into-group');
 
@@ -2414,6 +2465,43 @@ async function railFlow(bundle, appearance) {
   }
 }
 
+// Move to and Nest under on a Mac open the page's search list in a popover. Shoots it open, with a query that finds something, with one that finds nothing and for sessions,
+// then checks that choosing a result, by a press and by Return, sends the move. The page's `find` set (apple/scripts/page-shots.mjs) draws the same data and states.
+async function findFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: search in Move to and Nest under`);
+  const stub = await startSidebarStub({ variant: 'rail', anyIndex: true });
+  const app = new App(bundle, { address: stub.address, appearance, tag: '15' });
+  const sent = (route, text) => stub.calls.some(call => call.startsWith(`/api/layout/${route} `) && call.includes(text));
+  const row = 'Still working';
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    if (!check(await until('rows', () => app.rowTitled(row) >= 0), 'the stub lists its chats')) console.log(`     the list holds: ${JSON.stringify(app.outline())}`);
+    const items = app.titledMenu(row);
+    app.closeMenu();
+    check(['Move to', 'Nest under'].every(name => items.some(item => item.startsWith(name))), `the row menu offers Move to and Nest under (${items.join(' | ')})`);
+
+    await app.findShots('find-places', 'Move to', row);
+    await app.findShots('find-places-query', 'Move to', row, { query: 'doc' });
+    await app.findShots('find-places-none', 'Move to', row, { query: 'zzzz', see: 'Nothing matches.' });
+    await app.findShots('find-sessions', 'Nest under', row);
+
+    check(await app.openFind('Move to', row) && app.set(app.findField(), 'AXValue', 'doc'), 'Move to takes a query');
+    check(await until('found', () => !!app.findChoice('Handbook', 'Docs') && !app.findChoice('Pipeline')), 'doc finds Handbook, with its project Docs as its value, and nothing else');
+    check(app.act(app.findChoice('Handbook', 'Docs')) && await until('moved', () => sent('move', '"group":"g3"')), 'pressing Handbook sends the move to its group');
+    check(await until('closed', () => !app.findField(), 6), 'choosing a place closes the list');
+
+    check(await app.openFind('Nest under', row) && app.set(app.findField(), 'AXValue', 'nothing'), 'Nest under takes a query');
+    check(await until('found', () => !!app.findChoice('Nothing to look at') && !app.findChoice('This turn failed')), 'nothing finds the session by its title');
+    check(app.enter() && await until('nested', () => sent('nest', '"parent":"mark-4"')), 'Return chooses the lit first result and sends the nest');
+    check(await until('closed', () => !app.findField(), 6), 'choosing a session closes the list');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // MARK: Journeys
 
 // The stub for each journey's `stub`: where the app signs in, when its sidebar is ready, and how a chat id becomes a row.
@@ -2607,6 +2695,7 @@ try {
     if (flows.includes('composer')) await composerStatesFlow(bundle, appearance);
     if (flows.includes('chips')) await chipsFlow(bundle, appearance);
     if (flows.includes('rail')) await railFlow(bundle, appearance);
+    if (flows.includes('find')) await findFlow(bundle, appearance);
     if (flows.includes('journeys') && appearance === 'light') await journeysFlow(bundle, appearance);
   }
   // watch() has already failed a check for each app that came forward.

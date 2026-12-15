@@ -168,6 +168,18 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertEqual(OrganiseRules.accountLabel(two, "gone"), "")
     }
 
+    func testTheAccountItemShowsThePinnedNameAndRemovedForAGoneOne() throws {
+        let list = try accountList(#"{"accounts":[{"id":"work","name":"Work"},{"id":"home","name":"Home"}]}"#)
+        XCTAssertEqual(OrganiseRules.accountValue(list, "home"), "Home")
+        XCTAssertEqual(OrganiseRules.accountValue(list, "gone"), "Removed")
+        XCTAssertNil(OrganiseRules.accountValue(list, nil), "an unpinned item has no value")
+    }
+
+    func testARowsMoveToLeavesOutPinnedAndItsOwnGroup() {
+        let index = index
+        XCTAssertEqual(OrganiseRules.rowPlaces(index, OrganiseRules.find(index, "u")!).map(\.id), ["project:Website", "g1"])
+    }
+
     func testADraftRunsOnItsPickThenItsGroupsPinThenItsProjectThenTheActiveAccount() throws {
         let list = try accountList(#"{"accounts":[{"id":"work","name":"Work"},{"id":"home","name":"Home","active":true},{"id":"lab","name":"Lab"}]}"#)
         let on = SessionFeatures(accountPins: true)

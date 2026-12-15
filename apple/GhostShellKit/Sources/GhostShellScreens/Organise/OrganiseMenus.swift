@@ -49,7 +49,7 @@ private struct SingleRowMenu: View {
         let parent = OrganiseRules.find(index, row.parent)
         let under = OrganiseRules.nestTargets(index, row)
         // Pinned has its own item below, so Move to leaves it out.
-        let places = OrganiseRules.sessionTargets(index, row).filter { $0 != .place(PlaceTarget(label: "Pinned", section: "pinned")) }
+        let places = OrganiseRules.rowPlaces(index, row)
         let running = OrganiseRules.isRunning(row)
         let below = OrganiseRules.subsRunning(OrganiseRules.every(index), row.id) > 0
         let picked = state.isPicked(row.id)
@@ -59,8 +59,8 @@ private struct SingleRowMenu: View {
             Button { organise.rename(row) } label: { Label("Rename", page: .pencil) }
         }
         if let parent { Button("Move out of \u{201C}\(parent.title.isEmpty ? "Untitled" : parent.title)\u{201D}", systemImage: "decrease.indent") { organise.nest(row, under: nil) } }
-        if !under.isEmpty { NestMenu(rows: under) { organise.nest(row, under: $0) } }
-        if !places.isEmpty { PlaceMenu(entries: places) { organise.place(row, section: $0) } }
+        if !under.isEmpty { FindMenuItem(kind: .nest, subject: .one(row.id)) { NestMenu(rows: under) { organise.nest(row, under: $0) } } }
+        if !places.isEmpty { FindMenuItem(kind: .places, subject: .one(row.id)) { PlaceMenu(entries: places) { organise.place(row, section: $0) } } }
         if row.pinned {
             // A nested row carries its family's pinned flag, and a move to loose would unlink it instead.
             if row.parent == nil { Button("Unpin", systemImage: "pin.slash") { organise.place(row, section: "ungrouped") } }
@@ -85,9 +85,22 @@ private struct AccountMenu: View {
     let row: SessionRow
 
     var body: some View {
-        Menu("Account", systemImage: "person.crop.circle") {
+        Menu {
             AccountChoices(accounts: accounts, pin: row.accountPin, follows: OrganiseRules.accountFollows(accounts, row), pick: { organise.pinAccount(row, to: $0) })
-        }
+        } label: { AccountMenuLabel(accounts: accounts, pin: row.accountPin) }
+    }
+}
+
+/// The Account item's label, shared by the row, group and project menus: the pinned account's name follows it, as the page shows it as the item's value.
+// NOTE: [15 Dec 2026] EK - A native menu item flattens styled text, so the name is not muted here as it is on the page.
+struct AccountMenuLabel: View {
+    let accounts: [Account]
+    let pin: String?
+
+    var body: some View {
+        Label {
+            if let value = OrganiseRules.accountValue(accounts, pin) { Text("Account") + Text("  \(value)").foregroundStyle(.secondary) } else { Text("Account") }
+        } icon: { Image(systemName: "person.crop.circle") }
     }
 }
 
@@ -131,8 +144,8 @@ struct SelectionMoveMenu: View {
             let places = OrganiseRules.manyTargets(index, rows)
             let under = OrganiseRules.manyNestTargets(index, ids)
             let out = OrganiseRules.leavers(index, rows)
-            if !places.isEmpty { PlaceMenu(entries: places) { organise.moveMany(ids, section: $0) } }
-            if !under.isEmpty { NestMenu(rows: under) { organise.nestMany(ids, under: $0) } }
+            if !places.isEmpty { FindMenuItem(kind: .places, subject: .many(ids)) { PlaceMenu(entries: places) { organise.moveMany(ids, section: $0) } } }
+            if !under.isEmpty { FindMenuItem(kind: .nest, subject: .many(ids)) { NestMenu(rows: under) { organise.nestMany(ids, under: $0) } } }
             if !out.rows.isEmpty {
                 Button(out.parent.map { "Move out of \u{201C}\($0.title.isEmpty ? "Untitled" : $0.title)\u{201D}" } ?? "Move out of parent", systemImage: "arrow.up.left") { organise.nestMany(ids, under: nil) }
             }
@@ -161,7 +174,7 @@ struct SelectionMenu: View {
 }
 
 /// A Move to menu. A project's groups sit under the project's name.
-// NOTE: [11 Nov 2026] EK - A native submenu: iOS menus cannot hold a search field, which the page's Move to has.
+// NOTE: [15 Dec 2026] EK - A native submenu on iOS, which keeps it per https://github.com/kulesy/ghostshell/pull/161. A Mac menu cannot hold the search field the page's Move to has, so there `FindMenuItem` opens a popover instead.
 private struct PlaceMenu: View {
     let entries: [PlaceEntry]
     let pick: (String) -> Void
@@ -233,10 +246,10 @@ struct PinAccountMenu: View {
     let overflow: String?
 
     var body: some View {
-        Menu("Account", systemImage: "person.crop.circle") {
+        Menu {
             AccountChoices(accounts: accounts, pin: pin, follows: "", overflow: overflow,
                            pick: { organise.pinAccount(kind, id: id, to: $0) },
                            pickOverflow: { organise.pinAccount(kind, id: id, to: pin, overflow: .some($0)) })
-        }
+        } label: { AccountMenuLabel(accounts: accounts, pin: pin) }
     }
 }
