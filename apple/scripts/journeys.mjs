@@ -43,7 +43,8 @@ export const JOURNEYS = [
     { id: 'title', do: { fill: { field: 'Title', text: 'Weekly digest' } } },
     { id: 'schedule', do: { fill: { field: 'Schedule', text: '0 8 * * 1' } } },
     { id: 'prompt', do: { fill: { field: 'Prompt text', text: 'Write the weekly digest from the merged pull requests.' } } },
-    { id: 'save', do: { press: 'Save' }, expect: { text: 'Weekly digest' } },
+    { id: 'save', do: { press: 'Save' }, expect: { text: 'Added \u201CWeekly digest\u201D.' } },
+    { id: 'run', do: { press: 'Run now' }, expect: { text: 'Started \u201CNightly check\u201D.' } },
   ] },
   { id: 'chip-account', stub: 'chip', steps: [
     { id: 'open', do: { open: 'chip-named' }, expect: { text: 'Starts on Second, chosen by this chip.' } },
