@@ -145,10 +145,12 @@ private struct QuietRow: View {
     let line: String
     let tint: Color?
     var selected = false
+    @State private var hovered = false
 
     var body: some View {
         let metrics = GhostMetrics.current
-        let note = Text(line).font(.geist(metrics.touch ? 12 : 11, relativeTo: .caption)).foregroundStyle(tint ?? Color.ghost.sidebarMuted).lineLimit(1)
+        let lit = selected || hovered
+        let note = Text(line).font(.geist(metrics.touch ? 12 : 11.25, relativeTo: .caption)).foregroundStyle(tint ?? Color.ghost.sidebarMuted).lineLimit(1)
         // The page puts a pointer's line on the title's row, at the right.
         Group {
             if metrics.touch {
@@ -158,16 +160,20 @@ private struct QuietRow: View {
                 }
             } else {
                 HStack(spacing: 8) {
-                    Text(title).font(.geist(metrics.rowFont, relativeTo: .body)).foregroundStyle(Color.ghost.sidebarForeground).lineLimit(1)
+                    Text(title).font(.geist(metrics.rowFont, relativeTo: .body)).foregroundStyle(lit ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).lineLimit(1)
                     Spacer(minLength: 4)
                     note
                 }
             }
         }
-        .padding(.leading, 6)
-        .frame(maxWidth: .infinity, minHeight: metrics.touch ? 48 : metrics.row, alignment: .leading)
-        .background(selected ? Color.ghost.sidebarAccent : .clear, in: GhostShape(GhostRadius.sm))
+        .padding(.leading, metrics.inset)
+        // A pointer's line ends where the session rows' notes do, clear of the ⋯ button's place.
+        .padding(.trailing, metrics.touch ? 0 : metrics.button.width + 2 * metrics.gap)
+        .frame(maxWidth: .infinity, minHeight: metrics.touch ? 48 : metrics.row - 2, alignment: .leading)
+        .sidebarBox(lit)
+        .padding(.vertical, metrics.touch ? 0 : 1)
         .contentShape(Rectangle())
+        .onHover { hovered = $0 }
         .accessibilityElement(children: .combine)
     }
 }

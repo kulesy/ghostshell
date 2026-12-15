@@ -734,18 +734,20 @@ const SCREENS = {
       await page.getByRole('menuitem', { name: /^Delete group/ }).click();
       await page.getByText(/Its chat is hidden/).first().waitFor({ timeout: 15_000 });
     }],
-    // The Mac sidebar flow's states, on the same stub. The hovered ones have no Mac shot, since the Mac is driven with no pointer.
-    ['14-sidebar-heading', (page, ctx) => ctx.go('#/')],
+    // The Mac sidebar flow's states, on the same stub, with the pointer off the list. The hovered ones have no Mac shot, since the Mac is driven with no pointer.
+    ['14-sidebar-heading', async (page, ctx) => { await ctx.go('#/'); await page.mouse.move(700, 400); }],
     ['14-sidebar-family-folded', async (page, ctx) => {
       await ctx.go('#/');
       await page.getByRole('button', { name: '1 nested session', exact: true }).click();
       await page.getByRole('button', { name: '1 nested session, 1 working' }).waitFor({ timeout: 15_000 });
+      await page.mouse.move(700, 400);
     }],
     ['14-delete-group-confirm', async (page, ctx) => {
       await ctx.go('#/');
       await page.locator('button.more[aria-label="Actions for Release"]').click();
       await page.getByRole('menuitem', { name: /^Delete group/ }).click();
       await page.getByText(/Its chat is hidden/).first().waitFor({ timeout: 15_000 });
+      await page.mouse.move(700, 600);
     }],
     ['14-sidebar-heading-hover', async (page, ctx) => {
       await ctx.go('#/');
@@ -761,6 +763,7 @@ const SCREENS = {
       await ctx.go('#/');
       await page.locator('button.more[aria-label="Actions for Release"]').click();
       await page.locator('[role=menu]').waitFor({ timeout: 15_000 });
+      await page.mouse.move(700, 600);
     }],
   ],
   groupworkedits: [

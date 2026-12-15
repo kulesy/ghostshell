@@ -60,15 +60,19 @@ extension View {
 
     /// A session or heading drawn as a plain row of the sidebar: no card, no separator and the sidebar's own background.
     func sidebarListRow(picked: Bool = false) -> some View {
-        listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: GhostMetrics.current.touch ? 0 : 4))
+        // The Mac's list adds 8pt of its own at each side, which is the page's padding.
+        listRowInsets(EdgeInsets(top: 0, leading: GhostMetrics.current.touch ? 8 : 0, bottom: 0, trailing: 0))
             .listRowSeparator(.hidden)
             .listRowBackground(ZStack {
                 Color.ghost.sidebar
-                if picked {
-                    // The page's chosen row is a rounded box on a pointer. A finger's row fills the width.
-                    if GhostMetrics.current.touch { Color.ghost.sidebarAccent } else { RoundedRectangle(cornerRadius: GhostRadius.md).fill(Color.ghost.sidebarAccent).padding(.horizontal, 4) }
-                }
+                // A finger's chosen row fills the width. A pointer's is a box, which `sidebarBox` draws.
+                if picked, GhostMetrics.current.touch { Color.ghost.sidebarAccent }
             })
+    }
+
+    /// The page's filled box behind a hovered or chosen row or heading. It shows for a pointer only.
+    func sidebarBox(_ lit: Bool) -> some View {
+        background(lit && !GhostMetrics.current.touch ? Color.ghost.sidebarAccent : .clear, in: GhostCorner(GhostMetrics.current.md))
     }
 
     /// An icon button's square: 44pt for a finger and the page's smaller one for a pointer.

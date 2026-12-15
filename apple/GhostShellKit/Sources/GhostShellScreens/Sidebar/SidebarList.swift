@@ -73,7 +73,7 @@ struct SidebarList: View {
 
     private var noGroupsNotice: some View {
         Text(GhostMetrics.current.touch ? "No groups yet. Tap + to make one." : "No groups yet. Use + to make one.")
-            .font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).padding(.leading, 6).sidebarListRow().selectionDisabled()
+            .font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).padding(.leading, GhostMetrics.current.inset).sidebarListRow().selectionDisabled()
     }
 
     // Opening a session shows where it lives: its project's view, and its family unfolded. This happens once per open, not on later refreshes.
