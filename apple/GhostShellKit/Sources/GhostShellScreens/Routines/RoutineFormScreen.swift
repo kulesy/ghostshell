@@ -100,7 +100,7 @@ private struct RoutineFields: View {
     }
 
     var body: some View {
-        FlatForm(spacing: 20 * GhostMetrics.current.scale) {
+        FlatForm(spacing: 20 * GhostMetrics.current.scale, maxWidth: routineFormWidth) {
             if !store.featuresLoaded {
                 if let failure = store.featuresFailure {
                     Label("Could not check what this server supports, so Save waits until it answers. \(failure)", systemImage: "exclamationmark.triangle.fill")
@@ -110,7 +110,7 @@ private struct RoutineFields: View {
                 }
             }
             FormField(label: "Title", message: problems["title"]) {
-                TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
+                TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .title)
             }
             if store.features.routineHeadings {
                 FormField(label: "Group", hint: "Routines with the same group show under one heading in Home. Leave it empty for none.", message: problems["heading"]) {
@@ -120,16 +120,16 @@ private struct RoutineFields: View {
             FormField(label: "Schedule", hint: "Five fields: minute, hour, day of the month, month and day of the week, \(serverZoneWords). For example 30 7 * * 1-5.",
                       message: problems["cron"] ?? previewProblem) {
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("Schedule", text: $draft.cron, prompt: Text("30 7 * * 1-5")).labelsHidden().autocorrectionDisabled().ghostInput(mono: true, invalid: problems["cron"] != nil).phoneField($focus, .cron)
+                    TextField("Schedule", text: $draft.cron, prompt: Text("30 7 * * 1-5")).labelsHidden().autocorrectionDisabled().ghostInput(mono: true, invalid: problems["cron"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .cron)
                     previewView
                 }
             }
             FormField(label: "Jitter in seconds", hint: "Added to every fire time, so runs do not all start on the minute.",
                       message: problems["jitterSeconds"] ?? (jitter == nil ? jitterProblem : nil)) {
-                TextField("Jitter in seconds", text: $draft.jitterSeconds).labelsHidden().ghostInput(invalid: problems["jitterSeconds"] != nil).phoneField($focus, .jitterSeconds).frame(maxWidth: 10 * GhostMetrics.current.rem)
+                TextField("Jitter in seconds", text: $draft.jitterSeconds).labelsHidden().ghostInput(invalid: problems["jitterSeconds"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .jitterSeconds).frame(maxWidth: 10 * GhostMetrics.current.rem)
             }
             FormField(label: "Folder", hint: "The full path of the folder each run starts in.", message: problems["cwd"]) {
-                TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
+                TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .cwd)
             }
             FieldGrid {
                 FormField(label: "Model", message: problems["model"]) {
@@ -185,7 +185,7 @@ private struct RoutineFields: View {
                 PhoneRadios(selection: $draft.promptKind, options: [("GhostShell's own text", .text), ("A prompt file", .file)])
                 if fileMode {
                     TextField("", text: $draft.file, prompt: Text("/Users/you/prompts/daily-scrum.md")).accessibilityLabel("Full path of the prompt file").noAutoCaps()
-                        .ghostInput(mono: true, invalid: problems["file"] != nil).phoneField($focus, .file)
+                        .ghostInput(mono: true, invalid: problems["file"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .file)
                 } else {
                     promptEditor(label: "Prompt text")
                 }
@@ -219,14 +219,16 @@ private struct RoutineFields: View {
     @ViewBuilder private var previewView: some View {
         let cron = draft.cron.trimmingCharacters(in: .whitespaces)
         if !cron.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                if let words = scheduleWords(cron, jitterSeconds: jitter ?? 0) { Text(words).font(.geist(labelSize)).foregroundStyle(Color.ghost.foreground) }
+            VStack(alignment: .leading, spacing: macOr(0.15 * GhostMetrics.current.rem, 2)) {
+                if let words = scheduleWords(cron, jitterSeconds: jitter ?? 0) { Text(words).font(.geist(labelSize)).foregroundStyle(Color.ghost.foreground).rowLine(14) }
                 switch preview {
                 case .fires(let times):
-                    // Non-breaking spaces, so a narrow form wraps only between times.
-                    Text("Next   \(times.map { fireTime($0).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: "   "))").font(.geistMono(12)).foregroundStyle(Color.ghost.mutedForeground)
+                    // Non-breaking spaces, so a narrow form wraps only between times. Two mono spaces are the page's 0.9rem gap.
+                    let gap = macOr("  ", "   ")
+                    Text("Next\(gap)\(times.map { fireTime($0).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: gap))")
+                        .font(.geistMono(0.75 * GhostMetrics.current.rem)).foregroundStyle(Color.ghost.mutedForeground).rowLine(12)
                 case .never where jitter != nil:
-                    Text("This schedule never fires.").ghostMuted(13)
+                    Text("This schedule never fires.").font(.geist(labelSize)).foregroundStyle(Color.ghost.foreground).rowLine(14)
                 default: EmptyView()
                 }
             }

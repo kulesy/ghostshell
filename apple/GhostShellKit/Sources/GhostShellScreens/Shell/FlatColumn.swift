@@ -125,6 +125,8 @@ struct FlatEmpty<Action: View>: View {
 }
 
 private let inputShape = GhostShape(GhostRadius.sm)
+/// Clear in light and 30% of `--input` in dark, as the page's `.input`.
+private let inputFill = Color(light: .init(0.972, alpha: 0), dark: .init(0.96, alpha: 0.18 * 0.3))
 
 #if os(iOS)
 private let inputHeight: CGFloat = 44
@@ -133,9 +135,9 @@ private let inputHeight: CGFloat = 36
 #endif
 
 extension View {
-    /// The page's input box: card fill and a 1px border, which turns destructive when the field has a message.
+    /// The page's input box: its fill and a 1px border, which turns destructive when the field has a message.
     func ghostBox(invalid: Bool = false) -> some View {
-        background(Color.ghost.card, in: inputShape)
+        background(inputFill, in: inputShape)
             .overlay { inputShape.strokeBorder(invalid ? Color.ghost.destructive : Color.ghost.input, lineWidth: 1) }
     }
 
@@ -153,13 +155,18 @@ extension View {
 }
 
 extension View {
-    /// 14 rows of 24pt on a phone (`rows="14"` at a line height of 1.5), 256pt on the Mac.
+    /// 14 rows at a line height of 1.5, as the page's `rows="14"`.
     func ghostEditor(invalid: Bool = false) -> some View {
-        font(.geist(ghostBodySize))
+        let scale = GhostMetrics.current.scale
+        let size = ghostBodySize * scale
+        return font(.geist(size))
             .foregroundStyle(Color.ghost.foreground)
-            .frame(minHeight: macOr(CGFloat(256), CGFloat(336)))
+            .lineSpacing(macOr(size * 0.2, 0))
+            .frame(minHeight: 14 * 1.5 * size)
             .scrollContentBackground(.hidden)
-            .padding(8)
+            .padding(.vertical, 8 * scale)
+            // The Mac's text view insets its own text by 5pt, which leaves the rest of the page's 0.75rem.
+            .padding(.horizontal, macOr(12 * scale - 5, 8))
             .ghostBox(invalid: invalid)
     }
 }
@@ -167,6 +174,7 @@ extension View {
 /// A screen's one column of fields on the page ground, 20pt apart unless told otherwise, as the page lays a form out.
 struct FlatForm<Content: View>: View {
     var spacing: CGFloat = 20
+    var maxWidth: CGFloat = 576
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -174,7 +182,7 @@ struct FlatForm<Content: View>: View {
             VStack(alignment: .leading, spacing: spacing) { content }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 20)
-                .frame(maxWidth: 576, alignment: .leading)
+                .frame(maxWidth: maxWidth, alignment: .leading)
                 // The page's column is `margin-inline: auto`, so a wide window centres it. A phone is narrower than the column, so it fills the width either way.
                 .frame(maxWidth: .infinity, alignment: .center)
         }

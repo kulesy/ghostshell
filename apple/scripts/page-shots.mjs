@@ -516,9 +516,9 @@ const editScreen = (after = async () => {}) => async (page, ctx) => {
 
 // The routines and scheduled forms, which scroll inside the page's own box.
 const newRoutine = async (page, ctx) => { await ctx.go('#/routines'); await page.getByRole('link', { name: 'New routine' }).locator('visible=true').first().click(); await page.getByLabel('Title', { exact: true }).waitFor(); };
-const editRoutine = async (page, ctx) => {
+const editRoutine = async (page, ctx, title = 'Nightly check') => {
   await ctx.go('#/routines');
-  await page.getByRole('button', { name: 'Actions for Nightly check' }).locator('visible=true').first().click();
+  await page.getByRole('button', { name: `Actions for ${title}` }).locator('visible=true').first().click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   await page.getByLabel('Title', { exact: true }).waitFor();
 };

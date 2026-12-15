@@ -170,7 +170,7 @@ struct SuggestField<Tag: Hashable>: View {
             }
             #endif
         }
-        .ghostInput(invalid: invalid)
+        .ghostInput(invalid: invalid, scale: GhostMetrics.current.scale)
     }
 
     @ViewBuilder private var field: some View {
@@ -207,7 +207,7 @@ struct ChoicePicker: View {
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Color.ghost.mutedForeground)
             }
-            .ghostInput()
+            .ghostInput(scale: GhostMetrics.current.scale)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -221,6 +221,9 @@ struct ChoicePicker: View {
 
 /// The page's note under the three selects.
 let defaultFollowsNote = "Default follows Claude Desktop's settings for the folder."
+
+/// The page's 40rem column (`.routines-form-inner`) with its 16pt sides.
+var routineFormWidth: CGFloat { macOr(40 * GhostMetrics.current.rem + 32, 576) }
 
 /// `--radius-md` of 0.4375rem less 2px, as the page has it at phone width. The Mac's bevel ignores it.
 let pageButtonRadius: CGFloat = 5
@@ -304,20 +307,21 @@ struct PhoneRadios<Value: Hashable>: View {
 
     var body: some View {
         // The page's radio is 1.25rem on a finger and 1rem on a pointer, with 1.5rem between the choices.
-        let size: CGFloat = macOr(16, 20)
-        HStack(spacing: 24) {
+        let rem = GhostMetrics.current.rem
+        let size: CGFloat = macOr(rem, 20)
+        HStack(spacing: 1.5 * rem) {
             ForEach(options, id: \.label) { option in
                 let chosen = selection == option.value
                 Button { selection = option.value } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 0.5 * rem) {
                         ZStack {
                             Circle().strokeBorder(chosen ? Color.ghost.primary : Color.ghost.input, lineWidth: 1).background(Circle().fill(chosen ? Color.ghost.primary : Color.ghost.card))
                             if chosen { Circle().fill(Color.ghost.primaryForeground).frame(width: size * 0.4, height: size * 0.4) }
                         }
                         .frame(width: size, height: size)
-                        Text(option.label).font(.geist(14)).foregroundStyle(Color.ghost.foreground).lineLimit(1).minimumScaleFactor(0.85)
+                        Text(option.label).font(.geist(labelSize)).foregroundStyle(Color.ghost.foreground).lineLimit(1).minimumScaleFactor(0.85)
                     }
-                    .frame(minHeight: GhostMetrics.current.target).contentShape(Rectangle())
+                    .frame(minHeight: macOr(2.25 * rem, GhostMetrics.current.target)).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(option.label)

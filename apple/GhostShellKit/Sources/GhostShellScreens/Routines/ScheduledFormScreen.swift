@@ -68,9 +68,9 @@ private struct ScheduledFields: View {
     private var store: RoutinesStore { model.routines }
 
     var body: some View {
-        FlatForm(spacing: 20 * GhostMetrics.current.scale) {
+        FlatForm(spacing: 20 * GhostMetrics.current.scale, maxWidth: routineFormWidth) {
             FormField(label: "Title", hint: "The session is called this.", message: problems["title"]) {
-                TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
+                TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .title)
             }
             FormField(label: "Date and time", hint: "In the GhostShell server's time zone. If GhostShell is off then, it starts as soon as it is back, unless that is more than 12 hours late.",
                       message: problems["at"]) {
@@ -80,7 +80,7 @@ private struct ScheduledFields: View {
                     .frame(maxWidth: macOr(16 * GhostMetrics.current.rem, nil), alignment: .leading)
             }
             FormField(label: "Folder", hint: "The full path of the folder the session starts in.", message: problems["cwd"]) {
-                TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
+                TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .cwd)
             }
             FieldGrid {
                 FormField(label: "Model", message: problems["model"]) {
