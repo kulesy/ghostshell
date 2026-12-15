@@ -5,8 +5,8 @@ public struct ToastTime: Equatable, Sendable {
     public private(set) var left: TimeInterval
     private var began: Date?
 
-    /// Starts held, so the caller says when the clock runs.
-    public init(hasAction: Bool) { left = hasAction ? 10 : 6 }
+    /// Starts held, so the caller says when the clock runs. `lasts` is the time a note sets for itself, as the page's copy notes do.
+    public init(hasAction: Bool, lasts: TimeInterval? = nil) { left = lasts ?? (hasAction ? 10 : 6) }
 
     public var held: Bool { began == nil }
 

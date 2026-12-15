@@ -32,9 +32,9 @@ final class ToastCenter {
     @ObservationIgnored private var task: Task<Void, Never>?
 
     /// Shows `text`, replacing any note on screen and starting its time again. A note with an action lasts longer so the person can reach it.
-    func say(_ text: String, problem: Bool = false, action: ToastAction? = nil) {
+    func say(_ text: String, problem: Bool = false, action: ToastAction? = nil, lasts: TimeInterval? = nil) {
         note = Note(text: text, problem: problem, action: action)
-        time = ToastTime(hasAction: action != nil)
+        time = ToastTime(hasAction: action != nil, lasts: lasts)
         AccessibilityNotification.Announcement(text).post()
         sync()
     }

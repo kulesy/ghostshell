@@ -173,7 +173,7 @@ private struct ChatLayout: View {
         .overlay { if chat.filePanelOpen { ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal) } }
         #endif
         .overlay { ChatSlots.viewer(chat) }
-        .environment(\.chatToast) { toasts.say($0.text, problem: $0.problem) }
+        .environment(\.chatToast) { toasts.say($0.text, problem: $0.problem, lasts: 2) }
         .environment(\.openURL, OpenURLAction { url in
             guard let link = ChatLink(url: url) else { return .discarded }
             return ChatSlots.openLink(link, chat) ? .handled : .discarded

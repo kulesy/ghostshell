@@ -9,6 +9,10 @@ final class ToastTimeTests: XCTestCase {
         XCTAssertEqual(ToastTime(hasAction: true).left, 10)
     }
 
+    func testACopyNoteLastsTheTimeItSets() {
+        XCTAssertEqual(ToastTime(hasAction: false, lasts: 2).left, 2)
+    }
+
     func testHoldingKeepsWhatIsLeft() {
         var time = ToastTime(hasAction: true)
         time.set(held: false, at: start)

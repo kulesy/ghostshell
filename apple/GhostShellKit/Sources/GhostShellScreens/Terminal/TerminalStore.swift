@@ -142,5 +142,5 @@ final class TerminalStore {
 
     func report(_ words: String) { state.error = words }
 
-    func say(_ words: String) { chat?.toasts?.say(words) }
+    func say(_ words: String) { chat?.toasts?.say(words, lasts: 2) }
 }
