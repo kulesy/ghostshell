@@ -27,6 +27,20 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertFalse(OrganiseRules.stopsFirst(all, OrganiseRules.find(index, "u")!))
     }
 
+    func testTheHeaderButtonNamesTheAction() {
+        XCTAssertEqual(OrganiseRules.archiveLabel(archived: false, running: false, below: 0), "Archive")
+        XCTAssertEqual(OrganiseRules.archiveLabel(archived: false, running: true, below: 0), "Stop and archive")
+        XCTAssertEqual(OrganiseRules.archiveLabel(archived: false, running: false, below: 2), "Stop and archive")
+        XCTAssertEqual(OrganiseRules.archiveLabel(archived: true, running: true, below: 1), "Unarchive")
+    }
+
+    func testAChatTheListHoldsIsNotArchivedAndOtherwiseTheArchivedListDecides() {
+        XCTAssertEqual(OrganiseRules.isArchived(listed: true, found: true), false)
+        XCTAssertEqual(OrganiseRules.isArchived(listed: false, found: true), true)
+        XCTAssertEqual(OrganiseRules.isArchived(listed: false, found: false), false)
+        XCTAssertNil(OrganiseRules.isArchived(listed: false, found: nil))
+    }
+
     func testCleanCollapsesWhiteSpace() {
         XCTAssertEqual(OrganiseRules.clean("  a \n  b\t"), "a b")
         XCTAssertEqual(OrganiseRules.clean("   "), "")
