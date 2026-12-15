@@ -239,11 +239,6 @@ public enum Approvals {
         return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
-    /// The words under a card whose decision failed.
-    public static func message(for error: Error) -> String {
-        (error as? GhostShellError)?.errorDescription ?? "That did not go through. Try again."
-    }
-
     /// Everything the call holds, for the All input disclosure.
     public static func allInput(of prompt: PendingApproval) -> String {
         if case .null = prompt.input { return "{}" }

@@ -33,7 +33,7 @@ private struct CardFrame<Content: View, Actions: View>: View {
                     lines
                 } else {
                     ScrollViewReader { proxy in
-                        HuggingScroll(maxHeight: state.error == nil ? bodyCap : max(bodyCap - 25, 60), fades: true) { lines }
+                        HuggingScroll(maxHeight: bodyCap, fades: true) { lines }
                             .onChange(of: state.inputOpen) { _, open in
                                 // The well joins the layout in this update, so the scroll waits one turn to land on it.
                                 if open { Task { @MainActor in withAnimation { proxy.scrollTo(AllInput.scrollID, anchor: .top) } } }
@@ -42,9 +42,6 @@ private struct CardFrame<Content: View, Actions: View>: View {
                 }
             }
             .padding(.top, startsWithPath ? ChatStyle.pathMargin.top : 0)
-            if let error = state.error {
-                Text(verbatim: error).font(ChatStyle.small).foregroundStyle(ChatStyle.removed).fixedSize(horizontal: false, vertical: true)
-            }
             // The page's `.approval-actions` is a wrapping flex row. On a phone the buttons of a line share its width.
             FlowLayout(spacing: 8, fills: GhostMetrics.current.touch) {
                 actions

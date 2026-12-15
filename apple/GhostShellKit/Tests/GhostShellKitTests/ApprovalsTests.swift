@@ -90,9 +90,6 @@ final class ApprovalsTests: XCTestCase {
                 XCTAssertEqual(error as? GhostShellError, failure)
             }
         }
-        XCTAssertEqual(Approvals.message(for: GhostShellError.refused(status: 409, message: "That session is not running here.")), "That session is not running here.")
-        XCTAssertEqual(Approvals.message(for: GhostShellError.unreachable), GhostShellError.unreachable.errorDescription)
-        XCTAssertEqual(Approvals.message(for: CancellationError()), "That did not go through. Try again.")
     }
 
     func testABadSessionIDIsRefusedBeforeAnyRequest() async {
@@ -109,12 +106,12 @@ final class ApprovalsTests: XCTestCase {
     // MARK: The model
 
     @MainActor
-    private func decide(answering status: Int) async throws -> (ApprovalCardState, ChatContext) {
+    private func decide(answering status: Int, tool: String = "Bash", _ decision: ApprovalDecision = .allow) async throws -> (ApprovalCardState, ChatContext) {
         ApprovalStub.reset(status: status)
         let chat = ChatContext(sessionID: "abc", client: await Self.client())
-        chat.apply(status: ChatStatus(pending: [PendingApproval(requestID: "r1", tool: "Bash")]))
-        let model = ApprovalsModel()
-        model.decide(.allow, requestID: "r1", in: chat)
+        chat.apply(status: ChatStatus(pending: [PendingApproval(requestID: "r1", tool: tool)]))
+        let model = ApprovalsModel(refreshIndex: {})
+        model.decide(decision, requestID: "r1", in: chat)
         for _ in 0..<300 where ApprovalStub.requests().isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         // The decision's reply is handled a moment after the request is seen.
         try await Task.sleep(for: .milliseconds(100))
@@ -132,6 +129,17 @@ final class ApprovalsTests: XCTestCase {
     func testAnAnsweredElsewhereDecisionTakesTheCardAtOnce() async throws {
         let (_, chat) = try await decide(answering: 410)
         XCTAssertEqual(chat.status?.pending.count, 0)
+    }
+
+    @MainActor
+    func testAFailedDecisionShowsInTheMessageBoxNoticeOnEveryKindOfCard() async throws {
+        let kinds: [(String, ApprovalDecision)] = [("Bash", .allow), ("ExitPlanMode", .always), ("AskUserQuestion", .answer(["Which?": "A"])), ("mcp__x__y", .deny)]
+        for (tool, decision) in kinds {
+            let (state, chat) = try await decide(answering: 409, tool: tool, decision)
+            XCTAssertEqual(ComposerModel.of(chat, refreshIndex: {}).notice, "Not now.", tool)
+            XCTAssertFalse(state.busy, "the buttons come back, as the page's do")
+            XCTAssertEqual(chat.status?.pending.count, 1, "the card stays")
+        }
     }
 
     // MARK: Card parts

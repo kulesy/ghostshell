@@ -2,12 +2,11 @@ import GhostShellKit
 import Observation
 import SwiftUI
 
-/// What one card remembers: what the person typed or picked, whether a decision is in flight, and why the last one failed.
+/// What one card remembers: what the person typed or picked and whether a decision is in flight.
 /// It is looked up by request id, so a card never inherits the state of a different prompt.
 @Observable @MainActor
 final class ApprovalCardState {
     var busy = false
-    var error: String?
     var picks: [ApprovalPick] = []
     var inputOpen = false
 }
@@ -16,6 +15,9 @@ final class ApprovalCardState {
 @Observable @MainActor
 final class ApprovalsModel {
     @ObservationIgnored private var states: [String: ApprovalCardState] = [:]
+    @ObservationIgnored private let refreshIndex: @MainActor () async -> Void
+
+    init(refreshIndex: @escaping @MainActor () async -> Void) { self.refreshIndex = refreshIndex }
 
     func state(for requestID: String) -> ApprovalCardState {
         if let held = states[requestID] { return held }
@@ -34,7 +36,6 @@ final class ApprovalsModel {
         let state = state(for: requestID)
         guard !state.busy else { return }
         state.busy = true
-        state.error = nil
         Task {
             do {
                 let outcome = try await chat.client.decide(sessionID: chat.sessionID, requestID: requestID, decision)
@@ -42,8 +43,9 @@ final class ApprovalsModel {
                 fresh.pending.removeAll { $0.requestID == requestID }
                 chat.apply(status: fresh)
             } catch {
-                state.error = Approvals.message(for: error)
+                // The page's `decide` shows a failure in the message box notice and only re-enables the buttons (`session.js:384`).
                 state.busy = false
+                ComposerModel.of(chat, refreshIndex: refreshIndex).notice = error.localizedDescription
             }
         }
     }

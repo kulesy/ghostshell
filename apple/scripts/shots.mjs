@@ -821,10 +821,10 @@ async function approvalsFlow(bundle, appearance) {
     await shown('ask-bash', 'Bash wants to run a command');
     await sleep(800);
     await app.both('approval-bash');
-    // The stub has no approve route, so the decision fails and the card keeps its buttons and shows why.
+    // The stub has no approve route, so the decision fails and the card keeps its buttons, with the reason in the message box notice as on the page.
     // The stub's Bash card offers Always allow, so its third button is Deny.
     check(app.pressHelped('Bash wants to run a command', 2), 'Deny is pressed on the Bash card');
-    check(await until('error', () => app.texts().includes('The server answered with an error (404). Try again.')), 'a failed decision shows its reason on the card');
+    check(await until('error', () => app.hasText('The server answered with an error (404). Try again.')), 'a failed decision shows its reason in the message box notice');
     await sleep(500);
     await app.shot(`7-approval-bash-error-${appearance}-default`);
 
