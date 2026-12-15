@@ -1757,7 +1757,7 @@ async function organiseFlow(bundle, appearance) {
     check(await until('moved', () => app.sessionRows().length === 8 && app.headings() === before + 1), 'moving three rows into the group keeps all eight rows');
     await app.both('moved-into-group');
 
-    check(app.rowMenu('heading', 'Release work', 'Delete group\u2026'), 'Delete group is pressed in the heading menu');
+    check(app.rowMenu('heading', 'Release work', 'Delete group'), 'Delete group is pressed in the heading menu');
     check(await until('ask', () => app.texts().includes('3 sessions become ungrouped')), 'Delete group asks first, naming the group and its three sessions');
     await app.both('delete-group-confirm');
     check(app.press('Delete group'), 'the question is confirmed');
@@ -2165,7 +2165,7 @@ async function sidebarFlow(bundle, appearance) {
     check(app.hasButton('1 nested session, 1 working'), 'the folded family says what its child is doing');
     await app.both('sidebar-family-folded');
 
-    check(app.rowMenu('heading', 'Release', 'Delete group\u2026'), 'Delete group is pressed in the heading menu');
+    check(app.rowMenu('heading', 'Release', 'Delete group'), 'Delete group is pressed in the heading menu');
     check(await until('ask', () => app.texts().includes('Delete group \u201CRelease\u201D?') || app.hasText('Delete group \u201CRelease\u201D?')), 'the question names the group in quotes after the words Delete group');
     await app.both('delete-group-confirm');
     check(app.press('Cancel'), 'the question is cancelled');
