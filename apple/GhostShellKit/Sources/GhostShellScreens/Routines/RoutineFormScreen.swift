@@ -23,12 +23,17 @@ struct RoutineFormScreen: View {
             }
         }
         #if os(iOS)
-        .navigationTitle(id == nil ? "New routine" : "Edit routine")
+        .navigationTitle(heading)
         #else
-        .pageHeader(id.flatMap { model.routines.routine($0)?.title } ?? (id == nil ? "New routine" : "Routine"), back: "Routines", goBack: { model.navigator.show(page: "routines") { RoutinesScreen() } })
+        .pageHeader(heading, back: "Routines", goBack: { model.navigator.show(page: "routines") { RoutinesScreen() } })
         #endif
         .ghostScreen()
         .task(id: id) { await open() }
+    }
+
+    private var heading: String {
+        guard let id else { return "New routine" }
+        return model.routines.routine(id)?.title ?? "Routine"
     }
 
     private func unavailable(_ text: String) -> some View {
