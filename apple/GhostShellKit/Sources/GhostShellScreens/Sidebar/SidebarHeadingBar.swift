@@ -39,7 +39,7 @@ struct HeadingBar: View {
                 .buttonStyle(.borderless)
                 .help("New session in \(start.name)")
                 .accessibilityLabel("New session in \(start.name)")
-                .opacity(touch || hovered ? 1 : 0)
+                .drawn(touch || hovered)
             }
             RoutineHeadingTool(heading: heading)
             if let group = heading.group, hasActions(group) {

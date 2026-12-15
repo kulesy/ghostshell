@@ -59,7 +59,7 @@ struct SidebarSessionRow: View {
                     .buttonStyle(.borderless)
                     .help("New session under \(name)")
                     .accessibilityLabel("New session under \(name)")
-                    .opacity(metrics.touch || showMore ? 1 : 0)
+                    .drawn(metrics.touch || showMore)
                 }
                 // The page shows the chevron on a folded row, or while the row is hovered or its menu is open.
                 if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore) }
