@@ -168,7 +168,7 @@ private struct FormQuestionView: View {
     }
 
     private var textField: some View {
-        TextField(question.placeholder ?? "", text: Binding(get: { answer.text }, set: { answer.text = String($0.prefix(FormRules.answerMax)) }))
+        TextField(question.placeholder ?? "", text: Binding(get: { answer.text }, set: { answer.text = String($0.prefix(FormRules.answerMax)) }), prompt: ChatStyle.fieldPrompt(question.placeholder ?? ""))
             .modifier(AnswerField())
             .disabled(busy)
             .accessibilityLabel(question.question)
@@ -198,7 +198,7 @@ private struct FormQuestionView: View {
                 OptionButton(label: option.label, description: option.description, chosen: answer.pick.chosen.contains(n), busy: busy) { answer.pick.choose(n, multiSelect: multi) }
                     .accessibilityHint(Text(verbatim: question.question))
             }
-            TextField("Or write your own answer", text: Binding(get: { answer.pick.other }, set: { answer.pick.type(String($0.prefix(FormRules.answerMax)), multiSelect: multi) }))
+            TextField("Or write your own answer", text: Binding(get: { answer.pick.other }, set: { answer.pick.type(String($0.prefix(FormRules.answerMax)), multiSelect: multi) }), prompt: ChatStyle.fieldPrompt("Or write your own answer"))
                 .modifier(AnswerField())
                 .disabled(busy)
                 .accessibilityLabel("Your own answer")

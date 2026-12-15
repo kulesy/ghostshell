@@ -43,7 +43,7 @@ struct ChatNotices: View {
                     if !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0 { holds(held, ended) }
                     if let plan, let blocked { blockedNotice(plan, blocked) }
                     if !spill.isEmpty { hint(spill) }
-                    if !model.notice.isEmpty { card(model.notice) }
+                    if !model.notice.isEmpty { DockNotice(text: model.notice) }
                     if offersSwitch { switchAction }
                 }
                 .frame(maxWidth: ChatStyle.column, alignment: .leading)
@@ -103,15 +103,6 @@ struct ChatNotices: View {
 
     // MARK: The notice and what sits under it
 
-    /// The page's `.dock .notice`: the destructive colour on a card, with no button of its own.
-    private func card(_ text: String) -> some View {
-        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.removed).textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(EdgeInsets(top: 11 * Self.k, leading: 17 * Self.k, bottom: 11 * Self.k, trailing: 17 * Self.k))
-            .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
-            .overlay(GhostCorner(ChatStyle.radiusNotice).strokeBorder(ChatStyle.border))
-    }
-
     private func hint(_ text: String) -> some View {
         Text(verbatim: text).font(.geist(13 * Self.k, relativeTo: .footnote)).foregroundStyle(ChatStyle.muted).frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -143,7 +134,7 @@ struct ChatNotices: View {
     // MARK: A pin that blocks the chat
 
     @ViewBuilder private func blockedNotice(_ plan: BlockedPlan, _ blocked: SessionBlock) -> some View {
-        card(plan.message)
+        DockNotice(text: plan.message)
         actions {
             if let account = plan.signIn {
                 Button("Sign in to \(account.name)") { run { try await signIn(account.id) } }.buttonStyle(.ghost(.outline))
@@ -163,7 +154,7 @@ struct ChatNotices: View {
                 Button("Open the routine") { openRoutine(routine) }.buttonStyle(.ghost(.outline))
             }
         }
-        if !problem.isEmpty { card(problem) }
+        if !problem.isEmpty { DockNotice(text: problem) }
     }
 
     private func run(_ step: @escaping @MainActor () async throws -> Void) {
@@ -188,5 +179,19 @@ struct ChatNotices: View {
 
     private func openRoutine(_ id: String) {
         if app.routines.features.routineEdits { app.navigator.show(page: "routine:\(id)") { RoutineFormScreen(id: id) } } else { app.navigator.show { RoutinesScreen() } }
+    }
+}
+
+/// The page's `.dock .notice`: the destructive colour on a card, with no button of its own.
+struct DockNotice: View {
+    let text: String
+    private static let k = GhostMetrics.current.scale
+
+    var body: some View {
+        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.removed).textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(EdgeInsets(top: 11 * Self.k, leading: 17 * Self.k, bottom: 11 * Self.k, trailing: 17 * Self.k))
+            .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
+            .overlay(GhostCorner(ChatStyle.radiusNotice).strokeBorder(ChatStyle.border))
     }
 }

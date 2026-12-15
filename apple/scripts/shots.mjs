@@ -148,7 +148,8 @@ class App {
   // Another process is also named GhostShell (the installed app, and a Chrome app), so the launched app is found by its unique Keychain service.
   async launch() {
     fs.mkdirSync(this.shotDir, { recursive: true });
-    const opened = spawnSync('open', ['-g', '-n', this.bundle, '--args', '-NSAppSleepDisabled', 'YES', '-GSKeychainService', this.service, '-GSAddress', this.address,
+    // A runner with no trackpad reserves room for scroll bars, and the page's headless browser hides its own.
+    const opened = spawnSync('open', ['-g', '-n', this.bundle, '--args', '-NSAppSleepDisabled', 'YES', '-AppleShowScrollBars', 'WhenScrolling', '-GSKeychainService', this.service, '-GSAddress', this.address,
       '-GSDefaultsSuite', this.suite, '-GSAppearance', this.appearance, '-GSShotDir', this.shotDir,
       ...(this.notify ? ['-GSNotify', 'on', '-GSAlertLog', this.alertLog] : [])], { encoding: 'utf8', timeout: 30_000 });
     if (opened.status !== 0) throw new Error(`open failed: ${opened.stderr}`);

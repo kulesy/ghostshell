@@ -31,7 +31,7 @@ struct ApprovalPrompts: View {
             VStack(spacing: 0) {
                 // The floor shows a card's title and the start of its body, so a tall draft and chips cannot squeeze the card out. The composer keeps its room and the stack scrolls.
                 HuggingScroll(minHeight: keepsCards ? .infinity : 180 * GhostMetrics.current.scale, maxHeight: cap) {
-                    VStack(spacing: 10) {
+                    VStack(spacing: ChatStyle.dockGap) {
                         ForEach(pending) { prompt in
                             ApprovalCard(prompt: prompt, chat: chat, model: model).id(prompt.requestID)
                         }

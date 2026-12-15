@@ -20,7 +20,7 @@ private struct CardFrame<Content: View, Actions: View>: View {
     @Environment(\.approvalBodyCap) private var bodyCap
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: ChatStyle.cardGap) {
             HStack(alignment: ChatStyle.titleAlignment, spacing: 8) {
                 ChatLamp(state: "waiting").padding(.top, ChatStyle.cardLamp).accessibilityHidden(true)
                 Text(verbatim: title).font(ChatStyle.body).fontWeight(.semibold).foregroundStyle(ChatStyle.warningText)
@@ -46,6 +46,7 @@ private struct CardFrame<Content: View, Actions: View>: View {
                 if state.busy { Spinner().flowKeepsSize() }
             }
             .disabled(state.busy)
+            .padding(.top, ChatStyle.actionsMargin)
         }
         .padding(ChatStyle.cardPadding)
         .chatText()
@@ -57,7 +58,7 @@ private struct CardFrame<Content: View, Actions: View>: View {
     }
 
     private var lines: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
+        VStack(alignment: .leading, spacing: ChatStyle.cardGap) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -67,7 +68,7 @@ private struct LabelledText: View {
     let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: ChatStyle.labelGap) {
             Text(verbatim: label).font(ChatStyle.small).fontWeight(ChatStyle.labelWeight).foregroundStyle(ChatStyle.muted)
             ToolIO(text: text, maxHeight: ChatStyle.wellHeight, command: true)
         }
@@ -97,7 +98,7 @@ private struct DiffBlock: View {
     private func row(_ sign: String, _ line: String, _ tint: Color) -> some View {
         Text(verbatim: sign + line).font(ChatStyle.commandMono).lineSpacing(ChatStyle.commandLineSpacing)
             .foregroundStyle(tint)
-            .padding(.horizontal, ChatStyle.diffRowPadding).padding(.vertical, 1)
+            .padding(.horizontal, ChatStyle.diffRowPadding).padding(.vertical, macOr(ChatStyle.commandHalfLeading, 1))
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -108,7 +109,7 @@ private struct AllInput: View {
     @Bindable var state: ApprovalCardState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: ChatStyle.inputGap) {
             Button { state.inputOpen.toggle() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right").font(.system(size: 10 * GhostMetrics.current.scale, weight: .semibold)).rotationEffect(.degrees(state.inputOpen ? 90 : 0)).frame(width: 12)
@@ -144,7 +145,7 @@ struct PermissionCard: View {
         let id = prompt.requestID
         CardFrame(title: parts.title, state: state, uncapped: !parts.notes.isEmpty) {
             if let path = parts.path, !path.isEmpty {
-                Text(verbatim: path).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled)
+                Text(verbatim: path).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled).padding(ChatStyle.pathMargin)
             }
             if !parts.notes.isEmpty {
                 // The page's 0.25rem between notes.
@@ -153,6 +154,7 @@ struct PermissionCard: View {
                         Text(verbatim: note).font(ChatStyle.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
                 }
+                .padding(ChatStyle.pathMargin)
             }
             ForEach(Array(parts.fields.filter { !$0.value.isEmpty }.enumerated()), id: \.offset) { _, field in
                 LabelledText(label: field.label, text: field.value)
@@ -191,12 +193,13 @@ struct QuestionCard: View {
         CardFrame(title: "Claude is asking", state: state, uncapped: true) {
             // The page's `.ask-body`: it scrolls inside min(45% of the window, 28rem) and fades at an edge that has more.
             HuggingScroll(maxHeight: min(Approvals.askBodyMax(windowHeight: windowHeight, rem: GhostMetrics.current.rem), bodyCap), fades: true) {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: ChatStyle.askGap) {
                     ForEach(Array(questions.enumerated()), id: \.offset) { n, question in
                         QuestionBlock(question: question, pick: pickBinding(n, questions.count), busy: state.busy)
                     }
                 }
             }
+            .padding(.top, ChatStyle.askMargin)
         } actions: {
             Button("Send answers") { model.decide(.answer(answers), requestID: id, in: chat) }
                 .decisionButton(primary: true).disabled(!Approvals.isComplete(questions, answers: answers))
@@ -254,7 +257,7 @@ private struct QuestionBlock: View {
             }
             TextField("Or write your own answer", text: Binding(
                 get: { pick.other },
-                set: { pick.type($0, multiSelect: question.multiSelect) }))
+                set: { pick.type($0, multiSelect: question.multiSelect) }), prompt: ChatStyle.fieldPrompt("Or write your own answer"))
                 .modifier(AnswerField())
                 .disabled(busy)
                 .accessibilityLabel("Your own answer")
@@ -264,10 +267,14 @@ private struct QuestionBlock: View {
 
 /// The "Or write your own answer" field, outlined at 36pt with the input colour as the page has it.
 struct AnswerField: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+
     func body(content: Content) -> some View {
         content.textFieldStyle(.plain).font(ChatStyle.fieldFont)
             .padding(.horizontal, 12)
             .frame(minHeight: ChatStyle.fieldHeight)
+            // The page fills its inputs in dark only.
+            .background(Color.ghost.input.opacity(macOr(scheme == .dark ? 0.3 : 0, 0)), in: GhostCorner(ChatStyle.radiusButton))
             .overlay(GhostCorner(ChatStyle.radiusButton).strokeBorder(ChatStyle.fieldEdge))
     }
 }
