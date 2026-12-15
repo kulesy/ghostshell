@@ -123,20 +123,20 @@ private struct NoMinimumLayout: Layout {
 }
 #endif
 
-/// The page's empty pane: the mark over a soft shadow, and a line with the shortcuts as key caps.
+/// The page's empty pane: the mark floating over a soft shadow, and a line with the shortcuts as key caps.
 struct EmptyDetail: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date.now
+
     var body: some View {
-        VStack(spacing: 0) {
-            ShellMark().frame(width: 82, height: 82).foregroundStyle(Color.ghost.foreground)
-            Ellipse().fill(RadialGradient(colors: [Color.ghost.foreground.opacity(0.15), .clear], center: .center, startRadius: 0, endRadius: 26))
-                .frame(width: 52, height: 8).padding(.top, 6)
-            // The sentence breaks between clauses, so a narrow pane stacks whole clauses and no key cap is squeezed.
-            ViewThatFits {
-                HStack(spacing: 4) { find; start; home }
-                VStack(spacing: 4) { find; HStack(spacing: 4) { start; home } }
-                VStack(spacing: 4) { find; start; home }
+        VStack(spacing: 24) {
+            if reduceMotion || LiveMotion.still { emblem(.emblem) } else {
+                TimelineView(.animation(minimumInterval: 1 / 30)) { emblem(.emblem(at: $0.date.timeIntervalSince(start))) }
             }
-            .padding(.top, 24)
+            FlowLayout(spacing: 4, alignment: .center, lineSpacing: 0) {
+                words("Pick a session, press"); key("\u{2318}F"); words("to find one,"); key("\u{2318}N"); words("to start a new one, or")
+                key("\u{21E7}\u{2318}N"); words("to start one in Home.")
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Pick a session, press Command F to find one, Command N to start a new one, or Shift Command N to start one in Home.")
         }
@@ -145,19 +145,30 @@ struct EmptyDetail: View {
         .background(Color.ghost.background)
     }
 
-    private var find: some View { HStack(spacing: 4) { words("Pick a session, press"); key("\u{2318}F"); words("to find one,") } }
-    private var start: some View { HStack(spacing: 4) { key("\u{2318}N"); words("to start a new one,") } }
-    private var home: some View { HStack(spacing: 4) { words("or"); key("\u{21E7}\u{2318}N"); words("to start one in Home.") } }
+    private func emblem(_ pose: ShellPose) -> some View {
+        ShellMark(pose: pose).frame(width: 88, height: 88).foregroundStyle(Color.ghost.foreground)
+            .offset(y: -4 * pose.lift)
+            .frame(width: 88, height: 108, alignment: .top)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(EllipticalGradient(colors: [Color.ghost.emblemShadow, Color.ghost.emblemShadow.opacity(0)]))
+                    .frame(width: 56, height: 8)
+                    .scaleEffect(1 - 0.12 * pose.lift).opacity(1 - 0.4 * pose.lift)
+            }
+            .accessibilityHidden(true)
+    }
 
+    /// One text per word, so the line wraps between any two words as the page's paragraph does.
     private func words(_ text: String) -> some View {
-        Text(text).font(.geist(14, relativeTo: .body)).foregroundStyle(Color.ghost.mutedForeground).fixedSize()
+        ForEach(text.split(separator: " ").map(String.init), id: \.self) { word in
+            Text(word).font(.geist(16, relativeTo: .body)).foregroundStyle(Color.ghost.mutedForeground).fixedSize().frame(minHeight: 24)
+        }
     }
 
     /// The page's `kbd`: a muted chip, 20pt tall, in 12pt medium.
     private func key(_ text: String) -> some View {
         Text(text).font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
             .padding(.horizontal, 4).frame(minWidth: 20, minHeight: 20).fixedSize()
-            .background(Color.ghost.muted, in: GhostShape(GhostRadius.sm))
+            .background(Color.ghost.muted, in: GhostShape(GhostRadius.sm)).frame(minHeight: 24)
     }
 }
 

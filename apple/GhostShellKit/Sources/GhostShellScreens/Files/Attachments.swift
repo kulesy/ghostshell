@@ -200,7 +200,7 @@ extension View {
     func flowKeepsSize() -> some View { layoutValue(key: FlowKeepsSize.self, value: true) }
 }
 
-/// Wraps its children onto rows, each row to the leading or trailing edge. With `fills` each row's children share its width equally, like a flex row of `flex: 1 1 0`,
+/// Wraps its children onto rows, each row to the leading or trailing edge or centred. With `fills` each row's children share its width equally, like a flex row of `flex: 1 1 0`,
 /// except a child whose own width is more than its share, which keeps that width and leaves the rest to the others.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
@@ -219,7 +219,7 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
         for row in rows(in: bounds.width, subviews) {
-            var x = alignment == .trailing ? bounds.maxX - row.width : bounds.minX
+            var x = alignment == .trailing ? bounds.maxX - row.width : alignment == .center ? bounds.midX - row.width / 2 : bounds.minX
             for (index, size) in row.items {
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + spacing

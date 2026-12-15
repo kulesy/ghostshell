@@ -21,7 +21,7 @@ import { startChipStub } from './chip-fixtures.mjs';
 import { startGroupStub } from './group-fixtures.mjs';
 import { JOURNEYS, shotName, verbOf } from './journeys.mjs';
 import { BANNER_STATES, bannerState } from './banner-fixtures.mjs';
-import { CHROME_CLOSED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
+import { CHROME_CLOSED, LIST_FAILED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
 import { settingsFixture } from './settings-fixtures.mjs';
 import { marksData } from './sidebar-fixtures.mjs';
@@ -1665,11 +1665,11 @@ async function bannerStatesFlow(bundle, appearance) {
 // The Accounts and Passkeys screens in the variants the page's account sets stage: out of usage, the same account, a failed and a signed out account, Chrome closed, a refused rename, a list that loads slowly or fails, and the remove question.
 async function accountStatesFlow(bundle, appearance) {
   console.log(`\n== ${appearance}: account states, Chrome closed, rename, loading, passkey remove`);
-  const withStub = async (variant, work) => {
+  const withStub = async (variant, work, signIn = signInToChatStub) => {
     const stub = await startAccountsStub(variant);
     const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
     try {
-      await signInToChatStub(app, stub);
+      await signIn(app, stub);
       await work(app, text => app.texts().includes(text));
     } finally {
       await app.quit();
@@ -1713,6 +1713,14 @@ async function accountStatesFlow(bundle, appearance) {
     check(app.press('Remove the passkey for iPhone', { prefix: true }), 'a passkey has a Remove button');
     check(await until('question', () => sees('Remove this passkey?'), 10), 'Remove asks first');
     await app.both('passkey-remove-question');
+  });
+  await withStub('listfail', async (app, sees) => {
+    check(await until('list failed', () => sees(`Could not load sessions: ${LIST_FAILED}`), 20), 'a list that cannot load prints the server words in its place');
+    await app.both('list-load-failed');
+  }, async app => {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
   });
 }
 

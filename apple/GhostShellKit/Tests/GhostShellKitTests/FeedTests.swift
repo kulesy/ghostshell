@@ -42,9 +42,20 @@ final class FeedTests: XCTestCase {
         let script = Script([.failure(.unreachable), .success(index("a"))])
         let feed = SessionIndexFeed(interval: .milliseconds(5)) { try await script.next() }
         await feed.resume()
-        let seen = await collect(feed, count: 3)
+        let seen = await collect(feed, count: 4)
         await feed.stop()
-        XCTAssertEqual(seen, [.connection(.unreachable), .connection(.live), .index(index("a"))])
+        XCTAssertEqual(seen, [.loadFailed(GhostShellError.unreachable.localizedDescription), .connection(.unreachable), .connection(.live), .index(index("a"))])
+    }
+
+    func testSaysWhyTheFirstListDidNotLoadAndNothingOnceOneHas() async {
+        let refused = GhostShellError.refused(status: 500, message: "The index is being rebuilt.")
+        let script = Script([.failure(.server(status: 500)), .failure(refused), .failure(refused), .success(index("a")), .failure(.server(status: 502)), .success(index("b"))])
+        let feed = SessionIndexFeed(interval: .milliseconds(5)) { try await script.next() }
+        await feed.resume()
+        let seen = await collect(feed, count: 8)
+        await feed.stop()
+        XCTAssertEqual(seen, [.loadFailed("HTTP 500"), .connection(.unreachable), .loadFailed("The index is being rebuilt."), .connection(.live), .index(index("a")),
+                              .connection(.unreachable), .connection(.live), .index(index("b"))])
     }
 
     func testSignedOutEndsTheFeed() async {

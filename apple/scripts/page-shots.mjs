@@ -24,7 +24,7 @@ import { routinesStub } from './routines-fixtures.mjs';
 import { startSettingsStub } from './settings-fixtures.mjs';
 import { startSidebarStub } from './sidebar-fixtures.mjs';
 import { BANNER_STATES, bannerState, bannersFixture } from './banner-fixtures.mjs';
-import { CHROME_CLOSED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
+import { CHROME_CLOSED, LIST_FAILED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { startScratch } from './test-server.mjs';
 
 // NOTE: [12 Nov 2026] EK - playwright-core is not a dependency of this repo, so PLAYWRIGHT_CORE points at a checkout that has it.
@@ -223,6 +223,8 @@ const SETS = {
   accountloading: () => SETS.accountstate('loading'),
   accountloadfail: () => SETS.accountstate('loadfail'),
   accountpasskeys: () => SETS.accountstate('passkeys'),
+  listloading: () => SETS.accountstate('listloading'),
+  listfail: () => SETS.accountstate('listfail'),
   async files() {
     const stub = await startFilesStub();
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList() });
@@ -1099,6 +1101,12 @@ const SCREENS = {
       await page.getByRole('group', { name: 'Remove this passkey?' }).getByRole('button', { name: 'Remove' }).click();
       await page.getByText('Passkey removed.').waitFor({ timeout: 15_000 });
     }],
+  ],
+  listloading: [
+    ['1-loading', async (page, ctx) => { await ctx.go('#/'); await page.getByText('Loading sessions').waitFor({ timeout: 15_000 }); }],
+  ],
+  listfail: [
+    ['6-list-load-failed', async (page, ctx) => { await ctx.go('#/'); await page.getByText(`Could not load sessions: ${LIST_FAILED}`).waitFor({ timeout: 15_000 }); }],
   ],
   // Named after the Mac accounts flow's shots.
   banners: [

@@ -5,6 +5,8 @@ public enum FeedConnection: Sendable, Equatable { case connecting, live, unreach
 public enum FeedUpdate: Sendable, Equatable {
     case index(SessionIndex)
     case connection(FeedConnection)
+    /// Why the first list has not arrived, in the page's words. Never sent once a list has.
+    case loadFailed(String)
 }
 
 /// The live list of sessions. Callers read `updates` and call `pause` and `resume` as the app hides and shows.
@@ -18,6 +20,7 @@ public actor SessionIndexFeed {
     private let continuation: AsyncStream<FeedUpdate>.Continuation
     private var task: Task<Void, Never>?
     private var last: SessionIndex?
+    private var lastFailure: String?
     // Tickets keep an older look, answering after a newer one, from putting the old index back.
     private var asked = 0
     private var answered = 0
@@ -82,8 +85,20 @@ public actor SessionIndexFeed {
             stop()
         } catch is CancellationError {
         } catch {
-            if !Task.isCancelled { report(.unreachable) }
+            guard !Task.isCancelled else { return }
+            let words = Self.words(error)
+            if last == nil, words != lastFailure {
+                lastFailure = words
+                continuation.yield(.loadFailed(words))
+            }
+            report(.unreachable)
         }
+    }
+
+    /// The page prints the server's words, or "HTTP 500" when it sent none. See `api` in public/ui/api.js.
+    private static func words(_ error: Error) -> String {
+        if case GhostShellError.server(let status) = error, status > 0 { return "HTTP \(status)" }
+        return error.localizedDescription
     }
 
     private func report(_ state: FeedConnection) {

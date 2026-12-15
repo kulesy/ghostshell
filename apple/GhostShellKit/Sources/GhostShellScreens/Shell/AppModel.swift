@@ -14,6 +14,8 @@ public final class AppModel {
     /// The accounts the Account menus and the composer's label name. Nil until the first read, and a failed read keeps the last list.
     public private(set) var accounts: [Account]?
     public private(set) var connection = FeedConnection.connecting
+    /// Why the first list has not loaded, until it does.
+    private(set) var loadError: String?
     /// False until the first list arrives, which is when the sidebar shows its skeleton.
     public private(set) var hasLoaded = false
     public private(set) var address: ServerAddress?
@@ -176,6 +178,7 @@ public final class AppModel {
         accounts = nil
         hasLoaded = false
         connection = .connecting
+        loadError = nil
         let list = fresh.indexFeed()
         routines.start(fresh, polling: visible)
         feed = list
@@ -190,6 +193,7 @@ public final class AppModel {
                     switch update {
                     case .index(let latest): index = latest; hasLoaded = true
                     case .connection(let state): connection = state
+                    case .loadFailed(let words): loadError = words
                     }
                 }
             },

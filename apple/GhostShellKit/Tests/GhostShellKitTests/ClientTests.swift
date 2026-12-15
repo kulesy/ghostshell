@@ -304,6 +304,17 @@ final class ClientTests: XCTestCase {
         do { _ = try await client.data("GET", "api/blank"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .server(status: 500)) }
     }
 
+    func testAServerErrorKeepsItsWordsOnlyForTheCallThatAsks() async throws {
+        Stub.reset { _ in (500, [:], #"{"error": "The index is being rebuilt."}"#, nil) }
+        let store = MemoryTokenStore()
+        await signedIn(store)
+        let client = client(store)
+        do { let _: Ping = try await client.get("api/ping"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .server(status: 500)) }
+        do { let _: Ping = try await client.get("api/ping", keepsWords: true); XCTFail("sent") } catch {
+            XCTAssertEqual(error as? GhostShellError, .refused(status: 500, message: "The index is being rebuilt."))
+        }
+    }
+
     func testAnErrorBodyThatIsNotJSONWithAStringErrorStaysAServerError() async throws {
         Stub.reset { request in
             switch request.url?.lastPathComponent {

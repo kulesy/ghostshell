@@ -2,10 +2,11 @@ import http from 'node:http';
 
 // The Accounts and Passkeys states the Mac flow and the page's account sets both stage, one variant each so the other account shots keep their data.
 // Variants: rows (no plan bars, so all four rows fit: out of usage, same account, failed and signed out), chrome (Chrome closed), rename (a rename the server refuses),
-// loading (the list never answers), loadfail (it answers 500) and passkeys (two passkeys and a remove that works).
+// loading (the list never answers), loadfail (it answers 500), passkeys (two passkeys and a remove that works), and listloading and listfail (the same two for the session list).
 export const ACCOUNT_ROWS = ['Fix the flaky upload test', 'Write the release notes', 'Tidy the sidebar'].map((title, i) => ({ id: `account-state-${i}`, title, state: 'idle', sortAt: Date.now() - i * 60_000 }));
 export const CHROME_CLOSED = 'Check Chrome is on Personal';
 export const RENAME_REFUSED = 'That name is already used.';
+export const LIST_FAILED = 'The session index is being rebuilt.';
 
 export function accountsFor(variant, now = Date.now()) {
   const day = 86_400_000;
@@ -44,6 +45,8 @@ export async function startAccountsStub(variant) {
         if (variant === 'loading') return;
         return send(variant === 'loadfail' ? 500 : 200, variant === 'loadfail' ? {} : accounts);
       }
+      if (pathname === '/api/sessions' && variant === 'listloading') return;
+      if (pathname === '/api/sessions' && variant === 'listfail') return send(500, { error: LIST_FAILED });
       if (pathname.endsWith('/rename')) return send(400, { error: RENAME_REFUSED });
       if (pathname === '/api/banners') return send(200, accounts.chrome ? { chrome: accounts.chrome } : {});
       if (pathname === '/api/passkeys') return send(200, { available: true, passkeys });
