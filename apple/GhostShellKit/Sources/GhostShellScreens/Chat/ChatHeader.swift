@@ -25,6 +25,7 @@ struct ChatHeader: View {
             .accessibilityElement(children: .combine)
             HStack(spacing: 0.5 * Self.rem) {
                 if archivable { archiveButton(chat) }
+                SubsButton(chat: chat)
                 AgentsButton()
                 TerminalToggle(chat: chat)
                 ChatLamp(state: lampState(chat)).accessibilityHidden(true)
@@ -102,6 +103,40 @@ private struct BotShape: Shape {
             path.move(to: p(a.0, a.1)); path.addLine(to: p(b.0, b.1))
         }
         return path
+    }
+}
+
+/// The Sub sessions button: the page's list-tree icon, with the count and what waits on the owner in its name, and a warning mark while something does. It shows for a group's
+/// chat and for any chat with a session nested under it, and opens the panel on that tab or closes it, as the Terminal button does.
+private struct SubsButton: View {
+    @Environment(AppModel.self) private var app
+    let chat: ChatContext
+    private static let rem = GhostMetrics.current.rem
+
+    var body: some View {
+        if let index = app.index, GroupRules.subsOffered(index, chat: chat.sessionID) {
+            let cards = chat.store(GroupCards.self) { GroupCards(client: chat.client, refreshIndex: { [app] in await app.refreshIndex() }) }
+            let needs = cards.needs(in: GroupRules.scope(index, chat: chat.sessionID))
+            let status = GroupRules.subsStatus(index, chat: chat.sessionID, needs: needs)
+            let name = GroupRules.subsButtonName(total: status.total, needs: status.needs)
+            let shown = chat.shownTab
+            Button { chat.panels.toggle(chat.sessionID, .subs, shown: shown) } label: { PageIcon(.listTree, size: Self.rem) }
+                .buttonStyle(.ghost(.ghost, size: .icon))
+                .overlay(alignment: .topTrailing) {
+                    if status.needs > 0 {
+                        Circle().fill(Color.ghost.warning).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
+                            .overlay(Circle().stroke(Color.ghost.background, lineWidth: 2))
+                            .padding(0.3125 * Self.rem).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
+                .help(name)
+                .accessibilityLabel(name)
+                .accessibilityValue(shown == .subs ? "expanded" : "collapsed")
+                // The pull requests of the sessions it counts, so the count is right with the panel closed.
+                .task(id: GroupRules.scope(index, chat: chat.sessionID).map { "\($0.id)\(GroupRules.stamp($0))" }.joined(separator: ",")) {
+                    await cards.refresh(index, chat: chat.sessionID, drawn: [])
+                }
+        }
     }
 }
 

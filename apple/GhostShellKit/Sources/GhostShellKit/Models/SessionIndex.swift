@@ -222,13 +222,14 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
     public var sectionSessions: Bool
     public var subStatus: Bool
     public var pullStatus: Bool
+    public var groupUpdates: Bool
     public var routineProjects: Bool
     public var sendReach: Bool
     public var projectOrder: Bool
     public var newParent: Bool
     public var accounts: Bool
 
-    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent, accounts }
+    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, groupUpdates, routineProjects, sendReach, projectOrder, newParent, accounts }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         many = (try? c.decode(Bool.self, forKey: .many)) ?? false
@@ -239,6 +240,7 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
         sectionSessions = (try? c.decode(Bool.self, forKey: .sectionSessions)) ?? false
         subStatus = (try? c.decode(Bool.self, forKey: .subStatus)) ?? false
         pullStatus = (try? c.decode(Bool.self, forKey: .pullStatus)) ?? false
+        groupUpdates = (try? c.decode(Bool.self, forKey: .groupUpdates)) ?? false
         routineProjects = (try? c.decode(Bool.self, forKey: .routineProjects)) ?? false
         sendReach = (try? c.decode(Bool.self, forKey: .sendReach)) ?? false
         projectOrder = (try? c.decode(Bool.self, forKey: .projectOrder)) ?? false
@@ -246,10 +248,11 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
         accounts = (try? c.decode(Bool.self, forKey: .accounts)) ?? false
     }
     public init(many: Bool = false, groupEdits: Bool = false, groupRename: Bool = false, accountPins: Bool = false,
-                groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, routineProjects: Bool = false, sendReach: Bool = false,
+                groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, groupUpdates: Bool = false, routineProjects: Bool = false, sendReach: Bool = false,
                 projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false) {
         (self.many, self.groupEdits, self.groupRename, self.accountPins) = (many, groupEdits, groupRename, accountPins)
         (self.groupSessions, self.sectionSessions, self.subStatus, self.pullStatus) = (groupSessions, sectionSessions, subStatus, pullStatus)
+        self.groupUpdates = groupUpdates
         (self.routineProjects, self.sendReach) = (routineProjects, sendReach)
         (self.projectOrder, self.newParent, self.accounts) = (projectOrder, newParent, accounts)
     }

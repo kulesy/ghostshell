@@ -1,7 +1,7 @@
 import GhostShellKit
 import SwiftUI
 
-/// The own chat of a group or of one of Home's built-in sections, beside the Sub sessions panel that lists the group's sessions as cards.
+/// The own chat of a group or of one of Home's built-in sections, with the Sub sessions panel that lists the group's sessions as cards.
 struct GroupScreen: View {
     @Environment(AppModel.self) private var app
     let id: String
@@ -76,49 +76,33 @@ private struct Stub: View {
     }
 }
 
-/// The chat and the panel. A pane too narrow for both shows one at a time, picked from a bar above them.
+/// The chat and the panel. On the Mac the panel is the chat's own side panel, so this is the chat. A phone shows the chat or the panel, picked from a bar.
 // NOTE: [8 Nov 2026] EK - The Mac's picker is not a toolbar item. Next to ChatScreen's own toolbar it made AppKit throw while registering a separator, which crashed the app.
 private struct GroupLayout: View {
-    @Environment(AppModel.self) private var app
     let target: GroupTarget
     let session: String
     @Binding var showPanel: Bool
-    @State private var cards: GroupCards?
     #if os(iOS)
+    @Environment(AppModel.self) private var app
+    @State private var cards: GroupCards?
     @Environment(\.horizontalSizeClass) private var sizeClass
     // Whether the panel covers the chat. A phone in landscape is compact but wide enough for both, so it keeps its bar.
     @State private var narrowPane = true
     private var covers: Bool { sizeClass == .compact && narrowPane }
-    #endif
 
     private static let panelWidth: CGFloat = 320
     private static let both: CGFloat = 680
+    #endif
 
     var body: some View {
+        #if os(iOS)
         GeometryReader { box in
             let narrow = box.size.width < Self.both
             VStack(spacing: 0) {
-                #if os(iOS)
-                let picker = false
-                #else
-                let picker = narrow
-                #endif
-                if picker {
-                    Picker("Show", selection: $showPanel) {
-                        Text("Chat").tag(false)
-                        Text("Sub sessions").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .padding(8)
-                    Divider()
-                }
-                #if os(iOS)
                 if covers && showPanel {
                     SubSessionsHeader { showPanel = false }
                     Divider()
                 }
-                #endif
                 HStack(spacing: 0) {
                     if !(narrow && showPanel) { ChatScreen(sessionID: session, title: target.name, groupKind: target.kind) }
                     if (showPanel || !narrow), let cards {
@@ -130,7 +114,6 @@ private struct GroupLayout: View {
                 }
             }
         }
-        #if os(iOS)
         .onGeometryChange(for: Bool.self) { $0.size.width < Self.both } action: { narrowPane = $0 }
         // A phone's bar holds the button for the panel, so the Chat and Sub sessions switch is gone from the body.
         // The panel has the page's own header instead of the bar, so the bar steps aside while it shows.
@@ -140,8 +123,10 @@ private struct GroupLayout: View {
             }
         }
         .toolbar(covers && showPanel ? .hidden : .automatic, for: .navigationBar)
-        #endif
         .onAppear { if cards == nil, let client = app.client { cards = GroupCards(client: client, refreshIndex: { [app] in await app.refreshIndex() }) } }
+        #else
+        ChatScreen(sessionID: session, title: target.name, groupKind: target.kind)
+        #endif
     }
 }
 
