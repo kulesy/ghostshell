@@ -15,6 +15,8 @@ private struct CardFrame<Content: View, Actions: View>: View {
     let state: ApprovalCardState
     /// A card with notes, such as a nest's consequences, lays its body out in full and lets the stack scroll, so Allow cannot be pressed with a line cut off above it.
     var uncapped = false
+    /// The body starts with a path line, which the page pulls up under the title. The whole body moves, because its scroll would clip the line's top.
+    var startsWithPath = false
     @ViewBuilder var content: Content
     @ViewBuilder var actions: Actions
     @Environment(\.approvalBodyCap) private var bodyCap
@@ -26,17 +28,20 @@ private struct CardFrame<Content: View, Actions: View>: View {
                 Text(verbatim: title).font(ChatStyle.body).fontWeight(.semibold).foregroundStyle(ChatStyle.warningText)
                     .frame(minHeight: ChatStyle.titleHeight).textSelection(.enabled)
             }
-            if uncapped {
-                lines
-            } else {
-                ScrollViewReader { proxy in
-                    HuggingScroll(maxHeight: state.error == nil ? bodyCap : max(bodyCap - 25, 60), fades: true) { lines }
-                        .onChange(of: state.inputOpen) { _, open in
-                            // The well joins the layout in this update, so the scroll waits one turn to land on it.
-                            if open { Task { @MainActor in withAnimation { proxy.scrollTo(AllInput.scrollID, anchor: .top) } } }
-                        }
+            Group {
+                if uncapped {
+                    lines
+                } else {
+                    ScrollViewReader { proxy in
+                        HuggingScroll(maxHeight: state.error == nil ? bodyCap : max(bodyCap - 25, 60), fades: true) { lines }
+                            .onChange(of: state.inputOpen) { _, open in
+                                // The well joins the layout in this update, so the scroll waits one turn to land on it.
+                                if open { Task { @MainActor in withAnimation { proxy.scrollTo(AllInput.scrollID, anchor: .top) } } }
+                            }
+                    }
                 }
             }
+            .padding(.top, startsWithPath ? ChatStyle.pathMargin.top : 0)
             if let error = state.error {
                 Text(verbatim: error).font(ChatStyle.small).foregroundStyle(ChatStyle.removed).fixedSize(horizontal: false, vertical: true)
             }
@@ -143,9 +148,9 @@ struct PermissionCard: View {
     var body: some View {
         let parts = Approvals.parts(of: prompt, connectors: chat.session.connectors)
         let id = prompt.requestID
-        CardFrame(title: parts.title, state: state, uncapped: !parts.notes.isEmpty) {
+        CardFrame(title: parts.title, state: state, uncapped: !parts.notes.isEmpty, startsWithPath: parts.path?.isEmpty == false) {
             if let path = parts.path, !path.isEmpty {
-                Text(verbatim: path).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled).padding(ChatStyle.pathMargin)
+                Text(verbatim: path).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled).padding(.leading, ChatStyle.pathMargin.leading)
             }
             if !parts.notes.isEmpty {
                 // The page's 0.25rem between notes.

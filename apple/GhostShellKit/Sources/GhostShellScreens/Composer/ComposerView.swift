@@ -85,7 +85,7 @@ struct ComposerView: View {
     /// The page's box: the attachments over one row of attach button, field and Send, with the pickers under it.
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            notice.padding(.bottom, 0.5 * rem)
+            notice.padding(.bottom, macOr(0.5, 0.375) * rem)
             VStack(alignment: .leading, spacing: 0) {
                 ComposerChips(model: model)
                 HStack(alignment: .bottom, spacing: 0) {
