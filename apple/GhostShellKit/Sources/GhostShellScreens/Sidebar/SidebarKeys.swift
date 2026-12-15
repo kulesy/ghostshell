@@ -98,7 +98,7 @@ final class SidebarKeys {
         let area = list.convert(list.bounds, to: nil)
         func find(_ view: NSView) -> NSTableView? {
             if let table = view as? NSTableView {
-                let frame = table.enclosingScrollView ?? table
+                let frame: NSView = table.enclosingScrollView ?? table
                 let shown = frame.convert(frame.bounds, to: nil)
                 if area.contains(CGPoint(x: shown.midX, y: shown.midY)) { return table }
             }
@@ -317,7 +317,7 @@ enum SidebarActions {
 }
 
 /// The menu bar's keys for the sidebar and the open chat: Alt+Down and Alt+Up to flip sessions, and Ctrl+` for the terminal.
-public struct SidebarCommands: Commands {
+public struct SidebarKeyCommands: Commands {
     let model: AppModel
 
     public init(model: AppModel) { self.model = model }
