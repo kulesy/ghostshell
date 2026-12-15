@@ -4,12 +4,14 @@ import SwiftUI
 /// The line that runs the next command, or sends a line to the one that is running.
 ///
 /// Return runs it and Shift+Return adds a line. Up and Down walk the commands run before, when no command is taking input and the caret is at an end.
-/// Control+C stops the command or clears the box, Control+D ends the command's input, and Escape closes the panel.
+/// Control+C stops the command or clears the box, Control+D ends the command's input, and Escape closes the panel when it covers the chat and
+/// moves to the message box when the panel sits beside it.
 /// A phone has no such keys, so a row of buttons above the box does what Control+C, Control+D, Tab, Up and Down do, through the same functions.
 struct TerminalInput: View {
     let chat: ChatContext
     let store: TerminalStore
     @FocusState private var focused: Bool
+    @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var scheme
     @State private var selection: TextSelection?
     @State private var walk = Walk()
@@ -65,9 +67,10 @@ struct TerminalInput: View {
         let shape = GhostCorner(GhostMetrics.current.lg)
         return HStack(alignment: .bottom, spacing: 8) {
             Text(sending ? ">" : "$").font(ChatStyle.mono).foregroundStyle(ChatStyle.muted).padding(.bottom, 1).accessibilityHidden(true)
+                .frame(minHeight: Self.lineHeight)
                 .padding(.vertical, Self.linePadding)
-            TextField(target.run != nil ? "Send a line to the running command" : "Run a command", text: Binding(get: { state.input }, set: { store.setInput($0) }),
-                      selection: $selection, axis: .vertical)
+            TextField("", text: Binding(get: { state.input }, set: { store.setInput($0) }), selection: $selection,
+                      prompt: Self.prompt(target.run != nil ? "Send a line to the running command" : "Run a command"), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(ChatStyle.mono)
                 .lineLimit(1...8)
@@ -78,6 +81,7 @@ struct TerminalInput: View {
                 #endif
                 .onKeyPress(phases: .down) { press in keyPressed(press) }
                 .accessibilityLabel(labelText(target))
+                .frame(minHeight: Self.lineHeight)
                 .padding(.vertical, Self.linePadding)
             runButton(target, sending: sending)
         }
@@ -88,14 +92,17 @@ struct TerminalInput: View {
         .overlay { if focused { shape.inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3) } }
     }
 
-    /// The page pads a phone's line to 1.5rem inside 0.3125rem; the Mac's field sits in the box without it.
-    private static let linePadding: CGFloat = {
-        #if os(iOS)
-        0.3125 * GhostMetrics.current.rem
-        #else
-        0
-        #endif
-    }()
+    /// The page's line is 1.5rem tall inside 0.3125rem of padding, so the box is taller than the Run button beside it.
+    private static let linePadding = 0.3125 * GhostMetrics.current.rem
+
+    #if os(macOS)
+    private static let lineHeight: CGFloat? = 1.5 * GhostMetrics.current.rem
+    /// The page's placeholder is the muted colour. A plain title takes the system's darker one.
+    private static func prompt(_ words: String) -> Text { Text(words).foregroundStyle(Color.ghost.mutedForeground) }
+    #else
+    private static let lineHeight: CGFloat? = nil
+    private static func prompt(_ words: String) -> Text { Text(words) }
+    #endif
 
     private func runButton(_ target: (run: TerminalRun?, ended: Bool), sending: Bool) -> some View {
         Button(action: submit) { Image(systemName: "play") }
@@ -142,7 +149,11 @@ struct TerminalInput: View {
             return .handled
         }
         if press.key == .escape {
-            chat.terminalOpen = false
+            if chat.terminalBeside {
+                ComposerModel.of(chat) { [app] in await app.refreshIndex() }.requestFocus()
+            } else {
+                chat.terminalOpen = false
+            }
             return .handled
         }
         if mods == .control {
