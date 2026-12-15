@@ -26,6 +26,8 @@ public struct RootView: View {
         .environment(model)
         .environment(sidebarState)
         .task { await model.start() }
+        // A fresh sidebar per sign-in, or the last chat's row stays chosen over an empty pane and a click on it does nothing.
+        .onChange(of: model.phase) { _, phase in if phase == .signedOut { sidebarState = SidebarState(defaults: model.defaults) } }
         #if os(iOS)
         .onChange(of: scenePhase) { _, phase in model.setVisible(phase == .active) }
         .modifier(ReconnectOnWake(model: model))
