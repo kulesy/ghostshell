@@ -196,6 +196,8 @@ public actor WatchRelayHandler {
         case .signedOut: .signedOut
         case .unreachable: .serverUnreachable
         case .badPath, .badAddress: .invalid
+        // The Watch has no page to match, so it gives its fixed sentence for a server error, not the server's words.
+        case .refused(let status, _, _, _) where status >= 500: .refused(GhostShellError.server(status: status).errorDescription ?? "GhostShell refused that.")
         case .refused, .running, .server, .wrongPassword, .locked: .refused(error.errorDescription ?? "GhostShell refused that.")
         }
     }
