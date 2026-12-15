@@ -40,8 +40,10 @@ struct ChatHeader: View {
     }
 
     private func archiveButton(_ chat: ChatContext) -> some View {
-        Button { if chat.status?.running == true { asking = true } else { archive(stop: false) } } label: {
-            Label(chat.status?.running == true ? "Stop and archive" : "Archive", systemImage: "archivebox").labelStyle(.iconOnly)
+        // As the page counts it, a chat is running while it works or waits. `running` also covers an idle chat whose Claude is still up.
+        let running = chat.status?.state == .working || chat.status?.state == .waiting
+        return Button { if running { asking = true } else { archive(stop: false) } } label: {
+            Label(running ? "Stop and archive" : "Archive", systemImage: "archivebox").labelStyle(.iconOnly)
         }
         .buttonStyle(.ghost(.ghost, size: .icon))
         .help("Archive")
