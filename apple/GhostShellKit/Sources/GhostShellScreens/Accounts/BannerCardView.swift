@@ -37,7 +37,7 @@ struct BannerCardView: View {
             }
             if !card.changes.isEmpty { changes.padding(.top, 8 * k) }
             if !problem.isEmpty || !card.problem.isEmpty { Notice(text: problem.isEmpty ? card.problem : problem, size: textSize).padding(.top, 8 * k) }
-            else if !card.progress.isEmpty {
+            if showsProgress(card, refused: !problem.isEmpty) {
                 Text(card.progress).font(.geist(listSize)).foregroundStyle(quiet).ghostLeading(listSize).fixedSize(horizontal: false, vertical: true).padding(.top, 8 * k)
             }
             buttons.padding(.top, 10.4 * k)

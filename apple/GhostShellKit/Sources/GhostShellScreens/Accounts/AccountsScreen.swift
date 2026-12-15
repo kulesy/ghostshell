@@ -5,6 +5,7 @@ public struct AccountsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var state = AccountsState()
     @State private var name = ""
+    @FocusState private var addField: Bool
     private let rem = GhostMetrics.current.rem
 
     public init() {}
@@ -19,7 +20,7 @@ public struct AccountsScreen: View {
                                onDismiss: { act("chrome") { try await $0.chromeSeen() } })
                     .padding(.bottom, macOr(1.25 * rem, 0))
             }
-            Text(state.list.map(accountsLead) ?? "Chats and routines run on the active account.").ghostMuted(macOr(rem, ghostBodySize)).macLeading(rem).fixedSize(horizontal: false, vertical: true)
+            Text(accountsLead(state.list)).ghostMuted(macOr(rem, ghostBodySize)).macLeading(rem).fixedSize(horizontal: false, vertical: true)
             if let list = state.list {
                 // The page's list draws its top rule even with no accounts in it.
                 VStack(alignment: .leading, spacing: 0) {
@@ -76,6 +77,7 @@ public struct AccountsScreen: View {
                 TextField("Name", text: $name, prompt: namePrompt)
                     .onChange(of: name) { _, text in if text.count > addNameLimit { name = String(text.prefix(addNameLimit)) } }
                     .onSubmit { add(clean, list) }
+                    .focused($addField)
                     .ghostInput(scale: GhostMetrics.current.scale)
                 Button("Add and sign in") { add(clean, list) }
                     .disabled(clean.isEmpty || list.waiting || state.pending.contains("add"))
@@ -88,7 +90,14 @@ public struct AccountsScreen: View {
 
     private func add(_ clean: String, _ list: AccountList) {
         guard !clean.isEmpty, !list.waiting, let client = model.client else { return }
-        Task { if await state.act("add", client, { try await $0.addAccount(name: clean) }) { name = "" } }
+        Task {
+            if await state.act("add", client, { try await $0.addAccount(name: clean) }) { name = "" } else {
+                // The page puts the cursor back in the box after a refusal. The phone keeps its keyboard down.
+                #if os(macOS)
+                addField = true
+                #endif
+            }
+        }
     }
 }
 
@@ -101,7 +110,9 @@ struct AccountRow: View {
     @State private var draft = ""
     @State private var saving = false
     @FocusState private var renameField: Bool
+    @FocusState private var renameKey: Bool
     @AccessibilityFocusState private var renameButton: Bool
+    @State private var selection: TextSelection?
     private let rem = GhostMetrics.current.rem
 
     // The page spaces a row by each part's own margin, so the Mac gets them as padding and the phone keeps its even 8pt.
@@ -168,53 +179,54 @@ struct AccountRow: View {
         .accessibilityElement(children: .combine)
     }
 
+    // The page shows the field alone: Return saves, Escape cancels and the text starts selected. Leaving the box does nothing on the page, and the phone
+    // cancels there (docs/parity-iphone.md P16.9).
     private var renameForm: some View {
-        #if os(iOS)
-        // The page shows the field alone: Return saves, and leaving the field cancels.
-        TextField("Rename \(account.name)", text: $draft)
+        TextField("Rename \(account.name)", text: $draft, selection: $selection)
             .labelsHidden()
             .onChange(of: draft) { _, text in if text.count > renameLimit { draft = String(text.prefix(renameLimit)) } }
             .submitLabel(.done)
             .onSubmit(save)
+            .onEscape { closeRename() }
             .focused($renameField)
             .onAppear { renameField = true }
-            .onChange(of: renameField) { _, focused in if !focused && !saving { closeRename() } }
+            .onChange(of: renameField) { _, focused in
+                #if os(iOS)
+                if !focused && !saving { closeRename() }
+                #endif
+            }
+            .task {
+                // The selection is ignored until the field has taken focus, so it is set a beat later.
+                try? await Task.sleep(for: .milliseconds(200))
+                #if os(macOS)
+                selection = TextSelection(range: draft.startIndex..<draft.endIndex)
+                #endif
+            }
             .ghostInput()
-        #else
-        HStack {
-            TextField("Rename \(account.name)", text: $draft)
-                .labelsHidden()
-                .onChange(of: draft) { _, text in if text.count > renameLimit { draft = String(text.prefix(renameLimit)) } }
-                .onSubmit(save)
-                .ghostInput()
-            Button("Save", action: save).disabled(cleanName(draft).isEmpty).buttonStyle(.ghost(.primary, size: .compact))
-            Button("Cancel") { renaming = false }.buttonStyle(.ghost(.outline, size: .compact))
-        }
-        #endif
     }
 
     private func closeRename() {
         renaming = false
         saving = false
-        #if os(iOS)
-        DispatchQueue.main.async { renameButton = true }
-        #endif
+        // The Rename button is not back until the field has gone, so focus moves a beat later.
+        DispatchQueue.main.async {
+            renameButton = true
+            #if os(macOS)
+            renameKey = true
+            #endif
+        }
     }
 
     private func save() {
         let text = cleanName(draft)
-        #if os(iOS)
         // A blank or unchanged name ends the form without a request, as the page's does.
         if text.isEmpty || text == cleanName(account.name) { closeRename(); return }
-        #endif
-        guard !text.isEmpty, let client = model.client else { return }
+        guard let client = model.client else { return }
         saving = true
         Task {
             if await state.act(account.id, client, { try await $0.rename(account: account.id, name: text) }) { closeRename() } else {
                 saving = false
-                #if os(iOS)
                 renameField = true
-                #endif
             }
         }
     }
@@ -223,7 +235,8 @@ struct AccountRow: View {
         let busy = state.pending.contains(account.id)
         HStack(spacing: macOr(0.5 * rem, 6)) {
             if !account.active && !account.signedOut {
-                Button("Switch to this") { run { try await $0.use(account: account.id) } }.disabled(busy).buttonStyle(.ghost(.outline, size: .compact))
+                // The page leaves this button live while its request runs, so a second press is dropped here without dimming it.
+                Button("Switch to this") { if !busy { run { try await $0.use(account: account.id) } } }.buttonStyle(.ghost(.outline, size: .compact))
             }
             if needsSignIn(account) {
                 Button(waiting ? "Waiting for the Mac" : "Sign in") { run { try await $0.signIn(account: account.id) } }
@@ -235,6 +248,7 @@ struct AccountRow: View {
                     .buttonStyle(.ghost(.ghost, size: .compact))
                     .accessibilityLabel("Rename \(account.name)")
                     .accessibilityFocused($renameButton)
+                    .focused($renameKey)
             }
         }
     }

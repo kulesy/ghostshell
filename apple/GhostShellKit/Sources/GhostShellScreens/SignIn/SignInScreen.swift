@@ -6,6 +6,8 @@ public struct SignInScreen: View {
     @State private var address = ""
     @State private var password = ""
     @State private var failure: GhostShellError?
+    /// Set by a press with nothing typed. The page's field is `required`, so the browser shows its own problem text there.
+    @State private var empty = false
     @State private var working = false
     @State private var offer = PasskeyOffer(options: false, why: "")
     @State private var passkeyWorking = false
@@ -28,6 +30,7 @@ public struct SignInScreen: View {
         switch failure { case .badAddress?, .unreachable?: failure?.errorDescription; default: nil }
     }
     private var passwordProblem: String? {
+        if empty { return "Please fill out this field." }
         switch failure { case .wrongPassword?, .locked?, .server?, .refused?: failure?.errorDescription; default: nil }
     }
 
@@ -105,6 +108,7 @@ public struct SignInScreen: View {
                 field("Password", problem: passwordProblem, focused: focus == .password) {
                     // The page's password field has no placeholder, the label above it says what it is.
                     SecureField(text: $password, prompt: Text("")) { Text("Password") }
+                        .onChange(of: password) { empty = false }
                         #if os(iOS)
                         .textContentType(.password)
                         #endif
@@ -231,8 +235,8 @@ public struct SignInScreen: View {
 
     private func signIn() {
         guard !working, !passkeyWorking else { return }
-        // Sign in stays live with nothing typed, and sends the person to the password field.
-        guard !password.isEmpty else { focus = .password; return }
+        // Sign in stays live with nothing typed. The page's required field says so in its own words and takes the focus.
+        guard !password.isEmpty else { empty = true; focus = .password; return }
         working = true
         failure = nil
         Task {
