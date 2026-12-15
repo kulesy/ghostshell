@@ -22,8 +22,11 @@ struct SidebarList: View {
                 let rem = GhostMetrics.current.rem
                 Text(model.loadError.map { "Could not load sessions: \($0)" } ?? "Loading sessions")
                     .font(.geist(rem, relativeTo: .body))
+                    .ghostLeading(rem)
                     .foregroundStyle(Color.ghost.mutedForeground)
                     .padding(rem)
+                    // A paragraph's own margin, which the page never resets here.
+                    .padding(.top, rem)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(Color.ghost.sidebar)
             } else {
