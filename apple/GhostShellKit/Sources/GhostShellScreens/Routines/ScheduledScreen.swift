@@ -15,7 +15,7 @@ struct ScheduledScreen: View {
 
     var body: some View {
         Group {
-            if !store.features.scheduled && store.routines != nil {
+            if store.featuresLoaded && !store.features.scheduled {
                 ListFailure(text: "This GhostShell does not have scheduled sessions.", ruled: false)
             } else if let list = store.scheduled {
                 if list.isEmpty { empty } else { rows(ordered(list)) }

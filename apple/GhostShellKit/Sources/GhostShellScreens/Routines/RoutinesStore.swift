@@ -136,7 +136,11 @@ public final class RoutinesStore {
             guard self.client === client else { return }
             if routines == nil { failure = error.localizedDescription }
         }
-        guard features.scheduled else { return }
+        guard features.scheduled else {
+            // A server that has not answered the features call leaves its reason here, so the screen says why it is empty.
+            scheduledFailure = featuresFailure
+            return
+        }
         do {
             let list = try await client.scheduledSessions()
             guard self.client === client else { return }

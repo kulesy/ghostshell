@@ -53,4 +53,18 @@ final class RoutinesStoreTests: XCTestCase {
         XCTAssertEqual(store.scheduled?.map(\.id), ["a"])
         XCTAssertNotNil(store.scheduledFailure)
     }
+
+    func testAFailedFeaturesCallIsTheScheduledFailureUntilItAnswers() async {
+        let store = await makeStore()
+        ListStub.answer("/api/sessions", 500, "{}")
+        ListStub.answer("/api/routines", 500, "{}")
+        await store.refresh()
+        XCTAssertNil(store.scheduled)
+        XCTAssertEqual(store.scheduledFailure, GhostShellError.server(status: 500).errorDescription)
+
+        ListStub.answer("/api/sessions", 200, #"{"features":{}}"#)
+        await store.refresh()
+        XCTAssertNil(store.scheduledFailure)
+        XCTAssertTrue(store.featuresLoaded)
+    }
 }
