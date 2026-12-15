@@ -69,6 +69,9 @@ struct SidebarTopBar: View {
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise: OrganiseModel?
     @Binding var searching: Bool
+    #if os(macOS)
+    @FocusState private var toggleFocused: Bool
+    #endif
     private let k = GhostMetrics.current.rem / 16
 
     private func projectsIcon(_ others: ViewLamp?) -> some View {
@@ -78,27 +81,44 @@ struct SidebarTopBar: View {
             }
     }
 
-    /// A phone opens the projects panel, a left sheet. The Mac keeps a menu.
+    /// The page's toggle: it opens and closes the rail, a left sheet on a phone and a column or sheet on the Mac.
     @ViewBuilder private func projectsButton(_ others: ViewLamp?) -> some View {
-        let value = others.map { $0 == .waiting ? "Another view needs you" : "Another view is working" } ?? ""
         #if os(iOS)
-        Button { state.projectsOpen = true } label: { projectsIcon(others) }
+        let value = others.map { $0 == .waiting ? "Another view needs you" : "Another view is working" } ?? ""
+        Button { model.rail.reveal() } label: { projectsIcon(others) }
             .buttonStyle(.borderless)
             .accessibilityLabel("Projects")
             .accessibilityValue(value)
         #else
-        Menu {
-            ViewMenuContent()
-        } label: {
-            // A Mac borderless menu draws only its label's text and image, so a drawn PageIcon would leave no button.
+        let rail = model.rail
+        let dot = ProjectsRail.dot(others, open: rail.open)
+        let value = [rail.open ? "Expanded" : "Collapsed", dot == nil ? nil : "A chat in another view needs you"].compactMap { $0 }.joined(separator: ", ")
+        Button { rail.toggle() } label: {
             PageIconShape.panelLeft.image().foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+                .overlay(alignment: .topTrailing) { if let dot { toggleDot(dot) } }
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(.borderless)
+        .focused($toggleFocused)
+        .help("Projects (\u{2318}B)")
         .accessibilityLabel("Projects")
         .accessibilityValue(value)
+        // The page hands focus back to the button when the rail closes.
+        .onChange(of: rail.open) { was, now in if was && !now { toggleFocused = true } }
         #endif
     }
+
+    #if os(macOS)
+    /// The page's `.projects-toggle .dot`: half a rem, ringed in the sidebar's colour, with a glow.
+    private func toggleDot(_ lamp: ViewLamp) -> some View {
+        let rem = GhostMetrics.current.rem
+        return Circle().fill(lamp.color)
+            .frame(width: 0.5 * rem, height: 0.5 * rem)
+            .background(Circle().fill(Color.ghost.sidebar).padding(-2))
+            .shadow(color: lamp.color.opacity(0.45), radius: 0.25 * rem)
+            .padding(.top, 0.45 * rem)
+            .padding(.trailing, 0.4 * rem)
+    }
+    #endif
 
     var body: some View {
         let index = model.index ?? SessionIndex()
@@ -141,4 +161,9 @@ struct SidebarTopBar: View {
         .padding(.horizontal, 4)
         .padding(.vertical, GhostMetrics.current.touch ? 0 : 8)
     }
+}
+
+extension ViewLamp {
+    /// The page's colours: warning for waiting, success for working.
+    var color: Color { self == .waiting ? Color.ghost.warning : Color.ghost.successForeground }
 }

@@ -56,7 +56,7 @@ The `Swift app` workflow (`.github/workflows/swift.yml`) runs the Swift builds, 
 | Job | What it runs | Artifact |
 | --- | --- | --- |
 | `build-and-test` | `apple:test`, then the Release builds of the Mac, iPhone and watch apps, each searched for the Debug hooks | none |
-| `mac-shots` | `apple:shot -- --no-chat` for the `main`, `widgets`, `approvals`, `routines`, `files`, `accounts`, `chips`, `chats`, `composer` and `terminal` flows, then the `journeys` flow in light in a step of its own | `mac-screenshots` |
+| `mac-shots` | `apple:shot -- --no-chat` for the `main`, `widgets`, `approvals`, `routines`, `files`, `accounts`, `chips`, `rail`, `chats`, `composer` and `terminal` flows, then the `journeys` flow in light in a step of its own | `mac-screenshots` |
 | `parity`, after `mac-shots`, whether or not it passed | The web page at the Mac window sizes and its journeys, paired with the Mac shots (see Pair run below) | `parity-pairs`, `web-screenshots` |
 | `watch-shots`, only when started by hand with `-f watch=true` | `apple:watch-shot`: the record screens, each state faked by the Debug hooks, at the smallest watch and one near 46mm | `watch-screenshots` |
 | `iphone-parity`, after `iphone-shots`, whether or not it passed, only when `iphone-shots` runs | The web page at the iPhone sizes (375 and 402 wide) in WebKit, paired with the iPhone shots (see iPhone pair run below) | `iphone-parity-pairs`, `iphone-web-screenshots` |
@@ -265,13 +265,12 @@ Each row is a suggested home. Folders sit under `GhostShellScreens` and files un
 
 ## Sidebar slots
 
-The Mac and the iPhone draw the same sidebar, as the page does: the top bar (`SidebarHeader.swift`: the Projects menu, the wordmark, New and Search), the rows and headings (`SidebarRow.swift`, `SidebarHeadingRow.swift`), the empty list (`SidebarNotices.swift`) and the footer (`SidebarFooter.swift`: Routines, Scheduled and the Account menu with Settings, the notification switch and Sign out). `SidebarTheme.swift` holds the palette extras and `GhostMetrics`, which gives a pointer the page's `pointer: fine` sizes and a finger the touch sizes. A Mac window narrower than 840pt keeps both columns with a 270pt sidebar, the page's drawer width. The Debug build's self-render (`apple/GhostShell/DebugHooks.swift`) draws each list row and the list's background itself, because `cacheDisplay` leaves a SwiftUI list's rows out.
+The Mac and the iPhone draw the same sidebar, as the page does: the top bar (`SidebarHeader.swift`: the Projects button, the wordmark, New and Search), the rows and headings (`SidebarRow.swift`, `SidebarHeadingRow.swift`), the empty list (`SidebarNotices.swift`) and the footer (`SidebarFooter.swift`: Routines, Scheduled and the Account menu with Settings, the notification switch and Sign out). `SidebarTheme.swift` holds the palette extras and `GhostMetrics`, which gives a pointer the page's `pointer: fine` sizes and a finger the touch sizes. A Mac window narrower than 840pt keeps both columns with a 270pt sidebar, the page's drawer width. The Projects button (and View, Projects, Cmd+B) opens the projects rail (`ProjectsPanel.swift`, `ProjectsRailHost.swift`, state in `ProjectsRail.swift`). From 896pt the rail is a column of 14rem docked beside the list, and whether it is open is kept. Narrower it is a sheet of 18rem over the window with a scrim, which is never kept, and a pick, a view change, the scrim, Esc or a wider window closes it. A project is made and renamed in a field in the rail, so the Mac opens no sheet to name one. The Debug build's self-render (`apple/GhostShell/DebugHooks.swift`) draws each list row and the list's background itself, because `cacheDisplay` leaves a SwiftUI list's rows out.
 
 `Sidebar/SidebarSlots.swift` holds the places later features plug into the sidebar. The sidebar already draws each one, and each is empty. A feature writes its view or modifier in its own folder and adds one line to the slot's body. Slots read `SidebarState` (the view, folds, selection and search text) from the environment.
 
 | Slot | What it is | Who fills it |
 | --- | --- | --- |
-| `ViewMenuSlot` | Items at the end of the Home and projects menu | 87 (new and edit projects) |
 | `SessionRowMenuSlot` | A session row's right-click menu | 87 (rename, move, nest, archive), 92 (routine items) |
 | `SessionRowSlot` | Modifiers on each session row | 87 (drag and drop) |
 | `HeadingAccessorySlot` | Small buttons on a section or group heading, before its count | 88 (open the group chat, as a tap gesture with a named action, not a `Button`, so an accessibility press on the heading still folds it. A real mouse click on the icon is not covered by the shots, because a background test app swallows clicks on list rows) |

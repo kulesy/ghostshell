@@ -7,15 +7,18 @@ struct SidebarNameField: View {
     @Environment(OrganiseModel.self) private var organise
     let naming: OrganiseModel.Naming
     var heading = false
+    /// The projects rail's field: a row of the rail, 2rem tall, with the text where the row names start.
+    var rail = false
     @State private var text: String
     @State private var selection: TextSelection?
     @FocusState private var focused: Bool
     @State private var hadFocus = false
     private let metrics = GhostMetrics.current
 
-    init(naming: OrganiseModel.Naming, heading: Bool = false) {
+    init(naming: OrganiseModel.Naming, heading: Bool = false, rail: Bool = false) {
         self.naming = naming
         self.heading = heading
+        self.rail = rail
         _text = State(initialValue: naming.text)
     }
 
@@ -39,14 +42,21 @@ struct SidebarNameField: View {
         #if os(iOS)
         heading ? metrics.target : metrics.row - 2
         #else
-        metrics.input
+        rail ? 2 * metrics.rem : metrics.input
         #endif
     }
     private var verticalPadding: CGFloat {
         #if os(iOS)
         heading ? 4 : 1
         #else
-        4
+        rail ? 0 : 4
+        #endif
+    }
+    private var leadingPadding: CGFloat {
+        #if os(macOS)
+        rail ? 1.75 * metrics.rem - 1 : 8
+        #else
+        8
         #endif
     }
 
@@ -69,7 +79,8 @@ struct SidebarNameField: View {
                 .onChange(of: focused) { _, now in
                     if now { hadFocus = true } else if hadFocus { commit() }
                 }
-                .padding(.horizontal, 8)
+                .padding(.leading, leadingPadding)
+                .padding(.trailing, 8)
                 .frame(minHeight: boxHeight)
                 .background(Color.ghost.background, in: box)
                 .overlay(box.strokeBorder(Color.ghost.ring, lineWidth: ringWidth))
@@ -79,8 +90,8 @@ struct SidebarNameField: View {
             }
         }
         .padding(.vertical, verticalPadding)
-        .padding(.trailing, 8)
-        .frame(minHeight: metrics.field)
+        .padding(.trailing, rail ? 0 : 8)
+        .frame(minHeight: rail ? 2 * metrics.rem : metrics.field)
         .onAppear {
             focused = true
         }

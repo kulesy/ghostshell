@@ -27,8 +27,9 @@ final class OrganiseModel {
         var target: Target = .sheet
         var run: @MainActor (String) async -> String?
 
-        /// Where the name is typed. A session's or group's name goes on its own row and a new group's at the top of the list, as on the page. The rest use the sheet.
-        enum Target: Equatable { case sheet, session(String), group(String), newGroup }
+        /// Where the name is typed. A session's or group's name goes on its own row and a new group's at the top of the list, as on the page.
+        /// A project's goes in the projects rail on the Mac. The rest use the sheet.
+        enum Target: Equatable { case sheet, session(String), group(String), newGroup, newProject, project(String) }
 
         /// True where the list draws the field itself, so no sheet opens.
         var inline: Bool { target != .sheet }
@@ -544,8 +545,18 @@ final class OrganiseModel {
 
     // MARK: Projects
 
+    /// The Mac types a project's name in the projects rail, which opens for it. The phone keeps its name sheet.
+    private func projectName(_ target: Naming.Target) -> Naming.Target {
+        #if os(macOS)
+        app?.rail.reveal()
+        return target
+        #else
+        return .sheet
+        #endif
+    }
+
     func newProject() {
-        askName("New project", prompt: "Name", limit: OrganiseRules.nameMax) { [self] text in
+        askName("New project", prompt: "Name", limit: OrganiseRules.nameMax, target: projectName(.newProject)) { [self] text in
             var made: MadeFolder?
             let failure = await attempt { made = try await $0.addProject(name: text) }
             if failure == nil, let made { state?.project = made.id }
@@ -554,13 +565,13 @@ final class OrganiseModel {
     }
 
     func rename(_ project: SessionProject) {
-        askName("Rename project", prompt: "Name", text: project.name, limit: OrganiseRules.nameMax) { [self] text in
+        askName("Rename project", prompt: "Name", text: project.name, limit: OrganiseRules.nameMax, target: projectName(.project(project.id))) { [self] text in
             await attempt { try await $0.renameProject(project.id, name: text) }
         }
     }
 
     func delete(_ project: SessionProject) {
-        ask("Delete \u{201C}\(project.name)\u{201D}?", OrganiseRules.deleteDetail(project, in: index), action: "Delete project") { [self] in
+        ask("Delete project \u{201C}\(project.name)\u{201D}?", OrganiseRules.deleteDetail(project, in: index), action: "Delete project") { [self] in
             run { try await $0.removeProject(project.id) }
         }
     }

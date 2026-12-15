@@ -1,0 +1,259 @@
+import GhostShellKit
+import SwiftUI
+
+/// The page's projects rail: Home and each project with its lamp, count and actions, and New project at the foot.
+/// The Mac docks it beside the list or draws it as the sheet. The phone draws it as the sheet. A pick closes the sheet and leaves a docked rail open.
+struct ProjectsPanel: View {
+    /// The column beside the list, whose head is only its title. The sheet's head also holds the button that closes it.
+    let docked: Bool
+    @Environment(AppModel.self) private var app
+    @Environment(SidebarState.self) private var state
+    @Environment(OrganiseModel.self) private var organise
+    @FocusState private var focus: Stop?
+    @State private var hovered: String?
+    private let metrics = GhostMetrics.current
+
+    /// A row the arrow keys can land on.
+    enum Stop: Hashable { case home, project(String), new }
+
+    private var rail: ProjectsRail { app.rail }
+    private var pointer: Bool { !metrics.touch }
+
+    var body: some View {
+        let index = app.index ?? SessionIndex()
+        let shown = SidebarOutline.view(state.project, in: index)
+        let stops: [Stop] = [.home] + index.projects.map { .project($0.id) } + [.new]
+        let current = shown.flatMap { id in index.projects.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+        VStack(spacing: 0) {
+            head
+            ScrollView {
+                VStack(spacing: pointer ? 0.25 * metrics.rem : 4) {
+                    scope("Home", id: nil, project: nil, current: shown == nil, in: index)
+                    Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1).padding(.horizontal, pointer ? 0.5 * metrics.rem : 8)
+                    ForEach(index.projects) { project in
+                        if let naming = organise.naming, naming.target == .project(project.id) {
+                            SidebarNameField(naming: naming, rail: true).id(naming.id)
+                        } else {
+                            scope(project.name, id: project.id, project: project, current: shown == project.id, in: index)
+                        }
+                    }
+                    newProject
+                }
+                .padding(inset)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Color.ghost.sidebar.ignoresSafeArea())
+        #if os(iOS)
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.ghost.sidebarBorder).frame(width: 1).ignoresSafeArea() }
+        .gesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.width < -45 { rail.closeSheet() } })
+        .accessibilityAddTraits(.isModal)
+        #else
+        .onKeyPress(keys: [.upArrow, .downArrow, .home, .end]) { walk($0, stops: stops, current: current) }
+        .onEscape { escape() }
+        .onAppear { if !docked { focus = stops[current] } }
+        #endif
+    }
+
+    // MARK: Head
+
+    @ViewBuilder private var head: some View {
+        #if os(iOS)
+        HStack(spacing: 0) {
+            Button { rail.closeSheet() } label: {
+                Image(systemName: "sidebar.left").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Close projects")
+            Text("Projects").font(.geist(14, weight: .semibold, relativeTo: .headline)).foregroundStyle(Color.ghost.sidebarForeground).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        #else
+        if docked {
+            // The page's docked `.rail-title`: 2rem tall, 0.75rem in medium at 70% of the sidebar's text.
+            Text("Projects")
+                .font(.geist(0.75 * metrics.rem, weight: .medium, relativeTo: .caption))
+                .foregroundStyle(Color.ghost.sidebarMuted)
+                .padding(.horizontal, 0.5 * metrics.rem)
+                .frame(maxWidth: .infinity, minHeight: 2 * metrics.rem, alignment: .leading)
+                .padding(.horizontal, 0.5 * metrics.rem)
+                .padding(.top, 0.5 * metrics.rem)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            HStack(spacing: 0.5 * metrics.rem) {
+                Button { rail.toggle() } label: {
+                    PageIconShape.panelLeft.image().foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Projects")
+                .accessibilityValue("Expanded")
+                Text("Projects")
+                    .font(.geist(0.875 * metrics.rem, weight: .semibold, relativeTo: .headline))
+                    .foregroundStyle(Color.ghost.sidebarForeground)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            .padding(0.5 * metrics.rem)
+            .frame(minHeight: 3.25 * metrics.rem)
+        }
+        #endif
+    }
+
+    // MARK: Rows
+
+    /// The page's `.scopes` padding: 0.5rem, with no top inset under the docked title.
+    private var inset: EdgeInsets {
+        let side = pointer ? 0.5 * metrics.rem : 8
+        return EdgeInsets(top: pointer && docked ? 0 : side, leading: side, bottom: side, trailing: side)
+    }
+    private var leading: CGFloat { pointer ? 0.5 * metrics.rem : 10 }
+    private var gap: CGFloat { pointer ? 0.5 * metrics.rem : 10 }
+    private var rowHeight: CGFloat { pointer ? 2 * metrics.rem : metrics.target }
+    private var font: CGFloat { pointer ? 0.875 * metrics.rem : metrics.rowFont }
+    private func rowShape() -> GhostShape { GhostShape(metrics.md) }
+
+    /// One view's row. A project has its actions button on the row, and Home has none.
+    private func scope(_ name: String, id: String?, project: SessionProject?, current: Bool, in index: SessionIndex) -> some View {
+        let lamp = SidebarOutline.lamp(of: id, in: index)
+        let count = id.map { SidebarOutline.count(of: $0, in: index, idleRoutines: state.idleRoutines) }
+        let key = id ?? "home"
+        let over = hovered == key
+        // A pointer swaps the count for the dots on hover, so the count hides while the dots show.
+        let showsCount = !(pointer && over && project != nil)
+        let dotsWidth = metrics.touch ? metrics.button.width : 1.25 * metrics.rem
+        let summary = [count.map { "\($0) session\($0 == 1 ? "" : "s")" }, lamp.map { $0 == .waiting ? "needs you" : "working" }].compactMap { $0 }.joined(separator: ", ")
+        return ZStack(alignment: .trailing) {
+            Button { pick(id) } label: {
+                HStack(spacing: gap) {
+                    ChatLamp(state: lamp.map { $0 == .waiting ? "waiting" : "working" })
+                        .padding(.horizontal, pointer ? 0.125 * metrics.rem : 0)
+                        .accessibilityHidden(true)
+                    Text(name)
+                        .font(.geist(font, weight: current ? .medium : .regular, relativeTo: .body))
+                        .foregroundStyle(Color.ghost.sidebarForeground)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    if let count {
+                        Text("\(count)")
+                            .font(.geist(metrics.countFont, relativeTo: .caption2)).monospacedDigit()
+                            .foregroundStyle(Color.ghost.sidebarMuted)
+                            .frame(minWidth: pointer ? 1.25 * metrics.rem : 0, minHeight: pointer ? 1.25 * metrics.rem : 0)
+                            .opacity(showsCount ? 1 : 0)
+                            .padding(.trailing, pointer ? -0.25 * metrics.rem : 0)
+                    }
+                }
+                .padding(.leading, leading)
+                .padding(.trailing, project != nil && metrics.touch ? dotsWidth : (pointer ? 0.5 * metrics.rem : 0))
+                .frame(minHeight: rowHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            #if os(macOS)
+            .focusable(true, interactions: .activate)
+            #endif
+            .focused($focus, equals: id.map { Stop.project($0) } ?? Stop.home)
+            .accessibilityLabel(name)
+            .accessibilityValue(summary)
+            .accessibilityAddTraits(current ? .isSelected : [])
+            if let project {
+                Menu {
+                    ProjectActionsMenu(project: project) { rail.closeSheet() }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: pointer ? metrics.rem : 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted)
+                        .frame(width: dotsWidth, height: pointer ? 1.25 * metrics.rem : metrics.button.height).contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .opacity(metrics.touch || over ? 1 : 0)
+                .padding(.trailing, metrics.touch ? 0 : 0.125 * metrics.rem)
+                .accessibilityLabel("Actions for \(project.name)")
+            }
+        }
+        .background(current || over ? Color.ghost.sidebarAccent : .clear, in: rowShape())
+        .onHover { inside in
+            if inside { hovered = key } else if hovered == key { hovered = nil }
+        }
+        #if os(macOS)
+        .contextMenu {
+            if let project { ProjectActionsMenu(project: project) { rail.closeSheet() } }
+        }
+        #endif
+    }
+
+    /// New project, which becomes the inline field. A refusal shows under it in the field.
+    @ViewBuilder private var newProject: some View {
+        if let naming = organise.naming, naming.target == .newProject {
+            SidebarNameField(naming: naming, rail: true).id(naming.id)
+        } else {
+            Button { begin() } label: {
+                HStack(spacing: gap) {
+                    Image(systemName: "plus").font(.system(size: pointer ? metrics.rem : 14, weight: pointer ? .regular : .semibold)).frame(width: pointer ? metrics.rem : 8)
+                    Text("New project").font(.geist(font, relativeTo: .body))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Color.ghost.sidebarMuted)
+                .padding(.leading, leading)
+                .frame(minHeight: rowHeight)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            #if os(macOS)
+            .focusable(true, interactions: .activate)
+            #endif
+            .focused($focus, equals: .new)
+            .background(hovered == "new" ? Color.ghost.sidebarAccent : .clear, in: rowShape())
+            .onHover { inside in
+                if inside { hovered = "new" } else if hovered == "new" { hovered = nil }
+            }
+            .disabled(app.index == nil)
+            .accessibilityLabel("New project")
+        }
+    }
+
+    // MARK: Actions
+
+    private func pick(_ id: String?) {
+        state.project = id
+        rail.closeSheet()
+    }
+
+    /// The phone names a project in its sheet, so the rail steps aside first. The Mac keeps the rail open, because the field is in it.
+    private func begin() {
+        #if os(iOS)
+        rail.closeSheet()
+        #endif
+        organise.newProject()
+    }
+
+    #if os(macOS)
+    /// Escape ends a half typed name first, then closes the sheet.
+    private func escape() {
+        let target = organise.naming?.target
+        if target == .newProject {
+            organise.cancelName()
+        } else if case .project? = target {
+            organise.cancelName()
+        } else if !docked {
+            rail.closeSheet()
+        }
+    }
+
+    private func walk(_ press: KeyPress, stops: [Stop], current: Int) -> KeyPress.Result {
+        // A name field keeps its own arrows.
+        guard organise.naming?.inline != true else { return .ignored }
+        let step: ProjectsRail.Step
+        switch press.key {
+        case .upArrow: step = .up
+        case .downArrow: step = .down
+        case .home: step = .first
+        case .end: step = .last
+        default: return .ignored
+        }
+        let at = focus.flatMap { stops.firstIndex(of: $0) }
+        if let to = ProjectsRail.stop(step, focused: at, current: current, count: stops.count) { focus = stops[to] }
+        return .handled
+    }
+    #endif
+}

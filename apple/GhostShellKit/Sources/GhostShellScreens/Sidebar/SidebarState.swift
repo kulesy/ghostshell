@@ -20,8 +20,6 @@ final class SidebarState {
     var editing = false
     /// The row whose actions menu is open, which the list draws as chosen, as the page does.
     var menuRow: String?
-    /// A phone's projects panel, the left sheet the header's Projects button opens.
-    var projectsOpen = false
     /// The search field's text. Empty shows the sections.
     var query = ""
     /// Routines that have never run, shown in Routines beside the ones that have. Issue 92 fills this from `/api/routines`.
