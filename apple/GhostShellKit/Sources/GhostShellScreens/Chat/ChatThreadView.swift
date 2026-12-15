@@ -3,6 +3,7 @@ import SwiftUI
 
 private struct ScrollMetrics: Equatable, Sendable {
     var gap: CGFloat = 0
+    var top: CGFloat = 0
     var content: CGFloat = 0
     var container: CGFloat = 0
 }
@@ -102,17 +103,20 @@ struct ChatThreadView: View {
             .scrollDismissesKeyboard(.interactively)
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
             .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-                ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, content: geometry.contentSize.height, container: geometry.containerSize.height)
+                ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, top: geometry.visibleRect.minY, content: geometry.contentSize.height, container: geometry.containerSize.height)
             } action: { old, new in
                 overflows = new.content > new.container
                 let resized = new.content != old.content || new.container != old.container
                 if resized {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
                     if pinned, overflows, new.gap > 0.5 { position.scrollTo(edge: .bottom) }
-                } else {
-                    pinned = new.gap <= Self.near
-                    away = new.gap > Self.near
+                } else if new.gap <= Self.near {
+                    pinned = true
+                } else if new.top < old.top {
+                    // Only a scroll up lets go of the end, as on the page. A box that grows under the thread leaves a gap too.
+                    pinned = false
                 }
+                away = !pinned && new.gap > Self.near
             }
             .onChange(of: model.chat.scrollRequests) {
                 pinned = true
