@@ -16,7 +16,11 @@ final class ComposerModelsTests: XCTestCase {
 
     /// Waits until the load's request is out. The stub answers after a pause, so the test acts before the load can finish.
     private func waitForRequest() async throws {
-        while !TerminalStub.requests().contains(where: { $0.request.url?.path.hasSuffix("/api/models") == true }) { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<500 {
+            if TerminalStub.requests().contains(where: { $0.request.url?.path.hasSuffix("/api/models") == true }) { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTFail("No models request went out")
     }
 
     private func slowFailure() { TerminalStub.reset { _ in Thread.sleep(forTimeInterval: 0.6); return (500, #"{"error":"The CLI did not answer."}"#) } }
