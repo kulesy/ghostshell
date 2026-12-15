@@ -22,7 +22,7 @@ struct ComposerPickers: View {
             await model.loadModels()
         }
         #if os(macOS)
-        // The page asks again each time the model menu opens. `loadModels` returns at once while a list is held, so this only fetches after a failure or while empty.
+        // The page asks again when the menu opens after a failure, or once a held list is a minute old. `loadModels` returns at once while a list is held, so this fetches only after a failure or while empty.
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
             Task { await model.loadModels() }
         }
@@ -126,14 +126,10 @@ struct ComposerPickers: View {
             Button(row.label) {}.disabled(true)
         } else {
             // A check, or the fast mode switch. A checked row does nothing, as on the page.
-            let toggle = Toggle(isOn: Binding(get: { row.isOn ?? row.checked }, set: { _ in run(row.pick) })) { title(row.label, warn: row.warn) }
+            // The page's number keys 1 to 4 are left out. A plain-key shortcut on a menu row may be offered to a key typed in the box while the menu is closed, which
+            // would switch the model. An unshown window holds no menu to test that on.
+            Toggle(isOn: Binding(get: { row.isOn ?? row.checked }, set: { _ in run(row.pick) })) { title(row.label, warn: row.warn) }
                 .help(row.tip ?? "")
-            #if os(macOS)
-            // The page draws the number beside the row, and the key picks it while the menu is open. A phone has no keys, so it hides them.
-            if let key = row.hint?.first { toggle.keyboardShortcut(KeyEquivalent(key), modifiers: []) } else { toggle }
-            #else
-            toggle
-            #endif
         }
     }
 

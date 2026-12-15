@@ -1102,6 +1102,14 @@ async function composerFlow(bundle, appearance) {
     await app.keys('escape');
     check(await until('escaped', () => stub.calls.stop.length === 2, 10), 'Escape stops a busy chat with the focus outside the box');
 
+    // The model menu's rows have no number shortcuts, so digits typed in the box reach the box and change no model.
+    app.setComposer('');
+    const picked = stub.calls.pick.length;
+    await app.keys('1', '2', '3', '4');
+    check(app.composerText() === '1234', 'the digits 1 to 4 typed in the message box all land in it');
+    check(stub.calls.pick.length === picked, 'typing the digits 1 to 4 changes no model');
+    app.setComposer('');
+
     // New Session.
     check(app.menu('File', 'New Session') || app.press('New Session'), 'New Session is opened from the File menu or the toolbar');
     check(await until('new screen', () => app.hasText('Starts Claude Code in'), 10), 'New Session opens');
