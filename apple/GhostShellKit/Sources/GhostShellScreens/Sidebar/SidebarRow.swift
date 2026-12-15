@@ -21,23 +21,29 @@ struct SidebarSessionRow: View {
     var nested = false
     var last = false
     var startsUnder = false
+    var note: String?
+    var tip: String?
     private let metrics = GhostMetrics.current
 
     var body: some View {
-        let name = title.isEmpty ? "Untitled" : title
-        let line = SidebarOutline.tooltip(row, title: title)
+        let name = title.isEmpty ? "Untitled session" : title
+        let line = [tip, SidebarOutline.tooltip(row, title: title)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
         let picked = state.selection.contains(row.id)
+        let current = app.navigator.selectedSessionID == row.id
+        let menuOpen = state.menuRow == row.id
+        let showMore = metrics.touch || hovered || menuOpen
         // The page's rows have 2pt between them. The gap is inside the row so the nest line runs through it.
         HStack(spacing: 0) {
             if nested { NestLine(last: last).stroke(Color.ghost.sidebarBorder, lineWidth: 1).frame(width: 19) }
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.geist(metrics.rowFont, relativeTo: .body)).foregroundStyle(metrics.touch || hovered || picked ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).lineLimit(1)
+                    Text(name).font(.geist(metrics.rowFont, relativeTo: .body).weight(current ? .medium : .regular)).foregroundStyle(metrics.touch || hovered || picked ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).lineLimit(1)
                     if metrics.touch, !line.isEmpty { Text(line).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
                 }
                 .padding(.leading, 6)
                 Spacer(minLength: 4)
                 if let start = row.turnStart { TurnTimer(start: start) }
+                else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11, relativeTo: .caption2)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
                 #if os(iOS)
                 if startsUnder, !state.editing {
                     Button { app.navigator.show { NewSessionScreen(parent: row.id) } } label: {
@@ -48,9 +54,19 @@ struct SidebarSessionRow: View {
                     .accessibilityLabel("New session under \(name)")
                 }
                 #endif
-                if let fold { FoldButton(fold: fold) }
-                StatusDot(dot: dot)
-                if metrics.touch || hovered || picked { RowMore(row: row, name: name) } else if !metrics.touch { Color.clear.frame(width: metrics.button.width, height: metrics.button.height) }
+                // The page shows the chevron on a folded row, or while the row is hovered or its menu is open.
+                if let fold { FoldButton(fold: fold).opacity(metrics.touch || !fold.open || showMore ? 1 : 0) }
+                if metrics.touch {
+                    StatusDot(dot: dot)
+                    RowMore(row: row, name: name)
+                } else {
+                    // The ⋯ button takes the status dot's place while the row is hovered, as the page does.
+                    ZStack {
+                        StatusDot(dot: dot).opacity(showMore ? 0 : 1)
+                        if showMore { RowMore(row: row, name: name) }
+                    }
+                    .frame(width: metrics.button.width, height: metrics.button.height)
+                }
             }
             .padding(.vertical, 2)
         }
@@ -108,13 +124,15 @@ private struct RowMore: View {
             Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted).frame(width: GhostMetrics.current.button.width, height: GhostMetrics.current.button.height).contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .help("Actions for \(name)")
         .buttonStyle(MenuOpenStyle { state.menuRow = $0 ? row.id : (state.menuRow == row.id ? nil : state.menuRow) })
         .accessibilityLabel("Actions for \(name)")
     }
 }
 
 /// A menu button stays pressed while its menu is up, which tells the list to draw the row as chosen.
-private struct MenuOpenStyle: ButtonStyle {
+struct MenuOpenStyle: ButtonStyle {
     let open: (Bool) -> Void
 
     func makeBody(configuration: Configuration) -> some View {

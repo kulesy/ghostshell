@@ -120,6 +120,15 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertEqual(OrganiseRules.deleteDetail(index.projects[0], in: routined), "Its group and 2 routines move to Home. No group, routine or session is deleted.")
     }
 
+    func testDeletingAGroupLeavesItsScreen() {
+        let chat = SessionGroup(id: "c", name: "Release", session: row("chat"))
+        XCTAssertEqual(OrganiseRules.deleteGroupQuestion(chat), "Delete group \u{201C}Release\u{201D}?")
+        XCTAssertTrue(OrganiseRules.isOnScreen(chat, page: OrganiseRules.groupPage("c"), selected: nil))
+        XCTAssertTrue(OrganiseRules.isOnScreen(chat, page: nil, selected: "chat"))
+        XCTAssertFalse(OrganiseRules.isOnScreen(chat, page: OrganiseRules.groupPage("other"), selected: "else"))
+        XCTAssertFalse(OrganiseRules.isOnScreen(SessionGroup(id: "e", name: "E"), page: nil, selected: nil))
+    }
+
     func testTheWordsBeforeAnArchive() {
         XCTAssertEqual(OrganiseRules.stopQuestion(subs: 0, itself: true), OrganiseRules.stopDetail)
         XCTAssertTrue(OrganiseRules.stopQuestion(subs: 2, itself: true).hasPrefix("It and 2 sub sessions under it are running"))

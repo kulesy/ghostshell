@@ -16,14 +16,8 @@ struct HeadingRow: View {
     var body: some View {
         let open = state.isOpen(heading.id)
         let sub = heading.kind == .routineHeading
-        // On a phone the name opens the chat and only the chevron folds, as on the page.
-        let opensChat: Bool = {
-            #if os(iOS)
-            hasChat(heading, app, state)
-            #else
-            false
-            #endif
-        }()
+        // The name opens the chat and only the chevron folds, as on the page. A routine's heading has no chat, so the whole heading folds.
+        let opensChat = hasChat(heading, app, state)
         let renaming: OrganiseModel.Naming? = {
             guard let named = organise.naming, let group = heading.group, named.target == .group(group.id) else { return nil }
             return named
@@ -35,22 +29,14 @@ struct HeadingRow: View {
                 if let renaming {
                     SidebarNameField(naming: renaming, heading: true).id(renaming.id)
                 } else {
-#if os(iOS)
                     if opensChat {
-                        PhoneHeadingBar(heading: heading, count: count, open: open)
+                        HeadingBar(heading: heading, count: count, open: open)
                     } else {
                         HeadingLabel(heading: heading, count: count)
                         Spacer(minLength: 4)
                         RoutineHeadingTool(heading: heading)
                         FoldButton(fold: RowFold(open: open, label: open ? "Fold \(heading.title)" : "Unfold \(heading.title)") { state.setOpen(heading.id, !open) })
                     }
-                    #else
-                    HeadingLabel(heading: heading, count: count)
-                    Spacer(minLength: 4)
-                    RoutineHeadingTool(heading: heading)
-                    HeadingAccessorySlot(heading: heading)
-                    FoldButton(fold: RowFold(open: open, label: open ? "Fold \(heading.title)" : "Unfold \(heading.title)") { state.setOpen(heading.id, !open) })
-                    #endif
                 }
             }
             .padding(.leading, 6)

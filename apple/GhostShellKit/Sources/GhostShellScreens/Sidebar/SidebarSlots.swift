@@ -47,15 +47,6 @@ struct SessionRowSlot: ViewModifier {
     }
 }
 
-/// Small buttons at the trailing end of a section or group heading, before its session count.
-struct HeadingAccessorySlot: View {
-    let heading: SidebarHeading
-
-    var body: some View {
-        GroupHeadingButton(heading: heading)
-    }
-}
-
 /// The right-click menu on a section or group heading on the Mac, and a long press on the phone.
 struct HeadingMenuSlot: View {
     let heading: SidebarHeading
