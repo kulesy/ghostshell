@@ -1090,6 +1090,18 @@ async function composerFlow(bundle, appearance) {
     check(app.press('Stop'), 'Stop is pressed');
     check(await until('stopped', () => stub.calls.stop.length === 1, 10), 'Stop stops a busy chat');
 
+    // Escape stops a busy chat with the focus outside the box, as the page's document listener does. A real key, because a Mac key nobody nearer uses reaches the end of the window's responder chain only that way.
+    app.chooseRow(rowOf(stub, 'rich'));
+    app.chooseRow(rowOf(stub, 'stream'));
+    check(await until('stream again', () => app.hasText('Go on, I am ready.'), 20), 'the busy chat opens again');
+    await sleep(3000);
+    check(app.hasButtonLike('Stop'), 'the busy chat shows Stop again');
+    const away = app.buttonsLike('Permission mode: ')[0];
+    check(!!away && app.set(away, 'AXFocused', true), 'the focus moves off the message box');
+    check(app.composerBox()?.focused !== true, 'the message box no longer has the focus');
+    await app.keys('escape');
+    check(await until('escaped', () => stub.calls.stop.length === 2, 10), 'Escape stops a busy chat with the focus outside the box');
+
     // New Session.
     check(app.menu('File', 'New Session') || app.press('New Session'), 'New Session is opened from the File menu or the toolbar');
     check(await until('new screen', () => app.hasText('Starts Claude Code in'), 10), 'New Session opens');
