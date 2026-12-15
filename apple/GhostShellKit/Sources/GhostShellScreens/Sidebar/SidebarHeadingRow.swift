@@ -11,6 +11,7 @@ struct HeadingRow: View {
     let heading: SidebarHeading
     let count: Int
     var first = false
+    @State private var hovered = false
     private let metrics = GhostMetrics.current
 
     var body: some View {
@@ -24,23 +25,26 @@ struct HeadingRow: View {
         }()
         VStack(spacing: 0) {
             // The page puts 8pt of group padding each side of the rule, and rows already leave 2pt below themselves.
-            if !first && !sub { Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1).padding(.trailing, 8).padding(.vertical, metrics.rule) }
-            HStack(spacing: 6) {
+            if !first && !sub { Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1).padding(.trailing, metrics.touch ? 8 : 0).padding(.vertical, metrics.rule) }
+            HStack(spacing: metrics.gap) {
                 if let renaming {
                     SidebarNameField(naming: renaming, heading: true).id(renaming.id)
                 } else {
                     if opensChat {
-                        HeadingBar(heading: heading, count: count, open: open)
+                        HeadingBar(heading: heading, count: count, open: open, hovered: hovered)
                     } else {
                         HeadingLabel(heading: heading, count: count)
                         Spacer(minLength: 4)
                         RoutineHeadingTool(heading: heading)
-                        FoldButton(fold: RowFold(open: open, label: open ? "Fold \(heading.title)" : "Unfold \(heading.title)") { state.setOpen(heading.id, !open) })
+                        FoldButton(fold: RowFold(open: open, label: open ? "Fold \(heading.title)" : "Unfold \(heading.title)") { state.setOpen(heading.id, !open) }, muted: !hovered)
                     }
                 }
             }
-            .padding(.leading, 6)
+            .padding(.leading, metrics.inset)
+            .padding(.trailing, metrics.end)
             .frame(minHeight: metrics.heading)
+            .sidebarBox(hovered && renaming == nil)
+            .onHover { hovered = $0 }
         }
         .contentShape(Rectangle())
         .onTapGesture { if renaming == nil, !opensChat { state.setOpen(heading.id, !open) } }
@@ -62,14 +66,15 @@ struct HeadingLabel: View {
 
     var body: some View {
         let sub = heading.kind == .routineHeading
-        HStack(spacing: 6) {
+        HStack(spacing: metrics.inset) {
             Text(heading.title)
                 .font(.geist(metrics.headingFont, weight: sub ? .medium : .semibold, relativeTo: .caption))
                 .textCase(sub ? nil : .uppercase)
                 .tracking(sub ? 0 : 0.96)
                 .foregroundStyle(sub ? Color.ghost.sidebarMuted : Color.ghost.sidebarForeground)
                 .lineLimit(1)
-            Text("\(count)").font(.geist(metrics.countFont, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
+            Text("\(count)").font(.geist(metrics.countFont, weight: metrics.touch ? .regular : .medium, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
+                .frame(minWidth: metrics.touch ? nil : 18.75)
                 .accessibilityLabel("\(count) session\(count == 1 ? "" : "s")")
         }
     }
@@ -81,7 +86,7 @@ struct NewGroupRow: View {
 
     var body: some View {
         if let naming = organise.naming, naming.target == .newGroup {
-            SidebarNameField(naming: naming, heading: true).id(naming.id).padding(.leading, 6).sidebarListRow().selectionDisabled()
+            SidebarNameField(naming: naming, heading: true).id(naming.id).padding(.leading, GhostMetrics.current.inset).sidebarListRow().selectionDisabled()
         }
     }
 }
@@ -93,7 +98,7 @@ struct SectionLabel: View {
     var body: some View {
         Text(title).font(.geist(GhostMetrics.current.headingFont, weight: .semibold, relativeTo: .caption)).textCase(.uppercase).tracking(0.96)
             .foregroundStyle(Color.ghost.sidebarForeground)
-            .padding(.leading, 6)
+            .padding(.leading, GhostMetrics.current.inset)
             .frame(maxWidth: .infinity, minHeight: GhostMetrics.current.heading, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
             .sidebarListRow()

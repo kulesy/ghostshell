@@ -11,15 +11,15 @@ struct HeadingBar: View {
     let heading: SidebarHeading
     let count: Int
     let open: Bool
-    @State private var hovered = false
+    var hovered = false
     @State private var menuOpen = false
     private let metrics = GhostMetrics.current
 
     var body: some View {
         let name = heading.title
         let touch = metrics.touch
-        HStack(spacing: 0) {
-            HStack(spacing: 6) {
+        HStack(spacing: touch ? 0 : metrics.gap) {
+            HStack(spacing: metrics.inset) {
                 HeadingLabel(heading: heading, count: count)
                 if let lamp { StatusDot(dot: lamp) }
             }
@@ -46,8 +46,7 @@ struct HeadingBar: View {
                 Menu {
                     GroupHeadingMenu(heading: heading)
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted)
-                        .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
+                    MoreIcon()
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
@@ -58,7 +57,6 @@ struct HeadingBar: View {
             }
             FoldButton(fold: RowFold(open: open, label: touch ? (open ? "Fold \(name)" : "Unfold \(name)") : "Sessions in \(name)") { state.setOpen(heading.id, !open) })
         }
-        .onHover { hovered = $0 }
     }
 
     /// The page's words for the name: "Open Release's session", with the lamp's state after a comma while it is lit.
