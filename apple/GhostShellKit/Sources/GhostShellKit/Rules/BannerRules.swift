@@ -28,6 +28,9 @@ public struct BannerCard: Hashable, Sendable, Identifiable {
     public var id: BannerKind { kind }
 }
 
+/// Whether the progress line draws after the problem. The page shows both, and only its Chrome banner drops the progress under a press's refusal (banners.js:213).
+public func showsProgress(_ card: BannerCard, refused: Bool) -> Bool { !card.progress.isEmpty && !(card.kind == .chrome && refused) }
+
 public let bannerListed = 5
 /// A sign-in that ends within five days is offered a new one.
 public let signInSoon: TimeInterval = 5 * 86_400

@@ -1204,6 +1204,12 @@ async function mainFlow(bundle, appearance, withChat) {
     await app.launch();
     await app.both('signin-idle');
 
+    // The page's password box is `required`, so a press with nothing typed names the problem in the box's own words and keeps the focus there.
+    // No page partner: the browser draws that message as its own bubble, which a page screenshot does not hold.
+    app.submit();
+    check(await until('required', () => app.texts().includes('Please fill out this field.')), 'an empty password says the field needs filling');
+    await app.both('empty-password');
+
     app.type('not the password');
     app.submit();
     check(await until('wrong', () => app.texts().includes('That password did not match.')), 'a wrong password shows its message');
@@ -1744,7 +1750,8 @@ async function accountStatesFlow(bundle, appearance) {
     check(app.press('Rename Work', { prefix: true }), 'the Work row has a Rename button');
     await sleep(600);
     await app.both('accounts-rename');
-    check(app.replaceField('Work', 'Personal') && app.press('Save'), 'a name is typed and sent');
+    // The page's box has no Save button, so Return sends it.
+    check(app.replaceField('Work', 'Personal') && app.submit(), 'a name is typed and sent');
     check(await until('refused', () => sees(RENAME_REFUSED), 10), 'a refused rename shows the server words');
     await app.both('accounts-rename-refused');
   });
@@ -1755,7 +1762,7 @@ async function accountStatesFlow(bundle, appearance) {
   });
   await withStub('loadfail', async (app, sees) => {
     check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
-    check(await until('load failed', () => sees('The server answered with an error (500). Try again.'), 20), 'a failed load says so');
+    check(await until('load failed', () => sees('Could not load the accounts: The server answered with an error (500). Try again.'), 20), 'a failed load says so');
     await app.both('accounts-load-failed');
   });
   await withStub('passkeys', async (app, sees) => {

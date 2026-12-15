@@ -124,7 +124,8 @@ struct FlatForm<Content: View>: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 20)
                 .frame(maxWidth: 576, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // The page's column is `margin-inline: auto`, so a wide window centres it. A phone is narrower than the column, so it fills the width either way.
+                .frame(maxWidth: .infinity, alignment: .center)
         }
         .scrollDismissesKeyboard(.interactively)
         .ghostScreen()

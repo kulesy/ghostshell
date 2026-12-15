@@ -53,28 +53,42 @@ struct SidebarFooter: View {
 private struct AccountMenu: View {
     @Environment(AppModel.self) private var model
 
+    /// The page marks the open pane's item and lights the button, as the Routines link does, so only the Mac, where the sidebar stays beside the pane, shows it.
+    private func open(_ page: String) -> Bool { macOr(model.navigator.page == page, false) }
+
     var body: some View {
+        let lit = open("accounts") || open("passkeys") || open("settings")
         Menu {
             // Only a server that has accounts lists the screen, as the page's menu does.
-            if model.index?.features?.accounts == true { Button("Accounts", systemImage: "person.2") { model.navigator.show { AccountsScreen() } } }
-            Button { model.navigator.show { PasskeysScreen() } } label: { Label("Passkeys", page: .keyRound) }
+            if model.index?.features?.accounts == true {
+                Button("Accounts", systemImage: "person.2") { model.navigator.show(page: "accounts") { AccountsScreen() } }
+                    .accessibilityAddTraits(open("accounts") ? .isSelected : [])
+            }
+            Button { model.navigator.show(page: "passkeys") { PasskeysScreen() } } label: { Label("Passkeys", page: .keyRound) }
+                .accessibilityAddTraits(open("passkeys") ? .isSelected : [])
             // Only a server that has the setting offers it, as the page's menu does.
-            if model.index?.features?.sendReach == true { Button("Settings", systemImage: "slider.horizontal.3") { model.navigator.show { SettingsScreen() } } }
+            if model.index?.features?.sendReach == true {
+                Button("Settings", systemImage: "slider.horizontal.3") { model.navigator.show(page: "settings") { SettingsScreen() } }
+                    .accessibilityAddTraits(open("settings") ? .isSelected : [])
+            }
             NotificationToggle()
             Divider()
             Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.signOut() } }
         } label: {
             #if os(macOS)
             // A Mac borderless menu draws only its label's text and image, so a drawn PageIcon would leave no button.
-            PageIconShape.circleUser.image().foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
+            PageIconShape.circleUser.image().foregroundStyle(lit ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).sidebarIconTouch()
             #else
-            PageIcon(.circleUser).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
+            PageIcon(.circleUser).foregroundStyle(lit ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).sidebarIconTouch()
             #endif
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         // A menu opening upward from the footer is reversed by default, which would put Sign out on top.
         .menuOrder(.fixed)
+        // The page lights the button while one of its panes is open, and says "Account" on hover.
+        .background(lit ? Color.ghost.sidebarAccent : .clear, in: GhostShape(GhostRadius.sm))
+        .help("Account")
         .accessibilityLabel("Account")
     }
 }

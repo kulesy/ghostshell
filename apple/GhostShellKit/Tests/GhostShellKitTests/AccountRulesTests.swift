@@ -65,6 +65,7 @@ final class AccountRulesTests: XCTestCase {
         XCTAssertTrue(accountsLead(list).hasSuffix("A switch leaves pinned work on its account."))
         let one: AccountList = decode(#"{"accounts":[{"id":"a","pinned":{"sessions":2}}]}"#)
         XCTAssertFalse(accountsLead(one).contains("pinned work"))
+        XCTAssertTrue(accountsLead(nil).hasSuffix("a chat carries on where it was."), "the second sentence stays before the list has loaded")
         XCTAssertEqual(outWords(OutOfUsage.sample), "Out of usage: Back at 5pm")
         XCTAssertEqual([ChatState.idle, .working, .waiting, .other("x")].map(chatStateWords), ["Idle", "Working", "Waiting for approval", "x"])
         XCTAssertEqual(cleanName("  Work \n  account  "), "Work account")
@@ -152,6 +153,10 @@ final class AccountRulesTests: XCTestCase {
     func testUpdateProgressWords() {
         func card(_ json: String) -> BannerCard? { updateCard(decode(json)) }
         XCTAssertEqual(card(#"{"show":true,"stage":"updating","count":1}"#)?.progress, "Updating.")
+        let updating = BannerCard(kind: .update, title: "Update", text: "", progress: "Updating.")
+        XCTAssertTrue(showsProgress(updating, refused: true), "the update banner shows the refusal and the progress together")
+        XCTAssertFalse(showsProgress(BannerCard(kind: .chrome, title: "Chrome", text: "", progress: "Checking."), refused: true))
+        XCTAssertFalse(showsProgress(BannerCard(kind: .update, title: "Update", text: ""), refused: false))
         XCTAssertEqual(card(#"{"show":true,"stage":"updating","count":1}"#)?.action, BannerAction(label: "Updating", busy: true))
         XCTAssertEqual(card(#"{"show":true,"stage":"restarting","count":1,"busy":1}"#)?.progress, "Restarting once 1 running chat finishes.")
         XCTAssertEqual(card(#"{"show":true,"stage":"restarting","count":1,"busy":3}"#)?.progress, "Restarting once 3 running chats finish.")
