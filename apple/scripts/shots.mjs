@@ -2162,6 +2162,13 @@ async function terminalFlow(bundle, appearance) {
     check(app.hasButton('Run in terminal, unavailable because the block holds hidden characters'), 'a block with a hidden character shows a Run button that is off');
     await sleep(800);
     await app.both('term-chat');
+    // A leading ! puts the box in command mode: the Run command button, the mono text and the line naming the folder.
+    check(app.setComposer('!ls'), 'the message box takes a command');
+    check(await until('bang', () => app.hasButton('Run command') && app.hasText('Claude sees the result.'), 10), 'a leading ! shows Run command and the folder line');
+    await sleep(500);
+    await app.both('term-bang-mode');
+    check(app.setComposer(''), 'the message box is cleared');
+    check(await until('bang off', () => !app.hasButton('Run command'), 10), 'an empty box leaves command mode');
     app.scrollChat(0);
     await sleep(1200);
     await app.both('term-blocks-top');
@@ -2262,7 +2269,6 @@ async function terminalStatesFlow(bundle, appearance) {
   const input = () => app.find(node => ['AXTextField', 'AXTextArea'].includes(node.role) && /^(Send to|Command in|That command)/.test(node.desc ?? ''));
   // Text in the panel, which the panel's combined elements report as a description or value rather than a line of text.
   const shows = text => app.tree().some(node => [node.value, node.desc, node.title].some(part => String(part ?? '').includes(text)));
-  // NOTE: [2 Dec 2026] EK - The Mac draws neither the page's "Connecting to the terminal" nor its "Commands start in" line here (ledger 8.2a, 8.3a), so the shots are taken once the panel is open.
   const open = async id => {
     app.chooseRow(rowOf(stub, id));
     // A panel left open covers the chat, so either the chat's reply or the panel's Close button shows the chat is open.
