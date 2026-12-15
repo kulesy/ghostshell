@@ -39,11 +39,17 @@ struct ComposerView: View {
         #endif
         #if os(macOS)
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
-            for provider in providers {
+            // One attach for the whole drop, as the page does, so the limits count every file together.
+            let group = DispatchGroup()
+            let found = LockedURLs()
+            for (n, provider) in providers.enumerated() {
+                group.enter()
                 _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    if let url { Task { @MainActor in model.attach(urls: [url]) } }
+                    if let url { found.add(url, at: n) }
+                    group.leave()
                 }
             }
+            group.notify(queue: .main) { Task { @MainActor in model.attach(urls: found.all) } }
             return true
         }
         #endif
@@ -299,3 +305,13 @@ struct QuoteMenuItem: View {
         }
     }
 }
+
+#if os(macOS)
+/// The files of a drop arrive one provider at a time on other threads.
+private final class LockedURLs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [Int: URL] = [:]
+    func add(_ url: URL, at n: Int) { lock.withLock { urls[n] = url } }
+    var all: [URL] { lock.withLock { urls.sorted { $0.key < $1.key }.map(\.value) } }
+}
+#endif

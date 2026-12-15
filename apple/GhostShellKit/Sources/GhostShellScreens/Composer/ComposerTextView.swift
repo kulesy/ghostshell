@@ -35,12 +35,15 @@ struct ComposerTextView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
+        // The page draws the ring, so AppKit draws none of its own.
+        scroll.focusRingType = .none
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
         let view = ComposerNSTextView(usingTextLayoutManager: false)
         view.delegate = context.coordinator
+        view.focusRingType = .none
         view.drawsBackground = false
         view.isRichText = false
         view.importsGraphics = false
@@ -191,9 +194,9 @@ final class ComposerNSTextView: NSTextView {
         board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 
-    /// A picture on the clipboard with no text beside it, such as a screenshot.
+    /// A picture on the clipboard, such as a screenshot, unless the text beside it is several lines like the page.
     private static func picture(_ board: NSPasteboard) -> Incoming? {
-        guard board.string(forType: .string) == nil else { return nil }
+        guard !pasteStaysText(board.string(forType: .string)) else { return nil }
         for (type, name) in [(NSPasteboard.PasteboardType.png, "Pasted image.png"), (.tiff, "Pasted image.tiff")] {
             if let data = board.data(forType: type) { return Incoming(name: name, data: data) }
         }

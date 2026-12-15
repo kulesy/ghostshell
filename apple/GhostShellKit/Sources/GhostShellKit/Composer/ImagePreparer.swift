@@ -13,6 +13,9 @@ public struct PreparedImage: Hashable, Sendable {
     public var outgoing: OutgoingImage { OutgoingImage(mediaType: mediaType, data: data.base64EncodedString()) }
 }
 
+/// Whether a paste that carries a picture is kept as text. This mirrors `onPaste` in public/ui/composer.js: a line or a tab means a spreadsheet copy, and one line is a name.
+public func pasteStaysText(_ text: String?) -> Bool { text?.contains { $0 == "\n" || $0 == "\t" } == true }
+
 /// Scales a picture down to what the server accepts. This mirrors `prepare` in public/ui/images.js, which mirrors the checks in lib/images.mjs.
 public enum ImagePreparer {
     public static let maxImages = 10

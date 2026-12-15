@@ -273,4 +273,11 @@ final class ImagePreparerTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(ImagePreparer.thumbnail(png, longEdge: 96)).width, 96)
         XCTAssertNil(ImagePreparer.thumbnail(Data("x".utf8), longEdge: 96))
     }
+
+    func testAPastedPictureWinsOverOneLineOfTextButNotOverSeveralLinesOrATab() {
+        XCTAssertFalse(pasteStaysText(nil))
+        XCTAssertFalse(pasteStaysText("screenshot.png"))
+        XCTAssertTrue(pasteStaysText("a\nb"))
+        XCTAssertTrue(pasteStaysText("a\tb"))
+    }
 }
