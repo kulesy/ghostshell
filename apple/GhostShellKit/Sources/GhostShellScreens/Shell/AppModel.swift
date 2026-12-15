@@ -21,6 +21,8 @@ public final class AppModel {
     public let routines = RoutinesStore()
     /// The sidebar's organising state, set when the sidebar appears, so the chat header can archive through the same landing.
     weak var organise: OrganiseModel?
+    /// The one note the window shows, which any screen says through. `RootView` draws it.
+    let toasts = ToastCenter()
 
     /// Set by an app that may use passkeys (the iPhone's, with its Associated Domains entitlement). Nil hides every passkey control.
     public var passkeySupport: PasskeySupport?

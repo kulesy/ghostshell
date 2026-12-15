@@ -6,11 +6,11 @@ import SwiftUI
 struct ChatHeader: View {
     @Environment(AppModel.self) private var app
     @Environment(ChatModel.self) private var model
+    @Environment(ToastCenter.self) private var toasts
     let title: String
     /// A group's own chat is not a row, so it has nothing to archive.
     let archivable: Bool
     @State private var asking = false
-    @State private var failure: String?
 
     private static let rem = GhostMetrics.current.rem
 
@@ -37,9 +37,6 @@ struct ChatHeader: View {
         .confirmationDialog("Stop and archive \u{201C}\(title)\u{201D}?", isPresented: $asking) {
             Button("Stop and archive", role: .destructive) { archive(stop: true) }
         } message: { Text("It has a chat running, and archiving stops it.") }
-        .alert("That did not work", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK") {}
-        } message: { Text(failure ?? "") }
     }
 
     private func archiveButton(_ chat: ChatContext) -> some View {
@@ -65,7 +62,7 @@ struct ChatHeader: View {
             } catch GhostShellError.running {
                 asking = true
             } catch {
-                failure = error.localizedDescription
+                toasts.say(error.localizedDescription, problem: true)
             }
             await app.refreshIndex()
         }

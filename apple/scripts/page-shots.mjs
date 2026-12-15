@@ -335,6 +335,13 @@ const signInWithPasskeyReply = reply => async (page, ctx) => {
   }
 };
 
+const archiveEmpty = async (page, ctx) => {
+  await ctx.go('#/s/empty');
+  await page.getByRole('button', { name: 'Archive', exact: true }).first().click();
+  await page.getByText('Archived “A chat with nothing in it yet”.').first().waitFor({ timeout: 15_000 });
+  await page.getByText('Show me a widget that tries to send a message on its own.').first().waitFor({ timeout: 15_000 });
+};
+
 const chatScreen = (id, text, after = async () => {}) => async (page, ctx) => {
   await ctx.go(`#/s/${id}`);
   await page.getByText(text).first().waitFor({ timeout: 15_000 });
@@ -481,6 +488,8 @@ const SCREENS = {
     ['03-chat-rich', chatScreen('rich', 'Done. I added')],
     ['04-chat-scrolled', chatScreen('rich', 'Done. I added', (page) => scrollThread(page, 1200))],
     ['05-chat-widgets', chatScreen('widgets', 'Say the word and I will go further', () => sleep(2500))],
+    // Archives the open chat from its header, as the Mac flow does, and the page opens the next chat.
+    ['archived-toast', archiveEmpty],
     ['06-approval-question', chatScreen('ask-question', 'Which test runner')],
     ['07-approval-plan', chatScreen('ask-plan', 'Make the upload wait')],
     ['07b-approval-plan-buttons', chatScreen('ask-plan', 'Make the upload wait', page => scrollThread(page, 0))],

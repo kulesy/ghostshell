@@ -12,9 +12,6 @@ final class TerminalStore {
     private(set) var state = TerminalState()
     /// The panel's height, kept here so closing the panel and opening it again does not reset a drag.
     var height: CGFloat = 260
-    /// A line the panel shows for two seconds, as the page's toast does.
-    private(set) var toast: String?
-    @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     @ObservationIgnored private weak var chat: ChatContext?
     @ObservationIgnored private let sessionID: String
@@ -65,7 +62,6 @@ final class TerminalStore {
         stopped = true
         streamTask?.cancel()
         loadTask?.cancel()
-        toastTask?.cancel()
     }
 
     private func load() async {
@@ -146,14 +142,5 @@ final class TerminalStore {
 
     func report(_ words: String) { state.error = words }
 
-    func say(_ words: String) {
-        toast = words
-        state.announce = words
-        state.announceCount += 1
-        toastTask?.cancel()
-        toastTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2))
-            if !Task.isCancelled { self?.toast = nil }
-        }
-    }
+    func say(_ words: String) { chat?.toasts?.say(words) }
 }
