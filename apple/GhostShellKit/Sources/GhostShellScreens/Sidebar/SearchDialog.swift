@@ -91,7 +91,7 @@ struct SearchDialog: View {
         var sections: [SearchSection] = []
         var flat: [SearchItem] { sections.flatMap(\.items) }
         var keys: [String] { flat.map(\.id) }
-        var starts: [Int] { var count = 0; return sections.map { defer { count += $0.items.count }; return count } }
+        var starts: [Int] { var count = 0; return sections.map { section in defer { count += section.items.count }; return count } }
     }
 
     private var laid: Laid {
