@@ -25,13 +25,13 @@ struct ScheduledScreen: View {
                 LoadingLine(text: "Loading scheduled sessions")
             }
         }
-        .pageHeader("Scheduled sessions", button: store.features.scheduled ? "Schedule a session" : nil, perform: { model.navigator.show { ScheduledFormScreen(id: nil) } })
+        .pageHeader("Scheduled sessions", button: store.features.scheduled ? "Schedule a session" : nil, perform: { model.navigator.show(page: scheduledPage(nil)) { ScheduledFormScreen(id: nil) } })
         .ghostScreen()
         #if os(iOS)
         .toolbar {
             if store.features.scheduled {
                 ToolbarItem {
-                    Button { model.navigator.show { ScheduledFormScreen(id: nil) } } label: {
+                    Button { model.navigator.show(page: scheduledPage(nil)) { ScheduledFormScreen(id: nil) } } label: {
                         Image(systemName: "plus").phoneIconTouch().accessibilityLabel("Schedule a session")
                     }
                     .help("Schedule a session")
@@ -58,15 +58,14 @@ struct ScheduledScreen: View {
     private var empty: some View {
         FlatEmpty(title: "No scheduled sessions.",
                   text: "A scheduled session starts once, at the date and time you pick, with the prompt you give it. For something that repeats, use a routine.") {
-            Button("Schedule a session") { model.navigator.show { ScheduledFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
+            Button("Schedule a session") { model.navigator.show(page: scheduledPage(nil)) { ScheduledFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
         }
     }
 
     private func rows(_ list: [ScheduledSummary]) -> some View {
-        List(list) { s in
-            ScheduledRow(entry: s) { deleting = s }.ghostRow()
+        GhostRows(items: list) { s in
+            ScheduledRow(entry: s) { deleting = s }
         }
-        .ghostList()
     }
 }
 
@@ -147,7 +146,7 @@ struct ScheduledMenu: View {
     var body: some View {
         let can = takes(entry)
         if can.start { Button("Start now", systemImage: "play.circle") { Task { await model.routines.startNow(entry) } }.disabled(entry.running) }
-        if can.edit { Button("Edit", systemImage: "pencil") { model.navigator.show { ScheduledFormScreen(id: entry.id) } } }
+        if can.edit { Button("Edit", systemImage: "pencil") { model.navigator.show(page: scheduledPage(entry.id)) { ScheduledFormScreen(id: entry.id) } } }
         if can.cancel { Button("Cancel", systemImage: "xmark") { Task { await model.routines.cancel(entry) } }.disabled(entry.running) }
         Button("Delete", systemImage: "trash", role: .destructive) {
             if let askDelete { askDelete() } else { model.navigator.show { ScheduledScreen(confirmDelete: entry.id) } }

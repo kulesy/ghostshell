@@ -260,3 +260,23 @@ final class RoutineRulesTests: XCTestCase {
         XCTAssertFalse(isEarlierRun(nil, "d1"))
     }
 }
+
+// The sidebar keeps the Routines and Scheduled marks while a form of that kind is open, as the page does.
+final class RoutinesPageTests: XCTestCase {
+    func testEveryRoutinesScreenIsARoutinesPage() {
+        for page in ["routines", routinePage(nil), routinePage("weekly")] { XCTAssertTrue(isRoutinesPage(page), page) }
+        for page in [nil, "scheduled", scheduledPage("notes")] { XCTAssertFalse(isRoutinesPage(page), page ?? "nil") }
+    }
+
+    func testEveryScheduledScreenIsAScheduledPage() {
+        for page in ["scheduled", scheduledPage(nil), scheduledPage("notes")] { XCTAssertTrue(isScheduledPage(page), page) }
+        for page in [nil, "routines", routinePage("weekly")] { XCTAssertFalse(isScheduledPage(page), page ?? "nil") }
+    }
+
+    func testTheFormPagesNameTheirRoutine() {
+        XCTAssertEqual(routinePage("weekly"), "routine:weekly")
+        XCTAssertEqual(routinePage(nil), "routines:new")
+        XCTAssertEqual(scheduledPage("notes"), "scheduled:notes")
+        XCTAssertEqual(scheduledPage(nil), "scheduled:new")
+    }
+}

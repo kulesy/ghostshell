@@ -23,13 +23,13 @@ struct RoutinesScreen: View {
                 LoadingLine(text: "Loading routines")
             }
         }
-        .pageHeader("Routines", button: store.features.routineEdits ? "New routine" : nil, perform: { model.navigator.show { RoutineFormScreen(id: nil) } })
+        .pageHeader("Routines", button: store.features.routineEdits ? "New routine" : nil, perform: { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } })
         .ghostScreen()
         #if os(iOS)
         .toolbar {
             if store.features.routineEdits {
                 ToolbarItem {
-                    Button { model.navigator.show { RoutineFormScreen(id: nil) } } label: {
+                    Button { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } } label: {
                         Image(systemName: "plus").phoneIconTouch().accessibilityLabel("New routine")
                     }
                     .help("Add a routine")
@@ -58,16 +58,15 @@ struct RoutinesScreen: View {
                   ? "A routine runs a prompt on a schedule, such as weekdays at 07:30. GhostShell starts a session for each run."
                   : "Routines are listed here once they are in routines.json in the GhostShell folder.") {
             if store.features.routineEdits {
-                Button("New routine") { model.navigator.show { RoutineFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
+                Button("New routine") { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
             }
         }
     }
 
     private func list(_ routines: [RoutineSummary]) -> some View {
-        List(routines) { r in
-            RoutineRow(routine: r) { deleting = r }.ghostRow()
+        GhostRows(items: routines) { r in
+            RoutineRow(routine: r) { deleting = r }
         }
-        .ghostList()
     }
 }
 
@@ -196,7 +195,7 @@ struct RoutineMenu: View {
             RoutineMoveMenu(routine: routine)
         }
         if model.routines.features.routineEdits {
-            Button("Edit", systemImage: "pencil") { model.navigator.show { RoutineFormScreen(id: routine.id) } }
+            Button("Edit", systemImage: "pencil") { model.navigator.show(page: routinePage(routine.id)) { RoutineFormScreen(id: routine.id) } }
             Button("Delete", systemImage: "trash", role: .destructive) {
                 if let askDelete { askDelete() } else { model.navigator.show { RoutinesScreen(confirmDelete: routine.id) } }
             }

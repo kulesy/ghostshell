@@ -20,9 +20,9 @@ struct SidebarFooter: View {
             if !GhostMetrics.current.touch || organise.naming?.inline != true {
                 Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
                 HStack(spacing: Self.metrics.footGap) {
-                    footLink("Routines", page: "routines") { model.navigator.show(page: "routines") { RoutinesScreen() } }
+                    footLink("Routines", current: isRoutinesPage(model.navigator.page)) { model.navigator.show(page: "routines") { RoutinesScreen() } }
                     if model.routines.features.scheduled {
-                        footLink("Scheduled", page: "scheduled") { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
+                        footLink("Scheduled", current: isScheduledPage(model.navigator.page)) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
                     }
                     Spacer(minLength: 0)
                     AccountMenu()
@@ -35,8 +35,8 @@ struct SidebarFooter: View {
         .onChange(of: state.selection) { if let making = organise.making, Set(making.ids) != state.selection { organise.cancelParent() } }
     }
 
-    private func footLink(_ title: String, page: String, action: @escaping () -> Void) -> some View {
-        let current = macOr(model.navigator.page == page, false)
+    private func footLink(_ title: String, current shown: Bool, action: @escaping () -> Void) -> some View {
+        let current = macOr(shown, false)
         return Button(action: action) {
             Text(title).fixedSize(horizontal: !Self.metrics.touch, vertical: false)
                 .font(.geist(Self.metrics.footFont, weight: .medium, relativeTo: .body))

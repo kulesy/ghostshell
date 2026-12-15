@@ -34,6 +34,29 @@ extension View {
     }
 }
 
+/// A screen's flat rows split by 1px rules. A phone keeps the system list. A Mac draws a scroll view of rows, because a `List` in the detail pane
+/// made the window drop the sidebar's header and footer (rows 11.1a and 11.29a of docs/parity.md).
+struct GhostRows<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    @ViewBuilder let row: (Item) -> Row
+
+    var body: some View {
+        #if os(macOS)
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(items) { item in
+                    row(item).padding(.horizontal, GhostMetrics.current.rem).padding(.vertical, 0.875 * GhostMetrics.current.rem).frame(maxWidth: .infinity, alignment: .leading)
+                    Rule()
+                }
+            }
+        }
+        .ghostScreen()
+        #else
+        List(items) { row($0).ghostRow() }.ghostList()
+        #endif
+    }
+}
+
 /// The page's body size: 16pt on a phone, where Safari zooms a smaller input, and the 14px the page draws at desktop width on the Mac.
 #if os(iOS)
 let ghostBodySize: CGFloat = 16

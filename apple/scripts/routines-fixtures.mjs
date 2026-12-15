@@ -80,6 +80,8 @@ export function routinesStub({ accept = false, empty = false, variant = '' } = {
   const kept = ['title', 'heading', 'cron', 'jitterSeconds', 'cwd', 'model', 'effort', 'mode', 'account', 'enabled'];
   const apply = (method, pathname, body, res) => {
     const [, , kind, id, action] = pathname.split('/');
+    // Only these two lists change. Any other write (a chat's own POST, say) used to land here as a title-less scheduled row.
+    if (kind !== 'routines' && kind !== 'scheduled') return send(res, 200, {});
     const list = kind === 'routines' ? routineList.routines : scheduledList.scheduled;
     const key = kind === 'routines' ? 'routine' : 'scheduled';
     const entry = list.find(e => e.id === id);

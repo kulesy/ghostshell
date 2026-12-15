@@ -246,3 +246,24 @@ public func promptHint(_ kind: PromptKind, was: PromptKind? = nil) -> String {
     let own = "GhostShell keeps the text in its own folder, and you edit it here."
     return was == .file ? "\(own) The file stays as it is." : own
 }
+
+// The page marks the Routines footer tab and the Manage routines button while any routines screen is open (`routinesOpen` in public/app.js), the list and the forms alike.
+// A screen names itself to the navigator with these, so the sidebar can tell. A routine's own form keeps its row marked as well (`routinePage(id)` is what the row compares).
+
+/// The navigator page of a routine's form, or of the add form for nil.
+public func routinePage(_ id: String?) -> String { id.map { "routine:\($0)" } ?? "routines:new" }
+
+/// The navigator page of a scheduled session's form, or of the add form for nil.
+public func scheduledPage(_ id: String?) -> String { "scheduled:\(id ?? "new")" }
+
+/// Whether a navigator page is a routines screen: the list, the add form or a routine's form.
+public func isRoutinesPage(_ page: String?) -> Bool {
+    guard let page else { return false }
+    return page == "routines" || page.hasPrefix("routines:") || page.hasPrefix("routine:")
+}
+
+/// Whether a navigator page is a scheduled sessions screen: the list, the add form or a session's form.
+public func isScheduledPage(_ page: String?) -> Bool {
+    guard let page else { return false }
+    return page == "scheduled" || page.hasPrefix("scheduled:")
+}
