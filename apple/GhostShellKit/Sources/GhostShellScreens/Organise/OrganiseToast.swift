@@ -48,7 +48,8 @@ struct OrganiseToast: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { actionFrame = $0 }
             }
         }
-        .padding(16)
+        // The page's 16 sits inside its 1pt border.
+        .padding(17)
         .frame(width: width)
         .background(Color.ghost.popover, in: shape)
         .overlay(shape.strokeBorder(Color.ghost.border, lineWidth: 1))
