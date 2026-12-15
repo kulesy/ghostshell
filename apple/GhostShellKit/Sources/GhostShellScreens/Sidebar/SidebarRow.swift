@@ -77,7 +77,7 @@ struct SidebarSessionRow: View {
             .padding(.trailing, metrics.end)
             .padding(.vertical, metrics.touch ? 2 : 0)
             .frame(minHeight: metrics.touch ? nil : metrics.row - 2)
-            .sidebarBox(lit)
+            .sidebarBox(lit, ring: current || state.selection.contains(row.id))
             .padding(.vertical, metrics.touch ? 0 : 1)
         }
         .frame(minHeight: metrics.row)
@@ -109,11 +109,12 @@ private struct NestLine: Shape {
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let x = rect.minX + (touch ? 9.5 : 11.25), mid = rect.midY, radius: CGFloat = 4
+        let x = rect.minX + (touch ? 9.5 : 11.25), mid = rect.midY, radius: CGFloat = touch ? 4 : 2.6
         path.move(to: CGPoint(x: x, y: rect.minY + (first && !touch ? 4.7 : 0)))
         if last {
             path.addLine(to: CGPoint(x: x, y: mid - radius))
-            path.addQuadCurve(to: CGPoint(x: x + radius, y: mid), control: CGPoint(x: x, y: mid))
+            // The page cuts this corner straight for a pointer and rounds it for a finger.
+            if touch { path.addQuadCurve(to: CGPoint(x: x + radius, y: mid), control: CGPoint(x: x, y: mid)) } else { path.addLine(to: CGPoint(x: x + radius, y: mid)) }
             path.addLine(to: CGPoint(x: rect.maxX + (touch ? 0 : 2), y: mid))
         } else {
             path.addLine(to: CGPoint(x: x, y: rect.maxY))

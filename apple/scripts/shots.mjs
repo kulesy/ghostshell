@@ -24,7 +24,7 @@ import { BANNER_STATES, bannerState } from './banner-fixtures.mjs';
 import { CHROME_CLOSED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
 import { settingsFixture } from './settings-fixtures.mjs';
-import { marksData } from './sidebar-fixtures.mjs';
+import { marksData, startSidebarStub } from './sidebar-fixtures.mjs';
 import { copyTranscript, startScratch, TEST_CWD } from './test-server.mjs';
 
 const argv = process.argv.slice(2);
@@ -2178,6 +2178,22 @@ async function sidebarFlow(bundle, appearance) {
   } finally {
     await app.quit();
     stub.stop();
+  }
+
+  // A project with a pinned session and no group draws the page's whole "No groups yet" block under Pinned.
+  const marksStub = await startSidebarStub();
+  const project = new App(bundle, { address: marksStub.address, appearance, tag: '14' });
+  try {
+    await project.launch();
+    project.type('whatever');
+    project.submit();
+    check(await until('marks list', () => project.sessionRows().length > 1, 20), 'the marks list loads') || project.printSidebar();
+    check(project.pickView('Empty'), 'the project with no groups is picked');
+    check(await until('empty project', () => project.sessionRows().length === 1 && project.texts().split('\n').includes('No groups yet') && project.hasButton('New group')), 'a project with only a pinned session offers New group under it') || project.printSidebar();
+    await project.both('empty-project-pinned');
+  } finally {
+    await project.quit();
+    marksStub.stop();
   }
 }
 

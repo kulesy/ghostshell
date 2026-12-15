@@ -11,6 +11,7 @@ struct HeadingRow: View {
     let heading: SidebarHeading
     let count: Int
     var first = false
+    var top: ((CGFloat) -> Void)?
     @State private var hovered = false
     private let metrics = GhostMetrics.current
 
@@ -47,7 +48,10 @@ struct HeadingRow: View {
             .frame(minHeight: metrics.heading)
             .sidebarBox((hovered || current) && renaming == nil)
             .onHover { hovered = $0 }
+            // The page pads the first group too, where no rule is drawn.
+            .padding(.top, first && !metrics.touch ? metrics.rule : 0)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top?($0) }
         .contentShape(Rectangle())
         .onTapGesture { if renaming == nil, !opensChat { state.setOpen(heading.id, !open) } }
         .accessibilityElement(children: .contain)

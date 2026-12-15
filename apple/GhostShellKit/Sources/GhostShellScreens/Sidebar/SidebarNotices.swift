@@ -6,6 +6,8 @@ struct EmptyNotice: View {
     @Environment(OrganiseModel.self) private var organise
     let noGroups: Bool
     var searching = false
+    /// True under a project's sections, where the list already insets the row.
+    var inRow = false
 
     #if os(macOS)
     private static let newKey = "\u{2318}"
@@ -18,7 +20,7 @@ struct EmptyNotice: View {
         EmptyList(title: noGroups ? "No groups yet" : "No sessions found", icon: noGroups ? .folderPlus : .messageSquarePlus,
                   text: noGroups ? "Make one with New group, or move one here from a group's menu in Home."
                       : searching ? "Nothing matches that search." : (touch ? "Tap + to start one." : "Press \(Self.newKey)N to start one."),
-                  actionTitle: noGroups ? "New group" : nil, action: noGroups ? { organise.newGroup() } : nil)
+                  actionTitle: noGroups ? "New group" : nil, action: noGroups ? { organise.newGroup() } : nil, inRow: inRow)
     }
 }
 
@@ -47,6 +49,7 @@ struct EmptyList: View {
     let text: String
     var actionTitle: String?
     var action: (() -> Void)?
+    var inRow = false
 
     #if os(macOS)
     private static let titleWeight = Font.Weight.regular
@@ -71,10 +74,13 @@ struct EmptyList: View {
                 Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, GhostMetrics.current.touch ? 8 : 4)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(RoundedRectangle(cornerRadius: GhostRadius.lg).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-        .padding(8)
+        .padding(.vertical, 8)
+        .padding(.leading, inRow ? 0 : 8)
+        .padding(.trailing, inRow && !GhostMetrics.current.touch ? 0 : 8)
         .background(Color.ghost.sidebar)
         .accessibilityElement(children: action == nil ? .combine : .contain)
     }

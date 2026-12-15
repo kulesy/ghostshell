@@ -90,10 +90,10 @@ struct HeadingBar: View {
     }
 }
 
-// The Routines section's chat is Home's, so a project's Routines section has no link to it, as on the page.
+// The Routines section's chat is Home's, so a project's Routines section has no link to it, as on the page. Nor has a section the server doesn't list.
 @MainActor func hasChat(_ heading: SidebarHeading, _ app: AppModel, _ state: SidebarState) -> Bool {
-    if heading.kind == .routines, let index = app.index, SidebarOutline.view(state.project, in: index) != nil { return false }
-    return heading.kind != .routineHeading
+    guard heading.kind != .routineHeading, let index = app.index, GroupRules.target(index, heading.id) != nil else { return false }
+    return heading.kind != .routines || SidebarOutline.view(state.project, in: index) == nil
 }
 
 /// The session behind a heading's name, once its chat has been booked.
