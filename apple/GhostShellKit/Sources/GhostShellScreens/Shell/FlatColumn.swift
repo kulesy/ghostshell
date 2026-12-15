@@ -90,12 +90,13 @@ extension View {
     }
 
     /// A one-line input as the page draws it: 16pt text (14pt on the Mac), 12pt at the sides, boxed. Geist Mono for a folder or a schedule.
-    func ghostInput(mono: Bool = false, invalid: Bool = false) -> some View {
-        font(mono ? .geistMono(ghostBodySize) : .geist(ghostBodySize))
+    /// `scale` is `GhostMetrics.current.scale` for a screen that sizes in rem, so the box follows the page's 15pt rem on the Mac.
+    func ghostInput(mono: Bool = false, invalid: Bool = false, scale: CGFloat = 1) -> some View {
+        font(mono ? .geistMono(ghostBodySize * scale) : .geist(ghostBodySize * scale))
             .foregroundStyle(Color.ghost.foreground)
             .textFieldStyle(.plain)
-            .padding(.horizontal, 12)
-            .frame(minHeight: inputHeight)
+            .padding(.horizontal, 12 * scale)
+            .frame(minHeight: inputHeight * scale)
             .ghostBox(invalid: invalid)
     }
 }

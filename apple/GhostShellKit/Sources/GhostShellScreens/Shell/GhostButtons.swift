@@ -10,12 +10,13 @@ public struct GhostButtonStyle: ButtonStyle {
     let radius: CGFloat?
     let fills: Bool
     let holdsLayout: Bool
+    let rounded: Bool
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var colorScheme
 
     /// `holdsLayout` keeps an icon button at the page's 2rem square and lets a thumb hit the 44pt around it, for a row that cannot grow.
-    public init(_ kind: Kind = .primary, size: Size = .regular, radius: CGFloat? = nil, fills: Bool = false, holdsLayout: Bool = false) {
-        (self.kind, self.size, self.radius, self.fills, self.holdsLayout) = (kind, size, radius, fills, holdsLayout)
+    public init(_ kind: Kind = .primary, size: Size = .regular, radius: CGFloat? = nil, fills: Bool = false, holdsLayout: Bool = false, rounded: Bool = false) {
+        (self.kind, self.size, self.radius, self.fills, self.holdsLayout, self.rounded) = (kind, size, radius, fills, holdsLayout, rounded)
     }
 
     private static let rem = GhostMetrics.current.rem
@@ -44,9 +45,9 @@ public struct GhostButtonStyle: ButtonStyle {
     }
 
     public func makeBody(configuration: Configuration) -> some View {
-        // The page's button is `--radius-md` whatever a phone screen rounds it to, so the Mac's bevel does not follow `radius`.
+        // The page's button is `--radius-md` whatever a phone screen rounds it to, so the Mac's bevel does not follow `radius`. A `rounded` button is a page without `ghost.css`, drawn at `radius`.
         #if os(macOS)
-        let shape = GhostShape(GhostRadius.md)
+        let shape = rounded ? GhostShape(radius ?? GhostRadius.md, rounded: true) : GhostShape(GhostRadius.md)
         #else
         let shape = GhostShape(radius ?? GhostRadius.sm)
         #endif
@@ -90,7 +91,7 @@ private struct Touch: ViewModifier {
 #endif
 
 public extension ButtonStyle where Self == GhostButtonStyle {
-    static func ghost(_ kind: GhostButtonStyle.Kind = .primary, size: GhostButtonStyle.Size = .regular, radius: CGFloat? = nil, fills: Bool = false, holdsLayout: Bool = false) -> GhostButtonStyle {
-        GhostButtonStyle(kind, size: size, radius: radius, fills: fills, holdsLayout: holdsLayout)
+    static func ghost(_ kind: GhostButtonStyle.Kind = .primary, size: GhostButtonStyle.Size = .regular, radius: CGFloat? = nil, fills: Bool = false, holdsLayout: Bool = false, rounded: Bool = false) -> GhostButtonStyle {
+        GhostButtonStyle(kind, size: size, radius: radius, fills: fills, holdsLayout: holdsLayout, rounded: rounded)
     }
 }
