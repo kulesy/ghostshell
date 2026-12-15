@@ -95,6 +95,9 @@ final class SidebarState {
         picking = on
     }
 
+    /// Guarded, since every row reads the ring and each typed key comes here.
+    func clearRing() { if ring != nil { ring = nil } }
+
     /// What is picked now, in screen order, keeping the anchor. A selection the list or a menu changed since leaves the base to start again from it.
     func pickNow(_ order: [String]) -> PickState {
         let ids = picking ? order.filter(selection.contains) : []

@@ -141,7 +141,7 @@ final class SidebarKeys {
         if focus == .list, mods.isEmpty || mods == .shift, move(key, mods, in: window, fromBox: false) { return nil }
         state.walking = false
         // Typing takes the ring away, as it does the page's `:focus-visible`.
-        state.ring = nil
+        state.clearRing()
         return event
     }
 
@@ -150,7 +150,7 @@ final class SidebarKeys {
     private func mouseDown(_ event: NSEvent, in window: NSWindow) -> NSEvent? {
         guard let app, let state, let organise else { return event }
         state.walking = false
-        state.ring = nil
+        state.clearRing()
         let mods = Self.mods(of: event)
         guard mods == .command || mods == .shift, let id = state.hovered, let list = state.listView,
               list.convert(list.bounds, to: nil).contains(event.locationInWindow), !Self.onControl(event, in: window) else { return event }
@@ -195,10 +195,10 @@ final class SidebarKeys {
         case .take:
             return nil
         case .one(let id):
-            if !event.isARepeat, let row = OrganiseRules.find(index, id) { state.ring = nil; organise.archive(row, asksFirst: true) }
+            if !event.isARepeat, let row = OrganiseRules.find(index, id) { state.clearRing(); organise.archive(row, asksFirst: true) }
             return nil
         case .many(let ids):
-            if !event.isARepeat { state.ring = nil; organise.archiveMany(ids) }
+            if !event.isARepeat { state.clearRing(); organise.archiveMany(ids) }
             return nil
         }
     }
@@ -229,7 +229,7 @@ final class SidebarKeys {
             let stop = stops[to]
             // Up and Down open the session they land on unless rows are picked, and then the prompt box takes the focus. Headings, Home and End only move the ring.
             if key == .up || key == .down, stop.kind == .session, !state.picking, stop.id != open {
-                state.ring = nil
+                state.clearRing()
                 state.walking = true
                 app.navigator.openSession(stop.id)
             } else {
@@ -296,7 +296,7 @@ enum SidebarActions {
         let order = organise.drawn().flatMap(\.rows)
         guard let to = WalkRules.flip(order, from: app.navigator.selectedSessionID, down: down) else { return }
         state.walking = true
-        state.ring = nil
+        state.clearRing()
         app.navigator.openSession(to)
     }
 
