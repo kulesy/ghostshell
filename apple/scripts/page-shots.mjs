@@ -193,6 +193,8 @@ const SETS = {
   async banners() {
     const stub = await startChatStub();
     const fixtures = accountsFixture();
+    // The Mac's Work account is pinned to two sessions and a group, where the iPhone's has two sessions.
+    fixtures.accounts.accounts[0].pinned = { sessions: 2, groups: 1 };
     const proxy = await startProxy(stub.address, {
       answer: (p, req, body) => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? bannersFixture() : p === '/api/passkeys' ? fixtures.passkeys : meterAnswer(p, body)),
       // The Mac's chosen chat runs on the Work account, which is what its row says.
@@ -452,6 +454,8 @@ const toolViewer = next => async (page, ctx) => {
   for (let i = 0; i < next; i++) await page.getByRole('button', { name: 'Next image' }).click();
   await sleep(800);
 };
+// Answers /api/banners with the update banner alone, as the Mac's stub does after its other banners are taken off. A later call replaces an earlier one.
+const answerUpdateBanner = (page, over) => page.route(/\/api\/banners(\?|$)/, route => route.fulfill({ json: { update: { ...bannersFixture().update, ...over } } }));
 // The page draws the banner's own text, which is the one thing the fixture's state adds to the list.
 const bannerShot = async (page, ctx, name) => { await ctx.go('#/'); await page.getByText(BANNER_STATES[name].text).first().waitFor({ timeout: 15_000 }); };
 
@@ -1183,15 +1187,17 @@ const SCREENS = {
   listfail: [
     ['6-list-load-failed', async (page, ctx) => { await ctx.go('#/'); await page.getByText(`Could not load sessions: ${LIST_FAILED}`).waitFor({ timeout: 15_000 }); }],
   ],
-  // Named after the Mac accounts flow's shots.
+  // Named after the Mac accounts flow's shots. From the Force restart question on, the Mac's stub has only the update banner, and then the restarting one once the restart is confirmed.
   banners: [
     ['6-banners', async (page, ctx) => { await ctx.go('#/'); await page.getByText('7 merged changes are waiting').first().waitFor({ timeout: 15_000 }); }],
     ['6-force-question', async (page, ctx) => {
+      await answerUpdateBanner(page, {});
       await ctx.go('#/');
       await page.getByRole('button', { name: /Force restart/ }).first().click();
       await page.getByText('2 running chats will be cut.').first().waitFor();
     }],
     ['6-meter', async (page, ctx) => {
+      await answerUpdateBanner(page, { stage: 'restarting', busy: 3, jobs: ['Write the release notes'] });
       await ctx.go('#/s/rich');
       await page.getByText('Done. I added').first().waitFor({ timeout: 15_000 });
       await page.getByRole('button', { name: /^Context:/ }).waitFor({ timeout: 15_000 });
