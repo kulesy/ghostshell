@@ -90,7 +90,8 @@ struct SidebarTopBar: View {
         Menu {
             ViewMenuContent()
         } label: {
-            projectsIcon(others)
+            // A Mac borderless menu draws only its label's text and image, so a drawn PageIcon would leave no button.
+            PageIconShape.panelLeft.image().foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
