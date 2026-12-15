@@ -849,8 +849,8 @@ async function approvalsFlow(bundle, appearance) {
     check(shows(second, 1), 'at the smallest window the question card shows its second option whole');
     check(shows(own, 0.5), 'at the smallest window the question card shows its own answer field');
     const inWindow = n => !!n?.pos && n.pos[1] >= nodes[0].pos[1] && n.pos[1] + n.size[1] <= nodes[0].pos[1] + nodes[0].size[1] + 1;
-    const answers = nodes.filter(n => n.role === 'AXButton' && n.help === 'Claude is asking');
-    check(answers.length >= 2 && answers.slice(-2).every(inWindow), 'at the smallest window Send answers and Skip are inside the window');
+    const named = name => nodes.find(n => n.role === 'AXButton' && [app.label(n), n.title].includes(name));
+    check(['Send answers', 'Skip'].every(name => inWindow(named(name))), 'at the smallest window Send answers and Skip are inside the window');
     app.setComposer('Use the first one');
     await sleep(700);
     check(inWindow(app.composerBox()), 'typing brings the message box into the window');
