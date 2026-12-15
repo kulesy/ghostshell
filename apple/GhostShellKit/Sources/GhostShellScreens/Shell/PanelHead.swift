@@ -4,9 +4,9 @@ import SwiftUI
 struct PanelTab: Identifiable, Equatable {
     let id: String
     let label: String
-    let symbol: String
+    let icon: PageIconShape
 
-    static let terminal = PanelTab(id: "terminal", label: "Terminal", symbol: "terminal")
+    static let terminal = PanelTab(id: "terminal", label: "Terminal", icon: .terminal)
 }
 
 /// The page's panel head, `.panel-head` in `public/app.css`: the tabs on the left, then the panel's own buttons and Close on the right.
@@ -24,7 +24,7 @@ struct PanelHead<Tools: View>: View {
             HStack(spacing: 0.25 * rem) { ForEach(tabs) { tab in chip(tab) } }
             Spacer(minLength: 0)
             tools
-            PanelHeadButton(label: "Close panel", symbol: "xmark", action: close)
+            PanelHeadButton(label: "Close panel", icon: .x, action: close)
         }
         .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: Self.trailing))
         .frame(minHeight: 3.375 * rem)
@@ -43,7 +43,7 @@ struct PanelHead<Tools: View>: View {
     private func chip(_ tab: PanelTab) -> some View {
         let on = tab.id == selected
         return HStack(spacing: 0.375 * rem) {
-            Image(systemName: tab.symbol).font(.system(size: rem))
+            PageIcon(tab.icon, size: rem)
             Text(tab.label)
         }
         .font(.geist(0.875 * rem, weight: .medium)).foregroundStyle(on ? Color.ghost.foreground : Color.ghost.mutedForeground)
@@ -57,14 +57,14 @@ struct PanelHead<Tools: View>: View {
 /// An icon button in a panel's head: the page's ghost `icon-sm` button, which is 44pt to hit on a phone and dims when it is off.
 struct PanelHeadButton: View {
     let label: String
-    let symbol: String
+    let icon: PageIconShape
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         let side = 2 * GhostMetrics.current.rem
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: GhostMetrics.current.rem)).frame(width: side, height: side).phoneIconTouch()
+            PageIcon(icon, size: GhostMetrics.current.rem).frame(width: side, height: side).phoneIconTouch()
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).opacity(enabled ? 1 : 0.5).help(label).accessibilityLabel(label)

@@ -50,7 +50,7 @@ struct TerminalPanel: View {
     /// The page's panel head: the Terminal tab, then clear and close. A phone draws it over the chat's own header.
     private var header: some View {
         PanelHead(tabs: [.terminal], selected: PanelTab.terminal.id, close: { chat.terminalOpen = false }) {
-            PanelHeadButton(label: "Clear finished commands", symbol: "trash") { Task { await store.clear() } }
+            PanelHeadButton(label: "Clear finished commands", icon: .trash) { Task { await store.clear() } }
                 .disabled(state.runs.allSatisfy(\.running))
         }
     }
@@ -104,13 +104,15 @@ struct TerminalPanel: View {
     }
 
     private var errorLine: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text(state.error).font(ChatStyle.small).foregroundStyle(AnsiStyler(colorScheme).danger).textSelection(.enabled)
+        let rem = GhostMetrics.current.rem
+        return HStack(alignment: .top, spacing: 0.5 * rem) {
+            Text(state.error).font(ChatStyle.small).textSelection(.enabled).padding(.vertical, 0.125 * rem).frame(minHeight: 1.5 * rem)
             Spacer(minLength: 0)
-            Button { store.report("") } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless).phoneIconTouch().help("Dismiss").accessibilityLabel("Dismiss")
+            Button { store.report("") } label: { PageIcon(.x, size: 0.75 * rem).frame(width: 1.5 * rem, height: 1.5 * rem).phoneIconTouch().contentShape(Rectangle()) }
+                .buttonStyle(.plain).help("Dismiss").accessibilityLabel("Dismiss")
         }
-        .padding(.vertical, 6).padding(.leading, 12).padding(.trailing, 8)
+        .foregroundStyle(AnsiStyler(colorScheme).danger)
+        .padding(EdgeInsets(top: 0.375 * rem, leading: 0.75 * rem, bottom: 0.375 * rem, trailing: 0.375 * rem))
         .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(AnsiStyler(colorScheme).danger.opacity(0.4)))
         .padding(.horizontal, 0.75 * GhostMetrics.current.rem).padding(.bottom, 0.5 * GhostMetrics.current.rem)
         .accessibilityElement(children: .combine)

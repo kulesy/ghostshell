@@ -221,8 +221,10 @@ private struct SendButton: View {
                 Circle().fill(fill(ready: stop || model.canSend))
                 if model.sending {
                     Spinner().tint(scheme == .dark ? .black : .white)
+                } else if !stop, model.inBang {
+                    PageIcon(.play, size: Self.disc / 2).foregroundStyle(glyph(ready: model.canSend))
                 } else {
-                    Image(systemName: stop ? "stop.fill" : (model.inBang ? "play.fill" : "arrow.up")).font(.system(size: 11, weight: .bold)).foregroundStyle(glyph(ready: stop || model.canSend))
+                    Image(systemName: stop ? "stop.fill" : "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(glyph(ready: stop || model.canSend))
                 }
             }
             .frame(width: Self.disc, height: Self.disc)

@@ -37,6 +37,7 @@ struct TerminalRunButton: View {
         if chat.terminalAvailable, let runnable = TerminalRules.runnableBlock(language: block.language, text: block.text) {
             Button("Run") { run() }
                 .buttonStyle(.borderless).font(ChatStyle.codeAction).foregroundStyle(ChatStyle.text)
+                .padding(.horizontal, ChatStyle.codeActionPadding)
                 .opacity(runnable.hidden ? 0.5 : 1)
                 .phoneIconTouch()
                 .disabled(runnable.hidden)
