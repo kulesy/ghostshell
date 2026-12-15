@@ -20,7 +20,7 @@ struct SidePanel: View {
                 // Every tab stays mounted, so a tab put away keeps its scroll, its draft and its terminal as it was.
                 ZStack {
                     ForEach(tabs, id: \.self) { tab in
-                        pane(tab)
+                        pane(tab, active: tab == shown)
                             .opacity(tab == shown ? 1 : 0).allowsHitTesting(tab == shown).disabled(tab != shown).accessibilityHidden(tab != shown)
                     }
                 }
@@ -47,13 +47,12 @@ struct SidePanel: View {
         }
     }
 
-    @ViewBuilder private func pane(_ tab: PanelKind) -> some View {
+    @ViewBuilder private func pane(_ tab: PanelKind, active: Bool) -> some View {
         switch tab {
         case .subs: SubsPane(chat: chat)
         case .terminal: ChatSlots.terminal(chat)
         case .file: ChatSlots.filePanel(chat)
-        // The Subagents tab is the next PBI's (https://github.com/kulesy/ghostshell/issues/220). `PanelRules.tabs(agents:)` offers it, and its pane goes here.
-        case .agents: EmptyView()
+        case .agents: SubagentsPane(active: active)
         }
     }
 }
@@ -62,7 +61,7 @@ private extension PanelKind {
     var tab: PanelTab {
         switch self {
         case .subs: PanelTab(id: rawValue, label: label, symbol: "list.bullet.indent", shape: .listTree)
-        case .agents: PanelTab(id: rawValue, label: label, symbol: "ladybug")
+        case .agents: PanelTab(id: rawValue, label: label, symbol: "ladybug", shape: .bot)
         case .terminal: PanelTab(id: rawValue, label: label, symbol: "terminal", shape: .terminal)
         case .file: PanelTab(id: rawValue, label: label, symbol: "doc", shape: .file)
         }
@@ -87,6 +86,28 @@ private struct SubsPane: View {
     var body: some View {
         let cards = chat.store(GroupCards.self) { GroupCards(client: chat.client, refreshIndex: { [app] in await app.refreshIndex() }) }
         SubSessionsPanel(target: GroupRules.groupOfChat(app.index, chat.sessionID), chat: chat.sessionID, cards: cards)
+    }
+}
+
+/// The Subagents tab: the summary line, then the running cards and the fold of finished ones, which are the iPhone's cards. `active` stops a tab put away from drawing a clock or asking for steps.
+private struct SubagentsPane: View {
+    @Environment(ChatModel.self) private var model
+    let active: Bool
+    private static let rem = GhostMetrics.current.rem
+
+    var body: some View {
+        let agents = model.agents
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(verbatim: ChatAgents.summaryLine(agents)).font(.geist(0.8125 * Self.rem, weight: .medium)).foregroundStyle(Color.ghost.foreground)
+                    .padding(.top, 0.25 * Self.rem).padding(.horizontal, 0.5 * Self.rem).padding(.bottom, Self.rem)
+                AgentCards(agents: agents, active: active).padding(.horizontal, 0.25 * Self.rem)
+            }
+            .padding(.horizontal, 0.5 * Self.rem).padding(.top, 0.5 * Self.rem).padding(.bottom, Self.rem)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Subagents")
     }
 }
 
