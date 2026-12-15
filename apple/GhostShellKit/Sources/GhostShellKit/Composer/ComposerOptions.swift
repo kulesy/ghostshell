@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the pickers offer and what their buttons say. The names are the web page's (public/ui/model-rules.js), which are Claude Desktop's.
+/// What the pickers offer and what their buttons say. The names are the web page's (public/ui/model-rules.js), which are Claude Desktop's. The menu built from them is in Rules/ModelMenuRules.swift.
 public enum ComposerOptions {
     public struct Choice: Hashable, Sendable, Identifiable {
         public let id: String

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the model menu offers and what its button says. Ported from `modelMenu`, `buttonOf` and `buttonLabel` in public/ui/model-rules.js. Change them together.
+/// What the model menu offers and what its button says. Ported from `modelMenu`, `buttonOf` and `buttonLabel` in public/ui/model-rules.js. Change them together. The model and effort names are in ComposerOptions.swift.
 public enum ModelMenuRules {
     public static let maxTip = "May use excessive tokens resulting in long response times and may hit token limits. Use sparingly for the hardest tasks."
 
