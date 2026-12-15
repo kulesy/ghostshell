@@ -1,23 +1,24 @@
 import GhostShellKit
 import SwiftUI
 
-/// The plan usage rows: a label, the percent, an 8pt bar and the reset line. The iPhone rounds the bar ends and tints each track from its fill like the page. Amber and red are only for the rows the server marks.
+/// The plan usage rows: a label, the percent, a half rem bar and the reset line. On the Accounts page the bar ends are round and each track is tinted from its fill, as the page draws them. Amber and red are only for the rows the server marks.
 struct PlanBars: View {
     let rows: [PlanRow]
     /// The Accounts page sets the label, percent and reset line like the page, and the context popover keeps its smaller ones.
     var page = false
+    private let rem = GhostMetrics.current.rem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: macOr(10, page ? 16 : 10)) {
+        VStack(alignment: .leading, spacing: page ? rem : 10) {
             ForEach(rows) { row in
-                VStack(alignment: .leading, spacing: macOr(3, page ? 6 : 3)) {
+                VStack(alignment: .leading, spacing: page ? 0.375 * rem : 3) {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(row.label).font(page ? .geist(ghostBodySize) : .callout).foregroundStyle(page ? Color.ghost.foreground : .primary)
-                        Spacer(minLength: 8)
-                        Text(page ? "\(row.percent)%" : row.text).font(page ? .geist(ghostBodySize) : .caption).foregroundStyle(page ? Color.ghost.foreground : .secondary).multilineTextAlignment(.trailing)
+                        Text(row.label).font(page ? .geist(rem) : .callout).foregroundStyle(page ? Color.ghost.foreground : .primary)
+                        Spacer(minLength: page ? macOr(0.75 * rem, 8) : 8)
+                        Text(page ? "\(row.percent)%" : row.text).font(page ? .geist(rem) : .caption).foregroundStyle(page ? Color.ghost.foreground : .secondary).multilineTextAlignment(.trailing)
                     }
                     bar(Double(min(max(row.percent, 0), 100)), tint(row.severity))
-                    if page, let reset = row.reset { Text(reset).ghostMuted(12).padding(.top, macOr(0, 4)) }
+                    if page, let reset = row.reset { Text(reset).ghostMuted(0.75 * rem).padding(.top, 0.25 * rem) }
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(row.label), \(row.text)")
@@ -29,12 +30,12 @@ struct PlanBars: View {
     private func bar(_ percent: Double, _ color: Color) -> some View {
         GeometryReader { box in
             ZStack(alignment: .leading) {
-                Rectangle().fill(page ? macOr(Color.ghost.muted, color.opacity(0.2)) : Color.ghost.muted)
+                Rectangle().fill(page ? color.opacity(0.2) : Color.ghost.muted)
                 Rectangle().fill(color).frame(width: box.size.width * percent / 100)
             }
-            .clipShape(page ? macOr(AnyShape(GhostShape(GhostRadius.sm)), AnyShape(Capsule())) : AnyShape(GhostShape(GhostRadius.sm)))
+            .clipShape(page ? AnyShape(Capsule()) : AnyShape(GhostShape(GhostRadius.sm)))
         }
-        .frame(height: 8)
+        .frame(height: page ? 0.5 * rem : 8)
     }
 
     private func tint(_ severity: PlanSeverity?) -> Color {
