@@ -22,6 +22,7 @@ public struct PageIconShape: Sendable, Equatable {
     public static let circleUser = PageIconShape(paths: ["M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0", "M18 20a6 6 0 0 0-12 0", "M8 10a4 4 0 1 0 8 0 4 4 0 1 0-8 0"])
     public static let keyRound = PageIconShape(paths: ["M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z", "M16.5 7.5h.01"])
     public static let indentIncrease = PageIconShape(paths: ["M21 12H11", "M21 18H11", "M21 6H11", "m3 8 4 4-4 4"])
+    public static let indentDecrease = PageIconShape(paths: ["M21 12H11", "M21 18H11", "M21 6H11", "m7 8-4 4 4 4"])
     public static let pin = PageIconShape(paths: ["M12 17v5", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"])
     public static let chevronRight = PageIconShape(paths: ["m9 18 6-6-6-6"])
     /// The ⋯ button's three dots, which the page fills as circles and a round-capped stroke draws the same.

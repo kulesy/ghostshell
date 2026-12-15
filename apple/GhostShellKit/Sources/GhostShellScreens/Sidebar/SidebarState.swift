@@ -1,6 +1,9 @@
 import Foundation
 import GhostShellKit
 import Observation
+#if os(macOS)
+import AppKit
+#endif
 
 /// What the sidebar remembers: the view, what is folded and which rows are chosen. Slots read it from the environment.
 /// The view and the folds are kept in the model's defaults, so they survive a restart.
@@ -20,6 +23,16 @@ final class SidebarState {
     var editing = false
     /// The row whose actions menu is open, which the list draws as chosen, as the page does.
     var menuRow: String?
+    /// The Mac's pick, as the page's: on once rows are chosen on purpose, so the bar shows and `selection` holds only the picked rows. Off, `selection` is the open chat.
+    var picking = false
+    /// After a keyboard move the prompt box holds the focus while the list keeps its arrow keys, until the owner types or clicks.
+    @ObservationIgnored var walking = false
+    /// A selection this model set itself, which the list's change handler lets pass once.
+    @ObservationIgnored var settled: Set<String>?
+    #if os(macOS)
+    /// The list's own view, so a key can tell the sidebar's table from any other.
+    @ObservationIgnored weak var listView: NSView?
+    #endif
     /// A phone's projects panel, the left sheet the header's Projects button opens.
     var projectsOpen = false
     /// The search field's text. Empty shows the sections.
@@ -39,21 +52,54 @@ final class SidebarState {
         project = defaults.string(forKey: Self.projectKey)
     }
 
-    /// Whether the menu offers Deselect. A phone keeps the open chat in `selection`, so it only counts as chosen in edit mode.
+    /// Whether the menu offers Deselect. A phone keeps the open chat in `selection`, so it only counts as chosen in edit mode. A Mac list does so until a pick starts.
     func isPicked(_ id: String) -> Bool {
         #if os(iOS)
         editing && selection.contains(id)
         #else
-        selection.contains(id)
+        picking && selection.contains(id)
         #endif
     }
 
+    /// Rows are being chosen: a phone's edit mode, or a Mac's pick.
+    var isPicking: Bool { editing || picking }
+
+    /// Whether the row is drawn as chosen: picked, or on a Mac also the open chat, which the page draws the same way.
+    func isHighlighted(_ id: String, open: String?) -> Bool {
+        #if os(iOS)
+        isPicked(id)
+        #else
+        isPicked(id) || id == open
+        #endif
+    }
+
+    /// Whether the row's name is bright: any row in `selection`, and on a Mac the open chat.
+    func isBright(_ id: String, open: String?) -> Bool {
+        #if os(iOS)
+        selection.contains(id)
+        #else
+        selection.contains(id) || id == open
+        #endif
+    }
+
+    /// Sets the selection and the pick from the model, so the list's change handler does not read it as a click.
+    func setSelection(_ ids: Set<String>, picking on: Bool) {
+        if ids != selection { settled = ids }
+        selection = ids
+        picking = on
+    }
+
     /// The row menu's Select. A phone starts edit mode with this row chosen, and sets `editing` first so the choice does not open the chat.
-    func togglePick(_ id: String) {
+    func togglePick(_ id: String, open: String? = nil) {
         #if os(iOS)
         if !editing { editing = true; selection = [id]; return }
-        #endif
         if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
+        #else
+        var picked = picking ? selection : []
+        if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
+        // Letting go of the last pick leaves the open chat as the selection again.
+        if picked.isEmpty { setSelection(open.map { [$0] } ?? [], picking: false) } else { setSelection(picked, picking: true) }
+        #endif
     }
 
     func isOpen(_ id: String) -> Bool { !collapsed.contains(id) }

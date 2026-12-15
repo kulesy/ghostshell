@@ -740,6 +740,14 @@ const SCREENS = {
       await page.getByRole('button', { name: '1 nested session, 1 working' }).waitFor({ timeout: 15_000 });
       await page.mouse.move(700, 400);
     }],
+    ['14-sidebar-pick-bar', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Add the audit log"]').click();
+      await page.getByRole('menuitem', { name: /^Select/ }).first().click();
+      await page.locator('a.row').nth(2).click({ modifiers: ['Shift'] });
+      await page.mouse.move(1200, 900);
+      await sleep(600);
+    }],
     ['14-delete-group-confirm', async (page, ctx) => {
       await ctx.go('#/');
       await page.locator('button.more[aria-label="Actions for Release"]').click();

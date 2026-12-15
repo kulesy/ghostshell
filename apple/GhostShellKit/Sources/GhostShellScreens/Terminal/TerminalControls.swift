@@ -13,7 +13,7 @@ struct TerminalToggle: View {
                 Text(verbatim: ">_").font(.geistMono(GhostMetrics.current.rem, weight: .medium))
             }
             .buttonStyle(.ghost(.ghost, size: .icon))
-            .help(chat.terminalOpen ? "Close the terminal" : "Open the terminal")
+            .help("Terminal")
             .accessibilityLabel("Terminal")
             .accessibilityValue(chat.terminalOpen ? "Open" : "Closed")
         }

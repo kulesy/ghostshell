@@ -1,5 +1,8 @@
 import GhostShellKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// The list itself. One chosen row opens its session, and several stay chosen for bulk actions.
 struct SidebarList: View {
@@ -73,6 +76,23 @@ struct SidebarList: View {
         #endif
         // The archive is read when the search opens and not again while it stays open, as on the page.
         .task(id: searching) { if searching { archived = (try? await model.client?.archivedSessions()) ?? [] } }
+        #if os(macOS)
+        .onChange(of: state.selection) { was, chosen in
+            if state.settled == chosen { state.settled = nil; return }
+            let change = MacPick.reconcile(was: was, now: chosen, picking: state.picking, open: model.navigator.selectedSessionID, click: Self.click())
+            state.setSelection(change.selection, picking: change.picking)
+            guard let id = change.opens else { return }
+            // An arrow key walked here, so the prompt box takes the focus on the session it opens and the list keeps its arrows.
+            if NSApp.currentEvent?.type == .keyDown { state.walking = true }
+            model.navigator.openSession(id)
+        }
+        .onChange(of: model.navigator.selectedSessionID) { _, id in
+            // A pick stays through a session opening elsewhere, since the open chat is not part of it.
+            if !state.picking, state.selection != (id.map { [$0] } ?? []) { state.setSelection(id.map { [$0] } ?? [], picking: false) }
+            if let id { reveal(id) }
+        }
+        .background(ListProbe(state: state))
+        #else
         .onChange(of: state.selection) { _, chosen in
             if !state.editing, chosen.count == 1, let id = chosen.first, id != model.navigator.selectedSessionID { model.navigator.openSession(id) }
         }
@@ -80,7 +100,16 @@ struct SidebarList: View {
             if let id, !state.selection.contains(id) { state.selection = [id] } else if id == nil { state.selection = [] }
             if let id { reveal(id) }
         }
+        #endif
     }
+
+    #if os(macOS)
+    /// Which key the person holds as the list's selection changes: Cmd or Shift makes a pick, and no key is a plain click or an arrow.
+    private static func click() -> MacPick.Click {
+        let flags = NSEvent.modifierFlags
+        return flags.contains(.command) ? .command : flags.contains(.shift) ? .shift : .plain
+    }
+    #endif
 
     // The first heading scrolls with the block, so the distance between them is what the sections take. A heading out of view stops reporting, so the last height stays.
     private func fillRest() {
@@ -95,3 +124,18 @@ struct SidebarList: View {
         if let parent = model.rows.first(where: { $0.id == id })?.parent, !state.isUnfolded(parent) { state.setUnfolded(parent, true) }
     }
 }
+
+#if os(macOS)
+/// Gives the sidebar state the list's own frame, which a key reads to know the table it lands in is this one.
+private struct ListProbe: NSViewRepresentable {
+    let state: SidebarState
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        state.listView = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { state.listView = view }
+}
+#endif

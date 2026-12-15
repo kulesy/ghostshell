@@ -30,6 +30,7 @@ struct SidebarSessionRow: View {
         let name = title.isEmpty ? "Untitled session" : title
         let line = [tip, SidebarOutline.tooltip(row, title: title)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
         let current = app.navigator.selectedSessionID == row.id
+        let picked = state.isBright(row.id, open: app.navigator.selectedSessionID)
         let menuOpen = state.menuRow == row.id
         let lit = hovered || menuOpen || state.selection.contains(row.id)
         let showMore = metrics.touch || hovered || menuOpen

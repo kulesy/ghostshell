@@ -2176,6 +2176,37 @@ async function sidebarFlow(bundle, appearance) {
     await app.both('delete-group-confirm');
     check(app.press('Cancel'), 'the question is cancelled');
 
+    // The page's sidebar keys, sent as real key events to the list once it has the focus. Each press is checked on the rows, and the stub records the archive.
+    const list = () => app.find(node => node.role === 'AXOutline');
+    const openAt = () => app.sessionRowNodes().findIndex(node => node.selected === true);
+    const focusList = () => app.set(list(), 'AXFocused', true);
+    const folded = () => app.sessionRows().findIndex(([, , state]) => state === 'Collapsed');
+    check(app.chooseRow(0) && await until('first', () => openAt() === 0, 5), 'the first row is open');
+    check(focusList(), 'the list takes the focus');
+    await app.keys('option-down');
+    check(await until('next', () => openAt() === 1, 5), 'Option+Down opens the next session');
+    await app.keys('option-up');
+    check(await until('previous', () => openAt() === 0, 5), 'Option+Up opens the previous session');
+
+    check(folded() >= 0 && app.chooseRow(folded()) && focusList(), 'the folded family is open with the list focused');
+    const hidden = app.sessionRows().length;
+    await app.keys('right');
+    check(await until('unfolded', () => app.sessionRows().length > hidden, 5), 'Right unfolds the open family');
+    check(focusList(), 'the list keeps the focus');
+    await app.keys('left');
+    check(await until('refolded', () => app.sessionRows().length === hidden, 5), 'Left folds the open family');
+
+    check(await app.selectRows(0, 1, 2) && await until('picked', () => app.selectedCount() === 3 && app.hasText('3 selected')), 'three rows are picked and the bar says 3 selected');
+    await app.both('sidebar-pick-bar');
+    check(focusList(), 'the list takes the focus with rows picked');
+    await app.keys('escape');
+    check(await until('cleared', () => !app.hasText('3 selected') && app.selectedCount() <= 1), 'Esc clears the pick and the bar goes');
+
+    // The last row is a session outside every group with nothing running, so Cmd+A archives it with no question.
+    check(app.chooseRow(app.rows() - 1) && focusList(), 'the last row is open with the list focused');
+    await app.keys('command-a');
+    check(await until('archived', () => stub.calls.some(call => call.startsWith('/api/layout/archive') && call.includes('"solo"')), 10), 'Cmd+A in the list archives the open session');
+
     // The New session buttons show on hover, which the Mac run can't do, so they are pressed through accessibility and each opens the screen for its own parent or group.
     check(app.press('New session under Ship the release'), 'the family row has its New session button');
     check(await until('under', () => app.hasButton('Start outside Ship the release'), 10), 'the row button opens New session under that session');

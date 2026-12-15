@@ -61,8 +61,8 @@ final class OrganiseModel {
     var namingProblem: String?
     private(set) var saving = false
 
-    private weak var app: AppModel?
-    private weak var state: SidebarState?
+    private(set) weak var app: AppModel?
+    private(set) weak var state: SidebarState?
 
     func bind(_ app: AppModel, _ state: SidebarState) {
         (self.app, self.state) = (app, state)
@@ -112,7 +112,7 @@ final class OrganiseModel {
         Task {
             if let failure = await attempt(work) { say(failure, problem: true) } else {
                 if let said { say(said) }
-                if endsEditing, state?.editing == true { clearSelection() }
+                if endsEditing, state?.isPicking == true { clearSelection() }
             }
         }
     }
@@ -245,7 +245,7 @@ final class OrganiseModel {
     }
 
     /// The rows the list draws now, section by section: a folded family, a closed routine and a collapsed section hide theirs.
-    private func drawn() -> [OpenSection] {
+    func drawn() -> [OpenSection] {
         SidebarOutline.sections(index, view: state?.project, idleRoutines: state?.idleRoutines ?? []).map { section in
             guard state?.isOpen(section.id) != false else { return OpenSection(id: section.id, rows: []) }
             // A closure and not a local function, because a local function inside this closure is not on the main actor.
@@ -321,11 +321,21 @@ final class OrganiseModel {
 
     /// A menu or drop on a row outside the selection ends it, as in Finder.
     private func endSelection(unless id: String) {
-        if let state, state.selection.count > 1, !state.selection.contains(id) { state.selection = [] }
+        guard let state, state.selection.count > 1, !state.selection.contains(id) else { return }
+        #if os(macOS)
+        state.setSelection(app?.navigator.selectedSessionID.map { [$0] } ?? [], picking: false)
+        #else
+        state.selection = []
+        #endif
     }
 
     func clearSelection() {
+        #if os(macOS)
+        // The open chat stays the list's selection, as it is when nothing is picked.
+        state?.setSelection(app?.navigator.selectedSessionID.map { [$0] } ?? [], picking: false)
+        #else
         state?.selection = []
+        #endif
         state?.editing = false
     }
 
@@ -351,7 +361,7 @@ final class OrganiseModel {
         Task {
             var reply: ManyReply?
             if let failure = await attempt({ reply = try await $0.placeSessions(ids, to: to) }) { return say(failure, problem: true) }
-            if state?.editing == true { clearSelection() }
+            if state?.isPicking == true { clearSelection() }
             guard let reply, reply.count > 0 else { return }
             var undo: (@MainActor () -> Void)?
             if let token = reply.undo { undo = { [self] in undoPlace(token, count: reply.count) } }

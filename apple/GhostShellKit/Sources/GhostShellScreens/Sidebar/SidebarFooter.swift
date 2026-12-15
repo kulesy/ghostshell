@@ -13,7 +13,7 @@ struct SidebarFooter: View {
             if let making = organise.making {
                 Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
                 OrganiseParentForm(making: making).id(making.ids)
-            } else if state.editing { SidebarSelectBar() }
+            } else if state.isPicking { SidebarSelectBar() }
             // A phone's footer rides up on the keyboard, so it steps aside while a row is being named or it covers that row.
             if !GhostMetrics.current.touch || organise.naming?.inline != true {
                 Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
@@ -79,7 +79,7 @@ private struct AccountMenu: View {
     }
 }
 
-/// The page's pick bar: how many are chosen, the Move menu when the server moves many at once, Archive, and a close button that leaves edit mode.
+/// The page's pick bar: how many are chosen, the Move menu when the server moves many at once, Archive, and a close button that leaves edit mode or the Mac's pick.
 struct SidebarSelectBar: View {
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise

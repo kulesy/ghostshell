@@ -103,6 +103,7 @@
   {"mac": "8-delete-group-confirm", "page": "8-delete-group-confirm"},
   {"mac": "14-sidebar-heading", "page": "14-sidebar-heading"},
   {"mac": "14-sidebar-family-folded", "page": "14-sidebar-family-folded"},
+  {"mac": "14-sidebar-pick-bar", "page": "14-sidebar-pick-bar"},
   {"mac": "14-delete-group-confirm", "page": "14-delete-group-confirm"},
   {"mac": "14-new-session-group", "page": "14-new-session-group"},
   {"mac": "14-new-session-under", "page": "14-new-session-under"},

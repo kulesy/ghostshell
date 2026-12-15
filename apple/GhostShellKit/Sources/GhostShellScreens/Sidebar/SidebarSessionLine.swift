@@ -1,8 +1,12 @@
 import GhostShellKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// One session in the list, with its tooltip and the slots every row carries. `title` overrides the row's own, as a routine's runs do.
 struct SessionLine: View {
+    @Environment(AppModel.self) private var app
     @Environment(OrganiseModel.self) private var organise
     @Environment(SidebarState.self) private var state
     let row: SessionRow
@@ -26,10 +30,30 @@ struct SessionLine: View {
             SidebarSessionRow(row: row, title: shown, dot: dot ?? row.dot, fold: fold, nested: nested, first: first, last: last, startsUnder: startsUnder, note: note, tip: tip)
                 .tag(row.id)
                 .contextMenu { SessionRowMenuSlot(row: row) }
+                .modifier(RenameOnDoubleClick(row: row))
                 .modifier(SessionRowSlot(row: row))
                 .modifier(ArchiveSwipe(row: row))
-                .sidebarListRow(picked: state.isPicked(row.id) || state.menuRow == row.id)
+                .sidebarListRow(picked: state.isHighlighted(row.id, open: app.navigator.selectedSessionID) || state.menuRow == row.id)
         }
+    }
+}
+
+/// A double click on a row renames it, after the first click has opened it as usual. A click with a key held is left alone, as on the page. Not on a phone.
+private struct RenameOnDoubleClick: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Environment(OrganiseModel.self) private var organise
+    let row: SessionRow
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.simultaneousGesture(TapGesture(count: 2).onEnded {
+            guard NSEvent.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return }
+            let index = app.index ?? SessionIndex()
+            if let routine = titledRoutine(index, row.id) { organise.rename(row, routine: routine) } else if !isEarlierRun(index, row.id) { organise.rename(row) }
+        })
+        #else
+        content
+        #endif
     }
 }
 

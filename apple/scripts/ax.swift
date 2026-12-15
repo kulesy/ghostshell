@@ -140,21 +140,27 @@ case "pick":
     out(["ok": false, "code": -1])
 case "keys":
     guard args.count >= 3 else { fail("usage: ax keys <pid> <key>...") }
-    let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "down": 125, "up": 126]
-    // Every name is checked before the app comes to the front, so a typo can't leave it there.
-    let keys: [(code: CGKeyCode, shift: Bool)] = args.dropFirst(2).map { spec in
-        let shift = spec.hasPrefix("shift-")
-        guard let code = codes[shift ? String(spec.dropFirst(6)) : spec] else { fail("unknown key \(spec)") }
-        return (code, shift)
+    let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "down": 125, "up": 126, "left": 123, "right": 124, "a": 0, "grave": 50, "quote": 39]
+    let flagNames: [String: CGEventFlags] = ["shift": .maskShift, "option": .maskAlternate, "command": .maskCommand, "control": .maskControl]
+    // Every name is checked before the app comes to the front, so a typo can't leave it there. Modifiers prefix a key, as in option-down or command-a.
+    let keys: [(code: CGKeyCode, flags: CGEventFlags)] = args.dropFirst(2).map { spec in
+        var parts = spec.split(separator: "-").map(String.init)
+        guard let name = parts.popLast(), let code = codes[name] else { fail("unknown key \(spec)") }
+        var flags = CGEventFlags()
+        for part in parts {
+            guard let flag = flagNames[part] else { fail("unknown key \(spec)") }
+            flags.insert(flag)
+        }
+        return (code, flags)
     }
     let before = NSWorkspace.shared.frontmostApplication
     AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
     Thread.sleep(forTimeInterval: 0.4)
-    for (code, shift) in keys {
+    for (code, flags) in keys {
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
-            if shift { event.flags = .maskShift }
+            event.flags = flags
             event.postToPid(pid)
             Thread.sleep(forTimeInterval: 0.05)
         }
