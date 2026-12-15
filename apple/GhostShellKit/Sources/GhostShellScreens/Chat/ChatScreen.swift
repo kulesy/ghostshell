@@ -131,7 +131,8 @@ private struct ChatLayout: View {
         HStack(spacing: 0) {
             // A chat under the panel takes no keys, as the page makes it inert.
             thread(chat).disabled(over && chat.shownTab != nil)
-            if !over, chat.shownTab != nil {
+            // A panel kept open waits for the pane's real width, so it never draws beside the chat in a narrow window first.
+            if measured, !over, chat.shownTab != nil {
                 SidePanel(chat: chat, over: false, paneWidth: paneWidth).frame(width: PanelRules.clamp(chat.panels.width, paneWidth))
             }
         }
