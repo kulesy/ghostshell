@@ -98,6 +98,16 @@ private struct ChatLayout: View {
     #endif
 
     private func thread(_ chat: ChatContext) -> some View {
+        #if os(macOS)
+        // A question card keeps its height and the prompt box drops below the fold, as on the page. The stack then needs more than the window offers, so it hangs from the top
+        // of a space that always takes the window's height. Left alone, its parent would centre it, and the header would go.
+        Color.clear.overlay(alignment: .top) { stack(chat) }.clipped()
+        #else
+        stack(chat)
+        #endif
+    }
+
+    private func stack(_ chat: ChatContext) -> some View {
         VStack(spacing: 0) {
             #if os(macOS)
             ChatHeader(title: title, archivable: archivable)

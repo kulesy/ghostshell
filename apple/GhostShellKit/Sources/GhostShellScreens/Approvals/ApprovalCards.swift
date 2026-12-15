@@ -190,7 +190,7 @@ struct QuestionCard: View {
         // Its own scroll below takes the cap, so the frame adds none.
         CardFrame(title: "Claude is asking", state: state, uncapped: true) {
             // The page's `.ask-body`: it scrolls inside min(45% of the window, 28rem) and fades at an edge that has more.
-            HuggingScroll(maxHeight: min(0.45 * windowHeight, 28 * GhostMetrics.current.rem, bodyCap), fades: true) {
+            HuggingScroll(maxHeight: min(Approvals.askBodyMax(windowHeight: windowHeight, rem: GhostMetrics.current.rem), bodyCap), fades: true) {
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(questions.enumerated()), id: \.offset) { n, question in
                         QuestionBlock(question: question, pick: pickBinding(n, questions.count), busy: state.busy)
