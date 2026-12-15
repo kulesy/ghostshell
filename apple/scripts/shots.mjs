@@ -1165,6 +1165,10 @@ async function mainFlow(bundle, appearance, withChat) {
     app.submit();
     check(await until('rows', () => app.sessionRows().length === 8), 'signing in shows the 8 seeded sessions');
     await app.both('list-rows');
+    // A Mac menu that can't draw its label keeps an empty, zero-width button in the tree, so its size is what shows it.
+    const shown = node => node?.size?.[0] >= 16 && node.size[1] >= 16;
+    check(shown(app.viewPopup()), 'the sidebar header shows the Projects button');
+    check(shown(app.find(node => node.role === 'AXMenuButton' && [node.title, node.desc].some(name => ['Account', 'account'].includes(name)))), 'the sidebar footer shows the Account button');
 
     // The bell starts on (-GSNotify), turns notifications off and on again, and the pane agrees with it.
     check(app.notifications() === 'On', 'the account menu\'s notification switch starts on');

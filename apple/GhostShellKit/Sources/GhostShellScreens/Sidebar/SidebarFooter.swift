@@ -64,7 +64,12 @@ private struct AccountMenu: View {
             Divider()
             Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.signOut() } }
         } label: {
+            #if os(macOS)
+            // A Mac borderless menu draws only its label's text and image, so a drawn PageIcon would leave no button.
+            PageIconShape.circleUser.image().foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
+            #else
             PageIcon(.circleUser).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
+            #endif
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
