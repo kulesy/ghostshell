@@ -243,6 +243,7 @@ final class AccountRulesTests: XCTestCase {
         // 35 percent of a short screen is under 200pt, and of a tall one over it.
         XCTAssertEqual(bannerStackLimit(screen: 500, chrome: 100), 225)
         XCTAssertEqual(bannerStackLimit(screen: 900, chrome: 100), 600)
+        XCTAssertEqual(bannerStackLimit(screen: 900, chrome: 100, rem: 15), 612.5)
         XCTAssertEqual(bannerStackLimit(screen: 200, chrome: 300), 0)
     }
 
