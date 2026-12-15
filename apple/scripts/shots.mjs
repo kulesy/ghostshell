@@ -351,6 +351,8 @@ class App {
     return [hit.desc, hit.title, ...this.findAll(node => node.role === 'AXStaticText' && node.path.length > hit.path.length && node.path.slice(0, hit.path.length).join() === under).map(node => node.value)].filter(Boolean).join(' | ');
   }
   selectedHit() { return this.hits().findIndex(hit => hit.value === 'selected'); }
+  // What the dialog lists, for the log when a check on it fails.
+  printHits() { for (const hit of this.hits()) console.log(`     ${hit.role} ${JSON.stringify([this.hitText(hit), hit.value, hit.selected, hit.focused])}`); }
   hasHit(text) { return this.hits().some(hit => this.hitText(hit).includes(text)); }
   // Opens the dialog from the sidebar's Search button, unless it is open already.
   openFind() {
@@ -1810,7 +1812,7 @@ async function searchFlow(bundle, appearance) {
 
     await query('release');
     check(await until('hits', () => app.hasHit('Ship the release')), 'a query lists the sessions that match it');
-    check(app.selectedHit() === 0, 'the first hit is selected');
+    check(await until('selected', () => app.selectedHit() === 0), 'the first hit is selected') || app.printHits();
     await app.both('find-results');
 
     await query('zzzz');
@@ -1819,7 +1821,7 @@ async function searchFlow(bundle, appearance) {
 
     check(app.chip('Archived'), 'the Archived chip is pressed');
     await query('release');
-    check(await until('archived', () => app.hasHit('Old release rehearsal') && app.selectedHit() === 0 && app.hasLine('Unarchive')), 'an archived hit is found under Archived and the footer offers Unarchive');
+    check(await until('archived', () => app.hasHit('Old release rehearsal') && app.selectedHit() === 0 && app.hasLine('Unarchive')), 'an archived hit is found under Archived and the footer offers Unarchive') || app.printHits();
     await app.both('find-archived');
     await app.keys('escape');
     check(await closed(), 'Esc closes the dialog');
@@ -1832,7 +1834,7 @@ async function searchFlow(bundle, appearance) {
     app.focusField();
     await app.keys('return');
     check(await closed(), 'Return on a project closes the dialog');
-    check(await until('project view', () => app.sessionRows().some(([, help]) => help.includes('Projects/web'))), 'choosing the project shows its own sessions');
+    check(await until('project view', () => app.sessionRows().some(([, help]) => help.includes('Projects/web'))), 'choosing the project shows its own sessions') || console.log(`     ${JSON.stringify(app.outline())}`);
 
     check(await findWithKeys(), 'Cmd+F opens the dialog again');
     check(app.chip('Groups'), 'the Groups chip is pressed');
@@ -1845,7 +1847,7 @@ async function searchFlow(bundle, appearance) {
     check(await findWithKeys(), 'Cmd+F opens the dialog for an archived session');
     check(app.chip('Archived'), 'the Archived chip is pressed again');
     await query('rehearsal');
-    check(await until('archived', () => app.hasHit('Old release rehearsal') && app.selectedHit() === 0), 'an archived session is found');
+    check(await until('archived', () => app.hasHit('Old release rehearsal') && app.selectedHit() === 0), 'an archived session is found') || app.printHits();
     app.focusField();
     await app.keys('return');
     check(await closed(), 'Return on an archived session closes the dialog');
@@ -1853,7 +1855,7 @@ async function searchFlow(bundle, appearance) {
     check(await findWithKeys(), 'Cmd+F opens the dialog to unarchive');
     check(app.chip('Archived'), 'the Archived chip is pressed a third time');
     await query('rehearsal');
-    check(await until('archived', () => app.selectedHit() === 0 && app.hasLine('Unarchive')), 'the archived hit is selected');
+    check(await until('archived', () => app.selectedHit() === 0 && app.hasLine('Unarchive')), 'the archived hit is selected') || app.printHits();
     app.focusField();
     await app.keys('shift-return');
     check(await until('unarchived', () => stub.calls.some(call => call.includes('arch-1') && call.includes('false')), 10), 'Shift+Return posts the unarchive');

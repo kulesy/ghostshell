@@ -184,8 +184,24 @@ enum ShotWatcher {
             NSGraphicsContext.restoreGraphicsState()
         }
         for (image, rect) in pieces { image.draw(in: rect) }
+        for layer in windowLayers(in: view) { draw(layer, in: view) }
         picture.unlockFocus()
         return picture
+    }
+
+    // cacheDisplay also leaves out the search layer, a hosting view of its own over the content. It and the title bar, which the window draws above it, are laid over in that order.
+    private static func windowLayers(in view: NSView) -> [NSView] {
+        guard let content = view.window?.contentView, let at = view.subviews.firstIndex(of: content) else { return [] }
+        let layers = content.subviews.filter { $0.identifier?.rawValue == "window-layer" }
+        return layers.isEmpty ? [] : layers + view.subviews[(at + 1)...].filter { !$0.isHidden }
+    }
+
+    private static func draw(_ layer: NSView, in view: NSView) {
+        guard let rep = layer.bitmapImageRepForCachingDisplay(in: layer.bounds) else { return }
+        layer.cacheDisplay(in: layer.bounds, to: rep)
+        let image = NSImage(size: layer.bounds.size)
+        image.addRepresentation(rep)
+        image.draw(in: view.convert(layer.bounds, from: layer))
     }
 
     private static func lists(in view: NSView) -> [NSScrollView] {

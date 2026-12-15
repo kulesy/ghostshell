@@ -30,6 +30,8 @@ struct WindowLayer<Content: View>: NSViewRepresentable {
             if let shown {
                 if let host { host.rootView = shown; return }
                 let fresh = NSHostingView(rootView: shown)
+                // The test run's self-render finds it by this, because the window's own picture leaves it out.
+                fresh.identifier = NSUserInterfaceItemIdentifier("window-layer")
                 fresh.sceneBridgingOptions = []
                 fresh.frame = root.bounds
                 fresh.autoresizingMask = [.width, .height]
