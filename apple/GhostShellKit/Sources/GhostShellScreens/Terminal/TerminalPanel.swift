@@ -66,7 +66,20 @@ struct TerminalPanel: View {
             .allowsHitTesting(false)
     }
 
-    private var runs: some View {
+    @ViewBuilder private var runs: some View {
+        if state.runs.isEmpty { emptyNote } else { list }
+    }
+
+    /// The page's `.term-empty`. It takes the list's place because an AppKit scroll view draws over a SwiftUI overlay, which left the panel blank on the Mac.
+    private var emptyNote: some View {
+        Text(state.ready ? "Commands start in \(TerminalRules.inHome(state.cwd, home: state.home)). Type one below, or press Run on a code block in the chat."
+             : "Connecting to the terminal")
+            .font(.geist(0.8125 * GhostMetrics.current.rem)).lineSpacing(3).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.center)
+            .frame(maxWidth: 20 * GhostMetrics.current.rem).padding(GhostMetrics.current.rem)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var list: some View {
         ScrollView {
             // Not lazy: a lazy stack estimates the rows it has not drawn from the ones it has, and a first run thousands of lines tall skews that estimate.
             VStack(spacing: 0.75 * GhostMetrics.current.rem) {
@@ -85,14 +98,6 @@ struct TerminalPanel: View {
                 if pinned { position.scrollTo(edge: .bottom) }
             } else {
                 pinned = new.gap <= 40
-            }
-        }
-        .overlay {
-            if state.runs.isEmpty {
-                Text(state.ready ? "Commands start in \(TerminalRules.inHome(state.cwd, home: state.home)). Type one below, or press Run on a code block in the chat."
-                     : "Connecting to the terminal")
-                    .font(ChatStyle.small).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.center)
-                    .frame(maxWidth: 320).padding(12)
             }
         }
         .accessibilityLabel("Terminal output")
@@ -118,6 +123,7 @@ struct TerminalRunBlock: View, Equatable {
     let home: String
     let store: TerminalStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.chatToast) private var toast
     @State private var rendered: AnsiOutput?
     @State private var lastDraw: ContinuousClock.Instant?
     @State private var drawnRevision = -1
@@ -174,6 +180,16 @@ struct TerminalRunBlock: View, Equatable {
         }
     }
 
+    /// The page's copy toast. Outside a chat's toast card the panel's own line says it.
+    private func copyOutput() {
+        let copied = ChatLinks.copy(TerminalAnsi.plain(run.output))
+        let words = copied ? "Output copied" : "Could not copy the output"
+        if let toast {
+            toast(ChatToast(text: words, problem: !copied))
+            AccessibilityNotification.Announcement(words).post()
+        } else { store.say(words) }
+    }
+
     private func head(_ styler: AnsiStyler) -> some View {
         HStack(alignment: .top, spacing: 0.5 * rem) {
             HStack(spacing: 0.375 * rem) {
@@ -188,8 +204,7 @@ struct TerminalRunBlock: View, Equatable {
                 if live { tool("Stop command", "square") { Task { if let id = run.id { await store.stop(id) } } } }
                 if !run.output.isEmpty {
                     tool("Copy output", "square.on.square") {
-                        ChatLinks.copy(TerminalAnsi.plain(run.output))
-                        store.say("Output copied")
+                        copyOutput()
                     }
                 }
                 if !run.running {
