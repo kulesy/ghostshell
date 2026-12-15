@@ -49,16 +49,6 @@ public struct FamilyNote: Hashable, Sendable {
     public var label: String
 }
 
-public struct SearchHits: Hashable, Sendable {
-    public var sessions: [SessionRow] = []
-    /// Live hits that sit under another session.
-    public var subSessions: [SessionRow] = []
-    public var archived: [SessionRow] = []
-    public init(sessions: [SessionRow] = [], subSessions: [SessionRow] = [], archived: [SessionRow] = []) {
-        (self.sessions, self.subSessions, self.archived) = (sessions, subSessions, archived)
-    }
-}
-
 /// What a view's lamp says: a session in it needs you, or is working.
 public enum ViewLamp: Hashable, Sendable { case waiting, working }
 
@@ -73,7 +63,6 @@ public enum ViewHolder: Hashable, Sendable {
 
 public enum SidebarOutline {
     public static let untitled = "Untitled session"
-    public static let searchCap = 50
 
     // MARK: Order
 
@@ -302,25 +291,5 @@ public enum SidebarOutline {
         let at = when(row.lastActivityAt, now: now, calendar: calendar, locale: locale)
         return [[folderName(row.cwd, home: home), row.branch, word].filter { !$0.isEmpty }.joined(separator: " · "), at == (title ?? row.title) ? "" : at]
             .filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
-    // MARK: Search
-
-    /// Rows where every word is inside "title cwd branch routine". Live hits are newest first by last activity, and archived hits keep the order the server sent.
-    public static func search(_ query: String, in index: SessionIndex, archived: [SessionRow]) -> SearchHits {
-        let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty else { return SearchHits() }
-        func hits(_ rows: [SessionRow]) -> [SessionRow] {
-            rows.filter { row in
-                let text = "\(row.title) \(row.cwd) \(row.branch) \(row.routine ?? "")".lowercased()
-                return words.allSatisfy(text.contains)
-            }
-        }
-        let newest = hits(index.rows).enumerated().sorted { a, b in
-            let (x, y) = (a.element.lastActivityAt ?? .distantPast, b.element.lastActivityAt ?? .distantPast)
-            return x != y ? x > y : a.offset < b.offset
-        }.map(\.element)
-        return SearchHits(sessions: Array(newest.filter { $0.parent == nil }.prefix(searchCap)), subSessions: Array(newest.filter { $0.parent != nil }.prefix(searchCap)),
-                          archived: Array(hits(archived).prefix(searchCap)))
     }
 }

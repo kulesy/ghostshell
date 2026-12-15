@@ -23,6 +23,8 @@ public final class Navigator {
     /// The session whose box takes the focus as it opens, because the page hands the focus on from the box that started it (composer.js:187,192).
     public private(set) var focusOnOpen: String?
     private var overlayOwner: String?
+    /// Whether the search dialog is open. The Mac's Find command, which has no view to hold it, and the sidebar's search button both set it.
+    public var searching = false
 
     public init() {}
 
