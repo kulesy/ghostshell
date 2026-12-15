@@ -57,6 +57,8 @@ struct OrganiseToast: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onHover { toasts.pointer = $0 }
         .onChange(of: field) { _, now in toasts.focus = now != nil }
+        // A new note reuses this view, so one that comes while the last slides out would stay hidden.
+        .onChange(of: note.id) { (swipe, out) = (ToastSwipe(), false) }
         #if os(macOS)
         .focusable()
         .focusEffectDisabled()
