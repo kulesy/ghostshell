@@ -15,6 +15,11 @@ public enum PickRules {
     /// A row picked on its own, as the row menu's Select does.
     public static func only(_ id: String) -> PickState { PickState(ids: [id], base: [id], anchor: id) }
 
+    /// A plain click: the row is the anchor and nothing is picked.
+    public static func anchorAt(_ state: PickState, _ id: String) -> PickState {
+        state.ids.isEmpty && state.anchor == id ? state : PickState(ids: [], base: [], anchor: id)
+    }
+
     /// Cmd-click: the row is picked or let go, and becomes the anchor.
     public static func toggle(_ state: PickState, _ id: String) -> PickState {
         let ids = state.ids.contains(id) ? state.ids.filter { $0 != id } : state.ids + [id]
@@ -84,24 +89,65 @@ public enum WalkRules {
         return [.up, .down, .left, .right, .home, .end, .enter].contains(key)
     }
 
-    public enum FoldMove: Equatable, Sendable { case fold, unfold, goTo(String) }
-
-    /// Left and Right on a row: the fold toggles, a nested row goes left to the row it is nested under, and a row with its fold open goes right to its first nested row.
-    public static func foldMove(opening: Bool, hasKids: Bool, unfolded: Bool, owner: String?, firstChild: String?) -> FoldMove? {
-        if hasKids && unfolded != opening { return unfolded ? .fold : .unfold }
-        if !opening { return owner.map(FoldMove.goTo) }
-        return firstChild.map(FoldMove.goTo)
+    /// The stop an arrow walk lands on, as the page's `nextStop`: from `at` one stop on, one back, the first or the last. With no stop focused, Up and Down land on `start`.
+    public static func landing(count: Int, at: Int?, key: Key, start: Int) -> Int? {
+        guard count > 0 else { return nil }
+        guard let at else { return key == .up || key == .down ? min(max(start, 0), count - 1) : nil }
+        let to: Int
+        switch key {
+        case .down: to = at + 1
+        case .up: to = at - 1
+        case .home: to = 0
+        case .end: to = count - 1
+        default: return nil
+        }
+        return to >= 0 && to < count ? to : nil
     }
 
-    /// Where the focus is when a key comes: in the list, in a text field, or somewhere that cannot be told.
-    public enum Focus: Equatable, Sendable { case list, field, other }
+    /// One stop of the arrow walk: a heading, a session row, or a routine's idle row or a scheduled one. The page's `STOPS` in drawn order.
+    public struct WalkStop: Equatable, Sendable {
+        public enum Kind: String, Sendable { case heading, session, idle, scheduled }
+        public var kind: Kind
+        public var id: String
+        /// Whether its fold is open, or nil when it has none.
+        public var fold: Bool?
+        /// A routine's latest run holds that routine's id, since its fold shows the earlier runs and not a family.
+        public var earlier: String?
+        /// The key of the row a nested row sits under, and of the first row nested under this one while its fold is open.
+        public var owner: String?
+        public var firstNested: String?
+        /// The keys of the routine heading and of the section heading it is drawn under.
+        public var routineHead: String?
+        public var section: String?
+        public var key: String { Self.key(kind, id) }
+        public static func key(_ kind: Kind, _ id: String) -> String { "\(kind.rawValue):\(id)" }
+        public init(kind: Kind, id: String, fold: Bool? = nil, earlier: String? = nil, owner: String? = nil, firstNested: String? = nil, routineHead: String? = nil, section: String? = nil) {
+            (self.kind, self.id, self.fold, self.earlier, self.owner, self.firstNested, self.routineHead, self.section) = (kind, id, fold, earlier, owner, firstNested, routineHead, section)
+        }
+    }
 
-    /// Cmd+A archives only with the focus in the list, or in a text field right after a walk. Any other focus keeps Select All.
+    public enum SideMove: Equatable, Sendable { case toggle, goTo(String) }
+
+    /// Left and Right on a stop, as the page's walk: a fold that is not as the key asks flips. Otherwise a nested row goes left to the row it is nested under
+    /// and a row with its fold open goes right to the first row nested under it. A row under a routine heading goes left to that heading, and any other to the section's own.
+    public static func sideMove(_ stop: WalkStop, opening: Bool) -> SideMove? {
+        if let open = stop.fold, open != opening { return .toggle }
+        if opening { return stop.firstNested.map(SideMove.goTo) }
+        if let owner = stop.owner { return .goTo(owner) }
+        return [stop.routineHead, stop.section].compactMap { $0 }.first { $0 != stop.key }.map(SideMove.goTo)
+    }
+
+    /// Where the focus is when a key comes: the sidebar's own list, a text field or a web view, any other view of the main window, or somewhere that cannot be told
+    /// (no window or responder, a window that is not the main one).
+    public enum Focus: Equatable, Sendable { case list, outside, field, away }
+
+    /// Cmd+A archives wherever the page's does, which is anywhere outside a text field: the list, and any other view of the main window. A text field keeps Select All,
+    /// apart from the prompt box right after a walk. A focus that cannot be told keeps it too.
     public static func archivesOnCmdA(_ focus: Focus, walking: Bool) -> Bool {
         switch focus {
-        case .list: true
+        case .list, .outside: true
         case .field: walking
-        case .other: false
+        case .away: false
         }
     }
 
@@ -150,35 +196,4 @@ public enum WalkRules {
     }
 }
 
-/// How the Mac's list selection becomes the page's pick. The list holds one selection, so the open chat sits in it until a Cmd or Shift click starts a pick,
-/// and then the open row leaves it and is drawn as open only, as the page draws it.
-public enum MacPick {
-    public enum Click: Equatable, Sendable { case plain, command, shift }
-
-    public struct Change: Equatable, Sendable {
-        public var selection: Set<String>
-        public var picking: Bool
-        /// The session a plain click or arrow landed on, which opens.
-        public var opens: String?
-    }
-
-    /// What `now` means when the list's selection went from `was` while the person held `click`, with the session open now and whether a pick is on.
-    public static func reconcile(was: Set<String>, now: Set<String>, picking: Bool, open: String?, click: Click) -> Change {
-        let rest = Set(open.map { [$0] } ?? [])
-        if now.isEmpty {
-            // Cmd-click on the open row lifts it out of the list's selection, and the page picks it.
-            if click == .command, !picking, let open, was == [open] { return Change(selection: [open], picking: true, opens: nil) }
-            return Change(selection: picking ? rest : [], picking: false, opens: nil)
-        }
-        switch click {
-        case .plain:
-            if now.count == 1, let id = now.first { return Change(selection: now, picking: false, opens: id == open ? nil : id) }
-            return Change(selection: now, picking: true, opens: nil)
-        case .command:
-            let picks = !picking && was == rest && now != rest ? now.subtracting(rest) : now
-            return Change(selection: picks, picking: true, opens: nil)
-        case .shift:
-            return Change(selection: now, picking: true, opens: nil)
-        }
-    }
-}
+public typealias WalkStop = WalkRules.WalkStop

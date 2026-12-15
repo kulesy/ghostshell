@@ -29,6 +29,12 @@ final class SidebarState {
     @ObservationIgnored var walking = false
     /// A selection this model set itself, which the list's change handler lets pass once.
     @ObservationIgnored var settled: Set<String>?
+    /// The page's pick bookkeeping: the anchor a Shift range runs from and the rows it is added to. `selection` holds the picked rows while `picking`.
+    @ObservationIgnored var pick = PickState.none
+    /// The stop the keyboard is on, as the page's focus ring, kept apart from the open chat. A `WalkStop` key, or nil once a click or a typed key clears it.
+    var ring: String?
+    /// The session row under the pointer, which a Cmd or Shift click reads to pick that row.
+    @ObservationIgnored var hovered: String?
     #if os(macOS)
     /// The list's own view, so a key can tell the sidebar's table from any other.
     @ObservationIgnored weak var listView: NSView?
@@ -87,6 +93,19 @@ final class SidebarState {
         if ids != selection { settled = ids }
         selection = ids
         picking = on
+    }
+
+    /// What is picked now, in screen order, keeping the anchor. A selection the list or a menu changed since leaves the base to start again from it.
+    func pickNow(_ order: [String]) -> PickState {
+        let ids = picking ? order.filter(selection.contains) : []
+        if Set(pick.ids) != Set(ids) { pick = PickState(ids: ids, base: ids, anchor: pick.anchor) }
+        return pick
+    }
+
+    /// Takes a pick the keys or the pointer made. Nothing left picked puts the open chat back as the selection.
+    func apply(_ next: PickState, open: String?) {
+        pick = next
+        if next.ids.isEmpty { setSelection(open.map { [$0] } ?? [], picking: false) } else { setSelection(Set(next.ids), picking: true) }
     }
 
     /// The row menu's Select. A phone starts edit mode with this row chosen, and sets `editing` first so the choice does not open the chat.

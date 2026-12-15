@@ -1,5 +1,5 @@
 // Drives a running app through its accessibility tree, by exact pid. shots.mjs compiles this into apple/build/ax.
-// Apart from `keys`, it sends no key or mouse event and never activates the app, so the app can stay in the background.
+// Apart from `keys`, `click` and `hover`, it sends no key or mouse event and never activates the app, so the app can stay in the background.
 //
 //   ax tree  <pid>                          every node under the first standard window, depth first, as JSON
 //   ax act   <pid> <target> [action]        perform an action (default AXPress). A name the app gave an action works too
@@ -8,6 +8,8 @@
 //   ax menu  <pid> <bar item> <item>        press an item in the app's menu bar
 //   ax pick  <pid> <target> <item>          open the target's context menu (AXShowMenu) and press the item
 //   ax keys  <pid> <key>...                 the one command that takes the focus: activate the app, send the keys to it, give the focus back
+//   ax click <pid> <x> <y> [modifier]...    takes the focus like keys: move the pointer to the screen point, then press and release the left button with the modifiers held
+//   ax hover <pid> <x> <y>                  the same, with the pointer left resting on the point and no button pressed
 //   ax quit  <pid>                          ask the app to quit, as the Dock would
 //   ax front                                the pid of the frontmost app
 //
@@ -77,7 +79,7 @@ case "tree":
     guard let w = window(app) else { out([]); exit(0) }
     let fields = [("role", "AXRole"), ("subrole", "AXSubrole"), ("desc", "AXDescription"), ("title", "AXTitle"), ("value", "AXValue"), ("help", "AXHelp"),
                  ("id", "AXIdentifier"), ("disclosing", "AXDisclosing"), ("orientation", "AXOrientation"), ("focused", "AXFocused"), ("selected", "AXSelected"),
-                 ("pos", "AXPosition"), ("size", "AXSize"), ("enabled", "AXEnabled")]
+                 ("pos", "AXPosition"), ("size", "AXSize"), ("enabled", "AXEnabled"), ("selectedText", "AXSelectedText")]
     var nodes: [[String: Any]] = []
     func walk(_ e: AXUIElement, _ path: [Int]) {
         var node: [String: Any] = ["path": path]
@@ -140,7 +142,7 @@ case "pick":
     out(["ok": false, "code": -1])
 case "keys":
     guard args.count >= 3 else { fail("usage: ax keys <pid> <key>...") }
-    let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "down": 125, "up": 126, "left": 123, "right": 124, "a": 0, "grave": 50, "quote": 39]
+    let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "down": 125, "up": 126, "left": 123, "right": 124, "a": 0, "grave": 50]
     let flagNames: [String: CGEventFlags] = ["shift": .maskShift, "option": .maskAlternate, "command": .maskCommand, "control": .maskControl]
     // Every name is checked before the app comes to the front, so a typo can't leave it there. Modifiers prefix a key, as in option-down or command-a.
     let keys: [(code: CGKeyCode, flags: CGEventFlags)] = args.dropFirst(2).map { spec in
@@ -165,6 +167,32 @@ case "keys":
             Thread.sleep(forTimeInterval: 0.05)
         }
         Thread.sleep(forTimeInterval: 0.25)
+    }
+    if let before, before.processIdentifier != pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(before.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
+    out(["ok": true])
+case "click", "hover":
+    guard args.count >= 4, let x = Double(args[2]), let y = Double(args[3]) else { fail("usage: ax click <pid> <x> <y> [modifier]...  or  ax hover <pid> <x> <y>") }
+    let flagNames: [String: CGEventFlags] = ["shift": .maskShift, "option": .maskAlternate, "command": .maskCommand, "control": .maskControl]
+    var flags = CGEventFlags()
+    for name in args.dropFirst(4) {
+        guard let flag = flagNames[name] else { fail("unknown modifier \(name)") }
+        flags.insert(flag)
+    }
+    let before = NSWorkspace.shared.frontmostApplication
+    AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
+    Thread.sleep(forTimeInterval: 0.4)
+    // The pointer goes first and rests, so the row under it is hovered before the button goes down, as it is for a person.
+    let at = CGPoint(x: x, y: y)
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left)?.postToPid(pid)
+    Thread.sleep(forTimeInterval: 0.4)
+    if args[0] == "click" {
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!
+            event.flags = flags
+            event.postToPid(pid)
+            Thread.sleep(forTimeInterval: 0.05)
+        }
     }
     if let before, before.processIdentifier != pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(before.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
     out(["ok": true])

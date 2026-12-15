@@ -18,6 +18,7 @@ struct HeadingRow: View {
     var body: some View {
         let open = state.isOpen(heading.id)
         let sub = heading.kind == .routineHeading
+        let ringed = state.ring == WalkStop.key(.heading, heading.id)
         // The name opens the chat and only the chevron folds, as on the page. A routine's heading has no chat, so the whole heading folds.
         let opensChat = hasChat(heading, app, state)
         // The page fills the heading whose chat is open, as it does an open session's row.
@@ -46,7 +47,7 @@ struct HeadingRow: View {
             .padding(.leading, metrics.inset)
             .padding(.trailing, metrics.end)
             .frame(minHeight: metrics.heading)
-            .sidebarBox((hovered || current) && renaming == nil)
+            .sidebarBox((hovered || current) && renaming == nil, ringed: ringed)
             .onHover { hovered = $0 }
             // The page pads the first group too, where no rule is drawn.
             .padding(.top, first && !metrics.touch ? metrics.rule : 0)
@@ -59,7 +60,7 @@ struct HeadingRow: View {
         .accessibilityAddTraits(.isHeader)
         .contextMenu { HeadingMenuSlot(heading: heading) }
         .modifier(HeadingSlot(heading: heading))
-        .sidebarListRow()
+        .sidebarListRow(ringed: ringed)
         .selectionDisabled()
     }
 }

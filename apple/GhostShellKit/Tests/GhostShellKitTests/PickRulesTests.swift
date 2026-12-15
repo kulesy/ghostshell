@@ -165,34 +165,81 @@ final class PickRulesTests: XCTestCase {
         XCTAssertFalse(WalkRules.isWalkKey(.a, .command, composing: true))
     }
 
-    func testLeftFoldsAnOpenFamilyAndRightOpensAFoldedOne() {
-        XCTAssertEqual(WalkRules.foldMove(opening: false, hasKids: true, unfolded: true, owner: nil, firstChild: "k"), .fold)
-        XCTAssertEqual(WalkRules.foldMove(opening: true, hasKids: true, unfolded: false, owner: nil, firstChild: "k"), .unfold)
+    func testAnArrowLandsOnTheNextStopTheOneBeforeTheFirstOrTheLast() {
+        XCTAssertEqual(WalkRules.landing(count: 5, at: 2, key: .down, start: 0), 3)
+        XCTAssertEqual(WalkRules.landing(count: 5, at: 2, key: .up, start: 0), 1)
+        XCTAssertEqual(WalkRules.landing(count: 5, at: 2, key: .home, start: 0), 0)
+        XCTAssertEqual(WalkRules.landing(count: 5, at: 2, key: .end, start: 0), 4)
+        XCTAssertNil(WalkRules.landing(count: 5, at: 4, key: .down, start: 0))
+        XCTAssertNil(WalkRules.landing(count: 5, at: 0, key: .up, start: 0))
+        XCTAssertNil(WalkRules.landing(count: 5, at: 2, key: .left, start: 0))
+        XCTAssertNil(WalkRules.landing(count: 0, at: nil, key: .down, start: 0))
+    }
+
+    func testWithNoStopFocusedUpAndDownLandOnTheStartAndNothingElseMoves() {
+        XCTAssertEqual(WalkRules.landing(count: 5, at: nil, key: .down, start: 3), 3)
+        XCTAssertEqual(WalkRules.landing(count: 5, at: nil, key: .up, start: 3), 3)
+        XCTAssertNil(WalkRules.landing(count: 5, at: nil, key: .home, start: 3))
+        XCTAssertNil(WalkRules.landing(count: 5, at: nil, key: .right, start: 3))
+    }
+
+    private func row(_ id: String = "r", fold: Bool? = nil, owner: String? = nil, first: String? = nil, routineHead: String? = nil, section: String? = nil) -> WalkStop {
+        stop(.session, id, fold: fold, owner: owner, first: first, routineHead: routineHead, section: section)
+    }
+
+    private func stop(_ kind: WalkStop.Kind, _ id: String, fold: Bool? = nil, owner: String? = nil, first: String? = nil, routineHead: String? = nil, section: String? = nil) -> WalkStop {
+        WalkStop(kind: kind, id: id, fold: fold, owner: owner, firstNested: first, routineHead: routineHead, section: section)
+    }
+
+    func testLeftFoldsAnOpenFoldAndRightOpensAFoldedOne() {
+        XCTAssertEqual(WalkRules.sideMove(row(fold: true), opening: false), .toggle)
+        XCTAssertEqual(WalkRules.sideMove(row(fold: false), opening: true), .toggle)
+        XCTAssertEqual(WalkRules.sideMove(stop(.heading, "g", fold: true), opening: false), .toggle, "a heading folds its section")
     }
 
     func testANestedRowGoesLeftToItsOwnerAndAnOpenFamilyGoesRightToItsFirstRow() {
-        XCTAssertEqual(WalkRules.foldMove(opening: false, hasKids: false, unfolded: true, owner: "p", firstChild: nil), .goTo("p"))
-        XCTAssertEqual(WalkRules.foldMove(opening: false, hasKids: true, unfolded: false, owner: "p", firstChild: "k"), .goTo("p"))
-        XCTAssertEqual(WalkRules.foldMove(opening: true, hasKids: true, unfolded: true, owner: nil, firstChild: "k"), .goTo("k"))
+        XCTAssertEqual(WalkRules.sideMove(row("k", owner: "session:p", section: "heading:g"), opening: false), .goTo("session:p"))
+        XCTAssertEqual(WalkRules.sideMove(row("p", fold: true, first: "session:k"), opening: true), .goTo("session:k"))
+        XCTAssertEqual(WalkRules.sideMove(row("p", fold: false, owner: "session:o"), opening: false), .goTo("session:o"), "a folded nested family goes to its owner")
     }
 
-    func testARowWithNowhereToGoDoesNothing() {
-        XCTAssertNil(WalkRules.foldMove(opening: false, hasKids: false, unfolded: true, owner: nil, firstChild: nil))
-        XCTAssertNil(WalkRules.foldMove(opening: true, hasKids: false, unfolded: true, owner: "p", firstChild: nil))
+    func testARowGoesLeftToItsRoutineHeadingAndOtherwiseToItsSection() {
+        XCTAssertEqual(WalkRules.sideMove(row("r", routineHead: "heading:routine-heading:x", section: "heading:routines"), opening: false), .goTo("heading:routine-heading:x"))
+        XCTAssertEqual(WalkRules.sideMove(row("s", section: "heading:g"), opening: false), .goTo("heading:g"))
+        XCTAssertEqual(WalkRules.sideMove(stop(.heading, "routine-heading:x", fold: false, section: "heading:routines"), opening: false), .goTo("heading:routines"), "a closed routine heading goes up to its section")
+    }
+
+    func testASectionHeadingAndARowWithNowhereToGoDoNothing() {
+        XCTAssertNil(WalkRules.sideMove(stop(.heading, "g", fold: false, section: nil), opening: false))
+        XCTAssertNil(WalkRules.sideMove(stop(.heading, "g", fold: true), opening: true), "an open heading has no row to go right to")
+        XCTAssertNil(WalkRules.sideMove(row("s"), opening: true))
+        XCTAssertNil(WalkRules.sideMove(row("s", owner: "session:p"), opening: true))
+        XCTAssertNil(WalkRules.sideMove(stop(.heading, "g", section: "heading:g"), opening: false), "a stop is never sent to itself")
+    }
+
+    func testAStopKeyNamesItsKindSoARowAndAHeadingNeverShareOne() {
+        XCTAssertEqual(row("x").key, "session:x")
+        XCTAssertNotEqual(stop(.heading, "x").key, row("x").key)
+        XCTAssertEqual(WalkStop.key(.idle, "r"), "idle:r")
     }
 
     // MARK: Cmd+A
 
-    func testCmdAArchivesFromTheListAndNeverFromADoubtfulFocus() {
-        XCTAssertTrue(WalkRules.archivesOnCmdA(.list, walking: false))
-        XCTAssertTrue(WalkRules.archivesOnCmdA(.list, walking: true))
-        XCTAssertFalse(WalkRules.archivesOnCmdA(.other, walking: false))
-        XCTAssertFalse(WalkRules.archivesOnCmdA(.other, walking: true), "a focus that cannot be told keeps Select All even right after a walk")
+    func testCmdAArchivesFromTheListAndFromAnyViewOfTheMainWindowOutsideText() {
+        for walking in [false, true] {
+            XCTAssertTrue(WalkRules.archivesOnCmdA(.list, walking: walking))
+            XCTAssertTrue(WalkRules.archivesOnCmdA(.outside, walking: walking), "the page archives with the focus on a button, the window or the transcript")
+        }
     }
 
     func testCmdAInATextFieldIsSelectAllUnlessAWalkIsOn() {
         XCTAssertFalse(WalkRules.archivesOnCmdA(.field, walking: false))
         XCTAssertTrue(WalkRules.archivesOnCmdA(.field, walking: true))
+    }
+
+    func testCmdANeverArchivesFromAFocusThatCannotBeTold() {
+        XCTAssertFalse(WalkRules.archivesOnCmdA(.away, walking: false))
+        XCTAssertFalse(WalkRules.archivesOnCmdA(.away, walking: true), "no window, another window or no responder keeps Select All even right after a walk")
     }
 
     private let listed: (String) -> Bool = { ["a", "b", "c"].contains($0) }
@@ -247,39 +294,18 @@ final class PickRulesTests: XCTestCase {
         XCTAssertEqual(target(.init(menu: .init(session: nil), picked: ["a", "b"], listed: listed)), .take)
     }
 
-    // MARK: The Mac's list selection
-
-    private func change(_ was: Set<String>, _ now: Set<String>, picking: Bool = false, open: String? = "a", _ click: MacPick.Click) -> MacPick.Change {
-        MacPick.reconcile(was: was, now: now, picking: picking, open: open, click: click)
+    func testAPlainClickMakesTheRowTheAnchorAndEndsThePick() {
+        let picked = PickRules.toggle(PickRules.toggle(PickState.none, "b"), "d")
+        XCTAssertEqual(PickRules.anchorAt(picked, "e"), PickState(ids: [], base: [], anchor: "e"))
+        let anchor = anchored("e")
+        XCTAssertEqual(PickRules.anchorAt(anchor, "e"), anchor)
+        XCTAssertEqual(sorted(PickRules.extend(PickRules.anchorAt(picked, "b"), order, "d")), ["b", "c", "d"], "a Shift click after a plain click ranges from that row")
     }
 
-    func testAPlainClickOpensTheRowAndEndsAPick() {
-        XCTAssertEqual(change(["a"], ["c"], .plain), .init(selection: ["c"], picking: false, opens: "c"))
-        XCTAssertEqual(change(["b", "c"], ["d"], picking: true, .plain), .init(selection: ["d"], picking: false, opens: "d"))
-        XCTAssertEqual(change(["a"], ["a"], .plain), .init(selection: ["a"], picking: false, opens: nil), "the open row clicked again opens nothing new")
-    }
-
-    func testCmdClickFromTheOpenChatPicksTheClickedRowAndLeavesTheOpenRowOutOfThePick() {
-        XCTAssertEqual(change(["a"], ["a", "c"], .command), .init(selection: ["c"], picking: true, opens: nil))
-    }
-
-    func testCmdClickOnTheOpenChatPicksIt() {
-        XCTAssertEqual(change(["a"], [], .command), .init(selection: ["a"], picking: true, opens: nil))
-    }
-
-    func testCmdClickDuringAPickAddsAndLetsGoWithoutOpeningAndTheLastOneLeavesNothingPicked() {
-        XCTAssertEqual(change(["c"], ["c", "d"], picking: true, .command), .init(selection: ["c", "d"], picking: true, opens: nil))
-        XCTAssertEqual(change(["c", "d"], ["c"], picking: true, .command), .init(selection: ["c"], picking: true, opens: nil), "one picked row stays a pick")
-        XCTAssertEqual(change(["c"], [], picking: true, .command), .init(selection: ["a"], picking: false, opens: nil))
-    }
-
-    func testShiftClickPicksTheRangeFromTheOpenRowAndOpensNothing() {
-        XCTAssertEqual(change(["a"], ["a", "b", "c"], .shift), .init(selection: ["a", "b", "c"], picking: true, opens: nil))
-        XCTAssertEqual(change(["a"], ["a"], .shift), .init(selection: ["a"], picking: true, opens: nil))
-    }
-
-    func testNothingOpenAndNothingSelectedStaysEmpty() {
-        XCTAssertEqual(change([], [], open: nil, .plain), .init(selection: [], picking: false, opens: nil))
-        XCTAssertEqual(change(["x"], ["x", "y"], open: nil, .command), .init(selection: ["x", "y"], picking: true, opens: nil))
+    func testCmdThenShiftClickPicksTheRangeFromTheCmdClickedRowOnTopOfThePick() {
+        var state = PickRules.toggle(PickState.none, "a")
+        state = PickRules.toggle(state, "c")
+        state = PickRules.extend(state, order, "e")
+        XCTAssertEqual(sorted(state), ["a", "c", "d", "e"])
     }
 }

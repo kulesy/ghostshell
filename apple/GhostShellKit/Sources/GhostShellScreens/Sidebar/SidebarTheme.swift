@@ -8,6 +8,8 @@ extension GhostPalette {
     var eye: Color { Color(light: .init(0.99), dark: .init(0.99)) }
     /// A row's second line and a heading's count: the sidebar's text at 70%.
     var sidebarMuted: Color { sidebarForeground.opacity(0.7) }
+    /// The page's fill of a picked row: the sidebar with 17% of its text's colour, or 20% in the dark.
+    var sidebarPicked: Color { Color(light: .init(0.818), dark: .init(0.331)) }
 }
 
 /// The page's status dot: a white eye in a dark socket while it works, the warning colour in the socket while it waits for you, a blue dot for unread
@@ -56,22 +58,31 @@ extension View {
     func drawn(_ drawn: Bool) -> some View { opacity(drawn ? 1 : 0.011) }
 
     /// A session or heading drawn as a plain row of the sidebar: no card, no separator and the sidebar's own background.
-    func sidebarListRow(picked: Bool = false) -> some View {
+    func sidebarListRow(picked: Bool = false, ringed: Bool = false) -> some View {
         // The Mac's list adds 8pt of its own at each side, which is the page's padding.
         listRowInsets(EdgeInsets(top: 0, leading: GhostMetrics.current.touch ? 8 : 0, bottom: 0, trailing: 0))
             .listRowSeparator(.hidden)
             .listRowBackground(ZStack {
                 Color.ghost.sidebar
-                // A finger's chosen row fills the width. A pointer's is a box, which `sidebarBox` draws.
-                if picked, GhostMetrics.current.touch { Color.ghost.sidebarAccent }
+                // A finger's chosen row fills the width. A pointer's is a box, which `sidebarBox` draws with its ring.
+                if GhostMetrics.current.touch {
+                    if picked { Color.ghost.sidebarAccent }
+                    if ringed { Rectangle().strokeBorder(picked ? Color.ghost.sidebarForeground : Color.ghost.sidebarRing, lineWidth: 2) }
+                }
             })
     }
 
-    /// The page's filled box behind a hovered or chosen row or heading, with the thin ring it draws inside the open one. It shows for a pointer only.
-    func sidebarBox(_ lit: Bool, ring: Bool = false) -> some View {
-        let shape = GhostCorner(GhostMetrics.current.md), touch = GhostMetrics.current.touch
-        return background(lit && !touch ? Color.ghost.sidebarAccent : .clear, in: shape)
-            .overlay { if ring, !touch { shape.strokeBorder(Color.ghost.sidebarForeground.opacity(0.16), lineWidth: 1) } }
+    /// The page's box behind a row or heading: filled while it is hovered or open, darker while it is picked, and ringed while the keys are on it.
+    /// The open row has a thin ring the rest of the time. It shows for a pointer only.
+    @ViewBuilder func sidebarBox(_ lit: Bool, open: Bool = false, picked: Bool = false, ringed: Bool = false) -> some View {
+        if GhostMetrics.current.touch { self } else {
+            let shape = GhostCorner(GhostMetrics.current.md)
+            background(picked ? Color.ghost.sidebarPicked : lit ? Color.ghost.sidebarAccent : .clear, in: shape)
+                .overlay {
+                    if ringed { shape.strokeBorder(picked ? Color.ghost.sidebarForeground : Color.ghost.sidebarRing, lineWidth: 2).allowsHitTesting(false) }
+                    else if open { shape.strokeBorder(Color.ghost.sidebarForeground.opacity(0.16), lineWidth: 1).allowsHitTesting(false) }
+                }
+        }
     }
 
     /// An icon button's square: 44pt for a finger and the page's smaller one for a pointer.

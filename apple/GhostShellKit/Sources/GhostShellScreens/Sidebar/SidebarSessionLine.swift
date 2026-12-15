@@ -33,7 +33,7 @@ struct SessionLine: View {
                 .modifier(RenameOnDoubleClick(row: row))
                 .modifier(SessionRowSlot(row: row))
                 .modifier(ArchiveSwipe(row: row))
-                .sidebarListRow(picked: state.isHighlighted(row.id, open: app.navigator.selectedSessionID) || state.menuRow == row.id)
+                .sidebarListRow(picked: state.isHighlighted(row.id, open: app.navigator.selectedSessionID) || state.menuRow == row.id, ringed: state.ring == WalkStop.key(.session, row.id))
         }
     }
 }

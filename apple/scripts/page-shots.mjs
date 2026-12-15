@@ -748,6 +748,17 @@ const SCREENS = {
       await page.mouse.move(1200, 900);
       await sleep(600);
     }],
+    // The key ring on the child the keyboard opened, which the Mac flow reaches with Right, Right and Enter.
+    ['14-sidebar-ring', async (page, ctx) => {
+      await ctx.go('#/');
+      const kid = page.locator('a.row[data-id="s-kid"]');
+      await kid.waitFor({ timeout: 15_000 });
+      await page.keyboard.press('Shift');
+      await kid.focus();
+      await page.keyboard.press('Enter');
+      await sleep(1500);
+      await page.mouse.move(1200, 900);
+    }],
     ['14-delete-group-confirm', async (page, ctx) => {
       await ctx.go('#/');
       await page.locator('button.more[aria-label="Actions for Release"]').click();

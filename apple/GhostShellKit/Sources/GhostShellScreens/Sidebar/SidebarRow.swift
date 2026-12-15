@@ -30,9 +30,10 @@ struct SidebarSessionRow: View {
         let name = title.isEmpty ? "Untitled session" : title
         let line = [tip, SidebarOutline.tooltip(row, title: title)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
         let current = app.navigator.selectedSessionID == row.id
-        let picked = state.isBright(row.id, open: app.navigator.selectedSessionID)
+        let picked = state.isPicked(row.id)
         let menuOpen = state.menuRow == row.id
-        let lit = hovered || menuOpen || state.selection.contains(row.id)
+        let lit = hovered || menuOpen || state.isBright(row.id, open: app.navigator.selectedSessionID)
+        let quiet = picked && !metrics.touch ? Color.ghost.sidebarForeground.opacity(0.8) : Color.ghost.sidebarMuted
         let showMore = metrics.touch || hovered || menuOpen
         // The page's rows have 2pt between them. The gap is inside the row so the nest line runs through it.
         HStack(spacing: 0) {
@@ -49,8 +50,8 @@ struct SidebarSessionRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // With the buttons' gap, the space between the title and the timer or note: 16pt for a finger and the page's half rem for a pointer.
                 .padding(.trailing, metrics.touch ? 10 : row.turnStart != nil || note?.isEmpty == false ? metrics.inset - metrics.gap : 0)
-                if let start = row.turnStart { TurnTimer(start: start) }
-                else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
+                if let start = row.turnStart { TurnTimer(start: start, tint: quiet) }
+                else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(quiet).lineLimit(1) }
                 // The page's button on a parent's row: always on a touch screen, else with the chevron and the menu button, while the row is hovered or its menu is open.
                 if startsUnder, !state.editing {
                     Button { app.navigator.startSession(NewSessionStart(parent: row.id)) } label: {
@@ -79,12 +80,16 @@ struct SidebarSessionRow: View {
             .padding(.trailing, metrics.end)
             .padding(.vertical, metrics.touch ? 2 : 0)
             .frame(minHeight: metrics.touch ? nil : metrics.row - 2)
-            .sidebarBox(lit, ring: current || state.selection.contains(row.id))
+            .sidebarBox(lit, open: current, picked: picked, ringed: state.ring == WalkStop.key(.session, row.id))
             .padding(.vertical, metrics.touch ? 0 : 1)
         }
         .frame(minHeight: metrics.row)
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
+        .onHover {
+            hovered = $0
+            // The pick keys read which row the pointer is on, since the list gives a click no row of its own.
+            if $0 { state.hovered = row.id } else if state.hovered == row.id { state.hovered = nil }
+        }
         .help(line)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
@@ -94,10 +99,11 @@ struct SidebarSessionRow: View {
 /// How long the open turn has run, counted on this device's clock and redrawn each second.
 struct TurnTimer: View {
     let start: Date
+    let tint: Color
 
     var body: some View {
         EverySecond { now in
-            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(GhostMetrics.current.touch ? .geistMono(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
+            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(GhostMetrics.current.touch ? .geistMono(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).monospacedDigit().foregroundStyle(tint)
         }
     }
 }

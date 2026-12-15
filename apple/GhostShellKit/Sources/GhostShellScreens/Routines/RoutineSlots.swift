@@ -63,16 +63,17 @@ struct ScheduledSection: View {
 
 private struct ScheduledSidebarRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(SidebarState.self) private var state
     let entry: ScheduledSummary
 
     var body: some View {
-        let note = noteOf(entry)
+        let note = noteOf(entry), ringed = state.ring == WalkStop.key(.scheduled, entry.id)
         HStack(spacing: 0) {
             Button {
                 let id = entry.id
                 if entry.isPending { model.navigator.show { ScheduledFormScreen(id: id) } } else { model.navigator.show { ScheduledScreen() } }
             } label: {
-                QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? .orange : nil)
+                QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? .orange : nil, ringed: ringed)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(entry.title), \(note.text)")
@@ -80,7 +81,7 @@ private struct ScheduledSidebarRow: View {
             if GhostMetrics.current.touch { QuietRowMore(name: entry.title) { ScheduledMenu(entry: entry) } }
         }
         .contextMenu { ScheduledMenu(entry: entry) }
-        .sidebarListRow().selectionDisabled()
+        .sidebarListRow(ringed: ringed).selectionDisabled()
     }
 }
 
@@ -98,17 +99,18 @@ struct RoutineIdleWatch: ViewModifier {
 /// A routine that has not run, as a plain button. It is not tagged, so choosing it never opens a session.
 struct IdleRoutineRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(SidebarState.self) private var state
     let routine: IdleRoutine
 
     var body: some View {
         if let full = model.routines.routine(routine.id) {
-            let words = idleWords(full)
+            let words = idleWords(full), ringed = state.ring == WalkStop.key(.idle, routine.id)
             HStack(spacing: 0) {
                 Button {
                     let id = full.id
                     if model.routines.features.routineEdits { model.navigator.show(page: "routine:\(id)") { RoutineFormScreen(id: id) } } else { model.navigator.show { RoutinesScreen() } }
                 } label: {
-                    QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == "routine:\(full.id)", false))
+                    QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == "routine:\(full.id)", false), ringed: ringed)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(full.title), \(words)")
@@ -116,7 +118,7 @@ struct IdleRoutineRow: View {
                 if GhostMetrics.current.touch { QuietRowMore(name: full.title) { RoutineMenu(routine: full, withRun: true, askDelete: nil) } }
             }
             .contextMenu { RoutineMenu(routine: full, withRun: true, askDelete: nil) }
-            .sidebarListRow().selectionDisabled()
+            .sidebarListRow(ringed: ringed).selectionDisabled()
         }
     }
 }
@@ -145,6 +147,7 @@ private struct QuietRow: View {
     let line: String
     let tint: Color?
     var selected = false
+    var ringed = false
     @State private var hovered = false
 
     var body: some View {
@@ -170,7 +173,7 @@ private struct QuietRow: View {
         // A pointer's line ends where the session rows' notes do, clear of the ⋯ button's place.
         .padding(.trailing, metrics.touch ? 0 : metrics.button.width + 2 * metrics.gap)
         .frame(maxWidth: .infinity, minHeight: metrics.touch ? 48 : metrics.row - 2, alignment: .leading)
-        .sidebarBox(lit)
+        .sidebarBox(lit, ringed: ringed)
         .padding(.vertical, metrics.touch ? 0 : 1)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
