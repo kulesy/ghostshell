@@ -21,8 +21,15 @@ struct ComposerTextView: NSViewRepresentable {
         let family = NSFontDescriptor(fontAttributes: [.family: GhostFonts.sans])
         return NSFont(descriptor: family, size: size) ?? .systemFont(ofSize: size)
     }()
+    /// The same size in Geist Mono, which the page switches to while the box runs a command.
+    static let monoFont: NSFont = {
+        let size = 14 * GhostMetrics.current.scale
+        GhostFonts.register()
+        let family = NSFontDescriptor(fontAttributes: [.family: GhostFonts.mono])
+        return NSFont(descriptor: family, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    }()
     static let maxHeight: CGFloat = 220
-    static var oneLine: CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: font)) }
+    static func oneLine(mono: Bool) -> CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: mono ? monoFont : font)) }
 
     func makeCoordinator() -> Coordinator { Coordinator(model) }
 
@@ -64,6 +71,9 @@ struct ComposerTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? ComposerNSTextView else { return }
         context.coordinator.model = model
+        let wanted = model.inBang ? Self.monoFont : Self.font
+        if view.font != wanted { view.font = wanted }
+        view.setAccessibilityHelp(model.inBang ? model.bangHint : nil)
         // Text typed through an input method is the box's until the method commits it.
         // `text` can be a keystroke behind the box, so the model's own value decides, or the box would drop what was typed since.
         let current = model.text
@@ -84,16 +94,17 @@ struct ComposerTextView: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
         guard let view = scroll.documentView as? NSTextView, let text = view.textStorage else { return nil }
         let width = proposal.width ?? 400
-        let full = Self.height(of: text, width: width)
+        let mono = model.inBang
+        let full = Self.height(of: text, width: width, mono: mono)
         // Shrinks to the room offered, down to one line, and scrolls inside, so chips and prompts above can't squeeze the box away.
         guard let offered = proposal.height, offered.isFinite else { return CGSize(width: width, height: full) }
-        return CGSize(width: width, height: max(Self.oneLine, min(full, offered)))
+        return CGSize(width: width, height: max(Self.oneLine(mono: mono), min(full, offered)))
     }
 
     /// The box's height for `text` laid out at `width`, from one line up to `maxHeight`.
     // NOTE: [21 Nov 2026] EK - Measure a copy, never the box's own text container. Sizing the live container at SwiftUI's trial widths made the
     // text view resize itself while drawing, which asked for another layout without end, and AppKit crashed the app. See https://github.com/kulesy/ghostshell/issues/198.
-    static func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
+    static func height(of text: NSAttributedString, width: CGFloat, mono: Bool = false) -> CGFloat {
         let storage = NSTextStorage(attributedString: text)
         let layout = NSLayoutManager()
         let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
@@ -101,7 +112,7 @@ struct ComposerTextView: NSViewRepresentable {
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
         layout.ensureLayout(for: container)
-        let line = layout.defaultLineHeight(for: font)
+        let line = layout.defaultLineHeight(for: mono ? monoFont : font)
         return min(max(ceil(layout.usedRect(for: container).height), ceil(line)), maxHeight)
     }
 
@@ -232,12 +243,13 @@ struct ComposerTextView: View {
         @Bindable var model = model
         // The empty title leaves the placeholder to ComposerView, which draws it for both platforms.
         TextField("", text: $model.text, axis: .vertical)
-            .font(ChatStyle.body)
+            .font(model.inBang ? ChatStyle.bodyMono : ChatStyle.body)
             .lineLimit(1...8)
             .focused($focus)
             .phoneFieldRow($focus)
             .autocorrectionDisabled(model.text.hasPrefix("/"))
             .accessibilityLabel("Message")
+            .accessibilityHint(model.inBang ? model.bangHint : "")
             .onChange(of: model.text, initial: true) { _, now in model.caret = now.utf16.count }
             .onChange(of: focus) { _, now in model.focused = now }
             .onChange(of: focusRequests) { focus = true }
