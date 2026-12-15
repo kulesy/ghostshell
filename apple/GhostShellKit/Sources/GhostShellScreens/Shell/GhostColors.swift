@@ -32,7 +32,7 @@ public struct GhostPalette: Sendable {
     public let sidebar = Color(light: .init(0.942), dark: .init(0.175))
     public let sidebarForeground = Color(light: .init(0.215), dark: .init(0.955))
     public let sidebarAccent = Color(light: .init(0.905), dark: .init(0.245))
-    public let sidebarRing = Color(light: .init(0.708), dark: .init(0.556))
+    public let sidebarRing = Color(light: .init(0.45), dark: .init(0.82))
     public let sidebarBorder = Color(light: .init(0.875), dark: .init(0.96, alpha: 0.10))
     public let success = Color(light: .init(0.45), dark: .init(0.82))
     public let successForeground = Color(light: .init(0.48, 0.12, 150), dark: .init(0.78, 0.13, 150))
