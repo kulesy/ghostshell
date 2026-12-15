@@ -55,6 +55,9 @@ struct StatusDot: View {
 }
 
 extension View {
+    /// Hides a control that the page draws only on hover. At zero opacity SwiftUI also drops it from accessibility, and the page's stays reachable.
+    func drawn(_ drawn: Bool) -> some View { opacity(drawn ? 1 : 0.011) }
+
     /// A session or heading drawn as a plain row of the sidebar: no card, no separator and the sidebar's own background.
     func sidebarListRow(picked: Bool = false) -> some View {
         listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: GhostMetrics.current.touch ? 0 : 4))

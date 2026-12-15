@@ -55,7 +55,7 @@ struct SidebarSessionRow: View {
                 }
                 #endif
                 // The page shows the chevron on a folded row, or while the row is hovered or its menu is open.
-                if let fold { FoldButton(fold: fold).opacity(metrics.touch || !fold.open || showMore ? 1 : 0) }
+                if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore) }
                 if metrics.touch {
                     StatusDot(dot: dot)
                     RowMore(row: row, name: name)

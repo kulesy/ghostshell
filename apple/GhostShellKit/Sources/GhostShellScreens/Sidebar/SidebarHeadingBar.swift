@@ -54,7 +54,7 @@ struct HeadingBar: View {
                 .buttonStyle(MenuOpenStyle { menuOpen = $0 })
                 .help("Actions for \(group.name)")
                 .accessibilityLabel("Actions for \(group.name)")
-                .opacity(touch || hovered || menuOpen ? 1 : 0)
+                .drawn(touch || hovered || menuOpen)
             }
             FoldButton(fold: RowFold(open: open, label: touch ? (open ? "Fold \(name)" : "Unfold \(name)") : "Sessions in \(name)") { state.setOpen(heading.id, !open) })
         }

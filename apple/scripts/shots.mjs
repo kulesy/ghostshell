@@ -234,8 +234,14 @@ class App {
     return !!close && this.act(close);
   }
   // Session rows only. With sections, the nth AXRow is often a heading, and the search field is a row too.
-  // A heading is a group named for the section whose second text is its count, "8 sessions". A row's group holds only its title, dot and buttons.
-  isHeading(node) { return node?.role === 'AXGroup' && node.kid(1)?.role === 'AXStaticText' && /^\d+ sessions?$/.test(node.kid(1).value ?? ''); }
+  // A heading is a group that holds its count, "8 sessions": the value of its name button, or a second text where the section has no chat.
+  isHeading(node) { return node?.role === 'AXGroup' && [node.kid(0), node.kid(1)].some(kid => /^\d+ sessions?$/.test(kid?.value ?? '')); }
+  // What the sidebar list holds, for the log when a check on it fails.
+  printSidebar() {
+    const nodes = this.tree(), under = nodes.find(node => node.role === 'AXOutline')?.path;
+    if (!under) return console.log('     no sidebar list');
+    for (const node of nodes) if (node.path.length > under.length && node.path.slice(0, under.length).join() === under.join()) console.log(`     ${'  '.repeat(node.path.length - under.length)}${node.role} ${JSON.stringify([node.desc, node.title, node.value, node.help])}`);
+  }
   sessionRowNodes() {
     return this.findAll(node => {
       if (node.role !== 'AXRow') return false;
@@ -1196,7 +1202,7 @@ async function mainFlow(bundle, appearance, withChat) {
 
     app.type(readPassword(server));
     app.submit();
-    check(await until('rows', () => app.sessionRows().length === 8), 'signing in shows the 8 seeded sessions');
+    check(await until('rows', () => app.sessionRows().length === 8), 'signing in shows the 8 seeded sessions') || app.printSidebar();
     await app.both('list-rows');
     // A Mac menu that can't draw its label keeps an empty, zero-width button in the tree, so its size is what shows it.
     const shown = node => node?.size?.[0] >= 16 && node.size[1] >= 16;
@@ -1767,7 +1773,7 @@ async function organiseFlow(bundle, appearance) {
     await app.launch();
     app.type(readPassword(server));
     app.submit();
-    check(await until('rows', () => app.sessionRows().length === 8), 'signing in shows the 8 seeded sessions');
+    check(await until('rows', () => app.sessionRows().length === 8), 'signing in shows the 8 seeded sessions') || app.printSidebar();
     const before = app.headings();
 
     check(app.pick(['New', 'add'], 'New group'), 'the + menu in the sidebar header has New group');
@@ -2195,13 +2201,13 @@ async function sidebarFlow(bundle, appearance) {
     await app.launch();
     app.type('whatever');
     app.submit();
-    check(await until('heading', () => app.headingButton("Open Release's session"), 20), "the group heading is named as the page names it, with the group's state");
+    check(await until('heading', () => app.headingButton("Open Release's session"), 20), "the group heading is named as the page names it, with the group's state") || app.printSidebar();
     check(!!app.headingButton('Sessions in Release'), 'the chevron has the page\'s words');
     await app.both('sidebar-heading');
 
     // An open family's chevron says how many sessions are nested, and folded it says what the most urgent one is doing.
     const open = app.sessionRows().length;
-    check(app.press('1 nested session'), 'the open family folds from its chevron');
+    check(app.press('1 nested session'), 'the open family folds from its chevron') || app.printSidebar();
     check(await until('folded', () => app.sessionRows().length < open, 5), 'the family hides its child');
     check(app.hasButton('1 nested session, 1 working'), 'the folded family says what its child is doing');
     await app.both('sidebar-family-folded');
