@@ -838,10 +838,22 @@ async function approvalsFlow(bundle, appearance) {
     await shown('ask-question', 'Claude is asking');
     await sleep(800);
     await app.both('approval-question');
+    // At the smallest window the card keeps the page's height: the second option shows whole and the own answer field at least half, with the message box below the fold.
+    app.resize(MIN_SIZE);
+    await sleep(700);
+    const nodes = app.tree();
+    const second = nodes.filter(n => n.role === 'AXButton' && n.help === 'Which test runner should the new tests use?')[1];
+    const own = nodes.find(n => n.role === 'AXTextField' && [n.desc, n.title].includes('Your own answer'));
+    const body = n => n && nodes.filter(a => a.role === 'AXScrollArea' && n.path.join().startsWith(`${a.path.join()},`)).at(-1);
+    const shows = (n, share) => { const area = body(n); return !!n?.pos && !!area?.pos && n.pos[1] >= area.pos[1] - 1 && n.pos[1] + n.size[1] * share <= area.pos[1] + area.size[1] + 1; };
+    check(shows(second, 1), 'at the smallest window the question card shows its second option whole');
+    check(shows(own, 0.5), 'at the smallest window the question card shows its own answer field');
+    app.resize(DEFAULT_SIZE);
+    await sleep(700);
     check(app.pressHelped('Which test runner should the new tests use?', 0), 'an option is picked');
     check(app.pressHelped('Which checks should run before each commit?', 0) && app.pressHelped('Which checks should run before each commit?', 1), 'two checks are picked');
     await sleep(600);
-    // Scrolls the questions to their end. At the smallest window only the last option fits above the buttons.
+    // Scrolls the questions to their end, where the second question's last option and field sit.
     check(app.scrollPrompts(1), 'the question card scrolls to its end');
     await sleep(600);
     await app.both('approval-question-picked');
