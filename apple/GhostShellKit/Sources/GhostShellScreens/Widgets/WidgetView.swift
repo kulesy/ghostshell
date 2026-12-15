@@ -30,7 +30,7 @@ private struct WidgetBody: View {
             if widget.closed {
                 Text("This widget tried to open another page, so GhostShell closed it.")
                     .font(ChatStyle.body).foregroundStyle(ChatStyle.muted)
-                    .padding(16)
+                    .padding(1.5 * GhostMetrics.current.rem)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(ChatStyle.card, in: GhostCorner(Self.radius))
                     .overlay(GhostCorner(Self.radius).strokeBorder(ChatStyle.border))
