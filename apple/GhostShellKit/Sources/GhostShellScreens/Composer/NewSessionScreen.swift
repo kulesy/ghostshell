@@ -89,11 +89,9 @@ private struct NewSessionBody: View {
         }
         // The screen is reused when it is shown again, so the state above keeps the folder and picks, and the group follows the new request.
         .onChange(of: group) { model.group = group }
-        .onChange(of: parent) {
-            model.parent = parent
-            if let cwd = startFolder { model.folder = cwd }
-        }
-        .onChange(of: besideFolder) { if let cwd = startFolder { model.folder = cwd } }
+        .onChange(of: parent) { model.parent = parent }
+        // With no parent and nothing beside it a session starts in the home folder, never in the last request's.
+        .onChange(of: startFolder) { model.folder = startFolder ?? folders.first ?? "" }
         .task(id: model.folder) {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }

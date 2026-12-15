@@ -2184,7 +2184,7 @@ async function sidebarFlow(bundle, appearance) {
     check(await until('group', () => app.hasButton('Start outside Release'), 10), 'the heading button opens New session in Release');
     await app.both('new-session-group');
     check(app.pick(['New', 'add'], 'New session in Home'), 'New session in Home is picked from the Add menu');
-    check(await until('home', () => app.hasText('Starts Claude Code in') && !app.hasButtonLike('Start outside'), 10), 'New session in Home starts outside every group and parent');
+    check(await until('home', () => app.hasText('Starts Claude Code in your home folder') && !app.hasButtonLike('Start outside'), 10), 'New session in Home starts in the home folder, outside every group and parent');
   } finally {
     await app.quit();
     stub.stop();
