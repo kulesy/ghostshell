@@ -628,6 +628,12 @@ const SCREENS = {
   ],
   composermax: [
     ['4-effort-max', chatScreen('composer', COMPOSER_WAIT, async page => { await page.locator('#model').getByText('max').waitFor({ timeout: 15_000 }); })],
+    // The Effort sub-menu open at Max, which shows the warning on its row and on the Effort item. The Mac cannot draw a native menu open, so it has no pair.
+    ['4-effort-menu', chatScreen('composer', COMPOSER_WAIT, async page => {
+      await openModels(page);
+      await page.getByText('Effort', { exact: true }).click();
+      await page.locator('.menu-warning').nth(1).waitFor({ timeout: 15_000 });
+    })],
   ],
   composernostatus: [
     ['4-status-loading', chatScreen('composer', COMPOSER_WAIT, async page => { await page.locator('#model:disabled').waitFor({ timeout: 15_000 }); await sleep(800); })],
