@@ -19,14 +19,14 @@ enum ChatStyle {
     static let monoSmall = Font.geistMono(12 * k, relativeTo: .caption)
     static let commandMono = Font.geistMono(13 * k)
     /// The page sets a well at 19.5 over 13, and Geist Mono already stands 16.9 tall. The half left over sits above the first line and under the last.
-    static let commandLineSpacing: CGFloat = macOr(2.6, 4) * k
-    static let commandHalfLeading: CGFloat = macOr(1.3 * k, 0)
+    static let commandLineSpacing: CGFloat = 2.6 * k
+    static let commandHalfLeading: CGFloat = 1.3 * k
     static let labelWeight = Font.Weight.medium
     static let chipInk = AnyShapeStyle(Color.ghost.foreground)
     static let chipFont = Font.geist(12 * k, weight: .medium, relativeTo: .caption)
     static let optionDescription = body
     static let fieldFont = Font.geist(macOr(14, 16) * k)
-    static func fieldPrompt(_ text: String) -> Text { macOr(Text(text).foregroundStyle(muted), Text(text)) }
+    static func fieldPrompt(_ text: String) -> Text { Text(text).foregroundStyle(muted) }
     /// A no-break space either side of inline code stands in for padding, which an attributed string can't give. In mono it is 0.6em wide, and the kern
     /// takes it down to the page's 0.3rem.
     static let codePad = "\u{00A0}"
@@ -137,17 +137,17 @@ enum ChatStyle {
     static let titleHeight: CGFloat = 20 * k
     static let diffInset: CGFloat = 8 * k
     static let diffRowPadding: CGFloat = 12 * k
-    static let fieldHeight: CGFloat = 36
+    static let fieldHeight: CGFloat = macOr(36, 44)
     /// The page's 0.5rem between a card's parts, and the 1rem over its buttons less that gap.
-    static let cardGap: CGFloat = macOr(8 * k, 10)
-    static let actionsMargin: CGFloat = macOr(8 * k, 0)
-    static let labelGap: CGFloat = macOr(8 * k, 3)
-    static let inputGap: CGFloat = macOr(8 * k, 4)
-    static let dockGap: CGFloat = macOr(12 * k, 10)
-    static let askMargin: CGFloat = macOr(4 * k, 0)
-    static let askGap: CGFloat = macOr(12 * k, 16)
+    static let cardGap: CGFloat = 8 * k
+    static let actionsMargin: CGFloat = 8 * k
+    static let labelGap: CGFloat = 8 * k
+    static let inputGap: CGFloat = 8 * k
+    static let dockGap: CGFloat = 12 * k
+    static let askMargin: CGFloat = 4 * k
+    static let askGap: CGFloat = 12 * k
     /// The page's `.approval-path` and `.approval-note` margins, taken off the card's gap.
-    static let pathMargin = macOr(EdgeInsets(top: -4 * k, leading: 20 * k, bottom: 0, trailing: 0), EdgeInsets())
+    static let pathMargin = EdgeInsets(top: -4 * k, leading: 20 * k, bottom: 0, trailing: 0)
     static let chipPadding = EdgeInsets(top: 2 * k, leading: 8 * k, bottom: 2 * k, trailing: 8 * k)
     static let optionPadding = EdgeInsets(top: 11 * k, leading: 13 * k, bottom: 11 * k, trailing: 13 * k)
     static let questionFont = Font.geist(14 * k, weight: .semibold)

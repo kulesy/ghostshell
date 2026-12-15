@@ -100,7 +100,7 @@ private struct DiffBlock: View {
     private func row(_ sign: String, _ line: String, _ tint: Color) -> some View {
         Text(verbatim: sign + line).font(ChatStyle.commandMono).lineSpacing(ChatStyle.commandLineSpacing)
             .foregroundStyle(tint)
-            .padding(.horizontal, ChatStyle.diffRowPadding).padding(.vertical, macOr(ChatStyle.commandHalfLeading, 1))
+            .padding(.horizontal, ChatStyle.diffRowPadding).padding(.vertical, ChatStyle.commandHalfLeading)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -267,7 +267,7 @@ private struct QuestionBlock: View {
     }
 }
 
-/// The "Or write your own answer" field, outlined at 36pt with the input colour as the page has it.
+/// The "Or write your own answer" field, outlined in the input colour at the height the page gives it.
 struct AnswerField: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
@@ -276,7 +276,7 @@ struct AnswerField: ViewModifier {
             .padding(.horizontal, 12)
             .frame(minHeight: ChatStyle.fieldHeight)
             // The page fills its inputs in dark only.
-            .background(Color.ghost.input.opacity(macOr(scheme == .dark ? 0.3 : 0, 0)), in: GhostCorner(ChatStyle.radiusButton))
+            .background(Color.ghost.input.opacity(scheme == .dark ? 0.3 : 0), in: GhostCorner(ChatStyle.radiusButton))
             .overlay(GhostCorner(ChatStyle.radiusButton).strokeBorder(ChatStyle.fieldEdge))
     }
 }
