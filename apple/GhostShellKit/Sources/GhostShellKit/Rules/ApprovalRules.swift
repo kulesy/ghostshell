@@ -102,10 +102,10 @@ public enum Approvals {
     /// The page's `.ask-body` cap, `max-height: min(45dvh, 28rem)`, in points.
     public static func askBodyMax(windowHeight: Double, rem: Double) -> Double { min(0.45 * windowHeight, 28 * rem) }
 
-    /// A dock holding only questions keeps each card's full height on the Mac, as the page does, and the message box gives way.
-    /// A permission, edit or plan card keeps https://github.com/kulesy/ghostshell/pull/203's rule: its buttons stay in view above the box.
+    /// A dock holding one question keeps the card's full height on the Mac, as the page does, and the message box gives way.
+    /// A stack of cards scrolls above the box, and a permission, edit or plan card keeps https://github.com/kulesy/ghostshell/pull/203's rule: its buttons stay in view above the box.
     public static func dockKeepsCardHeight(_ pending: [PendingApproval]) -> Bool {
-        !pending.isEmpty && pending.allSatisfy { kind(of: $0) == .question }
+        pending.count == 1 && kind(of: pending[0]) == .question
     }
 
     /// Send answers is allowed once every question has an answer.

@@ -848,6 +848,14 @@ async function approvalsFlow(bundle, appearance) {
     const shows = (n, share) => { const area = body(n); return !!n?.pos && !!area?.pos && n.pos[1] >= area.pos[1] - 1 && n.pos[1] + n.size[1] * share <= area.pos[1] + area.size[1] + 1; };
     check(shows(second, 1), 'at the smallest window the question card shows its second option whole');
     check(shows(own, 0.5), 'at the smallest window the question card shows its own answer field');
+    const inWindow = n => !!n?.pos && n.pos[1] >= nodes[0].pos[1] && n.pos[1] + n.size[1] <= nodes[0].pos[1] + nodes[0].size[1] + 1;
+    const answers = nodes.filter(n => n.role === 'AXButton' && n.help === 'Claude is asking');
+    check(answers.length >= 2 && answers.slice(-2).every(inWindow), 'at the smallest window Send answers and Skip are inside the window');
+    app.setComposer('Use the first one');
+    await sleep(700);
+    check(inWindow(app.composerBox()), 'typing brings the message box into the window');
+    await app.shot(`7-approval-question-typed-${appearance}-min`);
+    app.setComposer('');
     app.resize(DEFAULT_SIZE);
     await sleep(700);
     check(app.pressHelped('Which test runner should the new tests use?', 0), 'an option is picked');

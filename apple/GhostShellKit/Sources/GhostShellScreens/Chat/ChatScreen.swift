@@ -54,6 +54,8 @@ extension EnvironmentValues {
     @Entry var windowHeight: CGFloat = 800
     /// The height of the thread above the prompt dock. The thread takes what the dock leaves, so thread plus dock is the room the dock can have, and a stack that measures it never feeds back.
     @Entry var threadHeight: CGFloat = 400
+    /// The prompt box calls this when its draft changes, with whether any text is left.
+    @Entry var draftTyped: (@MainActor @Sendable (Bool) -> Void)? = nil
 }
 
 #if os(iOS)
@@ -84,6 +86,10 @@ private struct ChatLayout: View {
     @State private var threadHeight = EnvironmentValues().threadHeight
     #if os(macOS)
     @State private var paneWidth: CGFloat = 1000
+    @State private var headerHeight: CGFloat = 0
+    @State private var stackHeight: CGFloat = 0
+    /// Typing brings a prompt box below the fold into view, as a browser scrolls to the caret. It drops back once the draft is sent or cleared.
+    @State private var showsFoot = false
     /// The page's `PANEL`: the panel is 448 wide by default, at least 288, and leaves the thread 320. A pane narrower than 704 has no room for both.
     private static let sideFrom: CGFloat = 704
     private static func sideWidth(_ pane: CGFloat) -> CGFloat { min(448, max(288, pane - 320)) }
@@ -101,7 +107,13 @@ private struct ChatLayout: View {
         #if os(macOS)
         // A question card keeps its height and the prompt box drops below the fold, as on the page. The stack then needs more than the window offers, so it hangs from the top
         // of a space that always takes the window's height. Left alone, its parent would centre it, and the header would go.
-        Color.clear.overlay(alignment: .top) { stack(chat) }.clipped()
+        Color.clear.overlay(alignment: .top) {
+            stack(chat)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { stackHeight = $0 }
+                .offset(y: showsFoot ? min(0, height - stackHeight) : 0)
+                .environment(\.draftTyped) { showsFoot = $0 }
+        }
+        .clipped()
         #else
         stack(chat)
         #endif
@@ -111,13 +123,19 @@ private struct ChatLayout: View {
         VStack(spacing: 0) {
             #if os(macOS)
             ChatHeader(title: title, archivable: archivable)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             #endif
             ChatThreadView()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
             #if os(iOS)
             AgentStrip()
             #endif
+            #if os(macOS)
+            // The dock starts under the header, so a taller cap would put a card's buttons past the window's edge.
+            ChatSlots.prompts(chat).environment(\.chatHeight, height - headerHeight)
+            #else
             ChatSlots.prompts(chat)
+            #endif
             ChatNotices()
             ChatSlots.composer(chat)
         }
