@@ -667,6 +667,7 @@ Each entry names what differs, with the file and line on each side. A gap is a d
 | P10.6e | gap, minor | composer-3-quote-16pro-light.png | The iPhone quote chip ends in an ellipsis even when the whole quote fits. The page adds none. Gap, minor. |
 | P10.7a | gap | composer-3-quote | The page quotes the text a person selects, with a Quote button above the box on a touch screen (public/ui/quote.js:1-3). The iPhone quotes the whole message from a menu item (ComposerView.swift:248). |
 | P10.8a | gap, minor | composer-2-keyboard-attached | The page caps the box at 40 percent of the window height (composer.js:162). The iPhone caps it at 8 lines (ComposerTextView.swift:236), which is taller than 40 percent on an iPhone SE with the keyboard up. |
+| P10.9a | fixed | composer-1-chat | Fixed by https://github.com/kulesy/ghostshell/issues/223. In a chat with a terminal the placeholder adds ", or ! to run a command", as on the page. From code. |
 | P10.9b | question | terminal-0-chat-16pro-light | The page clips its own two line placeholder 'Type / for commands, or ! to run a command' at 402 wide. This looks like a page bug, not an iPhone gap. |
 | P10.11a | gap, minor | composer-1-chat | Both sides show an up arrow on the send button. The iPhone's accessibility label reads Start session before the chat exists, which the page does not set (apple/GhostShellKit/Sources/GhostShellScreens/Composer/ComposerView.swift:205). |
 | P10.11b | gap, minor | new-session-1-16pro-light | The page draws the disabled send button as a grey filled circle. The iPhone draws a pale circle. |
@@ -682,6 +683,7 @@ Each entry names what differs, with the file and line on each side. A gap is a d
 | P10.17c | question, minor | - | Does the iPhone .popover (ContextMeter.swift:124, width 300) adapt to a sheet on a phone, or stay a floating card? The page sizes to visualViewport (context.js:106). |
 | P10.18a | gap | - | The page shows "Loading commands" and "Could not load the commands." in the menu (commands.js:123-125). The iPhone menu shows nothing until the list arrives and says nothing when it fails (ComposerModel.swift:121-124). |
 | P10.19a | question, minor | - | On an iPhone SE with the keyboard up the fixed 248 point list may reach under the navigation bar. The page fits it to the room above the box (commands.js:62-75). |
+| P10.20a | fixed | - | Fixed by https://github.com/kulesy/ghostshell/issues/223. A line that starts with ! runs in the session folder, with the Run command button and the folder hint, as on the page. From code. |
 | P10.21a | gap, minor | - | The page tells the server a person is typing (composer.js:104). The iPhone never does. |
 | P10.23a | gap | new-session-2-keyboard | The page focuses the box on a new session page, on a phone too (composer.js:181). The iPhone leaves the keyboard down, though NewSessionScreen.swift:78 asks for autofocus (ComposerTextView.swift:227 ignores it). |
 | P10.24a | gap, minor | - | The page keeps the keyboard up while the thread scrolls. The iPhone lowers it on a drag (ChatThreadView.swift:104). Nobody weighed the page behaviour. |
