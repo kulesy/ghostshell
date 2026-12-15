@@ -55,7 +55,7 @@ private struct WidgetWaitCard: View {
             .overlay(shape.strokeBorder(ChatStyle.border))
             .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
             .animation(.timingCurve(0.25, 1, 0.5, 1, duration: 0.26), value: step)
-            .accessibilityHidden(true)
+            .accessibilityLabel(Text(verbatim: WidgetWait.defaultText))
             .task(id: hold.loading.count > 1) {
                 guard hold.loading.count > 1, !LiveMotion.still else { return }
                 while !Task.isCancelled {

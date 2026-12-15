@@ -987,7 +987,7 @@ async function widgetsMoreFlow(bundle, appearance) {
     await sleep(500);
     await app.both('widget-blank');
     app.chooseRow(rowOf(stub, 'widget-drawing'));
-    check(await until('drawing', () => app.hasText('Sketching the chart'), 20), 'a widget still being drawn holds a place with its first phrase');
+    check(await until('drawing', () => app.find(node => [node.value, node.desc].includes('Drawing a widget')), 20), 'a widget still being drawn holds a place');
     await app.both('widget-drawing');
     app.chooseRow(rowOf(stub, 'widget-icon'));
     check(await until('icon', () => app.texts().includes('Revenue is up'), 20), 'a widget with an icon is drawn');
