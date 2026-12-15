@@ -186,6 +186,20 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertNil(OrganiseRules.draftAccount(ix, nil, group: nil, pick: nil))
     }
 
+    func testADraftUnderAParentRunsOnTheParentsPinBeforeTheGroups() throws {
+        let list = try accountList(#"{"accounts":[{"id":"work","name":"Work"},{"id":"home","name":"Home","active":true},{"id":"lab","name":"Lab"}]}"#)
+        let ix = try JSONDecoder().decode(SessionIndex.self, from: Data(#"""
+        {"features": {"accountPins": true},
+         "groups": [{"id": "g1", "name": "Release", "account": "work", "sessions": [
+           {"id": "pinned-up", "account": "lab", "accountFrom": "session", "children": [{"id": "kid", "parent": "pinned-up"}]},
+           {"id": "free", "account": "home", "accountFrom": "active"}]}]}
+        """#.utf8))
+        XCTAssertEqual(OrganiseRules.draftAccount(ix, list, group: "g1", parent: "pinned-up", pick: nil), "lab", "the parent's pin, which a child shares with its family's top")
+        XCTAssertEqual(OrganiseRules.draftAccount(ix, list, group: "g1", parent: "kid", pick: nil), "lab")
+        XCTAssertEqual(OrganiseRules.draftAccount(ix, list, group: "g1", parent: "free", pick: nil), "work", "an account nobody pinned falls through to the group")
+        XCTAssertEqual(OrganiseRules.draftAccount(ix, list, group: "g1", parent: "pinned-up", pick: "home"), "home")
+    }
+
     func testWhatTheComposerShowsForAChat() throws {
         let list = try accountList(#"{"accounts":[{"id":"work","name":"Work"},{"id":"home","name":"Home","active":true}]}"#)
         let on = SessionFeatures(accountPins: true)

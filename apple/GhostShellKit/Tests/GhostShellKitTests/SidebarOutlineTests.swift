@@ -33,18 +33,51 @@ final class SidebarOutlineTests: XCTestCase {
     }
     """
 
-    func testNewSessionStartsInTheOpenProjectsFirstGroup() throws {
-        let ix = try index(sample)
-        XCTAssertEqual(SidebarOutline.newSessionGroup(ix, view: "p1"), "g-a")
-        XCTAssertEqual(SidebarOutline.newSessionGroup(ix, view: "p2"), "g-empty")
+    private let startSample = """
+    {"projects": [{"id": "p1", "name": "One"}],
+     "pinned": [{"id": "pin", "title": "Pinned one", "cwd": "/pin", "pinned": true}],
+     "groups": [
+       {"id": "g-a", "name": "Alpha", "project": "p1", "sessions": [{"id": "pa", "title": "In the project", "cwd": "/a", "group": "g-a", "children": [{"id": "kid", "title": "Kid", "cwd": "/kid", "parent": "pa", "group": "g-a"}]}]},
+       {"id": "g-b", "name": "Beta", "project": "p1", "sessions": []},
+       {"id": "g-home", "name": "Home group", "sessions": [{"id": "ph", "title": "In Home", "cwd": "/h", "group": "g-home"}]}
+     ],
+     "started": [{"id": "st", "title": "Loose", "cwd": "/loose"}, {"id": "nocwd", "title": "No folder"}]}
+    """
+
+    func testNewSessionStartsBesideAnOpenSessionInAProject() throws {
+        let ix = try index(startSample)
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .session("pa"), view: nil), .init(beside: "pa"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .session("kid"), view: nil), .init(beside: "kid"), "a nested session starts beside itself, in its family's group")
+        XCTAssertEqual(OrganiseRules.besideStart(ix, "kid")?.group, "g-a")
+        XCTAssertEqual(OrganiseRules.besideStart(ix, "kid")?.cwd, "/kid")
     }
 
-    func testNewSessionStartsInHomeWithNoProjectOrNoGroupToStartIn() throws {
-        let ix = try index(sample)
-        XCTAssertNil(SidebarOutline.newSessionGroup(ix, view: nil), "Home has groups, but Home is where it starts")
-        XCTAssertNil(SidebarOutline.newSessionGroup(ix, view: "deleted"), "a project the index no longer has shows Home")
-        let none = try index(#"{"projects": [{"id": "p", "name": "Empty"}], "groups": []}"#)
-        XCTAssertNil(SidebarOutline.newSessionGroup(none, view: "p"))
+    func testNewSessionFromAGroupChatOrTheOpenProjectsFirstGroup() throws {
+        let ix = try index(startSample)
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .group("g-b"), view: nil), .init(group: "g-b"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: nil, view: "p1"), .init(group: "g-a"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .session("ph"), view: "p1"), .init(group: "g-a"), "a session in Home is not beside, and the open project has a first group")
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .group("g-home"), view: "p1"), .init(group: "g-a"))
+    }
+
+    func testNewSessionInHomeStartsBesideAFolderedSessionOrNowhere() throws {
+        let ix = try index(startSample)
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .session("ph"), view: nil), .init(beside: "ph"), "Home's group gives the folder alone")
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .session("pin"), view: nil), .init(beside: "pin"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .session("nocwd"), view: nil), .init(), "no folder, so nothing to start beside")
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .group("g-home"), view: nil), .init())
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: nil, view: nil), .init())
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: nil, view: "deleted"), .init(), "a project the index no longer has shows Home")
+    }
+
+    func testNewSessionPageStaysUnlessTheOpenProjectHasAFirstGroup() throws {
+        let ix = try index(startSample)
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .newSession(.init(parent: "pa")), view: "p1"), .init(parent: "pa"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .newSession(.init(group: "g-b")), view: nil), .init(group: "g-b"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .newSession(.init(beside: "pa")), view: "p1"), .init(beside: "pa"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .newSession(.init()), view: "p1"), .init(group: "g-a"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .newSession(.init(group: "g-home")), view: "p1"), .init(group: "g-a"))
+        XCTAssertEqual(SidebarOutline.newStart(ix, at: .newSession(.init(group: "g-home")), view: nil), .init(group: "g-home"))
     }
 
     func testOrdersAToZWithUntitledLastAndTiesByIdAndKeepsServerOrderOfGroups() throws {

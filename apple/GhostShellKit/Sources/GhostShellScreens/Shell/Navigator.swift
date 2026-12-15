@@ -1,3 +1,4 @@
+import GhostShellKit
 import SwiftUI
 
 /// Holds what the detail pane shows. A screen puts itself there with `navigator.show { MyScreen() }`, so adding a screen
@@ -12,14 +13,17 @@ public final class Navigator {
     public private(set) var overlay: AnyView?
     /// How dark the sidebar goes while a layer is up, because the sidebar's list is drawn above anything in the window's own layer.
     public private(set) var overlayDim = 0.5
+    /// The new session page or group chat on show, which Cmd+N starts beside. A session on show is `selectedSessionID`.
+    public private(set) var place: SidebarOutline.NewPlace?
     private var overlayOwner: String?
 
     public init() {}
 
     /// Any screen shown here clears the chosen row, so choosing the same session again opens it.
-    public func show<Content: View>(page: String? = nil, @ViewBuilder _ content: () -> Content) {
+    public func show<Content: View>(page: String? = nil, at place: SidebarOutline.NewPlace? = nil, @ViewBuilder _ content: () -> Content) {
         detail = AnyView(content())
         selectedSessionID = nil
+        self.place = place
         self.page = page
     }
 
@@ -49,6 +53,7 @@ public final class Navigator {
         overlayOwner = nil
         detail = nil
         selectedSessionID = nil
+        place = nil
         page = nil
     }
 }

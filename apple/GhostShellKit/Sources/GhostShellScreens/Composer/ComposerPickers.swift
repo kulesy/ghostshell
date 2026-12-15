@@ -152,7 +152,7 @@ private extension View {
 @MainActor private func accountOf(_ model: ComposerModel, _ app: AppModel) -> OrganiseRules.ChatAccount {
     let index = app.index ?? SessionIndex()
     if let chat = model.chat { return OrganiseRules.chatAccount(index, app.accounts, id: chat.sessionID) }
-    return OrganiseRules.chatAccount(index, app.accounts, group: model.group, picked: model.fresh.account)
+    return OrganiseRules.chatAccount(index, app.accounts, group: model.group, parent: model.parent, picked: model.fresh.account)
 }
 
 /// The account's name before the model, as the page's `account-label`. Menus are fixed in size, so this is the first thing to shrink.

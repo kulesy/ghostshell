@@ -127,12 +127,36 @@ public enum SidebarOutline {
             + loose("ungrouped", "Ungrouped", .ungrouped, index.ungrouped) + loose("other", "Terminal and other", .other, index.other)
     }
 
-    /// The group a new session starts in for the view on show: the first group of the open project, as the page's Cmd+N takes it.
-    /// Nil for Home, and for a project with no groups, where the session starts in Home.
-    /// NOTE: [18 Nov 2026] EK - The page's `newKeyRoute` in public/ui/group-rules.js takes the same first group, so change the two together.
-    public static func newSessionGroup(_ index: SessionIndex, view chosen: String?) -> String? {
-        guard let shown = view(chosen, in: index) else { return nil }
-        return index.groups.first { view($0.project, in: index) == shown }?.id
+    /// Where a new session starts: its group, the parent it nests under, or the session it starts beside.
+    public struct NewStart: Equatable, Sendable {
+        public var group: String?, parent: String?, beside: String?
+        public init(group: String? = nil, parent: String? = nil, beside: String? = nil) { (self.group, self.parent, self.beside) = (group, parent, beside) }
+    }
+
+    /// What is on screen, as far as the page's Ctrl+N cares: a session, a group's chat, or a new session page.
+    public enum NewPlace: Equatable, Sendable { case session(String), group(String), newSession(NewStart) }
+
+    /// Where Cmd+N and the New session item start a session, as the page's `newHere` does: beside the open session or its group in a project, else in the first group
+    /// of the open project, else beside the session, else in Home.
+    /// NOTE: [18 Nov 2026] EK - The page's `newKeyRoute` in public/ui/group-rules.js works the same, so change the two together.
+    public static func newStart(_ index: SessionIndex, at place: NewPlace?, view chosen: String?) -> NewStart {
+        let first = view(chosen, in: index).flatMap { shown in index.groups.first { view($0.project, in: index) == shown } }
+        func inProject(_ id: String) -> Bool { index.groups.first { $0.id == id }.map { view($0.project, in: index) != nil } ?? false }
+        var session: String?
+        switch place {
+        case .newSession(let start):
+            if start.parent != nil { return start }
+            let placed = start.beside.map { OrganiseRules.besideStart(index, $0)?.group != nil } ?? start.group.map(inProject) ?? false
+            return placed || first == nil ? start : NewStart(group: first?.id)
+        case .session(let id):
+            if OrganiseRules.besideStart(index, id)?.group != nil { return NewStart(beside: id) }
+            session = id
+        case .group(let id):
+            if inProject(id) { return NewStart(group: id) }
+        case nil: break
+        }
+        if let first { return NewStart(group: first.id) }
+        return session.flatMap { OrganiseRules.besideStart(index, $0) } != nil ? NewStart(beside: session) : NewStart()
     }
 
     /// True when a project has no groups, which the sidebar words as "No groups yet" rather than "No sessions found".

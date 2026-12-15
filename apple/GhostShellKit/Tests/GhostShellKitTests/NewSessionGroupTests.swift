@@ -66,4 +66,29 @@ final class NewSessionGroupTests: XCTestCase {
         XCTAssertNil(sent["group"], "Pinned is a section the server does not know as a group")
         XCTAssertEqual(failures.said, ["No such session."])
     }
+
+    func testAServerThatDoesNotPinOnStartGetsTheGroupAfterwardsAsThePageSendsIt() async throws {
+        let address = ServerAddress("https://ghost.example.com")!
+        let store = MemoryTokenStore()
+        await store.save(String(repeating: "ab12", count: 16), for: address)
+        let client = GhostShellClient(address: address, store: store, protocols: [Stub.self])
+        Stub.reset { request in
+            request.url?.path.hasSuffix("/layout/move") == true ? (400, [:], #"{"error":"No such group."}"#, nil) : (200, [:], #"{"id":"new-1"}"#, nil)
+        }
+        let failures = Failures()
+        let model = ComposerModel.newSession(client: client, group: "cg-1", joinsGroup: { false }, refreshIndex: {}, notGrouped: { failures.said.append($0) }, started: { _ in })
+        model.folder = "/work"
+        model.text = "go"
+        await model.send()
+        let made = try XCTUnwrap(Stub.requests().first { $0.url?.path.hasSuffix("/api/new") == true })
+        var data = made.httpBody ?? Data()
+        if let stream = made.httpBodyStream {
+            stream.open(); defer { stream.close() }
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            while stream.hasBytesAvailable { let n = stream.read(&buffer, maxLength: 1024); if n <= 0 { break }; data.append(buffer, count: n) }
+        }
+        XCTAssertNil((try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]))["group"])
+        XCTAssertEqual(Stub.requests().compactMap { $0.url?.path }.filter { $0.hasSuffix("/api/layout/move") }.count, 1)
+        XCTAssertEqual(failures.said, ["No such group."])
+    }
 }

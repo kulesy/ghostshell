@@ -31,5 +31,5 @@ struct GroupHeadingButton: View {
 }
 
 @MainActor func openGroupChat(_ heading: SidebarHeading, in app: AppModel) {
-    app.navigator.show { GroupScreen(id: heading.id).id(heading.id) }
+    app.navigator.show(at: .group(heading.id)) { GroupScreen(id: heading.id).id(heading.id) }
 }

@@ -121,8 +121,8 @@ struct SidebarTopBar: View {
             .accessibilityLabel("GhostShell")
             Spacer(minLength: 0)
             Menu {
-                Button { model.navigator.show { NewSessionScreen(group: model.newSessionGroup()) } } label: { Label("New session", page: .messageSquarePlus) }
-                Button { model.navigator.show { NewSessionScreen(group: nil) } } label: { Label("New session in Home", page: .messageSquarePlus) }
+                Button { model.navigator.startSession(model.newSessionStart()) } label: { Label("New session", page: .messageSquarePlus) }
+                Button { model.navigator.startSession() } label: { Label("New session in Home", page: .messageSquarePlus) }
                 // The list has to have loaded for a group to go in it, as on the page.
                 if model.hasLoaded { Button { organise?.newGroup() } label: { Label("New group", page: .folderPlus) } }
             } label: {

@@ -80,6 +80,13 @@ public enum OrganiseRules {
         return find(index, row?.parent) ?? row
     }
 
+    /// Where a session started beside this one begins: its folder, and its group when that group is in a project. Ported from besideDraft in public/ui/group-rules.js.
+    public static func besideStart(_ index: SessionIndex, _ id: String) -> (cwd: String, group: String?)? {
+        guard let row = find(index, id), !row.cwd.isEmpty, let top = root(index, id) else { return nil }
+        let held = top.pinned ? nil : index.groups.first { $0.id == top.group }
+        return (row.cwd, held.flatMap { SidebarOutline.view($0.project, in: index) != nil ? $0.id : nil })
+    }
+
     public static func descendants(_ rows: [SessionRow], of id: String) -> [SessionRow] {
         var seen: Set<String> = [id]
         var found: [SessionRow] = []
@@ -441,9 +448,10 @@ public enum OrganiseRules {
     }
 
     /// The account a new session will run on, as `api/new` works it out: its own pick, then the pin of the group it joins, then that group's project, then the active account.
-    /// A Mac draft has no parent to nest under. Ported from draftAccount in public/ui/account-rules.js. Change them together.
-    public static func draftAccount(_ index: SessionIndex, _ accounts: [Account]?, group: String?, pick: String?) -> String? {
+    /// A parent's own pin comes before the group's. Ported from draftAccount in public/ui/account-rules.js. Change them together.
+    public static func draftAccount(_ index: SessionIndex, _ accounts: [Account]?, group: String?, parent: String? = nil, pick: String?) -> String? {
         if let pick { return pick }
+        if let parent, let up = root(index, parent), let account = up.account, up.accountFrom != "active" { return account }
         let pinsGroup = GroupRules.sections.first { $0.id == group }?.pins == true
         if index.features?.accountPins == true, !pinsGroup, let held = index.groups.first(where: { $0.id == group }) {
             if let account = held.account { return account }
@@ -470,10 +478,10 @@ public enum OrganiseRules {
                            shown: shown?.account, follows: row.map { accountFollows(accounts ?? [], $0) } ?? "")
     }
 
-    /// A session that has not started: `picked` is its own pick and `group` the group it will start in.
-    public static func chatAccount(_ index: SessionIndex, _ accounts: [Account]?, group: String?, picked: String?) -> ChatAccount {
-        ChatAccount(offered: offersAccountPick(index.features, accounts, pin: picked), pin: picked, overflow: nil, shown: draftAccount(index, accounts, group: group, pick: picked),
-                    follows: accountName(accounts ?? [], draftAccount(index, accounts, group: group, pick: nil)))
+    /// A session that has not started: `picked` is its own pick, `group` the group it will start in and `parent` the session it nests under.
+    public static func chatAccount(_ index: SessionIndex, _ accounts: [Account]?, group: String?, parent: String? = nil, picked: String?) -> ChatAccount {
+        ChatAccount(offered: offersAccountPick(index.features, accounts, pin: picked), pin: picked, overflow: nil, shown: draftAccount(index, accounts, group: group, parent: parent, pick: picked),
+                    follows: accountName(accounts ?? [], draftAccount(index, accounts, group: group, parent: parent, pick: nil)))
     }
 
     /// The small label before the model: the account's name, shown only when more than one is listed. Ported from accountLabel in public/ui/account-rules.js. Change them together.

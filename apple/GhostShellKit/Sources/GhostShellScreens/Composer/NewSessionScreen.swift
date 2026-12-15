@@ -1,40 +1,48 @@
 import GhostShellKit
 import SwiftUI
 
-/// Starts a session in the home folder, in a group or outside one: the first message goes in the same box a chat has. The server makes the session and the chat opens on it.
-/// `group` is the group it starts in, and nil starts it in Home. `parent` is a session it nests under, which also gives it the parent's folder.
+/// Starts a session in a folder, in a group or outside one: the first message goes in the same box a chat has. The server makes the session and the chat opens on it.
+/// `start` says where: its group, the parent it nests under (which gives the parent's folder), or the session it starts beside (its folder, and its group in a project). Nothing starts in Home.
 public struct NewSessionScreen: View {
     @Environment(AppModel.self) private var app
-    private let group: String?
-    private let parent: String?
+    private let start: SidebarOutline.NewStart
 
-    public init(group: String? = nil, parent: String? = nil) { (self.group, self.parent) = (group, parent) }
+    public init(_ start: SidebarOutline.NewStart = .init()) { self.start = start }
 
     public var body: some View {
-        if let client = app.client { NewSessionBody(client: client, app: app, group: group, parent: parent) } else { Color.clear }
+        if let client = app.client { NewSessionBody(client: client, app: app, start: start) } else { Color.clear }
     }
 }
 
 private struct NewSessionBody: View {
     let client: GhostShellClient
     let app: AppModel
-    let group: String?
-    let parent: String?
+    let start: SidebarOutline.NewStart
     @State private var model: ComposerModel
+    @State private var beside: String?
     @State private var folders: [String] = []
 
     /// The page names the top of the family a new session nests under, and starts in its folder.
-    private var parentRoot: SessionRow? {
-        guard let index = app.index, let row = parent.flatMap({ OrganiseRules.find(index, $0) }) else { return nil }
-        return row.parent.flatMap { OrganiseRules.find(index, $0) } ?? row
+    private var parentRoot: SessionRow? { app.index.flatMap { index in model.parent.flatMap { OrganiseRules.root(index, $0) } } }
+
+    /// The page's `folder`: the parent's folder, then the beside session's, else nil for Home.
+    private var startFolder: String? {
+        let cwd = parentRoot?.cwd ?? beside.flatMap { id in app.index.flatMap { OrganiseRules.besideStart($0, id)?.cwd } }
+        return cwd?.isEmpty == false ? cwd : nil
     }
 
-    init(client: GhostShellClient, app: AppModel, group: String?, parent: String?) {
+    private static func group(_ app: AppModel, _ start: SidebarOutline.NewStart) -> String? {
+        start.group ?? start.beside.flatMap { id in app.index.flatMap { OrganiseRules.besideStart($0, id)?.group } }
+    }
+
+    init(client: GhostShellClient, app: AppModel, start: SidebarOutline.NewStart) {
         self.client = client
         self.app = app
-        self.group = group
-        self.parent = parent
-        _model = State(initialValue: ComposerModel.newSession(client: client, group: group, parent: parent, refreshIndex: { [app] in await app.refreshIndex() },
+        self.start = start
+        _beside = State(initialValue: start.beside)
+        // The page sends the group in the start only when the server pins on start, and else moves the session after.
+        _model = State(initialValue: ComposerModel.newSession(client: client, group: Self.group(app, start), parent: start.parent, joinsGroup: { [weak app] in app?.index?.features?.accountPins == true }, refreshIndex: { [app] in await app.refreshIndex() },
+                                                                  notGrouped: { [weak app] why in app?.organise?.say("Started the session, but could not put it in the group: \(why)", problem: true) },
                                                                   notNested: { [weak app] in app?.organise?.say("Started the session, but could not nest it under its parent.", problem: true) },
                                                                   notPinned: { [weak app] why in app?.organise?.say("Started the session, but could not pin it: \(why)", problem: true) }) { app.navigator.openSession($0) })
     }
@@ -53,7 +61,7 @@ private struct NewSessionBody: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
                 if let name = startName {
-                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { model.group = nil; model.parent = nil }
+                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { model.group = nil; model.parent = nil; beside = nil }
                 }
             }
             .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
@@ -73,16 +81,15 @@ private struct NewSessionBody: View {
         // NOTE: [11 Nov 2026] EK - A large title looped the layout on the iPhone 16 Pro and stalled the screen.
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .task {
+        .task(id: startFolder) {
             folders = (try? await client.folders()) ?? []
-            if model.folder.isEmpty, let cwd = parentRoot?.cwd, !cwd.isEmpty { model.folder = cwd }
-            if model.folder.isEmpty, let first = folders.first { model.folder = first }
+            if let folder = startFolder ?? folders.first { model.folder = folder }
         }
-        // The screen is reused when it is shown again, so the state above keeps the folder and picks, and the group follows the new request.
-        .onChange(of: group) { model.group = group }
-        .onChange(of: parent) {
-            model.parent = parent
-            if let cwd = parentRoot?.cwd, !cwd.isEmpty { model.folder = cwd }
+        // The screen is reused when it is shown again, so the state above keeps the picks, and the start follows the new request.
+        .onChange(of: start) {
+            model.group = Self.group(app, start)
+            model.parent = start.parent
+            beside = start.beside
         }
         .task(id: model.folder) {
             try? await Task.sleep(for: .milliseconds(300))
@@ -134,8 +141,14 @@ private struct StartGroupChip: View {
 }
 
 extension AppModel {
-    /// The group Command-N starts a session in: the first group of the project the sidebar shows, or nil for Home.
-    public func newSessionGroup() -> String? {
-        index.flatMap { SidebarOutline.newSessionGroup($0, view: defaults.string(forKey: SidebarState.projectKey)) }
+    /// Where Command-N starts a session, as the page's Ctrl+N does from the screen on show.
+    public func newSessionStart() -> SidebarOutline.NewStart {
+        guard let index else { return .init() }
+        return SidebarOutline.newStart(index, at: navigator.place ?? navigator.selectedSessionID.map { .session($0) }, view: defaults.string(forKey: SidebarState.projectKey))
     }
+}
+
+extension Navigator {
+    /// Shows the new session page for `start`, and remembers it so Command-N can start beside it.
+    public func startSession(_ start: SidebarOutline.NewStart = .init()) { show(at: .newSession(start)) { NewSessionScreen(start) } }
 }

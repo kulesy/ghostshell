@@ -40,7 +40,7 @@ struct SidebarSessionRow: View {
                 if let start = row.turnStart { TurnTimer(start: start) }
                 #if os(iOS)
                 if startsUnder, !state.editing {
-                    Button { app.navigator.show { NewSessionScreen(parent: row.id) } } label: {
+                    Button { app.navigator.startSession(.init(parent: row.id)) } label: {
                         PageIcon(.messageSquarePlus).foregroundStyle(Color.ghost.sidebarForeground)
                             .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
                     }

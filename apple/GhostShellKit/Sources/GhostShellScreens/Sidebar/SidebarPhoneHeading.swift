@@ -28,7 +28,7 @@ struct PhoneHeadingBar: View {
                 .accessibilityAddTraits(.isButton)
                 .onTapGesture { openGroupChat(heading, in: app) }
             if let start {
-                Button { app.navigator.show { NewSessionScreen(group: start.group) } } label: {
+                Button { app.navigator.startSession(.init(group: start.group)) } label: {
                     PageIcon(.messageSquarePlus).foregroundStyle(Color.ghost.sidebarForeground)
                         .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
                 }
