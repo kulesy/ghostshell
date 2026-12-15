@@ -181,8 +181,7 @@ public enum Approvals {
         }
         if let chrome = ChatText.chromeTool(p.tool) { return chromeParts(chrome, i) }
 
-        let fields: [ApprovalParts.Field] = members(i).sorted { $0.key < $1.key }
-            .compactMap { key, value in field(key, text(value)) }.prefix(8).map { $0 }
+        let fields: [ApprovalParts.Field] = members(i).compactMap { key, value in field(key, text(value)) }.prefix(8).map { $0 }
         let title: String
         if mcpTool.matches(p.tool) {
             let source = toolSource(p.tool, connectors: connectors)
@@ -214,14 +213,14 @@ public enum Approvals {
         case "find": return form("search a page", field("Looking for", text(i["query"])), tab)
         case "file_upload": return form("upload a file", field("Files", (i["paths"]?.array ?? []).compactMap { text($0) }.joined(separator: "\n")), field("Field", text(i["ref"])), tab)
         default:
-            let fields = members(i).sorted { $0.key < $1.key }.compactMap { key, value in field(key, value.string ?? compact(value)) }
+            let fields = members(i).compactMap { key, value in field(key, value.string ?? value.compact()) }
             return ApprovalParts(title: "Chrome wants to use \(ChatText.toolLabel(tool))", path: nil, fields: fields, diff: nil)
         }
     }
 
-    private static func members(_ value: JSONValue) -> [String: JSONValue] {
-        if case .object(let o) = value { return o }
-        return [:]
+    private static func members(_ value: JSONValue) -> [(key: String, value: JSONValue)] {
+        if case .object(let o) = value { return o.members }
+        return []
     }
 
     /// A value as the card shows it: a string as it is, anything else as indented JSON. Nil for a missing or null value.
@@ -231,12 +230,6 @@ public enum Approvals {
         case .string(let s)?: s
         case let other?: other.pretty()
         }
-    }
-
-    private static func compact(_ value: JSONValue) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        return (try? encoder.encode(value)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
     /// Everything the call holds, for the All input disclosure.

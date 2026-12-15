@@ -251,7 +251,9 @@ public actor GhostShellClient {
     }
 
     nonisolated func decode<T: Decodable>(_ data: Data) throws -> T {
-        do { return try JSONDecoder().decode(T.self, from: data) } catch { throw GhostShellError.server(status: 0) }
+        let decoder = JSONDecoder()
+        decoder.userInfo[.rawJSON] = RawJSON(data)
+        do { return try decoder.decode(T.self, from: data) } catch { throw GhostShellError.server(status: 0) }
     }
 
     private static func failure(_ error: Error) -> Error {

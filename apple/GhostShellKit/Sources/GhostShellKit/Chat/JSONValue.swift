@@ -7,7 +7,7 @@ public enum JSONValue: Hashable, Sendable, Codable {
     case number(Double)
     case string(String)
     case array([JSONValue])
-    case object([String: JSONValue])
+    case object(JSONObject)
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
@@ -16,7 +16,7 @@ public enum JSONValue: Hashable, Sendable, Codable {
         else if let v = try? c.decode(Double.self) { self = .number(v) }
         else if let v = try? c.decode(String.self) { self = .string(v) }
         else if let v = try? c.decode([JSONValue].self) { self = .array(v) }
-        else { self = .object(try c.decode([String: JSONValue].self)) }
+        else { self = .object(JSONObject(try c.decode([String: JSONValue].self))) }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -27,12 +27,12 @@ public enum JSONValue: Hashable, Sendable, Codable {
         case .number(let v): try c.encode(v)
         case .string(let v): try c.encode(v)
         case .array(let v): try c.encode(v)
-        case .object(let v): try c.encode(v)
+        case .object(let v): try c.encode(v.values)
         }
     }
 
     public subscript(key: String) -> JSONValue? {
-        if case .object(let o) = self { return o[key] }
+        if case .object(let o) = self { return o.values[key] }
         return nil
     }
 
@@ -41,15 +41,24 @@ public enum JSONValue: Hashable, Sendable, Codable {
     public var bool: Bool? { if case .bool(let b) = self { b } else { nil } }
     public var number: Double? { if case .number(let n) = self { n } else { nil } }
 
-    /// Two-space indented JSON with the keys sorted, as the tool rows show an input. The server's key order is not kept.
+    /// Two-space indented JSON, as `JSON.stringify(value, null, 2)` writes it. Keys follow the object's order.
     public func pretty() -> String {
         var out = ""
-        write(&out, depth: 0)
+        write(&out, depth: 0, indented: true)
         return out
     }
 
-    private func write(_ out: inout String, depth: Int) {
-        let pad = String(repeating: "  ", count: depth + 1)
+    /// One line, as `JSON.stringify(value)` writes it.
+    public func compact() -> String {
+        var out = ""
+        write(&out, depth: 0, indented: false)
+        return out
+    }
+
+    private func write(_ out: inout String, depth: Int, indented: Bool) {
+        let pad = indented ? String(repeating: "  ", count: depth + 1) : ""
+        let close = indented ? String(repeating: "  ", count: depth) : ""
+        let newline = indented ? "\n" : ""
         switch self {
         case .null: out += "null"
         case .bool(let v): out += v ? "true" : "false"
@@ -57,23 +66,22 @@ public enum JSONValue: Hashable, Sendable, Codable {
         case .string(let v): out += Self.quote(v)
         case .array(let items):
             if items.isEmpty { out += "[]"; return }
-            out += "[\n"
+            out += "[" + newline
             for (n, item) in items.enumerated() {
                 out += pad
-                item.write(&out, depth: depth + 1)
-                out += n < items.count - 1 ? ",\n" : "\n"
+                item.write(&out, depth: depth + 1, indented: indented)
+                out += n < items.count - 1 ? "," + newline : newline
             }
-            out += String(repeating: "  ", count: depth) + "]"
+            out += close + "]"
         case .object(let fields):
             if fields.isEmpty { out += "{}"; return }
-            out += "{\n"
-            let keys = fields.keys.sorted()
-            for (n, key) in keys.enumerated() {
-                out += pad + Self.quote(key) + ": "
-                fields[key]?.write(&out, depth: depth + 1)
-                out += n < keys.count - 1 ? ",\n" : "\n"
+            out += "{" + newline
+            for (n, key) in fields.keys.enumerated() {
+                out += pad + Self.quote(key) + (indented ? ": " : ":")
+                fields.values[key]?.write(&out, depth: depth + 1, indented: indented)
+                out += n < fields.keys.count - 1 ? "," + newline : newline
             }
-            out += String(repeating: "  ", count: depth) + "}"
+            out += close + "}"
         }
     }
 
