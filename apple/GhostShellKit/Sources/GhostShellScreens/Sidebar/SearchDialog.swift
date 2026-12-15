@@ -507,7 +507,6 @@ private struct SearchHit: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(HitPress(radius: metrics.sm))
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .accessibilityIdentifier("search-hit")
         .accessibilityValue(selected ? "selected" : "")
