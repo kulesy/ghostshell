@@ -32,7 +32,7 @@ const option = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? ''
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(option('--out') || path.join(here, '..', 'screenshots'));
 const FLOW = option('--flow')?.split(',');
-const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'rail', 'find', 'journeys'];
+const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'rail', 'find', 'drag', 'journeys'];
 if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(flow)))) {
   console.error(`${FLOW[0] ? `Unknown --flow ${FLOW.join(',')}.` : '--flow needs a value.'} The flows are: ${FLOWS.join(', ')}.`);
   process.exit(2);
@@ -697,6 +697,12 @@ class App {
   setSidebar(width) {
     this.sidebarCount = (this.sidebarCount ?? 0) + 1;
     fs.writeFileSync(path.join(this.shotDir, 'sidebar.txt'), `${this.sidebarCount} ${width}`);
+  }
+  // The Debug build puts the sidebar into the drag named in drag.txt (a held pointer can't be driven in the background), and out of it for any other word.
+  async setDrag(state) {
+    this.dragCount = (this.dragCount ?? 0) + 1;
+    fs.writeFileSync(path.join(this.shotDir, 'drag.txt'), `${this.dragCount} ${state}`);
+    await sleep(900);
   }
   // For a failed check: the buttons and fields in the window, so the next run can be fixed from the log.
   dump() {
@@ -1581,61 +1587,61 @@ async function accountsFlow(bundle, appearance) {
 
     // The banners are read every 15 seconds, so the four others are taken off and the update one is left to press.
     banners = { update };
-    check(await until('only update', () => !sees('Work is out of usage') && sees('7 merged changes are waiting'), 30), 'the banners that are gone leave the sidebar');
+    check(await until('only update', () => !app.hasText('Work is out of usage') && app.hasText('7 merged changes are waiting'), 30), 'the banners that are gone leave the sidebar');
     check(app.press('Force restart'), 'the update banner has a Force restart button');
-    check(await until('question', () => sees('2 running chats will be cut.'), 10), 'Force restart asks what it will cut');
+    check(await until('question', () => app.hasText('2 running chats will be cut.'), 10), 'Force restart asks what it will cut');
     await app.both('force-question');
     check(app.press('Cancel'), 'Cancel is on the question');
     await sleep(1500);
     check(!calls.includes('/api/banners/force-restart'), 'Cancel sends no restart');
-    check(app.press('Force restart') && await until('question again', () => sees('2 running chats will be cut.'), 10), 'Force restart asks again');
+    check(app.press('Force restart') && await until('question again', () => app.hasText('2 running chats will be cut.'), 10), 'Force restart asks again');
     check(app.press('Force restart', { last: true }), 'the question has a Force restart button');
     check(await until('posted', () => calls.filter(call => call === '/api/banners/force-restart').length === 1, 10), 'confirming sends one restart');
     await sleep(1500);
     check(calls.filter(call => call === '/api/banners/force-restart').length === 1, 'the restart is sent once');
-    check(sees('Restarting once 2 running chats finish and the background work in “Write the release notes” ends.'), 'the banner names the chat whose background work it waits for');
+    check(app.hasText('Restarting once 2 running chats finish and the background work in “Write the release notes” ends.'), 'the banner names the chat whose background work it waits for');
     await app.both('restarting');
 
     check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
     check(await until('accounts', () => ['Running chats', 'Spare', 'Personal'].every(sees), 15), 'the Accounts screen shows each account');
-    check(sees('Signed out') && sees('Active'), 'the Accounts screen says which is active and which is signed out');
+    check(app.hasText('Signed out') && app.hasText('Active'), 'the Accounts screen says which is active and which is signed out');
     await app.both('accounts');
 
     check(app.menu('View', 'Passkeys'), 'the View menu has Passkeys');
-    check(await until('passkeys', () => sees('MacBook Pro, Safari') && sees('iPhone, Safari'), 15), 'the Passkeys screen lists each passkey');
+    check(await until('passkeys', () => app.hasText('MacBook Pro, Safari') && app.hasText('iPhone, Safari'), 15), 'the Passkeys screen lists each passkey');
     await app.both('passkeys');
 
     // Settings has no View menu item, so it opens from the account menu. Opening it and looking at it posts nothing.
     check(app.accountMenuItems().slice(0, 3).join().match(/Accounts.*Passkeys.*Settings/), 'the account menu lists Settings after Passkeys');
     check(app.pick(['Account', 'account'], 'Settings'), 'the account menu opens Settings');
-    check(await until('settings', () => sees('Choose which messages a session can send without asking you.') && ['Its own family', 'Its own project', 'Any session'].every(name => app.findAll(node => node.role === 'AXButton' && app.label(node)?.startsWith(name)).length > 0), 15), 'the Settings screen shows the three choices');
+    check(await until('settings', () => app.hasText('Choose which messages a session can send without asking you.') && ['Its own family', 'Its own project', 'Any session'].every(name => app.findAll(node => node.role === 'AXButton' && app.label(node)?.startsWith(name)).length > 0), 15), 'the Settings screen shows the three choices');
     check(!calls.includes('/api/settings'), 'loading Settings posts nothing');
     await app.both('settings');
     check(app.press('Its own project', { prefix: true }), 'the Its own project row can be pressed');
-    check(await until('saved', () => sees('Saved.'), 10), 'choosing a row saves it and says so');
+    check(await until('saved', () => app.hasText('Saved.'), 10), 'choosing a row saves it and says so');
     check(calls.filter(call => call === '/api/settings').length === 1 && settings.state.sendReach === 'project', 'the choice is posted once, to the stub');
     await app.both('settings-saved');
 
     // The stub holds the next save, so the screen shows the tapped row and says Saving until the answer comes.
     settings.state.mode = 'hold';
     check(app.press('Its own family', { prefix: true }), 'the Its own family row can be pressed');
-    check(await until('saving', () => sees('Saving'), 10), 'a choice the server has not answered says Saving');
+    check(await until('saving', () => app.hasText('Saving'), 10), 'a choice the server has not answered says Saving');
     await app.both('settings-saving');
     settings.state.mode = 'ok';
     settings.release();
-    check(await until('saved again', () => sees('Saved.'), 10), 'the held save lands and says Saved.');
+    check(await until('saved again', () => app.hasText('Saved.'), 10), 'the held save lands and says Saved.');
 
     // A refused save puts the row back and shows the server's words.
     settings.state.mode = 'refuse';
     check(app.press('Any session', { prefix: true }), 'the Any session row can be pressed');
-    check(await until('refused', () => sees('That choice is not allowed.'), 10), 'a refused save shows the refusal');
+    check(await until('refused', () => app.hasText('That choice is not allowed.'), 10), 'a refused save shows the refusal');
     await app.both('settings-refused');
 
     // Leaving Settings and coming back loads it again, against a server that answers 500.
     settings.state.mode = 'loadfail';
     app.chooseFirstRow();
     check(app.pick(['Account', 'account'], 'Settings'), 'the account menu opens Settings again');
-    check(await until('load failed', () => sees('Could not load the settings: The server answered with an error (500). Try again.'), 15), 'a failed load says so');
+    check(await until('load failed', () => app.hasText('Could not load the settings: The server answered with an error (500). Try again.'), 15), 'a failed load says so');
     await app.both('settings-load-failed');
     settings.state.mode = 'ok';
 
@@ -1667,7 +1673,7 @@ async function accountsFlow(bundle, appearance) {
       await sleep(700);
       checkRow(name);
       check(app.press('Context:', { prefix: true }), `the meter opens its popover at the ${name} size`);
-      const shown = () => sees('Plan usage') && sees('Messages');
+      const shown = () => app.hasText('Plan usage') && app.hasText('Messages');
       // On macOS 27.2 the first press at the default size leaves the popover shut, for a reason not yet found, so it is pressed once more.
       if (!(await until('popover', shown, 5))) app.press('Context:', { prefix: true });
       check(await until('popover', shown, 10), `the popover shows the parts and the plan at the ${name} size`);
@@ -1681,10 +1687,10 @@ async function accountsFlow(bundle, appearance) {
     accounts.accounts = [];
     passkeys.passkeys = [];
     check(app.menu('View', 'Passkeys'), 'the View menu has Passkeys again');
-    check(await until('no passkeys', () => sees('No passkeys added yet.'), 20), 'the Passkeys screen says none are added');
+    check(await until('no passkeys', () => app.hasText('No passkeys added yet.'), 20), 'the Passkeys screen says none are added');
     await app.both('passkeys-empty');
     check(app.menu('View', 'Accounts'), 'the View menu has Accounts again');
-    check(await until('no accounts', () => !sees('Spare') && sees('Add an account'), 30), 'the Accounts screen leaves the account list out when there are none');
+    check(await until('no accounts', () => !app.hasText('Spare') && app.hasText('Add an account'), 30), 'the Accounts screen leaves the account list out when there are none');
     await app.both('accounts-empty');
   } finally {
     await app.quit();
@@ -1745,40 +1751,40 @@ async function accountStatesFlow(bundle, appearance) {
   };
   await withStub('rows', async (app, sees) => {
     check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
-    check(await until('account rows', () => sees('Out of usage: Resets at 3:00 pm') && sees('Old'), 20), 'the Accounts screen shows the out of usage and signed out rows');
-    check(sees('This is the same Claude account as Work. The browser approved the sign-in page with the account it already had. Sign in again and approve it with a different account.'), 'the same account row says so');
-    check(sees('The sign-in page was closed before it finished.'), 'the failed sign-in shows its problem');
+    check(await until('account rows', () => app.hasText('Out of usage: Resets at 3:00 pm') && app.hasText('Old'), 20), 'the Accounts screen shows the out of usage and signed out rows');
+    check(app.hasText('This is the same Claude account as Work. The browser approved the sign-in page with the account it already had. Sign in again and approve it with a different account.'), 'the same account row says so');
+    check(app.hasText('The sign-in page was closed before it finished.'), 'the failed sign-in shows its problem');
     await app.both('accounts-states');
   });
   await withStub('chrome', async (app, sees) => {
-    check(await until('chrome banner', () => sees(CHROME_CLOSED), 20), 'the Chrome closed banner says to check Chrome');
+    check(await until('chrome banner', () => app.hasText(CHROME_CLOSED), 20), 'the Chrome closed banner says to check Chrome');
     await app.both('banner-chrome-closed');
   });
   await withStub('rename', async (app, sees) => {
     check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
-    check(await until('accounts', () => sees('Personal'), 20), 'the Accounts screen shows the accounts');
+    check(await until('accounts', () => app.hasText('Personal'), 20), 'the Accounts screen shows the accounts');
     check(app.press('Rename Work', { prefix: true }), 'the Work row has a Rename button');
     await sleep(600);
     await app.both('accounts-rename');
     check(app.replaceField('Work', 'Personal') && app.press('Save'), 'a name is typed and sent');
-    check(await until('refused', () => sees(RENAME_REFUSED), 10), 'a refused rename shows the server words');
+    check(await until('refused', () => app.hasText(RENAME_REFUSED), 10), 'a refused rename shows the server words');
     await app.both('accounts-rename-refused');
   });
   await withStub('loading', async (app, sees) => {
     check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
-    check(await until('loading', () => sees('Loading accounts'), 20), 'a list that has not answered says Loading accounts');
+    check(await until('loading', () => app.hasText('Loading accounts'), 20), 'a list that has not answered says Loading accounts');
     await app.both('accounts-loading');
   });
   await withStub('loadfail', async (app, sees) => {
     check(app.menu('View', 'Accounts'), 'the View menu has Accounts');
-    check(await until('load failed', () => sees('The server answered with an error (500). Try again.'), 20), 'a failed load says so');
+    check(await until('load failed', () => app.hasText('The server answered with an error (500). Try again.'), 20), 'a failed load says so');
     await app.both('accounts-load-failed');
   });
   await withStub('passkeys', async (app, sees) => {
     check(app.menu('View', 'Passkeys'), 'the View menu has Passkeys');
-    check(await until('passkeys', () => sees('iPhone, Safari'), 20), 'the Passkeys screen lists each passkey');
+    check(await until('passkeys', () => app.hasText('iPhone, Safari'), 20), 'the Passkeys screen lists each passkey');
     check(app.press('Remove the passkey for iPhone', { prefix: true }), 'a passkey has a Remove button');
-    check(await until('question', () => sees('Remove this passkey?'), 10), 'Remove asks first');
+    check(await until('question', () => app.hasText('Remove this passkey?'), 10), 'Remove asks first');
     await app.both('passkey-remove-question');
   });
   await withStub('listfail', async (app, sees) => {
@@ -1881,38 +1887,38 @@ async function routinesFlow(bundle, appearance) {
     check(await until('home again', () => hasRow('Weekly report:') && hasRow('Old backup:')), 'Home lists its routines again');
 
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
-    check(await until('routines', () => sees('Weekdays at 07:30') && sees('Off')), 'the Routines page lists the routines');
+    check(await until('routines', () => app.hasText('Weekdays at 07:30') && app.hasText('Off')), 'the Routines page lists the routines');
     await app.both('routines-list');
 
     check(app.press('Weekly report', { prefix: true }), 'an idle routine in the sidebar can be pressed');
-    check(await until('form', () => sees('The full path of the folder each run starts in.')), 'the routine form opens');
+    check(await until('form', () => app.hasText('The full path of the folder each run starts in.')), 'the routine form opens');
     await sleep(1200);
     await app.both('routine-form');
 
     check(app.press('Save'), 'Save is in the toolbar');
-    check(await until('back', () => !sees('The full path of the folder each run starts in.') && sees('Weekdays at 07:30')), 'saving with nothing changed goes back to the list');
+    check(await until('back', () => !app.hasText('The full path of the folder each run starts in.') && app.hasText('Weekdays at 07:30')), 'saving with nothing changed goes back to the list');
     await sleep(1000);
     check(writes.length === 0, 'saving with nothing changed makes no call');
 
-    check(app.press('Weekly report', { prefix: true }) && await until('form again', () => sees('The full path of the folder each run starts in.')), 'the routine form opens again');
+    check(app.press('Weekly report', { prefix: true }) && await until('form again', () => app.hasText('The full path of the folder each run starts in.')), 'the routine form opens again');
     await sleep(1000);
     check(app.replaceField('Weekly report', 'Weekly report, Mondays'), 'the title can be changed');
     check(app.press('Save'), 'Save is in the toolbar again');
-    check(await until('refused', () => sees('Use five fields, such as 30 7 * * 1-5.')), 'a refused save shows the server\'s message on the field');
+    check(await until('refused', () => app.hasText('Use five fields, such as 30 7 * * 1-5.')), 'a refused save shows the server\'s message on the field');
     check(writes.length === 1 && writes[0].method === 'PATCH' && Object.keys(writes[0].body).join() === 'title', 'the save sent only the title and not the schedule');
     await sleep(500);
     await app.both('routine-refused');
     check(app.press('Cancel'), 'Cancel is in the toolbar');
 
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
-    check(await until('scheduled', () => sees('Archive the old logs')), 'the Scheduled page lists the sessions');
+    check(await until('scheduled', () => app.hasText('Archive the old logs')), 'the Scheduled page lists the sessions');
     await app.both('scheduled-list');
 
     check(app.press('Quarterly review', { prefix: true }), 'a pending row in the sidebar can be pressed');
-    check(await until('scheduled form', () => sees('The session is called this.')), 'the scheduled form opens');
+    check(await until('scheduled form', () => app.hasText('The session is called this.')), 'the scheduled form opens');
     await sleep(1000);
     await app.both('scheduled-form');
-    check(app.press('Save') && await until('scheduled back', () => !sees('The session is called this.')), 'saving a scheduled session with nothing changed goes back');
+    check(app.press('Save') && await until('scheduled back', () => !app.hasText('The session is called this.')), 'saving a scheduled session with nothing changed goes back');
     await sleep(1000);
     check(writes.length === 1, 'saving a scheduled session with nothing changed makes no call');
 
@@ -1937,10 +1943,10 @@ async function routinesEmptyFlow(bundle, appearance) {
     app.submit();
     check(await until('sidebar', () => app.rows() >= 1), 'the empty stub still lists its sessions');
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
-    check(await until('no routines', () => sees('No routines yet.'), 20), 'the Routines page says there are none');
+    check(await until('no routines', () => app.hasText('No routines yet.'), 20), 'the Routines page says there are none');
     await app.both('routines-empty');
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
-    check(await until('no scheduled', () => sees('No scheduled sessions.'), 20), 'the Scheduled page says there are none');
+    check(await until('no scheduled', () => app.hasText('No scheduled sessions.'), 20), 'the Scheduled page says there are none');
     await app.both('scheduled-empty');
   } finally {
     await app.quit();
@@ -1974,23 +1980,23 @@ async function routinesStatesFlow(bundle, appearance) {
     await sleep(1000);
     await app.both('sidebar-routine-notes');
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
-    check(await until('routine notes', () => sees('The last try said') && sees('Skipped the run due') && sees('The last run did not start') && sees('Running')), 'the Routines page shows the retry, skip and failed-start notes and the running mark');
+    check(await until('routine notes', () => app.hasText('The last try said') && app.hasText('Skipped the run due') && app.hasText('The last run did not start') && app.hasText('Running')), 'the Routines page shows the retry, skip and failed-start notes and the running mark');
     await app.both('routines-notes');
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
-    check(await until('scheduled notes', () => sees('Close the sprint') && sees('The prompt is empty.') && sees('The last try said')), 'the Scheduled page shows the retry and problem notes and a started entry with no session');
+    check(await until('scheduled notes', () => app.hasText('Close the sprint') && app.hasText('The prompt is empty.') && app.hasText('The last try said')), 'the Scheduled page shows the retry and problem notes and a started entry with no session');
     await app.both('scheduled-notes');
   });
   await withRoutines('problem', async (app, sees) => {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
-    check(await until('routines problem', () => sees('routines.json could not be read.')), 'the Routines page shows the server\'s problem line');
+    check(await until('routines problem', () => app.hasText('routines.json could not be read.')), 'the Routines page shows the server\'s problem line');
     await app.both('routines-problem');
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
-    check(await until('scheduled problem', () => sees('scheduled.json could not be read.')), 'the Scheduled page shows the server\'s problem line');
+    check(await until('scheduled problem', () => app.hasText('scheduled.json could not be read.')), 'the Scheduled page shows the server\'s problem line');
     await app.both('scheduled-problem');
   });
   await withRoutines('failing', async (app, sees) => {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
-    check(await until('routines failed', () => sees('Could not load routines')), 'the Routines page says it could not load');
+    check(await until('routines failed', () => app.hasText('Could not load routines')), 'the Routines page says it could not load');
     await app.both('routines-failed');
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
     // Row 11.32a: the Mac swallows a failed scheduled load and keeps spinning, so this shot holds that state and asserts no error text.
@@ -2000,24 +2006,24 @@ async function routinesStatesFlow(bundle, appearance) {
   await withRoutines('loading', async (app, sees) => {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
     await sleep(1500);
-    check(!sees('No routines yet.') && !sees('Could not load routines'), 'the Routines page is still waiting for its list');
+    check(!app.hasText('No routines yet.') && !app.hasText('Could not load routines'), 'the Routines page is still waiting for its list');
     await app.both('routines-loading');
   });
   // Leaving Routines cancels its held request and the store keeps that as a failure, so Scheduled loads on an app of its own.
   await withRoutines('loading', async (app, sees) => {
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
     await sleep(1500);
-    check(!sees('No scheduled sessions.') && !sees('Could not load scheduled sessions'), 'the Scheduled page is still waiting for its list');
+    check(!app.hasText('No scheduled sessions.') && !app.hasText('Could not load scheduled sessions'), 'the Scheduled page is still waiting for its list');
     await app.both('scheduled-loading');
   });
   await withRoutines('readonly', async (app, sees) => {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
-    check(await until('routines read only', () => sees('Routines are listed here once they are in routines.json')), 'a server without routineEdits says where routines come from');
+    check(await until('routines read only', () => app.hasText('Routines are listed here once they are in routines.json')), 'a server without routineEdits says where routines come from');
     await app.both('routines-readonly');
   });
   await withRoutines('long', async (app, sees) => {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
-    check(await until('long title', () => sees('Never run')), 'the Routines page lists the routine with the long title');
+    check(await until('long title', () => app.hasText('Never run')), 'the Routines page lists the routine with the long title');
     await app.both('routines-long-title');
   });
 }
@@ -2170,14 +2176,14 @@ async function groupsFlow(bundle, appearance) {
     await app.both('sidebar-heading');
 
     // A press on the heading itself folds the section and opens no chat, as it did before the chat button.
-    check(app.act(app.headingButton('Open the Release chat')) && await until('folded', () => app.sessionRows().length < 6, 5) && !sees('Draft the release notes, Waiting on you'), 'pressing the heading folds its section and opens no chat');
+    check(app.act(app.headingButton('Open the Release chat')) && await until('folded', () => app.sessionRows().length < 6, 5) && !app.hasText('Draft the release notes, Waiting on you'), 'pressing the heading folds its section and opens no chat');
     check(app.act(app.headingButton('Open the Release chat')) && await until('unfolded', () => app.sessionRows().length >= 6, 5), 'pressing it again opens the section');
     check(app.pressHeadingButton('Open the Release chat'), 'the heading button opens the group');
     await sleep(800);
     check(await until('fold', () => app.sessionRows().length >= 6, 5), 'the Release section stays open after its chat button is pressed');
-    check(await until('panel', () => sees('Draft the release notes, Waiting on you') && sees('Write the changelog, Working'), 20), 'the panel shows a waiting card and a working card');
-    check(sees('Add the audit log, Waiting on you'), 'a pull request that needs a review counts as waiting on you');
-    check(sees('Fix the flaky build, Idle') || sees('Fix the flaky build, Unread'), 'a merged pull request session is in the panel');
+    check(await until('panel', () => app.hasText('Draft the release notes, Waiting on you') && app.hasText('Write the changelog, Working'), 20), 'the panel shows a waiting card and a working card');
+    check(app.hasText('Add the audit log, Waiting on you'), 'a pull request that needs a review counts as waiting on you');
+    check(app.hasText('Fix the flaky build, Idle') || app.hasText('Fix the flaky build, Unread'), 'a merged pull request session is in the panel');
     check(await until('chat', () => app.texts().includes('Two things are left. I have split them into tasks you can start from here.'), 20), 'the group chat is beside the panel');
     await sleep(800);
     await app.both('view');
@@ -2502,6 +2508,46 @@ async function findFlow(bundle, appearance) {
   }
 }
 
+// A group, a project and a row in the middle of a drag, which the Debug build puts the sidebar into (drag.txt): a group over the slot after Support with the Move strip
+// over the header, a group over the Docs row of the rail, a project over the slot before Website, a row under Nest here and a selection under Can't nest.
+// The page's `drag` set (apple/scripts/page-shots.mjs) holds a real pointer drag over the same data.
+async function dragFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: drags in the sidebar`);
+  const stub = await startSidebarStub({ variant: 'drag', anyIndex: true });
+  const app = new App(bundle, { address: stub.address, appearance, tag: '16' });
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    check(await until('rows', () => app.sessionRows().length > 0), 'the drag stub lists its chats');
+    check(await app.closeRail(), 'the rail starts shut');
+
+    await app.setDrag('group-slot');
+    check(await until('strip', () => app.hasText('Move to')), 'a carried group puts the Move strip over the header');
+    await app.both('drag-group-slot');
+    await app.setDrag('none');
+
+    await app.setDrag('nest');
+    check(await until('nest', () => app.hasText('Nest here')), 'a row under a carried row says Nest here');
+    await app.both('drag-nest');
+    await app.setDrag('cant-nest');
+    check(await until('refused', () => app.hasText('Can\u2019t nest')), 'a selection over one of its own rows says Can\u2019t nest');
+    await app.both('drag-cant-nest');
+    await app.setDrag('none');
+    check(await until('cleared', () => !app.hasText('Nest here') && !app.hasText('Can\u2019t nest')), 'ending the drag clears the hint');
+
+    check(app.openRail(), 'the rail opens');
+    await app.setDrag('group-rail');
+    check(await until('strip gone', () => !app.hasText('Move to')), 'the Move strip steps aside while the rail is open');
+    await app.shot(`${app.tag}-drag-group-rail-${app.appearance}-default`);
+    await app.setDrag('none');
+    await app.railShots('drag-project-slot', async () => { await app.setDrag('project-slot'); return true; }, async () => { await app.setDrag('none'); });
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // MARK: Journeys
 
 // The stub for each journey's `stub`: where the app signs in, when its sidebar is ready, and how a chat id becomes a row.
@@ -2696,6 +2742,7 @@ try {
     if (flows.includes('chips')) await chipsFlow(bundle, appearance);
     if (flows.includes('rail')) await railFlow(bundle, appearance);
     if (flows.includes('find')) await findFlow(bundle, appearance);
+    if (flows.includes('drag')) await dragFlow(bundle, appearance);
     if (flows.includes('journeys') && appearance === 'light') await journeysFlow(bundle, appearance);
   }
   // watch() has already failed a check for each app that came forward.

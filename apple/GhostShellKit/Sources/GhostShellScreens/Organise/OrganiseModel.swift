@@ -67,7 +67,13 @@ final class OrganiseModel {
     /// What a drag in progress carries: sessions or a group's heading. A drag that ends away from every target leaves it set until the next one or the strip's wait is over.
     var carrying: [String] = []
     var carryingGroup: String?
+    var carryingProject: String?
+    /// What a drop under the pointer would do, which the row, heading, rail row or chip there draws. `overPlace` names the place that set it.
+    var over: DragOver?
+    var overPlace: String?
     var dragStamp = UUID()
+    /// Waits for the mouse button to come up, because a drag source on the Mac is told nothing when its drag ends.
+    var dragWatch: Task<Void, Never>?
     private var noteTask: Task<Void, Never>?
     var asking: Question?
     var naming: Naming?
@@ -564,6 +570,11 @@ final class OrganiseModel {
     /// A drop on another group's heading, which says where the group went.
     func order(_ group: SessionGroup, dropOn other: SessionGroup, _ side: OrderSide) {
         run(said: OrganiseRules.orderedBesideNote(group.name, beside: other.name, side: side)) { try await $0.orderGroup(group.id, side, beside: other.id) }
+    }
+
+    /// A drop on another project's row in the rail, which says where the project went.
+    func order(_ project: SessionProject, dropOn other: SessionProject, _ side: OrderSide) {
+        run(said: OrganiseRules.orderedBesideNote(project.name, beside: other.name, side: side)) { try await $0.orderProject(project.id, side, beside: other.id) }
     }
 
     func order(_ project: SessionProject, _ side: OrderSide, beside: String) {

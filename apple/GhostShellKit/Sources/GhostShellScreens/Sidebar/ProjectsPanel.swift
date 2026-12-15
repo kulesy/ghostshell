@@ -182,6 +182,7 @@ struct ProjectsPanel: View {
             if inside { hovered = key } else if hovered == key { hovered = nil }
         }
         #if os(macOS)
+        .modifier(RailRowDrag(id: id, height: rowHeight))
         .contextMenu {
             if let project { ProjectActionsMenu(project: project) { rail.closeSheet() } }
         }
@@ -264,3 +265,36 @@ struct ProjectsPanel: View {
     }
     #endif
 }
+
+#if os(macOS)
+/// A rail row's drag and drop. A project's row drags to be ordered among the others when the server takes it, and a row takes a carried group, which moves
+/// there, or a carried project, which lands beside it. Home never moves and takes no project.
+private struct RailRowDrag: ViewModifier {
+    @Environment(OrganiseModel.self) private var organise
+    let id: String?
+    let height: CGFloat
+
+    private var orders: Bool { organise.features.projectOrder && organise.index.projects.count > 1 }
+
+    func body(content: Content) -> some View {
+        let height = height
+        let id = id
+        let rem = GhostMetrics.current.rem
+        source(content)
+            .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "rail:\(id ?? "home")") { organise.dropOver(rail: id, below: $0.y > height / 2) })
+            .opacity(id != nil && organise.carryingProject == id ? 0.4 : 1)
+            .dragRing(organise.over == .view(id))
+            .overlay(alignment: .top) { if line(.before) { DropLine().offset(y: -0.125 * rem) } }
+            .overlay(alignment: .bottom) { if line(.after) { DropLine().offset(y: 0.125 * rem) } }
+    }
+
+    @ViewBuilder private func source(_ content: Content) -> some View {
+        if let id, orders { content.onDrag { organise.begin(project: id) } } else { content }
+    }
+
+    private func line(_ side: OrderSide) -> Bool {
+        guard let id, case let .slot(slot)? = organise.over else { return false }
+        return slot.side == side && slot.beside == id
+    }
+}
+#endif
