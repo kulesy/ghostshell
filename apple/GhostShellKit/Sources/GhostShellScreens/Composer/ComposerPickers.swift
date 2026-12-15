@@ -1,8 +1,8 @@
 import GhostShellKit
 import SwiftUI
 
-/// The model, effort and permission mode of the chat, in the box's footer. On the iPhone each shrinks to its icon with little room. On the Mac the
-/// row wraps instead, as the page's does, and the account the chat runs on shows before the model.
+/// The model menu and the permission mode of the chat, in the box's footer. The model menu holds the effort and fast mode too, as the page's does. On the iPhone
+/// each button shrinks to its icon with little room. On the Mac the row wraps instead, as the page's does, and the account the chat runs on shows before the model.
 struct ComposerPickers: View {
     let model: ComposerModel
     let compact: Bool
@@ -25,17 +25,17 @@ struct ComposerPickers: View {
 
     @ViewBuilder private var row: some View {
         #if os(macOS)
-        // The page puts the permission mode on the left and the account, model and effort on the right, with no chevrons.
+        // The page puts the permission mode on the left and the account and model on the right, with no chevrons.
         if wrapped {
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(spacing: 2) { modeMenu; Spacer(minLength: 0) }
-                HStack(spacing: 2) { AccountLabel(model: model); modelMenu; effortMenu }
+                HStack(spacing: 2) { AccountLabel(model: model); modelMenu }
             }
         } else {
-            HStack(spacing: 2) { modeMenu; Spacer(minLength: 8); AccountLabel(model: model); modelMenu; effortMenu }
+            HStack(spacing: 2) { modeMenu; Spacer(minLength: 8); AccountLabel(model: model); modelMenu }
         }
         #else
-        HStack(spacing: 2) { modelMenu; effortMenu; modeMenu }
+        HStack(spacing: 2) { modelMenu; modeMenu }
         #endif
     }
 
@@ -50,12 +50,9 @@ struct ComposerPickers: View {
     private func ink(_ quiet: Bool) -> AnyShapeStyle { AnyShapeStyle(.secondary) }
     #endif
 
-    private func look(_ name: String, _ symbol: String, quiet: Bool = false) -> some View {
-        Group {
-            if compact || name.isEmpty { Image(systemName: symbol) } else { Text(name) }
-        }
+    private func framed<Content: View>(_ content: Content) -> some View {
+        content
         .font(Self.font)
-        .foregroundStyle(ink(quiet))
         .padding(.horizontal, 6).padding(.vertical, 3)
         #if os(iOS)
         .frame(minWidth: 44, minHeight: 44)
@@ -66,57 +63,104 @@ struct ComposerPickers: View {
         .contentShape(Rectangle())
     }
 
+    private func look(_ name: String, _ symbol: String) -> some View {
+        framed(Group { if compact || name.isEmpty { Image(systemName: symbol) } else { Text(name) } }.foregroundStyle(ink(false)))
+    }
+
     private func choice<T: Equatable>(_ get: @escaping @MainActor () -> T, _ set: @escaping (T) -> ComposerSetting) -> Binding<T> {
         Binding(get: get, set: { value in Task { await model.pick(set(value)) } })
     }
 
-    private var modelName: String { model.shownModel.map { ComposerOptions.modelName($0, listed: model.listedModels) } ?? "Model" }
+    /// The page's `pick` button is disabled until the chat's status has loaded. A new session has no chat to wait for.
+    private var waiting: Bool { model.chat != nil && model.status == nil }
 
-    private var modelMenu: some View {
-        Menu {
-            Picker("Model", selection: choice({ model.shownModel ?? "" }, { .model($0) })) {
-                ForEach(ComposerOptions.mainModels) { Text($0.label).tag($0.id) }
-            }
-            .pickerStyle(.inline)
-            Menu("More models") {
-                Picker("More models", selection: choice({ model.shownModel ?? "" }, { .model($0) })) {
-                    ForEach(ComposerOptions.moreModels(listed: model.listedModels)) { Text($0.label).tag($0.id) }
-                }
-                .pickerStyle(.inline)
-            }
-            if model.takesFast {
-                Divider()
-                Toggle("Fast mode", isOn: choice({ model.fast }, { .fast($0) }))
-            }
-            #if os(macOS)
-            AccountSubmenu(model: model)
-            #endif
-        } label: {
-            look(modelName + (model.fast ? " fast" : ""), model.fast ? "bolt.fill" : "cpu")
-        }
-        .pickerMenuStyle()
-        .menuIndicator(compact || Self.hidesIndicator ? .hidden : .visible)
-        .fixedSize()
-        .help("Model: \(modelName)")
-        .accessibilityLabel("Model: \(modelName)")
+    private var button: ModelMenuRules.Button {
+        ModelMenuRules.button(model: model.shownModel, effort: model.effort, fast: model.fast, listed: model.listedModels)
     }
 
-    private var effortMenu: some View {
-        // The page prints no effort word until one is set, so the button is its icon alone until then.
-        let name = model.effort.map(ComposerOptions.effortName) ?? ""
-        return Menu {
-            Picker("Effort", selection: choice({ model.effort ?? "" }, { .effort($0) })) {
-                ForEach(ComposerOptions.efforts) { Text($0.label).tag($0.id) }
+    private var warning: some View {
+        Image(systemName: "exclamationmark.triangle").font(.system(size: 0.875 * GhostMetrics.current.rem)).foregroundStyle(Color.ghost.warningForeground)
+    }
+
+    /// The page's `pick-line`: the model, Fast, the quiet effort and a warning at Max. With little room it is the icon.
+    private var modelLook: some View {
+        let look = button
+        return framed(Group {
+            if compact {
+                HStack(spacing: 3) { Image(systemName: look.fast ? "bolt.fill" : "cpu"); if look.max { warning } }
+            } else {
+                HStack(spacing: 0.375 * GhostMetrics.current.rem) {
+                    Text(look.model ?? "Model")
+                    if look.fast { Text("Fast") }
+                    if let effort = look.effort { Text(effort).foregroundStyle(ink(true)) }
+                    if look.max { warning }
+                }
             }
-            .pickerStyle(.inline)
-        } label: {
-            look(name, "speedometer", quiet: true)
+        }.foregroundStyle(ink(false)))
+    }
+
+    private func run(_ pick: ModelMenuRules.Pick?) {
+        guard let pick else { return }
+        Task {
+            switch pick {
+            case .model(let id): await model.pick(.model(id))
+            case .effort(let id): await model.pick(.effort(id))
+            case .fast(let on): await model.pick(.fast(on))
+            }
         }
+    }
+
+    /// A native submenu has no slot for a value or a trailing icon, so the effort is in the title, as the account's is, and the warning leads.
+    private func title(_ text: String, warn: Bool) -> some View {
+        Group { if warn { Label(text, systemImage: "exclamationmark.triangle") } else { Text(text) } }
+    }
+
+    @ViewBuilder private func rowView(_ row: ModelMenuRules.Row) -> some View {
+        if row.disabled {
+            Button(row.label) {}.disabled(true)
+        } else {
+            // A check, or the fast mode switch. A checked row does nothing, as on the page.
+            let toggle = Toggle(isOn: Binding(get: { row.isOn ?? row.checked }, set: { _ in run(row.pick) })) { title(row.label, warn: row.warn) }
+                .help(row.tip ?? "")
+            #if os(macOS)
+            // The page draws the number beside the row, and the key picks it while the menu is open. A phone has no keys, so it hides them.
+            if let key = row.hint?.first { toggle.keyboardShortcut(KeyEquivalent(key), modifiers: []) } else { toggle }
+            #else
+            toggle
+            #endif
+        }
+    }
+
+    @ViewBuilder private func rowViews(_ rows: [ModelMenuRules.Row]) -> some View {
+        ForEach(rows) { rowView($0) }
+    }
+
+    @ViewBuilder private var modelItems: some View {
+        let items = ModelMenuRules.menu(model: model.shownModel, effort: model.effort, fast: model.fast, listed: model.listedModels, error: model.modelsError)
+        ForEach(Array(items.enumerated()), id: \.offset) { at, item in
+            switch item {
+            case .separator:
+                // A heading starts its own section, which the menu already sets apart.
+                if !(items.indices.contains(at + 1) && items[at + 1].hasHeading) { Divider() }
+            case .group(let name, let heading, let rows):
+                if heading { Section(name) { rowViews(rows) } } else { rowViews(rows) }
+            case .submenu(let label, let value, let warn, let rows):
+                Menu { rowViews(rows) } label: { title(value.map { "\(label): \($0)" } ?? label, warn: warn) }
+            }
+        }
+        #if os(macOS)
+        AccountSubmenu(model: model)
+        #endif
+    }
+
+    private var modelMenu: some View {
+        Menu { modelItems } label: { modelLook }
         .pickerMenuStyle()
         .menuIndicator(compact || Self.hidesIndicator ? .hidden : .visible)
         .fixedSize()
-        .help(name.isEmpty ? "Effort" : "Effort: \(name)")
-        .accessibilityLabel(name.isEmpty ? "Effort" : "Effort: \(name)")
+        .disabled(waiting)
+        .help(button.label)
+        .accessibilityLabel(button.label)
     }
 
     private var modeMenu: some View {
@@ -132,9 +176,14 @@ struct ComposerPickers: View {
         .pickerMenuStyle()
         .menuIndicator(compact || Self.hidesIndicator ? .hidden : .visible)
         .fixedSize()
+        .disabled(waiting)
         .help("Permission mode: \(name)")
         .accessibilityLabel("Permission mode: \(name)")
     }
+}
+
+private extension ModelMenuRules.Item {
+    var hasHeading: Bool { if case .group(_, true, _) = self { true } else { false } }
 }
 
 private extension View {

@@ -170,9 +170,13 @@ final class ComposerModel {
         }
     }
 
+    /// Why the CLI's models could not be read, shown in More models in place of the loading row.
+    private(set) var modelsError: String?
+
     func loadModels() async {
         guard let key = listKey, let target, store.modelLists[key] == nil else { return }
-        if let list = try? await client.models(target) { store.store(models: list, for: key) }
+        modelsError = nil
+        do { store.store(models: try await client.models(target), for: key) } catch { modelsError = error.localizedDescription }
     }
 
     func choose(_ command: SlashCommand) {
