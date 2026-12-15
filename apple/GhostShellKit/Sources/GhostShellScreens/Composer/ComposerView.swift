@@ -271,7 +271,7 @@ struct ComposerHost: View {
         let model = ComposerModel.of(chat) { [app] in await app.refreshIndex() }
         ComposerView(model: model, autofocus: true)
         #if os(macOS)
-        .background(EscapeStop(model: model, viewer: { FilesSlot.store(chat).viewer != nil }))
+        .background(EscapeStop(model: model))
         #endif
     }
 }

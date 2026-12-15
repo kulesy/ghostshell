@@ -3,66 +3,68 @@ import AppKit
 import GhostShellKit
 import SwiftUI
 
-/// Escape stops a busy chat from anywhere in its window, as the page's document listener does. The text box's own Escape (`ComposerModel.escape`) covers the box. This
-/// covers the rest of the window, where no view of ours is listening, so it reads the key before the window dispatches it and leaves the key alone wherever
-/// something nearer would use it.
+/// Escape stops a busy chat from anywhere in its window, as the page's document listener does. The text box's own Escape (`ComposerModel.escape`) covers the box.
+/// This sits at the END of the window's responder chain, so it hears the key only once every nearer view has passed it on, as the page's listener does for a key
+/// nobody called `preventDefault` on.
 struct EscapeStop: NSViewRepresentable {
     let model: ComposerModel
-    let viewer: @MainActor () -> Bool
 
-    func makeNSView(context: Context) -> Listener { Listener() }
-    func updateNSView(_ view: Listener, context: Context) { (view.model, view.viewerOpen) = (model, viewer) }
-    static func dismantleNSView(_ view: Listener, coordinator: ()) { view.stopListening() }
+    func makeNSView(context: Context) -> Anchor { Anchor() }
+    func updateNSView(_ view: Anchor, context: Context) { view.end.model = model }
+    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.end.unlink() }
 
     @MainActor
-    final class Listener: NSView {
-        var model: ComposerModel?
-        var viewerOpen: @MainActor () -> Bool = { false }
-        private var monitor: Any?
-        private var menus: [Any] = []
-        private var tracking = false
+    final class Anchor: NSView {
+        let end = End()
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            stopListening()
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                MainActor.assumeIsolated { self?.stops(on: event) ?? false } ? nil : event
-            }
-            // A native menu, such as the model menu, takes the key to close itself.
-            let center = NotificationCenter.default
-            menus = [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)].map { name, begins in
-                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.tracking = begins } }
-            }
+            end.unlink()
+            if let window { end.link(after: window) }
+        }
+    }
+
+    @MainActor
+    final class End: NSResponder {
+        var model: ComposerModel?
+        private weak var window: NSWindow?
+        /// The press that already stopped the chat. A text view turns Escape into `cancelOperation`, so one press can come by both doors.
+        private var stoppedAt: TimeInterval?
+
+        func link(after window: NSWindow) {
+            self.window = window
+            nextResponder = window.nextResponder
+            window.nextResponder = self
         }
 
-        func stopListening() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            menus.forEach(NotificationCenter.default.removeObserver)
-            (monitor, menus, tracking) = (nil, [], false)
+        /// A web view passes on a key its page did not use, but the page's own widget frame never hands its keys to the document, so the widget keeps the key.
+        private var inWidget: Bool {
+            var view = window?.firstResponder as? NSView
+            while let current = view, !(current is WidgetWebView) { view = current.superview }
+            return view != nil
         }
 
-        /// Whether something nearer the key uses it. A sheet, popover or panel is a window of its own, so a key sent to one never reaches here. What is left is the
-        /// text a person is typing in, which may be composing, and a widget's page, which has its own use for the key.
-        private func used(in window: NSWindow) -> Bool {
-            if tracking || window.attachedSheet != nil || viewerOpen() { return true }
-            let responder = window.firstResponder
-            if responder is NSText || responder is NSTextInputClient { return true }
-            var view = responder as? NSView
-            while let current = view {
-                if current is WidgetWebView { return true }
-                view = current.superview
-            }
-            return false
+        /// Takes this out of the chain wherever it now sits, as another responder may have been put in front of it since.
+        func unlink() {
+            defer { (window, nextResponder) = (nil, nil) }
+            var before: NSResponder? = window
+            while let current = before, current.nextResponder !== self { before = current.nextResponder }
+            before?.nextResponder = nextResponder
         }
 
-        /// True when the key stopped the chat, so it is not passed on.
-        private func stops(on event: NSEvent) -> Bool {
-            guard event.keyCode == 53, let window, event.window === window, let model else { return false }
-            // With the text box focused, `used` is true and `ComposerModel.escape` orders command mode, then the slash list, then stop.
-            let composing = (window.firstResponder as? NSTextInputClient)?.hasMarkedText() ?? false
-            guard EscapeRules.stops(draft: model.chat == nil, busy: model.busy, composing: composing, used: used(in: window)) else { return false }
-            Task { await model.stop() }
+        override func keyDown(with event: NSEvent) {
+            guard event.keyCode == 53, stop(at: event.timestamp) else { return super.keyDown(with: event) }
+        }
+
+        override func cancelOperation(_ sender: Any?) {
+            guard stop(at: NSApp.currentEvent?.timestamp) else { return super.cancelOperation(sender) }
+        }
+
+        /// The page's test: no draft, a busy chat. True when the key was used.
+        private func stop(at time: TimeInterval?) -> Bool {
+            guard let model, model.chat != nil, model.busy, !inWidget else { return false }
+            if time == nil || time != stoppedAt { Task { await model.stop() } }
+            stoppedAt = time
             return true
         }
     }

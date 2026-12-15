@@ -21,6 +21,12 @@ struct ComposerPickers: View {
             }
             await model.loadModels()
         }
+        #if os(macOS)
+        // The page asks again each time the model menu opens. `loadModels` returns at once while a list is held, so this only fetches after a failure or while empty.
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
+            Task { await model.loadModels() }
+        }
+        #endif
     }
 
     @ViewBuilder private var row: some View {
