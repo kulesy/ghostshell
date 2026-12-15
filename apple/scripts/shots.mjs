@@ -949,7 +949,8 @@ async function widgetsMoreFlow(bundle, appearance) {
     await asked('widget-fail', 'a widget wants to send this to claude')();
     await sleep(800);
     app.press('Send');
-    check(await until('refused', () => app.texts().includes('That message is too long for this session.'), 10), 'a send the server refuses shows its reason in the bar');
+    check(await until('refused', () => app.texts().includes('That did not send. Try again, or cancel.'), 10), 'a send the server refuses says in the bar that it did not send');
+    check(await until('not sent', () => app.hasText('Not sent: That message is too long for this session.'), 10), 'the prompt box shows the reason above it, as the page does');
     await sleep(500);
     await app.both('widget-send-failed');
     app.chooseRow(rowOf(stub, 'widget-closed'));

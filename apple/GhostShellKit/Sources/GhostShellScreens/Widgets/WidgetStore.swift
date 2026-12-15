@@ -25,6 +25,8 @@ final class WidgetStore {
             code: code, title: tool.input["title"]?.string, mode: mode,
             sendPrompt: { [weak chat, refreshIndex] text in
                 guard let chat else { return WidgetController.failed }
+                let composer = ComposerModel.of(chat, refreshIndex: refreshIndex)
+                composer.notice = ""
                 // A widget's button sends its text as the owner's message, in the mode the prompt box would use, and shows as a sending bubble like a typed one.
                 let mine = chat.beginSending(SendingMessage(text: text))
                 do {
@@ -34,11 +36,10 @@ final class WidgetStore {
                     chat.refresh()
                     await refreshIndex()
                     return nil
-                } catch GhostShellError.refused(_, let message, _, _) {
-                    chat.endSending(mine)
-                    return message
                 } catch {
+                    // The widget's bar always says "That did not send", and the prompt box's notice gives the reason, as the page does.
                     chat.endSending(mine)
+                    composer.notice = ChatNoticeRules.notSent(error.localizedDescription)
                     return WidgetController.failed
                 }
             },
