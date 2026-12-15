@@ -904,6 +904,12 @@ const SCREENS = {
   ],
   // Named after the Mac marks flow's shots, which read the same index, so each pairs by name.
   marks: [
+    ['14-empty-project-pinned', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.projects-toggle').click();
+      await page.locator('button.scope', { hasText: 'Empty' }).click();
+      await page.getByText('No groups yet').first().waitFor({ timeout: 15_000 });
+    }],
     ['5-list-marks', async (page, ctx) => { await ctx.go('#/'); await page.getByText('Could not read the Desktop list').first().waitFor({ timeout: 15_000 }); }],
     ['5-archive-ask', async (page, ctx) => {
       await ctx.go('#/');

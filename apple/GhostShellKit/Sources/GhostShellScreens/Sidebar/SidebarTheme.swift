@@ -22,8 +22,8 @@ struct StatusDot: View {
     var body: some View {
         Group {
             switch dot {
-            case .running?: lamp(Color.ghost.eye)
-            case .awaiting?: lamp(Color.ghost.warning)
+            case .running?: lamp(Color.ghost.eye, glow: 0.35)
+            case .awaiting?: lamp(Color.ghost.warning, glow: 0.6)
             case .ready?: Circle().fill(Color.ghost.ready).frame(width: size, height: size)
             case .error?: Image(systemName: "exclamationmark.triangle.fill").font(.system(size: size + 3)).foregroundStyle(Color.ghost.warningForeground)
             default: Color.clear
@@ -34,12 +34,12 @@ struct StatusDot: View {
         .accessibilityLabel(label)
     }
 
-    /// The page's `.row-dot`: a core over the first 58% of the radius, the socket beyond it, and a faint ring.
-    private func lamp(_ core: Color) -> some View {
+    /// The page's `.row-dot`: a core over the first 58% of the radius, the socket beyond it, and a faint ring. `glow` is the shadow's blur in rem, twice SwiftUI's radius.
+    private func lamp(_ core: Color, glow: CGFloat) -> some View {
         Circle().fill(Color.ghost.socket)
             .overlay(Circle().fill(core).frame(width: size * 0.58, height: size * 0.58))
             .overlay(Circle().strokeBorder(Color.ghost.foreground.opacity(0.16), lineWidth: 1).padding(-1))
-            .shadow(color: core.opacity(0.45), radius: 2)
+            .shadow(color: core.opacity(0.45), radius: glow * GhostMetrics.current.rem / 2)
             .frame(width: size, height: size)
     }
 
@@ -70,9 +70,11 @@ extension View {
             })
     }
 
-    /// The page's filled box behind a hovered or chosen row or heading. It shows for a pointer only.
-    func sidebarBox(_ lit: Bool) -> some View {
-        background(lit && !GhostMetrics.current.touch ? Color.ghost.sidebarAccent : .clear, in: GhostCorner(GhostMetrics.current.md))
+    /// The page's filled box behind a hovered or chosen row or heading, with the thin ring it draws inside the open one. It shows for a pointer only.
+    func sidebarBox(_ lit: Bool, ring: Bool = false) -> some View {
+        let shape = GhostCorner(GhostMetrics.current.md), touch = GhostMetrics.current.touch
+        return background(lit && !touch ? Color.ghost.sidebarAccent : .clear, in: shape)
+            .overlay { if ring, !touch { shape.strokeBorder(Color.ghost.sidebarForeground.opacity(0.16), lineWidth: 1) } }
     }
 
     /// An icon button's square: 44pt for a finger and the page's smaller one for a pointer.
