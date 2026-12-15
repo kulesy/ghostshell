@@ -53,8 +53,9 @@ struct ChatHeader: View {
             Button {
                 if archived {
                     app.organise?.unarchive([chat.sessionID], name: named.isEmpty ? "Untitled" : named, retry: "Try again")
-                } else if let row {
-                    app.organise?.archive(row, asksFirst: true, running: running)
+                } else {
+                    // A chat the list has not picked up yet is archived by its id, as the page does.
+                    app.organise?.archive(row ?? SessionRow(id: chat.sessionID, title: named), asksFirst: true, running: running)
                 }
             } label: {
                 PageIcon(archived ? .archiveRestore : .archive)
