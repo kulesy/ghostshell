@@ -1011,6 +1011,8 @@ const SCREENS = {
       await page.locator('.widget-ask-error').waitFor({ timeout: 15_000 });
     })],
     ['7-widget-closed', chatScreen('widget-closed', 'This widget tried to open another page, so GhostShell closed it.')],
+    ['7-widget-blank', chatScreen('widget-blank', 'This widget tried to open another page, so GhostShell closed it.')],
+    ['7-approval-order', chatScreen('ask-order', 'Chrome wants to use')],
     ['7-widget-icon', chatScreen('widget-icon', 'Show me a widget that shows an icon.', () => sleep(2000))],
     // A widget call that has started and not ended, which the page holds a place for.
     ['7-widget-drawing', chatScreen('widget-drawing', 'Draw me a chart of Q4 revenue.', async page => { await page.locator('.widget-wait').waitFor({ timeout: 15_000 }); })],

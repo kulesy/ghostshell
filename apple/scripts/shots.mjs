@@ -942,6 +942,10 @@ async function approvalsMoreFlow(bundle, appearance) {
     await app.both('approval-capcom');
     await shown('ask-tools', 'Read wants to open');
     await app.both('approval-tools');
+    await shown('ask-order', 'Chrome wants to use');
+    const order = ['tabId', 'filter', 'depth'].map(name => app.texts().indexOf(name));
+    check(order[0] >= 0 && order[0] < order[1] && order[1] < order[2], 'a tool card lists its fields in the order the tool sent them, not alphabetical');
+    await app.both('approval-order');
     app.signOutFromMenu();
     check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the approvals stub');
   } finally {
@@ -950,7 +954,7 @@ async function approvalsMoreFlow(bundle, appearance) {
   }
 }
 
-// The widgets `more` adds: a long request, a link, a send the server refuses, a widget that leaves its page and one with an icon.
+// The widgets `more` adds: a long request, a link, a send the server refuses, two widgets that leave their page, one still being drawn and one with an icon.
 async function widgetsMoreFlow(bundle, appearance) {
   const stub = await startChatStub({ more: true });
   console.log(`\n== ${appearance}: more widgets`);
@@ -978,6 +982,13 @@ async function widgetsMoreFlow(bundle, appearance) {
     check(await until('closed', () => app.texts().includes('This widget tried to open another page, so GhostShell closed it.'), 20), 'a widget that leaves its page is closed with a note');
     await sleep(500);
     await app.both('widget-closed');
+    app.chooseRow(rowOf(stub, 'widget-blank'));
+    check(await until('blank', () => app.texts().includes('This widget tried to open another page, so GhostShell closed it.'), 20), 'a widget that sends its frame to about:blank is closed with the same note');
+    await sleep(500);
+    await app.both('widget-blank');
+    app.chooseRow(rowOf(stub, 'widget-drawing'));
+    check(await until('drawing', () => app.hasText('Sketching the chart'), 20), 'a widget still being drawn holds a place with its first phrase');
+    await app.both('widget-drawing');
     app.chooseRow(rowOf(stub, 'widget-icon'));
     check(await until('icon', () => app.texts().includes('Revenue is up'), 20), 'a widget with an icon is drawn');
     await sleep(1500);
