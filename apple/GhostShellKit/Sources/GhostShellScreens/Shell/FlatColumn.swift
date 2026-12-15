@@ -38,17 +38,24 @@ extension View {
 /// made the window drop the sidebar's header and footer (rows 11.1a and 11.29a of docs/parity.md).
 struct GhostRows<Item: Identifiable, Row: View>: View {
     let items: [Item]
+    /// The server's warning. The Mac scrolls it with the rows and tops them with a rule, as the page does. A phone's screen pins it instead.
+    var problem: String?
     @ViewBuilder let row: (Item) -> Row
 
     var body: some View {
         #if os(macOS)
+        let rem = GhostMetrics.current.rem
         ScrollView {
             LazyVStack(spacing: 0) {
+                if let problem { ProblemBanner(text: problem).padding(.bottom, rem); Rule() }
                 ForEach(items) { item in
-                    row(item).padding(.horizontal, GhostMetrics.current.rem).padding(.vertical, 0.875 * GhostMetrics.current.rem).frame(maxWidth: .infinity, alignment: .leading)
+                    row(item).padding(.top, problem == nil && item.id == items.first?.id ? 0 : 0.85 * rem).padding(.bottom, 0.85 * rem).frame(maxWidth: .infinity, alignment: .leading)
                     Rule()
                 }
             }
+            .frame(maxWidth: 46 * rem)
+            .padding(.horizontal, rem).padding(.top, 1.25 * rem).padding(.bottom, 1.5 * rem)
+            .frame(maxWidth: .infinity)
         }
         .ghostScreen()
         #else
