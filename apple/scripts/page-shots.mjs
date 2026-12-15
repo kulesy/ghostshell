@@ -395,6 +395,22 @@ const wide = run => async (page, ctx) => {
   await page.evaluate(() => localStorage.clear());
   await run(page, ctx);
 };
+// The Subagents tab on the `subagents` chat as the Mac shots stage it: the running card open, and with `finished` the fold and the done card open as well.
+const agentsScreen = finished => async (page, ctx) => {
+  await ctx.go('#/s/subagents');
+  await page.evaluate(() => localStorage.clear());
+  await ctx.go('#/s/subagents');
+  await page.getByText('I started three helpers').first().waitFor({ timeout: 15_000 });
+  await page.getByRole('button', { name: /^Subagents:/ }).click();
+  await page.locator('[data-agent="ag-run"] .agent-card').click();
+  await page.locator('[data-agent="ag-run"] .agent-step').first().waitFor({ timeout: 15_000 });
+  if (finished) {
+    await page.locator('.status-fold').click();
+    await page.locator('[data-agent="ag-done"] .agent-card').click();
+    await page.locator('[data-agent="ag-done"] .agent-reply').waitFor({ timeout: 15_000 });
+  }
+  await sleep(800);
+};
 const stopTerminal = async page => {
   await openTerminal(page);
   const stop = page.getByRole('button', { name: 'Stop command' });
@@ -1046,6 +1062,10 @@ const SCREENS = {
       await page.locator('#panel').getByText('Draft the release notes').first().waitFor({ timeout: 15_000 });
       await sleep(800);
     })), 'wide'],
+    // The Subagents tab at the Mac's sizes: over the chat with the running card open, with the finished fold open as well, and beside the chat.
+    ['agents-running', agentsScreen(false), 'desktop'],
+    ['agents-finished', agentsScreen(true), 'desktop'],
+    ['agents-beside', wide(agentsScreen(true)), 'wide'],
   ],
   chatmore: [
     ['6-chat-quotes', chatScreen('quotes', 'The second read is left over from the old retry loop', async page => { await page.getByText('What does the rest of this log say?').scrollIntoViewIfNeeded(); })],

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A tab of the chat's side panel, in the order the page lists them (`TAB_LABEL` in public/ui/terminal-rules.js). Subagents is the next PBI's, and has no screen yet.
+/// A tab of the chat's side panel, in the order the page lists them (`TAB_LABEL` in public/ui/terminal-rules.js).
 public enum PanelKind: String, Codable, CaseIterable, Sendable {
     case subs, agents, terminal, file
 

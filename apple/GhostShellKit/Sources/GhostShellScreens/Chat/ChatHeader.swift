@@ -26,7 +26,7 @@ struct ChatHeader: View {
             HStack(spacing: 0.5 * Self.rem) {
                 if archivable { archiveButton(chat) }
                 SubsButton(chat: chat)
-                AgentsButton()
+                AgentsButton(chat: chat)
                 TerminalToggle(chat: chat)
                 ChatLamp(state: lampState(chat)).accessibilityHidden(true)
             }
@@ -91,21 +91,6 @@ struct ChatHeader: View {
     }
 }
 
-/// The page's robot, drawn on a 24 unit grid.
-private struct BotShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let s = min(rect.width, rect.height) / 24
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * s, y: rect.minY + y * s) }
-        var path = Path()
-        path.move(to: p(12, 8)); path.addLine(to: p(12, 4)); path.addLine(to: p(8, 4))
-        path.addRoundedRect(in: CGRect(x: rect.minX + 4 * s, y: rect.minY + 8 * s, width: 16 * s, height: 12 * s), cornerSize: CGSize(width: 2 * s, height: 2 * s))
-        for (a, b) in [((2, 14), (4, 14)), ((20, 14), (22, 14)), ((15, 13), (15, 15)), ((9, 13), (9, 15))] as [((CGFloat, CGFloat), (CGFloat, CGFloat))] {
-            path.move(to: p(a.0, a.1)); path.addLine(to: p(b.0, b.1))
-        }
-        return path
-    }
-}
-
 /// The Sub sessions button: the page's list-tree icon, with the count and what waits on the owner in its name, and a warning mark while something does. It shows for a group's
 /// chat and for any chat with a session nested under it, and opens the panel on that tab or closes it, as the Terminal button does.
 private struct SubsButton: View {
@@ -141,31 +126,31 @@ private struct SubsButton: View {
     }
 }
 
-/// The subagents the session has started, opened from the head. A green dot shows while one runs.
+/// The Subagents button: the page's bot icon with the counts in its name and a green mark while one runs. It shows once the chat has had a helper, and opens the panel on that
+/// tab or closes it, as the Sub sessions button does.
 private struct AgentsButton: View {
     @Environment(ChatModel.self) private var model
-    @State private var open = false
+    let chat: ChatContext
     private static let rem = GhostMetrics.current.rem
 
     var body: some View {
-        let agents = model.agents
-        if !agents.isEmpty {
-            let summary = ChatAgents.summaryLine(agents)
-            Button { open.toggle() } label: {
-                BotShape().stroke(style: StrokeStyle(lineWidth: 2 * Self.rem / 24, lineCap: .round, lineJoin: .round)).frame(width: Self.rem, height: Self.rem)
-            }
-            .buttonStyle(.ghost(.ghost, size: .icon))
-            .overlay(alignment: .topTrailing) {
-                if !ChatAgents.parts(agents).running.isEmpty {
-                    Circle().fill(Color.ghost.success).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
-                        .background(Circle().fill(Color.ghost.background).padding(-2))
-                        .padding(0.3125 * Self.rem).allowsHitTesting(false).accessibilityHidden(true)
+        if chat.agentsOffered {
+            let agents = model.agents
+            let name = ChatAgents.buttonName(agents)
+            let shown = chat.shownTab
+            Button { chat.panels.toggle(chat.sessionID, .agents, shown: shown) } label: { PageIcon(.bot, size: Self.rem) }
+                .buttonStyle(.ghost(.ghost, size: .icon))
+                .background(shown == .agents ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
+                .overlay(alignment: .topTrailing) {
+                    if !ChatAgents.parts(agents).running.isEmpty {
+                        Circle().fill(Color.ghost.success).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
+                            .background(Circle().fill(Color.ghost.background).padding(-2))
+                            .padding(0.3125 * Self.rem).allowsHitTesting(false).accessibilityHidden(true)
+                    }
                 }
-            }
-            .help("Subagents, \(summary)")
-            .accessibilityLabel("Subagents, \(summary)")
-            .accessibilityValue(open ? "expanded" : "collapsed")
-            .popover(isPresented: $open, arrowEdge: .bottom) { AgentList(agents: agents).padding(12).frame(minWidth: 320) }
+                .help(name)
+                .accessibilityLabel(name)
+                .accessibilityValue(shown == .agents ? "expanded" : "collapsed")
         }
     }
 }

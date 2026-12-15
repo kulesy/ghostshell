@@ -29,9 +29,11 @@ final class ChatContext {
     var panels = PanelState()
     /// The chat has sub sessions to list, as the side panel last worked out from the list.
     var subsOffered = false
+    /// The server sends subagents and the chat has had a helper, as the side panel last worked out.
+    var agentsOffered = false
 
     /// The tabs the chat's panel offers, in the page's order.
-    var offeredTabs: [PanelKind] { PanelRules.tabs(subs: subsOffered, terminal: terminalAvailable, file: FilesSlot.store(self).file != nil) }
+    var offeredTabs: [PanelKind] { PanelRules.tabs(subs: subsOffered, agents: agentsOffered, terminal: terminalAvailable, file: FilesSlot.store(self).file != nil) }
 
     /// The tab on show, or nil while the panel is closed.
     var shownTab: PanelKind? {

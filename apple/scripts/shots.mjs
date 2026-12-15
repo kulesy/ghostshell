@@ -2318,6 +2318,58 @@ async function subSessionsFlow(bundle, appearance) {
   }
 }
 
+// The Subagents button and tab on the chat that has had three helpers: a running card open to its steps, then the Finished fold with the done card open to its reply.
+async function subagentsFlow(bundle, appearance) {
+  const stub = await startChatStub();
+  console.log(`\n== ${appearance}: the Subagents button and panel`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '14' });
+  const sees = text => app.texts().includes(text) || app.hasButton(text);
+  const button = () => app.find(node => node.role === 'AXButton' && app.label(node).startsWith('Subagents: '));
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    check(await until('rows', () => app.rows() >= stub.rows.length), 'the chat stub lists its chats');
+    app.chooseRow(rowOf(stub, 'subagents'));
+    check(await until('chat', () => app.hasText('I started three helpers.'), 20), 'the chat with helpers opens');
+    check(await until('button', () => !!button(), 20), 'the chat head has a Subagents button');
+    check(app.label(button()) === 'Subagents: 1 running, 2 finished', 'the button names how many run and how many finished');
+    check(!sees('Running (1)'), 'the panel is closed until the button is pressed');
+    check(app.press('Subagents: ', { prefix: true }), 'the Subagents button is pressed');
+    check(await until('panel', () => sees('Running (1)') && sees('Finished (2)'), 15), 'the panel shows the Running list and the Finished fold');
+    check(app.hasText('1 running, 2 finished'), 'the panel opens with the summary line');
+    check(app.press('Compare the changelog with the release notes', { prefix: true, last: true }), 'the running card is pressed');
+    check(await until('steps', () => app.hasText('Read docs/release-notes.md'), 15), 'the running card opens to its steps');
+    await sleep(800);
+    await app.both('agents-running');
+    check(app.press('Finished (2)'), 'the Finished fold is pressed');
+    check(await until('fold', () => sees('List the files the release touches') || app.hasText('List the files the release touches'), 10), 'the fold lists the finished cards');
+    check(app.press('List the files the release touches', { prefix: true }), 'the done card is pressed');
+    check(await until('reply', () => app.hasText('Twelve files change in this release:'), 15), 'the done card opens to its reply');
+    await sleep(800);
+    await app.both('agents-finished');
+
+    // Beside the chat the panel keeps what the owner chose, so it stays on Subagents.
+    app.resize(WIDE_SIZE);
+    await sleep(1500);
+    app.setSidebar(270);
+    await sleep(2500);
+    check(await until('beside', () => sees('Running (1)') && !!app.find(node => node.role === 'AXSlider' && [node.desc, node.title].includes('Resize panel')), 20), 'the Subagents tab sits beside the chat with its resize handle');
+    await sleep(1200);
+    await app.shot(`${app.tag}-agents-beside-${appearance}`);
+    app.setSidebar('default');
+    app.resize(DEFAULT_SIZE);
+    await sleep(2500);
+    check(app.press('Close panel'), 'the panel closes');
+    check(await until('closed', () => !sees('Running (1)'), 10), 'the chat is back');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // The terminal panel in the states the page's `termstates` set stages: no commands yet, a panel still connecting and a command the server refuses.
 async function terminalStatesFlow(bundle, appearance) {
   const stub = await startChatStub({ more: true });
@@ -2583,6 +2635,7 @@ try {
     if (flows.includes('routines')) await routinesStatesFlow(bundle, appearance);
     if (flows.includes('files')) await filesFlow(bundle, appearance);
     if (flows.includes('files')) await subSessionsFlow(bundle, appearance);
+    if (flows.includes('files')) await subagentsFlow(bundle, appearance);
     if (flows.includes('groups')) await groupsFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalStatesFlow(bundle, appearance);

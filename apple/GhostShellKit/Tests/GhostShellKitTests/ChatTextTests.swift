@@ -99,6 +99,33 @@ final class ChatAgentTests: XCTestCase {
         XCTAssertEqual(finished.map(\.id), ["new", "old"])
         XCTAssertEqual(ChatAgents.summaryLine(list), "2 running, 2 finished")
         XCTAssertEqual(ChatAgents.summaryLine([]), "")
+        XCTAssertEqual(ChatAgents.buttonName(list), "Subagents: 2 running, 2 finished")
+        XCTAssertEqual(ChatAgents.finishedLabel(2), "Finished (2)")
+    }
+
+    func testTheTabIsOfferedOnlyWithTheFeatureAndAHelper() {
+        let list = ChatAgents.heard(before: [], list: [agent("a", #""state":"done""#)])
+        XCTAssertTrue(ChatAgents.tabOffered(SessionFeatures(subagents: true), list))
+        XCTAssertFalse(ChatAgents.tabOffered(SessionFeatures(subagents: true), []))
+        XCTAssertFalse(ChatAgents.tabOffered(SessionFeatures(), list))
+        XCTAssertFalse(ChatAgents.tabOffered(nil, list))
+    }
+
+    func testTheFoldOpensForACardThatWasOpenOrFocusedWhenItFinished() {
+        let before = ChatAgents.heard(before: [], list: [agent("a", #""state":"running""#), agent("b", #""state":"running""#), agent("c", #""state":"done""#)])
+        let after = ChatAgents.heard(before: before, list: [agent("a", #""state":"done""#), agent("b", #""state":"running""#), agent("c", #""state":"done""#)])
+        let moved = ChatAgents.movedToFinished(before: before, agents: after)
+        XCTAssertEqual(moved, ["a"])
+        XCTAssertTrue(ChatAgents.foldMustOpen(moved: moved, opened: ["a"], focused: nil))
+        XCTAssertTrue(ChatAgents.foldMustOpen(moved: moved, opened: [], focused: "a"))
+        XCTAssertFalse(ChatAgents.foldMustOpen(moved: moved, opened: ["b", "c"], focused: "c"))
+    }
+
+    func testAnOpenCardPollsOnlyWhileRunningAndOnShow() {
+        XCTAssertTrue(ChatAgents.pollsDetail(open: true, active: true, state: .running))
+        XCTAssertFalse(ChatAgents.pollsDetail(open: true, active: false, state: .running))
+        XCTAssertFalse(ChatAgents.pollsDetail(open: false, active: true, state: .running))
+        XCTAssertFalse(ChatAgents.pollsDetail(open: true, active: true, state: .done))
     }
 }
 

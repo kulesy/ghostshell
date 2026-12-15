@@ -228,8 +228,9 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
     public var projectOrder: Bool
     public var newParent: Bool
     public var accounts: Bool
+    public var subagents: Bool
 
-    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, groupUpdates, routineProjects, sendReach, projectOrder, newParent, accounts }
+    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, groupUpdates, routineProjects, sendReach, projectOrder, newParent, accounts, subagents }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         many = (try? c.decode(Bool.self, forKey: .many)) ?? false
@@ -246,15 +247,17 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
         projectOrder = (try? c.decode(Bool.self, forKey: .projectOrder)) ?? false
         newParent = (try? c.decode(Bool.self, forKey: .newParent)) ?? false
         accounts = (try? c.decode(Bool.self, forKey: .accounts)) ?? false
+        subagents = (try? c.decode(Bool.self, forKey: .subagents)) ?? false
     }
     public init(many: Bool = false, groupEdits: Bool = false, groupRename: Bool = false, accountPins: Bool = false,
                 groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, groupUpdates: Bool = false, routineProjects: Bool = false, sendReach: Bool = false,
-                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false) {
+                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false, subagents: Bool = false) {
         (self.many, self.groupEdits, self.groupRename, self.accountPins) = (many, groupEdits, groupRename, accountPins)
         (self.groupSessions, self.sectionSessions, self.subStatus, self.pullStatus) = (groupSessions, sectionSessions, subStatus, pullStatus)
         self.groupUpdates = groupUpdates
         (self.routineProjects, self.sendReach) = (routineProjects, sendReach)
         (self.projectOrder, self.newParent, self.accounts) = (projectOrder, newParent, accounts)
+        self.subagents = subagents
     }
 }
 
