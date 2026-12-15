@@ -27,6 +27,22 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeOcclusionStateNotification)) { _ in
             model.setVisible(NSApp.occlusionState.contains(.visible))
         }
+        // The page takes a file dropped anywhere in the window, so the one target sits at the root. The box lights while it is over.
+        .onDrop(of: [.fileURL], isTargeted: Binding(get: { ComposerStore.shared.overWindow }, set: { ComposerStore.shared.overWindow = $0 })) { providers in
+            guard ComposerStore.shared.onScreen != nil else { return false }
+            // One attach for the whole drop, as the page does, so the limits count every file together.
+            let group = DispatchGroup()
+            let found = LockedURLs()
+            for (n, provider) in providers.enumerated() {
+                group.enter()
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    if let url { found.add(url, at: n) }
+                    group.leave()
+                }
+            }
+            group.notify(queue: .main) { Task { @MainActor in _ = ComposerStore.shared.drop(found.all) } }
+            return true
+        }
         #endif
     }
 
@@ -169,5 +185,15 @@ struct BareToolbarItems<Content: ToolbarContent>: ToolbarContent {
     var body: some ToolbarContent {
         if #available(macOS 26.0, *) { content.sharedBackgroundVisibility(.hidden) } else { content }
     }
+}
+#endif
+
+#if os(macOS)
+/// The files of a drop arrive one provider at a time on other threads.
+private final class LockedURLs: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [Int: URL] = [:]
+    func add(_ url: URL, at n: Int) { lock.withLock { urls[n] = url } }
+    var all: [URL] { lock.withLock { urls.sorted { $0.key < $1.key }.map(\.value) } }
 }
 #endif

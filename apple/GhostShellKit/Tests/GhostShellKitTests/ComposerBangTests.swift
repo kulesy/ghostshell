@@ -94,3 +94,28 @@ final class ComposerBangTests: XCTestCase {
         XCTAssertFalse(model.menuOpen)
     }
 }
+
+@MainActor
+final class FileDragTests: XCTestCase {
+    private func box() -> ComposerModel {
+        ComposerModel.newSession(client: GhostShellClient(address: ServerAddress("https://ghost.example.com/app")!, store: MemoryTokenStore()), group: nil, refreshIndex: {}, started: { _ in })
+    }
+
+    func testAFileDragLightsOnlyTheBoxOnScreenAndADropWithNoneDoesNothing() {
+        let store = ComposerStore()
+        let one = box(), other = box()
+        XCTAssertFalse(store.drop([]), "no box on screen takes nothing")
+        store.show(one)
+        store.overWindow = true
+        XCTAssertTrue(store.isLit(one))
+        XCTAssertFalse(store.isLit(other))
+        store.overWindow = false
+        store.overText = true
+        XCTAssertTrue(store.isLit(one), "the text view's own drag lights it too")
+        store.hide(other)
+        XCTAssertTrue(store.isLit(one))
+        store.hide(one)
+        XCTAssertFalse(store.isLit(one))
+        XCTAssertFalse(store.overText)
+    }
+}

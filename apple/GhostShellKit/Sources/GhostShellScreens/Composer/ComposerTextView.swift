@@ -66,6 +66,7 @@ struct ComposerTextView: NSViewRepresentable {
         view.onFiles = { [weak model] in model?.attach(urls: $0) }
         view.onData = { [weak model] in model?.attach($0) }
         view.onFocus = { [weak model] in model?.focused = $0 }
+        view.onOver = { ComposerStore.shared.overText = $0 }
         scroll.documentView = view
         if autofocus { DispatchQueue.main.async { view.window?.makeFirstResponder(view) } }
         return scroll
@@ -177,6 +178,8 @@ final class ComposerNSTextView: NSTextView {
     var onFiles: (([URL]) -> Void)?
     var onData: (([Incoming]) -> Void)?
     var onFocus: ((Bool) -> Void)?
+    /// This view takes a drag over its own text itself, so it tells the box to light.
+    var onOver: ((Bool) -> Void)?
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
@@ -219,16 +222,24 @@ final class ComposerNSTextView: NSTextView {
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        Self.fileURLs(sender.draggingPasteboard).isEmpty ? super.draggingEntered(sender) : .copy
+        if Self.fileURLs(sender.draggingPasteboard).isEmpty { return super.draggingEntered(sender) }
+        onOver?(true)
+        return .copy
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
         Self.fileURLs(sender.draggingPasteboard).isEmpty ? super.draggingUpdated(sender) : .copy
     }
 
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        onOver?(false)
+        super.draggingExited(sender)
+    }
+
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         let urls = Self.fileURLs(sender.draggingPasteboard)
         guard !urls.isEmpty else { return super.performDragOperation(sender) }
+        onOver?(false)
         onFiles?(urls)
         return true
     }

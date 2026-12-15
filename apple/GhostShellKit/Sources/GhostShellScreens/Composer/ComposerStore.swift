@@ -41,6 +41,22 @@ struct Incoming: Sendable {
 final class ComposerStore {
     static let shared = ComposerStore()
 
+    /// The box on screen and whether a file is being dragged over the window or over its text. Like the page, any file drag lights the box and any drop attaches.
+    private(set) var onScreen: ComposerModel?
+    var overWindow = false
+    var overText = false
+
+    func show(_ model: ComposerModel) { onScreen = model }
+    func hide(_ model: ComposerModel) { if onScreen === model { onScreen = nil; overWindow = false; overText = false } }
+    func isLit(_ model: ComposerModel) -> Bool { onScreen === model && (overWindow || overText) }
+    /// True when a box took the files, so a drop with no box on screen does nothing.
+    func drop(_ urls: [URL]) -> Bool {
+        overWindow = false
+        guard let onScreen else { return false }
+        onScreen.attach(urls: urls)
+        return true
+    }
+
     private(set) var attachments: [String: [Attachment]] = [:]
     private(set) var quotes: [Quote] = []
     private(set) var commandLists: [String: (at: Date, list: [SlashCommand])] = [:]
