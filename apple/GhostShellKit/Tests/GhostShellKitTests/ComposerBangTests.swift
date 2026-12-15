@@ -81,4 +81,16 @@ final class ComposerBangTests: XCTestCase {
         XCTAssertEqual(model.text, "!sleep 9")
         XCTAssertFalse(model.notice.isEmpty)
     }
+
+    func testTheSlashListStaysOpenWhileTheCommandsLoadAndLeavesTheKeysToTheBox() {
+        let model = ComposerModel.newSession(client: GhostShellClient(address: address, store: MemoryTokenStore()), group: nil, refreshIndex: {}, started: { _ in })
+        model.focused = true
+        model.text = "/"
+        model.caret = 1
+        XCTAssertNil(model.commands)
+        XCTAssertTrue(model.menuOpen)
+        XCTAssertFalse(model.slashKey(.accept))
+        XCTAssertTrue(model.escape())
+        XCTAssertFalse(model.menuOpen)
+    }
 }

@@ -7,13 +7,41 @@ struct SlashMenu: View {
 
     static func height(for count: Int) -> CGFloat { min(CGFloat(count) * 30 + 8, 248) }
 
-    var body: some View {
-        let list = model.matches
+    /// The page's empty line is 20 tall inside 24 of padding, and the error adds its reason on a second line.
+    static func height(of model: ComposerModel) -> CGFloat {
+        model.commands == nil ? (model.commandsError == nil ? 68 : 88) : height(for: model.matches.count)
+    }
+
+    @ViewBuilder var body: some View {
+        if model.commands == nil { notice } else { list }
+    }
+
+    private var notice: some View {
+        let rem = GhostMetrics.current.rem
+        return VStack(spacing: 0) {
+            if let error = model.commandsError {
+                Text("Could not load the commands.")
+                Text(verbatim: error).foregroundStyle(Color.ghost.mutedForeground)
+            } else {
+                Text("Loading commands")
+            }
+        }
+        .font(.geist(0.875 * rem)).foregroundStyle(Color.ghost.foreground).multilineTextAlignment(.center)
+        .padding(.horizontal, rem).frame(maxWidth: .infinity).frame(height: Self.height(of: model))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Commands")
+    }
+
+    private var list: some View {
+        let matches = model.matches
         let at = model.highlighted
-        ScrollViewReader { proxy in
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(list.enumerated()), id: \.offset) { n, command in
+                    ForEach(Array(matches.enumerated()), id: \.offset) { n, command in
                         Button { model.choose(command); model.requestFocus() } label: { SlashRow(command: command, selected: n == at) }
                             .buttonStyle(.plain)
                             .id(n)
@@ -23,7 +51,7 @@ struct SlashMenu: View {
             }
             .onChange(of: at) { _, now in if now >= 0 { proxy.scrollTo(now) } }
         }
-        .frame(height: Self.height(for: list.count))
+        .frame(height: Self.height(for: matches.count))
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)

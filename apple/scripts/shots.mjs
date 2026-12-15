@@ -1122,6 +1122,16 @@ async function composerStatesFlow(bundle, appearance) {
   await withStub('nostatus', async app => {
     await app.both('status-loading');
   });
+  await withStub('commandsloading', async app => {
+    app.type('/');
+    check(await until('loading', () => app.hasText('Loading commands'), 10), 'the slash list says the commands are loading');
+    await app.both('slash-loading');
+  });
+  await withStub('commandsfail', async app => {
+    app.type('/');
+    check(await until('failed', () => app.hasText('Could not load the commands.'), 10), 'the slash list says why the commands failed');
+    await app.both('slash-failed');
+  });
   await withStub('uploadheld', async app => {
     app.attachFile(path.join(dir, 'release-notes.txt'));
     check(await until('chip', () => app.hasButtonLike('Remove release-notes.txt'), 10), 'a file that is still uploading shows its chip');

@@ -151,14 +151,18 @@ final class ComposerModel {
     var slashQuery: String? { caret.flatMap { SlashRules.typed(in: text, caret: $0)?.query } }
     var wantsCommands: Bool { text.hasPrefix("/") && focused }
     var matches: [SlashCommand] { slashQuery.flatMap { q in commands.map { SlashRules.matching($0, query: q) } } ?? [] }
-    var menuOpen: Bool { slashQuery != nil && focused && !composing && dismissed != slashQuery && !matches.isEmpty }
+    /// Open while the commands load or fail to, which the page shows as one line, as well as with matches.
+    var menuOpen: Bool { slashQuery != nil && focused && !composing && dismissed != slashQuery && (commands == nil || !matches.isEmpty) }
+    /// Why the commands could not be read, shown in the open list in place of the loading line.
+    private(set) var commandsError: String?
     var highlighted: Int { menuOpen ? (chosen.query == slashQuery ? min(chosen.at, matches.count - 1) : 0) : -1 }
     var hint: String { SlashRules.hint(for: commands, text: text) }
 
     func loadCommands() async {
         guard let key = listKey, let target else { return }
         if let held = store.commandLists[key], Date().timeIntervalSince(held.at) < 60 { return }
-        if let list = try? await client.commands(target) { store.store(commands: list, for: key) }
+        commandsError = nil
+        do { store.store(commands: try await client.commands(target), for: key) } catch { commandsError = error.localizedDescription }
     }
 
     func loadModels() async {
@@ -175,7 +179,8 @@ final class ComposerModel {
 
     /// True when the key was used by the list.
     func slashKey(_ key: SlashKey) -> Bool {
-        guard menuOpen else { return false }
+        // The loading and error lines have no row to choose, so the keys go on to the box.
+        guard menuOpen, commands != nil else { return false }
         switch key {
         case .up, .down:
             chosen = (slashQuery, max(0, min(highlighted + (key == .down ? 1 : -1), matches.count - 1)))

@@ -112,6 +112,8 @@
   {"mac": "4-upload-held", "page": "4-upload-held"},
   {"mac": "4-effort-max", "page": "4-effort-max"},
   {"mac": "4-status-loading", "page": "4-status-loading"},
+  {"mac": "4-slash-loading", "page": "4-slash-loading"},
+  {"mac": "4-slash-failed", "page": "4-slash-failed"},
   {"mac": "8-terminal-empty", "page": "8-terminal-empty"},
   {"mac": "8-terminal-connecting", "page": "8-terminal-connecting"},
   {"mac": "8-terminal-error", "page": "8-terminal-error"},
