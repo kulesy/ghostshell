@@ -3,15 +3,18 @@ import SwiftUI
 
 /// Starts a session in the home folder, in a group or outside one: the first message goes in the same box a chat has. The server makes the session and the chat opens on it.
 /// `group` is the group it starts in, and nil starts it in Home. `parent` is a session it nests under, which also gives it the parent's folder.
+/// `beside` is a session it starts next to, which gives its folder and its group when that group is in a project.
 public struct NewSessionScreen: View {
     @Environment(AppModel.self) private var app
     private let group: String?
     private let parent: String?
+    private let beside: String?
 
-    public init(group: String? = nil, parent: String? = nil) { (self.group, self.parent) = (group, parent) }
+    public init(group: String? = nil, parent: String? = nil, beside: String? = nil) { (self.group, self.parent, self.beside) = (group, parent, beside) }
 
     public var body: some View {
-        if let client = app.client { NewSessionBody(client: client, app: app, group: group, parent: parent) } else { Color.clear }
+        let near = beside.flatMap { id in app.index.flatMap { NewSessionRules.beside($0, id) } }
+        if let client = app.client { NewSessionBody(client: client, app: app, group: group ?? near?.group, parent: parent, besideFolder: near?.cwd) } else { Color.clear }
     }
 }
 
@@ -20,6 +23,8 @@ private struct NewSessionBody: View {
     let app: AppModel
     let group: String?
     let parent: String?
+    /// The folder of the session it starts beside.
+    let besideFolder: String?
     @State private var model: ComposerModel
     @State private var folders: [String] = []
 
@@ -29,11 +34,15 @@ private struct NewSessionBody: View {
         return row.parent.flatMap { OrganiseRules.find(index, $0) } ?? row
     }
 
-    init(client: GhostShellClient, app: AppModel, group: String?, parent: String?) {
+    /// The page's folder for a new session: the family top's, else the folder it starts beside.
+    private var startFolder: String? { [parentRoot?.cwd, besideFolder].compactMap { $0 }.first { !$0.isEmpty } }
+
+    init(client: GhostShellClient, app: AppModel, group: String?, parent: String?, besideFolder: String?) {
         self.client = client
         self.app = app
         self.group = group
         self.parent = parent
+        self.besideFolder = besideFolder
         _model = State(initialValue: ComposerModel.newSession(client: client, group: group, parent: parent, refreshIndex: { [app] in await app.refreshIndex() },
                                                                   notNested: { [weak app] in app?.organise?.say("Started the session, but could not nest it under its parent.", problem: true) },
                                                                   notPinned: { [weak app] why in app?.organise?.say("Started the session, but could not pin it: \(why)", problem: true) }) { app.navigator.openSession($0) })
@@ -75,15 +84,16 @@ private struct NewSessionBody: View {
         #endif
         .task {
             folders = (try? await client.folders()) ?? []
-            if model.folder.isEmpty, let cwd = parentRoot?.cwd, !cwd.isEmpty { model.folder = cwd }
+            if model.folder.isEmpty, let cwd = startFolder { model.folder = cwd }
             if model.folder.isEmpty, let first = folders.first { model.folder = first }
         }
         // The screen is reused when it is shown again, so the state above keeps the folder and picks, and the group follows the new request.
         .onChange(of: group) { model.group = group }
         .onChange(of: parent) {
             model.parent = parent
-            if let cwd = parentRoot?.cwd, !cwd.isEmpty { model.folder = cwd }
+            if let cwd = startFolder { model.folder = cwd }
         }
+        .onChange(of: besideFolder) { if let cwd = startFolder { model.folder = cwd } }
         .task(id: model.folder) {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
@@ -134,8 +144,15 @@ private struct StartGroupChip: View {
 }
 
 extension AppModel {
-    /// The group Command-N starts a session in: the first group of the project the sidebar shows, or nil for Home.
-    public func newSessionGroup() -> String? {
-        index.flatMap { SidebarOutline.newSessionGroup($0, view: defaults.string(forKey: SidebarState.projectKey)) }
+    /// Starts a session where the page's Cmd+N would: beside what is on screen, else in the first group of the project the sidebar shows, else in Home.
+    public func newSession() {
+        guard let index else { return navigator.startSession(NewSessionStart()) }
+        let groupPage = OrganiseRules.groupPage("")
+        let page: OpenPage
+        if let fresh = navigator.newSession { page = .newSession(fresh) }
+        else if let id = navigator.selectedSessionID { page = index.groups.first { $0.session?.id == id }.map { OpenPage.group($0.id) } ?? .session(id) }
+        else if let tag = navigator.page, tag.hasPrefix(groupPage) { page = .group(String(tag.dropFirst(groupPage.count))) }
+        else { page = .other }
+        navigator.startSession(NewSessionRules.start(index, page: page, view: defaults.string(forKey: SidebarState.projectKey)))
     }
 }

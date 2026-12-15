@@ -2175,6 +2175,16 @@ async function sidebarFlow(bundle, appearance) {
     check(await until('ask', () => app.texts().includes('Delete group \u201CRelease\u201D?') || app.hasText('Delete group \u201CRelease\u201D?')), 'the question names the group in quotes after the words Delete group');
     await app.both('delete-group-confirm');
     check(app.press('Cancel'), 'the question is cancelled');
+
+    // The New session buttons show on hover, which the Mac run can't do, so they are pressed through accessibility and each opens the screen for its own parent or group.
+    check(app.press('New session under Ship the release'), 'the family row has its New session button');
+    check(await until('under', () => app.hasButton('Start outside Ship the release'), 10), 'the row button opens New session under that session');
+    await app.both('new-session-under');
+    check(app.press('New session in Release'), 'the Release heading has its New session button');
+    check(await until('group', () => app.hasButton('Start outside Release'), 10), 'the heading button opens New session in Release');
+    await app.both('new-session-group');
+    check(app.pick(['New', 'add'], 'New session in Home'), 'New session in Home is picked from the Add menu');
+    check(await until('home', () => app.hasText('Starts Claude Code in') && !app.hasButtonLike('Start outside'), 10), 'New session in Home starts outside every group and parent');
   } finally {
     await app.quit();
     stub.stop();

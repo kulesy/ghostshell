@@ -757,6 +757,20 @@ const SCREENS = {
       await page.locator('a.row').nth(1).hover();
       await sleep(400);
     }],
+    ['14-new-session-group', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('div.bar:has(a.group-head)').first().hover();
+      await page.locator('button[aria-label="New session in Release"]').click();
+      await page.locator('.start-group').waitFor({ timeout: 15_000 });
+      await sleep(400);
+    }],
+    ['14-new-session-under', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('li:has(> button[aria-label="New session under Ship the release"])').first().hover();
+      await page.locator('button[aria-label="New session under Ship the release"]').click();
+      await page.locator('.start-group').waitFor({ timeout: 15_000 });
+      await sleep(400);
+    }],
     ['14-group-menu', async (page, ctx) => {
       await ctx.go('#/');
       await page.locator('button.more[aria-label="Actions for Release"]').click();

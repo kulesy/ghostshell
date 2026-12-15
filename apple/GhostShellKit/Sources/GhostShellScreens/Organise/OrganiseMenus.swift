@@ -229,7 +229,7 @@ struct GroupHeadingMenu: View {
             let account = OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: group.account) ? organise.accounts : nil
             if rename { Button { organise.rename(group) } label: { Label("Rename", page: .pencil) } }
             if rename { Divider() }
-            Button { app.navigator.show { NewSessionScreen(group: group.id) } } label: { Label("New session", page: .messageSquarePlus) }
+            Button { app.navigator.startSession(NewSessionStart(group: group.id)) } label: { Label("New session", page: .messageSquarePlus) }
             if up || down || !moves.isEmpty { Divider() }
             if let at, up { Button("Move up", systemImage: "arrow.up") { organise.order(group, .before, beside: ids[at - 1]) } }
             if let at, down { Button("Move down", systemImage: "arrow.down") { organise.order(group, .after, beside: ids[at + 1]) } }

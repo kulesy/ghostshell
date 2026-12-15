@@ -1,8 +1,8 @@
 import GhostShellKit
 import SwiftUI
 
-/// A group or built-in section heading as the page draws it: the name opens the chat, then New session where the section starts one (the phone only for now), its actions, and the chevron that folds.
-/// On the Mac the actions button shows while the pointer is over the heading or its menu is open, as the page's does.
+/// A group or built-in section heading as the page draws it: the name opens the chat, then New session where the section starts one, its actions, and the chevron that folds.
+/// On the Mac the New session and actions buttons show while the pointer is over the heading, as the page's do.
 // NOTE: [3 Dec 2026] EK - The name is a tap gesture with its own label, not a Button: the list merges a heading's content into one AXHeading, so a Button would be its AXPress. Tapping the name opens the chat, the chevron folds.
 struct HeadingBar: View {
     @Environment(AppModel.self) private var app
@@ -31,16 +31,16 @@ struct HeadingBar: View {
                 .accessibilityValue("\(count) session\(count == 1 ? "" : "s")")
                 .accessibilityAddTraits(.isButton)
                 .onTapGesture { openGroupChat(heading, in: app) }
-            #if os(iOS)
             if let start {
-                Button { app.navigator.show { NewSessionScreen(group: start.group) } } label: {
+                Button { app.navigator.startSession(NewSessionStart(group: start.group)) } label: {
                     PageIcon(.messageSquarePlus).foregroundStyle(Color.ghost.sidebarForeground)
                         .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
+                .help("New session in \(start.name)")
                 .accessibilityLabel("New session in \(start.name)")
+                .opacity(touch || hovered ? 1 : 0)
             }
-            #endif
             RoutineHeadingTool(heading: heading)
             if let group = heading.group, hasActions(group) {
                 Menu {

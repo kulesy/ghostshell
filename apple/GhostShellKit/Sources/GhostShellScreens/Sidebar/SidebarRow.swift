@@ -50,16 +50,17 @@ struct SidebarSessionRow: View {
                 .padding(.trailing, metrics.touch ? 10 : row.turnStart != nil || note?.isEmpty == false ? metrics.inset - metrics.gap : 0)
                 if let start = row.turnStart { TurnTimer(start: start) }
                 else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
-                #if os(iOS)
+                // The page's button on a parent's row: always on a touch screen, else with the chevron and the menu button, while the row is hovered or its menu is open.
                 if startsUnder, !state.editing {
-                    Button { app.navigator.show { NewSessionScreen(parent: row.id) } } label: {
+                    Button { app.navigator.startSession(NewSessionStart(parent: row.id)) } label: {
                         PageIcon(.messageSquarePlus).foregroundStyle(Color.ghost.sidebarForeground)
                             .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
+                    .help("New session under \(name)")
                     .accessibilityLabel("New session under \(name)")
+                    .opacity(metrics.touch || showMore ? 1 : 0)
                 }
-                #endif
                 // The page shows the chevron on a folded row, or while the row is hovered or its menu is open.
                 if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore) }
                 if metrics.touch {
