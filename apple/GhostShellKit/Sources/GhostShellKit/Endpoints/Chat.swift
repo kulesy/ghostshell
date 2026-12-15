@@ -307,7 +307,7 @@ public struct ChatWork: Hashable, Sendable, Decodable {
             id = (try? c.decode(String.self, forKey: .id)) ?? ""
             name = (try? c.decode(String.self, forKey: .name)) ?? ""
             summary = (try? c.decode(String.self, forKey: .summary)) ?? ""
-            loading = (try? c.decode([String].self, forKey: .loading)) ?? []
+            loading = ((try? c.decode([LossyItem<String>].self, forKey: .loading)) ?? []).compactMap(\.value).filter { !$0.isEmpty }
         }
         public init(id: String = "", name: String, summary: String = "", loading: [String] = []) { (self.id, self.name, self.summary, self.loading) = (id, name, summary, loading) }
     }

@@ -30,6 +30,8 @@ final class ChatModel {
     private(set) var outside: ChatWork?
     private(set) var outsideStart: Date?
     private(set) var agents: [HeardAgent] = []
+    /// The place held for a widget Claude is still writing, as the page's `WidgetWait` holds it.
+    private(set) var widgetHold: WidgetWait.Hold?
     private(set) var notice = ""
     /// The notice is a turn that ran out of usage, which is when the switch-and-continue button can show under it.
     private(set) var usageOut = false
@@ -57,6 +59,7 @@ final class ChatModel {
     @ObservationIgnored private var end = 0
     @ObservationIgnored private var closed = false
     @ObservationIgnored private var fetching = false
+    @ObservationIgnored private var holdTimer: Task<Void, Never>?
     @ObservationIgnored private var again = false
     /// Once a turn ends the streamed text stays up until the transcript holds the real message, so it never blinks out.
     @ObservationIgnored private var ended = false
@@ -87,6 +90,7 @@ final class ChatModel {
     func close() {
         closed = true
         fetchTask?.cancel()
+        holdTimer?.cancel()
         chat.refreshHandler = nil
         chat.sendHandler = nil
         chat.close()
@@ -209,7 +213,25 @@ final class ChatModel {
         }
     }
 
-    private func rebuild() { rows = ChatFold.display(thread.items) }
+    private func rebuild() {
+        rows = ChatFold.display(thread.items)
+        refreshHold()
+    }
+
+    /// Nothing else draws the chat when the hold runs out, so a timer looks again then.
+    private func refreshHold() {
+        let now = Date().timeIntervalSince1970 * 1000
+        let next = WidgetWait.nextHold(held: widgetHold, tools: work?.tools ?? [], inThread: { WidgetWait.hasRow(thread.items, id: $0) }, now: now)
+        if next != widgetHold { widgetHold = next }
+        holdTimer?.cancel()
+        guard let since = next?.since, !closed else { return }
+        let wait = max(0, WidgetWait.holdMs - (now - since)) + 20
+        holdTimer = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.refreshHold()
+        }
+    }
 
     /// A message the composer is still sending and the transcript's copy of it are one message when the words and the number of pictures match.
     private func settleSending(by items: [ChatItem]) {
@@ -241,6 +263,7 @@ final class ChatModel {
     private static func began(_ work: ChatWork?) -> Date? { work.map { Date().addingTimeInterval(-Double($0.turnMs) / 1000) } }
 
     private func handle(_ event: ChatEvent) {
+        defer { refreshHold() }
         var status = chat.status ?? ChatStatus()
         if status.apply(event) { chat.apply(status: status) }
         switch event {

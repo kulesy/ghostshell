@@ -17,9 +17,65 @@ struct LiveArea: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Claude is writing")
             }
+            if let hold = model.widgetHold { WidgetWaitCard(hold: hold).id(hold.id) }
             if model.turn != .none { WorkingLine() }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        // The phrases are for the eye, so a screen reader hears one line when the place appears, as the page's status line does.
+        .onChange(of: model.widgetHold != nil) { _, held in
+            if held { AccessibilityNotification.Announcement(WidgetWait.defaultText).post() }
+        }
+    }
+}
+
+/// The place held for a widget while Claude writes it, as the page's `.widget-wait`: the call's phrases in turn, and a sheen sweeping across the card.
+private struct WidgetWaitCard: View {
+    let hold: WidgetWait.Hold
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var step = 0
+
+    private var calm: Bool { !reduceMotion && !LiveMotion.still }
+
+    var body: some View {
+        let rem = GhostMetrics.current.rem
+        let shape = GhostCorner(GhostMetrics.current.xl)
+        Text(verbatim: WidgetWait.text(loading: hold.loading, step: step))
+            .id(step)
+            .transition(.asymmetric(insertion: calm ? .opacity : .identity, removal: .identity))
+            .font(ChatStyle.body).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.center)
+            .padding(1.5 * rem)
+            .frame(maxWidth: .infinity, minHeight: 9 * rem)
+            .background {
+                ZStack {
+                    Rectangle().fill(ChatStyle.card)
+                    if calm { Sheen() }
+                }
+                .clipShape(shape)
+            }
+            .overlay(shape.strokeBorder(ChatStyle.border))
+            .shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
+            .animation(.timingCurve(0.25, 1, 0.5, 1, duration: 0.26), value: step)
+            .accessibilityHidden(true)
+            .task(id: hold.loading.count > 1) {
+                guard hold.loading.count > 1, !LiveMotion.still else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(WidgetWait.rotateMs))
+                    if Task.isCancelled { return }
+                    step += 1
+                }
+            }
+    }
+}
+
+private struct Sheen: View {
+    var body: some View {
+        TimelineView(.animation) { context in
+            GeometryReader { geo in
+                LinearGradient(stops: [.init(color: .clear, location: 0.35), .init(color: Color.ghost.accent, location: 0.5), .init(color: .clear, location: 0.65)],
+                               startPoint: UnitPoint(x: 0.0075, y: 0.413), endPoint: UnitPoint(x: 0.9925, y: 0.587))
+                    .offset(x: WidgetWait.sheenOffset(at: context.date.timeIntervalSinceReferenceDate) * geo.size.width)
+            }
+        }
     }
 }
 
