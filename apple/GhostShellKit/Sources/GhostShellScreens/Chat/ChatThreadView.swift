@@ -24,8 +24,10 @@ struct ChatThreadView: View {
     /// The items of the row the reader was on, so the row can be found again by what it draws even if its id changed.
     @State private var anchorKeys: [String] = []
     @State private var restoring: Task<Void, Never>?
+    @State private var settlesAt = ContinuousClock.now
 
     private static let near: CGFloat = 40
+    private static let settle = Duration.milliseconds(500)
 
     var body: some View {
         switch model.phase {
@@ -107,8 +109,10 @@ struct ChatThreadView: View {
             } action: { old, new in
                 overflows = new.content > new.container
                 let resized = new.content != old.content || new.container != old.container
-                if resized {
+                if new.container != old.container { settlesAt = .now + Self.settle }
+                if resized || .now < settlesAt {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
+                    // A resize also moves the offset on its own for a moment with the sizes unchanged, which is not the reader scrolling up.
                     if pinned, overflows, new.gap > 0.5 { position.scrollTo(edge: .bottom) }
                 } else if new.gap <= Self.near {
                     pinned = true
