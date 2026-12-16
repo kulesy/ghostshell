@@ -902,12 +902,6 @@ const SCREENS = {
   ],
   // Named after the Mac marks flow's shots, which read the same index, so each pairs by name.
   marks: [
-    ['14-empty-project-pinned', async (page, ctx) => {
-      await ctx.go('#/');
-      await page.locator('button.projects-toggle').click();
-      await page.locator('button.scope', { hasText: 'Empty' }).click();
-      await page.getByText('No groups yet').first().waitFor({ timeout: 15_000 });
-    }],
     ['5-list-marks', async (page, ctx) => { await ctx.go('#/'); await page.getByText('Could not read the Desktop list').first().waitFor({ timeout: 15_000 }); }],
     ['5-archive-ask', async (page, ctx) => {
       await ctx.go('#/');
@@ -923,7 +917,7 @@ const SCREENS = {
       await page.getByRole('menuitem', { name: /^Archive/ }).first().click();
       await page.getByText('Archived “Nothing to look at”.').first().waitFor({ timeout: 15_000 });
     }],
-    // The fold and the view are kept between screens, so these two go last.
+    // The fold and the view are kept between screens, so these three go last.
     ['5-fold-kept', async (page, ctx) => {
       await ctx.go('#/');
       await page.getByText('Write the changelog').first().waitFor({ timeout: 15_000 });
@@ -937,6 +931,12 @@ const SCREENS = {
       // Release is in no project, so its fold leaves the list once the view is Website.
       await page.locator('button[aria-label="Sessions in Release"]').waitFor({ state: 'detached' });
       await page.getByText('Redo the landing page').first().waitFor();
+    }],
+    ['14-empty-project-pinned', async (page, ctx) => {
+      await ctx.go('#/');
+      await openProjects(page);
+      await page.locator('button.scope', { hasText: 'Empty' }).click();
+      await page.getByText('No groups yet').first().waitFor({ timeout: 15_000 });
     }],
   ],
   // Named after the Mac organise flow's shots (tag 8), which can't run on CI, so each is page only.
