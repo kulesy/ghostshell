@@ -116,14 +116,15 @@ struct SidebarTopBar: View {
                 // The list has to have loaded for a group to go in it, as on the page.
                 if model.hasLoaded { Button { organise?.newGroup() } label: { Label("New group", page: .folderPlus) } }
             } label: {
-                Image(systemName: "plus").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+                // An image, as a Mac borderless menu draws no shape in its label.
+                PageIconShape.headerPlus.image(size: GhostMetrics.current.rem).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .help("New session or group (\u{2318}N)")
             .accessibilityLabel("New session or group")
             Button { model.navigator.searching = true } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+                PageIcon(.headerFind, size: GhostMetrics.current.rem).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Search")

@@ -46,6 +46,9 @@ public struct PageIconShape: Sendable, Equatable {
     public static let calendarPlus = PageIconShape(paths: ["M8 2v4", "M16 2v4", "M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8", "M3 10h18", "M16 19h6", "M19 16v6"])
     /// The Projects button, which `public/ui/projects.js` draws by hand on a 20 square: a rounded panel and its divider.
     public static let panelLeft = PageIconShape(paths: ["M5 3.75H15A2.25 2.25 0 0 1 17.25 6V14A2.25 2.25 0 0 1 15 16.25H5A2.25 2.25 0 0 1 2.75 14V6A2.25 2.25 0 0 1 5 3.75Z", "M7.75 4v12"], box: 20, stroke: 1.6)
+    /// The sidebar header's two buttons, which the page draws in a 20 box of their own.
+    public static let headerPlus = PageIconShape(paths: ["M10 4v12", "M4 10h12"], box: 20, stroke: 1.8)
+    public static let headerFind = PageIconShape(paths: ["M3 8.5a5.5 5.5 0 1 0 11 0 5.5 5.5 0 1 0-11 0", "M12.6 12.6 17 17"], box: 20, stroke: 1.8)
 
     var path: Path {
         var all = Path()
