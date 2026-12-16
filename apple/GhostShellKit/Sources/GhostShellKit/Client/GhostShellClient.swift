@@ -180,7 +180,7 @@ public actor GhostShellClient {
             }
         }
         let reply = try? JSONDecoder().decode(Words.self, from: body.prefix(20_000))
-        guard [400, 403, 404, 409, 413, 415, 507].contains(status), let raw = reply?.error,
+        guard [400, 403, 404, 409, 413, 415, 502, 507].contains(status), let raw = reply?.error,
               !(status == 404 && raw == "Not found") else { return .server(status: status) }
         let clean = String(String.UnicodeScalarView(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) }))
         let words = String(clean.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))

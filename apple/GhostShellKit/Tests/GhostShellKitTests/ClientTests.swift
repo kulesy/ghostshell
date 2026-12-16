@@ -288,6 +288,7 @@ final class ClientTests: XCTestCase {
             switch request.url?.lastPathComponent {
             case "clean": return (403, [:], #"{"error": "  This chat does not link\u0007 to that file.\n "}"#, nil)
             case "long": return (409, [:], #"{"error": "\#(long)"}"#, nil)
+            case "commands": return (502, [:], #"{"error": "Claude did not answer."}"#, nil)
             default: return (500, [:], #"{"error": "   "}"#, nil)
             }
         }
@@ -301,6 +302,7 @@ final class ClientTests: XCTestCase {
         do { _ = try await client.data("GET", "api/long"); XCTFail("sent") } catch {
             XCTAssertEqual(error as? GhostShellError, .refused(status: 409, message: String(long.prefix(300))))
         }
+        do { _ = try await client.data("GET", "api/commands"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .refused(status: 502, message: "Claude did not answer.")) }
         do { _ = try await client.data("GET", "api/blank"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .server(status: 500)) }
     }
 

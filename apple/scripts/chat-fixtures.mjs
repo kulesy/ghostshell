@@ -549,12 +549,12 @@ export async function startChatStub({ decisions = false, more = false, composer 
       }
       if (url.pathname === '/api/commands') {
         if (composer === 'commandsloading') return held(res);
-        if (composer === 'commandsfail') return json(res, 500, { error: 'The commands could not be read.' });
+        if (composer === 'commandsfail') return json(res, 502, { error: 'The commands could not be read.' });
         return json(res, 200, { commands: COMMANDS });
       }
       if (url.pathname === '/api/models') {
         if (composer === 'modelsloading') return held(res);
-        if (composer === 'modelsfail') return json(res, 500, { error: 'The model list could not be read.' });
+        if (composer === 'modelsfail') return json(res, 502, { error: 'The model list could not be read.' });
         return json(res, 200, { models: MODELS });
       }
       if (url.pathname === '/api/defaults') return json(res, 200, { mode: 'manual', model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high' });

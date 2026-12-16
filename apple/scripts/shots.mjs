@@ -1129,7 +1129,7 @@ async function composerStatesFlow(bundle, appearance) {
   });
   await withStub('commandsfail', async app => {
     app.type('/');
-    check(await until('failed', () => app.hasText('Could not load the commands.'), 10), 'the slash list says why the commands failed');
+    check(await until('failed', () => app.hasText('Could not load the commands.') && app.hasText('The commands could not be read.'), 10), 'the slash list says why the commands failed');
     await app.both('slash-failed');
   });
   await withStub('uploadheld', async app => {
