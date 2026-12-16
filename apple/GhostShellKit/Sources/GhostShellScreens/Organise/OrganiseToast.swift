@@ -51,9 +51,9 @@ struct OrganiseToast: View {
         // The page's 16 sits inside its 1pt border.
         .padding(17)
         .frame(width: width)
-        .background(Color.ghost.popover, in: shape)
+        .background(Color.ghost.popover.shadow(.inner(color: Color.ghost.edgeLight, radius: 0, y: 1)), in: shape.inset(by: 1))
+        .background(Color.ghost.popover.shadow(.drop(color: .black.opacity(0.1), radius: 6, y: 4)), in: shape)
         .overlay(shape.strokeBorder(Color.ghost.border, lineWidth: 1))
-        .shadow(color: .black.opacity(0.1), radius: 6, y: 4)
         .contentShape(Rectangle())
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onHover { toasts.pointer = $0 }
