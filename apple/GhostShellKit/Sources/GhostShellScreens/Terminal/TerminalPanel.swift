@@ -37,8 +37,6 @@ struct TerminalPanel: View {
         #if os(iOS)
         .background(.background)
         #endif
-        .overlay(alignment: .bottom) { if let toast = store.toast { toastView(toast) } }
-        .animation(.easeOut(duration: 0.15), value: store.toast)
         .task { store.start() }
         .onChange(of: state.announceCount) { AccessibilityNotification.Announcement(state.announce).post() }
         .accessibilityElement(children: .contain)
@@ -53,17 +51,6 @@ struct TerminalPanel: View {
             PanelHeadButton(label: "Clear finished commands", symbol: "trash") { Task { await store.clear() } }
                 .disabled(state.runs.allSatisfy(\.running))
         }
-    }
-
-    /// The page's toast: a popover-coloured card at the foot of the panel.
-    private func toastView(_ words: String) -> some View {
-        Text(words).font(.geist(0.8125 * GhostMetrics.current.rem)).foregroundStyle(Color.ghost.foreground)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(GhostMetrics.current.rem)
-            .background(Color.ghost.popover, in: GhostCorner(GhostMetrics.current.lg))
-            .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(Color.ghost.border))
-            .padding(GhostMetrics.current.rem).transition(.opacity)
-            .accessibilityElement(children: .combine)
-            .allowsHitTesting(false)
     }
 
     private var runs: some View {

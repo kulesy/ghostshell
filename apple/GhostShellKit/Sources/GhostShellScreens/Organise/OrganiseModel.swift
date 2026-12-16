@@ -34,14 +34,6 @@ final class OrganiseModel {
         var inline: Bool { target != .sheet }
     }
 
-    /// The line at the foot of the sidebar saying what just happened, or why it did not. The page calls it a toast.
-    struct Note: Identifiable {
-        let id = UUID()
-        var text: String
-        var problem = false
-        var undo: (@MainActor () -> Void)?
-    }
-
     /// The new parent form the selection turns into, with the title it starts with and the places the picked sessions are in.
     struct Making: Equatable {
         var ids: [String]
@@ -49,13 +41,11 @@ final class OrganiseModel {
         var places: [ParentPlaceOption]
     }
 
-    var note: Note?
     var making: Making?
     /// What a drag in progress carries: sessions or a group's heading. A drag that ends away from every target leaves it set until the next one or the strip's wait is over.
     var carrying: [String] = []
     var carryingGroup: String?
     var dragStamp = UUID()
-    private var noteTask: Task<Void, Never>?
     var asking: Question?
     var naming: Naming?
     var namingProblem: String?
@@ -79,18 +69,10 @@ final class OrganiseModel {
 
     // MARK: Notes
 
-    /// Shows `text`, replacing any note on screen. A note with an Undo lasts longer, as on the page, so the person can reach it.
+    /// Says what just happened, or why it did not, in the window's toast. A note with an Undo lasts longer, as on the page, so the person can reach it.
     func say(_ text: String, problem: Bool = false, undo: (@MainActor () -> Void)? = nil) {
-        let fresh = Note(text: text, problem: problem, undo: undo)
-        note = fresh
-        noteTask?.cancel()
-        noteTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(undo == nil ? 6 : 10))
-            if !Task.isCancelled, self?.note?.id == fresh.id { self?.note = nil }
-        }
+        app?.toasts.say(text, problem: problem, action: undo.map { ToastAction(label: "Undo", run: $0) })
     }
-
-    func dismissNote() { noteTask?.cancel(); note = nil }
 
     private func titled(_ row: SessionRow) -> String { row.title.isEmpty ? "Untitled" : row.title }
 
@@ -221,8 +203,7 @@ final class OrganiseModel {
     private func archiveOne(_ row: SessionRow, stop: Bool) {
         Task {
             do {
-                let reply = try await archiveAndLand(row, stop: stop)
-                say("\(reply.stopped ? "Stopped and archived" : "Archived") \u{201C}\(titled(row))\u{201D}\(OrganiseRules.withSubs(reply.subs)).", undo: { [self] in unarchive([row.id], name: titled(row)) })
+                try await archiveAndLand(row, stop: stop)
                 return
             } catch GhostShellError.running(let itself, let subs, _) {
                 confirmStop(row, subs: subs, itself: itself)
@@ -233,14 +214,14 @@ final class OrganiseModel {
         }
     }
 
-    /// Archives `row` and, when it was the open chat, opens the next session. The chat header calls this and asks about a running chat itself.
+    /// Archives `row`, says so with an Undo, and, when it was the open chat, opens the next session. The chat header calls this and asks about a running chat itself.
     @discardableResult
     func archiveAndLand(_ row: SessionRow, stop: Bool) async throws -> ArchiveReply {
         guard let client = app?.client else { throw GhostShellError.signedOut }
         let lands = landing(after: [row])
         let reply = try await client.archiveSession(row.id, stop: stop)
-        await app?.refreshIndex()
-        land(lands)
+        land(lands, in: await app?.refreshIndex())
+        say("\(reply.stopped ? "Stopped and archived" : "Archived") \u{201C}\(titled(row))\u{201D}\(OrganiseRules.withSubs(reply.subs)).", undo: { [self] in unarchive([row.id], name: titled(row)) })
         return reply
     }
 
@@ -270,9 +251,10 @@ final class OrganiseModel {
 
     /// Opens the session the archive chose in place of the open chat, as the page's archive does, or goes Home. A chat the person has since left stays left,
     /// and so does one the archive did not take.
-    private func land(_ landing: (open: String, next: String?)?) {
-        guard let landing, let navigator = app?.navigator, navigator.selectedSessionID == landing.open, OrganiseRules.find(index, landing.open) == nil else { return }
-        if let next = landing.next, OrganiseRules.find(index, next) != nil { navigator.openSession(next) } else { navigator.clear() }
+    private func land(_ landing: (open: String, next: String?)?, in latest: SessionIndex?) {
+        let list = latest ?? index
+        guard let landing, let navigator = app?.navigator, navigator.selectedSessionID == landing.open, OrganiseRules.find(list, landing.open) == nil else { return }
+        if let next = landing.next, OrganiseRules.find(list, next) != nil { navigator.openSession(next) } else { navigator.clear() }
     }
 
     /// Takes an archive back, one session at a time as the page does. A session that did not come back keeps the Undo on its note to try again.
@@ -467,8 +449,8 @@ final class OrganiseModel {
                     tally.refused.append(error.localizedDescription)
                 }
             }
-            await app?.refreshIndex()
-            if !archived.isEmpty { land(lands) }
+            let latest = await app?.refreshIndex()
+            if !archived.isEmpty { land(lands, in: latest) }
             let settled = tally.total - busy.count
             // The note carries one Undo for the sessions that went. A failure comes first when some were refused.
             let note = settled > 0 ? OrganiseRules.archiveNote(archived: tally.done.count, total: settled, stopped: tally.stopped, subs: tally.subs, reason: tally.refused.first ?? "") : nil

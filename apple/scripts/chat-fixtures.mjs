@@ -495,6 +495,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
   const held = res => void setTimeout(() => { if (!res.destroyed) json(res, 200, {}); }, 45_000).unref();
   const streams = new Map();
   const rows = Object.entries(all).map(([id, chat], i) => ({ id, title: chat.title, dot: null, state: 'idle', sortAt: Date.now() - i * 60_000, ...chat.row }));
+  const archivedRows = new Map();
   const timers = [];
   // What the app sent, for the checks: sends, stops, picker changes, uploads and new sessions.
   const calls = { send: [], stop: [], pick: [], upload: [], created: [], approve: [], use: [] };
@@ -566,6 +567,14 @@ export async function startChatStub({ decisions = false, more = false, composer 
         all[id] = { title: sent.text.slice(0, 40), items: [user(sent.text, 0.1)] };
         rows.unshift({ id, title: all[id].title, dot: null, state: 'idle', sortAt: Date.now() });
         return json(res, 200, { id });
+      }
+      if (url.pathname === '/api/layout/archive' && req.method === 'POST') {
+        // Archiving takes the row out of the list and Undo puts it back, so the sidebar shows what the toast says.
+        const { id, archived } = body();
+        const at = rows.findIndex(row => row.id === id);
+        if (archived === false && archivedRows.has(id)) rows.push(archivedRows.get(id));
+        else if (archived !== false && at >= 0) archivedRows.set(id, rows.splice(at, 1)[0]);
+        return json(res, 200, { id, archived: archived !== false, stopped: false });
       }
       const forms = /^\/api\/sessions\/([^/]+)\/forms$/.exec(url.pathname);
       if (forms && req.method === 'GET' && all[forms[1]]) return json(res, 200, { forms: all[forms[1]].forms ?? [] });

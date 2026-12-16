@@ -17,7 +17,8 @@ public actor SessionIndexFeed {
     private let interval: Duration
     private let continuation: AsyncStream<FeedUpdate>.Continuation
     private var task: Task<Void, Never>?
-    private var last: SessionIndex?
+    /// The newest list. `updates` can still be carrying it when `refresh` returns.
+    public private(set) var last: SessionIndex?
     // Tickets keep an older look, answering after a newer one, from putting the old index back.
     private var asked = 0
     private var answered = 0

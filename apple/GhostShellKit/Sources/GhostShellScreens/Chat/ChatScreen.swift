@@ -38,7 +38,9 @@ private struct ChatHost: View {
         #endif
         .task {
             guard let client = app.client else { return }
-            let fresh = ChatModel(chat: ChatContext(sessionID: sessionID, client: client))
+            let chat = ChatContext(sessionID: sessionID, client: client)
+            chat.toasts = app.toasts
+            let fresh = ChatModel(chat: chat)
             model = fresh
             await fresh.run(reconnects: app.reconnects)
             fresh.close()
@@ -75,11 +77,11 @@ private struct GroupTitle: View {
 #endif
 
 private struct ChatLayout: View {
+    @Environment(ToastCenter.self) private var toasts
     let model: ChatModel
     let title: String
     let archivable: Bool
     @State private var height = EnvironmentValues().chatHeight
-    @State private var toast: ChatToast?
     @State private var windowHeight = EnvironmentValues().windowHeight
     @State private var threadHeight = EnvironmentValues().threadHeight
     #if os(macOS)
@@ -87,14 +89,6 @@ private struct ChatLayout: View {
     /// The page's `PANEL`: the panel is 448 wide by default, at least 288, and leaves the thread 320. A pane narrower than 704 has no room for both.
     private static let sideFrom: CGFloat = 704
     private static func sideWidth(_ pane: CGFloat) -> CGFloat { min(448, max(288, pane - 320)) }
-    #endif
-
-    #if os(macOS)
-    private static let toastCorner = Alignment.bottomTrailing
-    private static let toastInset: CGFloat = 24
-    #else
-    private static let toastCorner = Alignment.bottom
-    private static let toastInset: CGFloat = 16
     #endif
 
     private func thread(_ chat: ChatContext) -> some View {
@@ -166,7 +160,6 @@ private struct ChatLayout: View {
                 ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal).toolbar(.hidden, for: .navigationBar)
             }
         }
-        .overlay(alignment: .bottom) { ChatSlots.toast(chat) }
         .navigationBarBackButtonHidden(chat.filePanelOpen || chat.terminalOpen)
         // The composer under the terminal would keep the keyboard.
         .onChange(of: chat.terminalOpen) { _, open in if open { dismissKeyboard() } }
@@ -180,16 +173,7 @@ private struct ChatLayout: View {
         .overlay { if chat.filePanelOpen { ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal) } }
         #endif
         .overlay { ChatSlots.viewer(chat) }
-        .environment(\.chatToast) { toast = $0 }
-        .overlay(alignment: Self.toastCorner) {
-            if let toast { ChatToastCard(toast: toast).padding(Self.toastInset).transition(.move(edge: .bottom).combined(with: .opacity)) }
-        }
-        .animation(.easeOut(duration: 0.2), value: toast)
-        .task(id: toast?.id) {
-            guard toast != nil else { return }
-            try? await Task.sleep(for: .seconds(2))
-            toast = nil
-        }
+        .environment(\.chatToast) { toasts.say($0.text, problem: $0.problem, lasts: 2) }
         .environment(\.openURL, OpenURLAction { url in
             guard let link = ChatLink(url: url) else { return .discarded }
             return ChatSlots.openLink(link, chat) ? .handled : .discarded

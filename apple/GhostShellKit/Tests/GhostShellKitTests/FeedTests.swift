@@ -97,6 +97,8 @@ final class FeedTests: XCTestCase {
         await feed.refresh()
         await gate.open()
         await slow.value
+        let last = await feed.last
+        XCTAssertEqual(last, index("new"), "the list refresh found is there before anyone reads updates")
         await feed.stop()
         let seen = await collect(feed, count: 2)
         XCTAssertEqual(seen, [.connection(.live), .index(index("new"))])
