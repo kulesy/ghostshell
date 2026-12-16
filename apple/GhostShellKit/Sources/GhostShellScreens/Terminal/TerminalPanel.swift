@@ -16,7 +16,6 @@ private struct ScrollMetrics: Equatable, Sendable {
 struct TerminalPanel: View {
     let chat: ChatContext
     private let store: TerminalStore
-    @Environment(\.colorScheme) private var colorScheme
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var pinned = true
 
@@ -113,9 +112,10 @@ struct TerminalPanel: View {
             Button { store.report("") } label: { PageIcon(.x, size: 0.75 * rem).frame(width: 1.5 * rem, height: 1.5 * rem).phoneIconTouch().contentShape(Rectangle()) }
                 .buttonStyle(.plain).help("Dismiss").accessibilityLabel("Dismiss")
         }
-        .foregroundStyle(AnsiStyler(colorScheme).danger)
+        .foregroundStyle(Color.ghost.destructive)
         .padding(EdgeInsets(top: 0.375 * rem, leading: 0.75 * rem, bottom: 0.375 * rem, trailing: 0.375 * rem))
-        .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(AnsiStyler(colorScheme).danger.opacity(0.4)))
+        .padding(1)
+        .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(Color.ghost.destructive.opacity(0.4)))
         .padding(.horizontal, 0.75 * GhostMetrics.current.rem).padding(.bottom, 0.5 * GhostMetrics.current.rem)
         .accessibilityElement(children: .combine)
     }
@@ -126,7 +126,6 @@ struct TerminalRunBlock: View, Equatable {
     let run: TerminalRun
     let home: String
     let store: TerminalStore
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.chatToast) private var toast
     @State private var rendered: AnsiOutput?
     @State private var lastDraw: ContinuousClock.Instant?
@@ -140,10 +139,9 @@ struct TerminalRunBlock: View, Equatable {
     private let rem = GhostMetrics.current.rem
 
     var body: some View {
-        let styler = AnsiStyler(colorScheme)
         let shape = GhostCorner(GhostMetrics.current.lg)
         VStack(alignment: .leading, spacing: 0) {
-            head(styler)
+            head
             if !run.output.isEmpty {
                 rule
                 Group {
@@ -155,11 +153,12 @@ struct TerminalRunBlock: View, Equatable {
             } else {
                 rule
             }
-            foot(styler)
+            foot
         }
+        .padding(1)
         .background(Color.ghost.card, in: shape)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(state == .failed ? styler.danger.opacity(0.4) : Color.ghost.border))
+        .overlay(shape.strokeBorder(state == .failed ? Color.ghost.destructive.opacity(0.4) : Color.ghost.border))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Command \(run.command.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init) ?? "")")
         .task(id: run.revision) { await draw() }
@@ -196,11 +195,12 @@ struct TerminalRunBlock: View, Equatable {
 
     private static let headFace = GhostFace(family: GhostFonts.mono, size: 0.8125 * GhostMetrics.current.rem, weight: .regular, style: .body)
 
-    private func head(_ styler: AnsiStyler) -> some View {
-        HStack(alignment: .top, spacing: 0.5 * rem) {
+    private var head: some View {
+        let folder = TerminalRules.folderOf(run.cwd, home: home)
+        return HStack(alignment: .top, spacing: 0.5 * rem) {
             HStack(spacing: 0.375 * rem) {
-                // The page caps the folder at 9rem and lets it shrink; a frame here would always fill the cap.
-                Text(String(TerminalRules.folderOf(run.cwd, home: home).prefix(18))).lineLimit(1)
+                // The page caps the folder at 9rem, which is 18 characters of this face. A frame here would always fill the cap.
+                Text(folder.count > 18 ? folder.prefix(17) + "…" : folder).lineLimit(1)
                     .help(TerminalRules.inHome(run.cwd, home: home))
                 Text(run.source == "bang" ? "!" : "$").accessibilityHidden(true)
             }
@@ -247,7 +247,9 @@ struct TerminalRunBlock: View, Equatable {
         .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).help(label).accessibilityLabel(label)
     }
 
-    private func foot(_ styler: AnsiStyler) -> some View {
+    private static let footFace = GhostFace.sans(0.75 * GhostMetrics.current.rem)
+
+    private var foot: some View {
         HStack(spacing: 0.5 * rem) {
             if live { ChatLamp(state: "working").accessibilityHidden(true) }
             if live {
@@ -259,8 +261,8 @@ struct TerminalRunBlock: View, Equatable {
             }
             Spacer(minLength: 0)
         }
-        .font(.geist(0.75 * rem))
-        .foregroundStyle(state == .failed ? AnyShapeStyle(styler.danger) : state == .running ? AnyShapeStyle(Color.ghost.foreground) : ChatStyle.muted)
+        .font(Self.footFace.font).cssLine(Self.footFace, rem)
+        .foregroundStyle(state == .failed ? AnyShapeStyle(Color.ghost.destructive) : state == .running ? AnyShapeStyle(Color.ghost.foreground) : ChatStyle.muted)
         .padding(.horizontal, 0.75 * rem).padding(.vertical, 0.3125 * rem)
     }
 }

@@ -12,9 +12,6 @@ struct AnsiStyler {
         palette = TerminalAnsi.palette(self.scheme)
     }
 
-    /// The red of an error, which the panel also uses for a failed run.
-    var danger: Color { color(1) }
-
     func color(_ n: Int) -> Color {
         let hex = palette[min(max(n, 0), 15)]
         return Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
