@@ -145,11 +145,11 @@ struct TerminalRunBlock: View, Equatable {
             if !run.output.isEmpty {
                 rule
                 Group {
-                    if let rendered { AnsiLines(output: rendered).textSelection(.enabled) } else { Text(" ").font(ChatStyle.terminal) }
+                    if let rendered { AnsiLines(output: rendered).textSelection(.enabled) } else { Text(" ").font(ChatStyle.terminal).terminalLine() }
                 }
                 .padding(.horizontal, 0.75 * rem).padding(.vertical, 0.5 * rem)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.ghost.muted)
+                .background(Color.ghost.muted, in: Rectangle())
             } else {
                 rule
             }
@@ -203,14 +203,14 @@ struct TerminalRunBlock: View, Equatable {
             .foregroundStyle(Color.ghost.mutedForeground)
             Text(run.command).foregroundStyle(Color.ghost.foreground).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Self.toolGap) {
-                if live { tool("Stop command", "square") { Task { if let id = run.id { await store.stop(id) } } } }
+                if live { tool("Stop command", .square) { Task { if let id = run.id { await store.stop(id) } } } }
                 if !run.output.isEmpty {
-                    tool("Copy output", "square.on.square") {
+                    tool("Copy output", .copy) {
                         copyOutput()
                     }
                 }
                 if !run.running {
-                    tool("Run again", "arrow.counterclockwise") {
+                    tool("Run again", .rotateCcw) {
                         Task { if let problem = await store.run(run.command, source: .panel) { store.report(problem) } }
                     }
                 }
@@ -230,12 +230,12 @@ struct TerminalRunBlock: View, Equatable {
 
     /// The page's icon-xs button, 1.5rem square. A phone gives each one a 44pt cell in the row and the head's own padding above and below, so no icon's
     /// touch area is covered by its neighbour, the output or the block's edge.
-    private func tool(_ label: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
+    private func tool(_ label: String, _ icon: PageIconShape, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             #if os(iOS)
-            Image(systemName: symbol).font(.system(size: 0.8 * rem)).frame(width: 44, height: 2 * rem).contentShape(Rectangle()).padding(.vertical, -0.25 * rem)
+            PageIcon(icon, size: 0.75 * rem).frame(width: 44, height: 2 * rem).contentShape(Rectangle()).padding(.vertical, -0.25 * rem)
             #else
-            Image(systemName: symbol).font(.system(size: 0.8 * rem)).frame(width: 1.5 * rem, height: 1.5 * rem).contentShape(Rectangle())
+            PageIcon(icon, size: 0.75 * rem).frame(width: 1.5 * rem, height: 1.5 * rem).contentShape(Rectangle())
             #endif
         }
         .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).help(label).accessibilityLabel(label)
