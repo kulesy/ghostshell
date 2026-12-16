@@ -2175,6 +2175,7 @@ async function terminalFlow(bundle, appearance) {
     app.scrollChat(1);
     await sleep(1200);
     await app.both('term-blocks-end');
+    check(!app.hasButton('Scroll to end'), 'a chat scrolled to its end stays there through a resize');
 
     check(app.press('Terminal'), 'the chat head has a Terminal button');
     check(await until('panel', () => app.hasText('npm run dev'), 20), 'the terminal panel shows its runs');
