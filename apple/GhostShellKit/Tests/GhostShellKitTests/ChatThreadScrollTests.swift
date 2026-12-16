@@ -1,0 +1,169 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import XCTest
+@testable import GhostShellKit
+@testable import GhostShellScreens
+
+@MainActor
+@Observable
+private final class Under { var height: CGFloat = 0 }
+
+private struct Harness: View {
+    let model: ChatModel
+    let under: Under
+    var body: some View {
+        VStack(spacing: 0) {
+            ChatThreadView()
+            Color.clear.frame(height: under.height)
+        }
+        .environment(model)
+    }
+}
+
+/// The chat thread in a window that is never shown. "Scroll to end" is on screen exactly when the thread has let go of the end.
+@MainActor
+final class ChatThreadScrollTests: XCTestCase {
+    private let address = ServerAddress("https://ghost.example.com/app")!
+    private let first = NSSize(width: 960, height: 640)
+    private let smaller = NSSize(width: 640, height: 472)
+
+    private final class Feed: @unchecked Sendable { var arrived = false }
+
+    private struct Rig {
+        let window: NSWindow
+        let model: ChatModel
+        let under: Under
+        let scroll: NSScrollView
+        let feed: Feed
+    }
+
+    /// Rows of 1 to 9 sentences, so the lazy stack's estimate is wrong by a different amount for each width.
+    private func items(_ range: Range<Int>) -> String {
+        range.map { n in
+            n % 2 == 0
+                ? #"{"kind":"user","text":"question \#(n) about the build and how it runs"}"#
+                : #"{"kind":"assistant","msgId":"m\#(n)","text":"Answer \#(n). \#(String(repeating: "The build compiles each module and reports the result. ", count: 1 + (n * 7 + 1) % 9))"}"#
+        }.joined(separator: ",")
+    }
+
+    private func settle(_ r: Rig, _ ticks: Int = 12) async throws {
+        for _ in 0..<ticks { r.window.layoutIfNeeded(); r.window.contentView?.displayIfNeeded(); try await Task.sleep(for: .milliseconds(60)) }
+    }
+
+    private func findScroll(_ view: NSView) -> NSScrollView? {
+        if let s = view as? NSScrollView, s.documentView != nil { return s }
+        return view.subviews.lazy.compactMap { self.findScroll($0) }.first
+    }
+
+    private func rig(rows: Int = 50) async throws -> Rig {
+        let tokens = MemoryTokenStore()
+        await tokens.save(String(repeating: "ab12", count: 16), for: address)
+        let feed = Feed()
+        let page = #"{"items":[\#(items(0..<rows))],"start":0,"end":\#(rows),"hasEarlier":false}"#
+        let more = #"{"items":[\#(items(rows..<rows + 1))],"start":0,"end":\#(rows + 1)}"#
+        TerminalStub.reset { request in
+            request.url?.query?.contains("after") == true ? (200, feed.arrived ? more : #"{"items":[],"start":0,"end":\#(rows)}"#) : (200, page)
+        }
+        let model = ChatModel(chat: ChatContext(sessionID: "s1", client: GhostShellClient(address: address, store: tokens, protocols: [TerminalStub.self])))
+        let under = Under()
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: first), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        window.contentView = NSHostingView(rootView: Harness(model: model, under: under))
+        window.layoutIfNeeded()
+        let run = Task { await model.run() }
+        for _ in 0..<60 where model.phase != .loaded { try await Task.sleep(for: .milliseconds(50)) }
+        run.cancel()
+        let scroll = try XCTUnwrap(findScroll(try XCTUnwrap(window.contentView)))
+        let r = Rig(window: window, model: model, under: under, scroll: scroll, feed: feed)
+        try await settle(r, 25)
+        return r
+    }
+
+    private func gap(_ r: Rig) -> CGFloat { r.scroll.documentView!.frame.height - r.scroll.contentView.bounds.maxY }
+
+    /// A trackpad or wheel scroll as the system delivers it. A positive amount scrolls up.
+    private func wheel(_ r: Rig, up amount: Int32) throws {
+        let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: amount, wheel2: 0, wheel3: 0))
+        r.scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cg)))
+    }
+
+    private func offersScrollToEnd(_ r: Rig) -> Bool {
+        func walk(_ element: NSObject) -> Bool {
+            if (element.responds(to: Selector(("accessibilityLabel"))) ? element.perform(Selector(("accessibilityLabel")))?.takeUnretainedValue() as? String : nil) == "Scroll to end" { return true }
+            // SwiftUI's own nodes answer the selector and don't conform to the protocol.
+            let read = Selector(("accessibilityChildren"))
+            var children = element.responds(to: read) ? element.perform(read)?.takeUnretainedValue() as? [Any] ?? [] : []
+            if children.isEmpty { children = (element as? NSView)?.subviews ?? [] }
+            return children.contains { ($0 as? NSObject).map(walk) ?? false }
+        }
+        return r.window.contentView.map(walk) ?? false
+    }
+
+    /// Runs `change` and reports whether "Scroll to end" showed at any tick while the thread settled.
+    private func letGoDuring(_ r: Rig, _ change: () throws -> Void) async throws -> Bool {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        try await settle(r, 2)
+        try change()
+        var shown = false
+        for _ in 0..<40 {
+            try await settle(r, 1)
+            shown = shown || offersScrollToEnd(r)
+        }
+        return shown
+    }
+
+    private func arrives(_ r: Rig) async throws {
+        r.feed.arrived = true
+        r.model.chat.refresh()
+        try await settle(r, 25)
+    }
+
+    func testTheThreadStartsAtItsEnd() async throws {
+        let r = try await rig()
+        XCTAssertLessThan(gap(r), 1)
+    }
+
+    func testAShrinkingWindowKeepsTheEnd() async throws {
+        let r = try await rig()
+        let letGo = try await letGoDuring(r) { r.window.setContentSize(smaller) }
+        XCTAssertFalse(letGo, "the thread offered Scroll to end while the window shrank")
+        try await arrives(r)
+        XCTAssertLessThan(gap(r), 1, "a message that arrived after the resize was not followed")
+    }
+
+    func testABoxGrowingUnderTheThreadKeepsTheEnd() async throws {
+        let r = try await rig()
+        let letGo = try await letGoDuring(r) { r.under.height = 200 }
+        XCTAssertFalse(letGo, "the thread offered Scroll to end while a box grew under it")
+        try await arrives(r)
+        XCTAssertLessThan(gap(r), 1, "a message that arrived after the box grew was not followed")
+    }
+
+    func testAScrollUpByWheelLetsGoOfTheEnd() async throws {
+        let r = try await rig()
+        let letGo = try await letGoDuring(r) { try wheel(r, up: 300) }
+        XCTAssertTrue(letGo, "the thread did not offer Scroll to end after a scroll up")
+        let before = gap(r)
+        try await arrives(r)
+        XCTAssertGreaterThanOrEqual(gap(r), before, "a message that arrived while the reader was away pulled them to the end")
+    }
+
+    func testAPageUpLetsGoOfTheEnd() async throws {
+        let r = try await rig()
+        let letGo = try await letGoDuring(r) { r.scroll.pageUp(nil) }
+        XCTAssertTrue(letGo, "the thread did not offer Scroll to end after a page up")
+    }
+
+    func testAThreadScrolledToItsTopStaysThereWhenTheWindowShrinks() async throws {
+        let r = try await rig()
+        for _ in 0..<25 { try wheel(r, up: 400); try await settle(r, 1) }
+        try await settle(r, 10)
+        XCTAssertGreaterThan(gap(r), 1000)
+        r.window.setContentSize(smaller)
+        try await settle(r, 40)
+        XCTAssertGreaterThan(gap(r), 1000, "the thread jumped to its end")
+    }
+}
+#endif
