@@ -165,6 +165,8 @@ struct EmptyDetail: View {
     private func words(_ text: String) -> some View {
         ForEach(text.split(separator: " ").map(String.init), id: \.self) { word in
             Text(word).font(.geist(16 * k, relativeTo: .body)).foregroundStyle(Color.ghost.mutedForeground).fixedSize().frame(minHeight: 24 * k)
+                // SwiftUI's line box sets the letters lower than the page's, which leaves them below the chips.
+                .offset(y: -1.5 * k)
         }
     }
 
