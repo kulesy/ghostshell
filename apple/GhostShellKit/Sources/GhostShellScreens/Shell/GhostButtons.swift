@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The page's button looks, `.btn`, `.btn[data-variant="outline"]`, `.btn[data-variant="destructive"]` and `.btn[data-variant="ghost"]` in `public/app.css`, at phone width.
 public struct GhostButtonStyle: ButtonStyle {
-    public enum Kind: Sendable { case primary, outline, destructive, ghost }
+    public enum Kind: Sendable { case primary, outline, floating, destructive, ghost }
     public enum Size: Sendable { case regular, compact, icon, xs, offer }
 
     let kind: Kind
@@ -29,7 +29,7 @@ public struct GhostButtonStyle: ButtonStyle {
         switch kind {
         case .primary: Color.ghost.primaryForeground
         case .destructive: Color.white
-        case .outline, .ghost: Color.ghost.foreground
+        case .outline, .floating, .ghost: Color.ghost.foreground
         }
     }
 
@@ -38,10 +38,14 @@ public struct GhostButtonStyle: ButtonStyle {
         case .primary: Color.ghost.primary
         // The page's dark destructive fill is 60% of the red, since the full red fails contrast with white text. `public/app.css`.
         case .destructive: colorScheme == .dark ? Color.ghost.destructive.opacity(0.6) : Color.ghost.destructive
-        case .outline: Color.ghost.card
+        case .outline: colorScheme == .dark ? Color.ghost.input.opacity(0.3) : Color.ghost.background
+        // An outline button over the thread stays solid in dark, so the text behind it does not show. `.btn.scroll-end` in `public/app.css`.
+        case .floating: Color.ghost.background
         case .ghost: Color.clear
         }
     }
+
+    private var outlined: Bool { kind == .outline || kind == .floating }
 
     public func makeBody(configuration: Configuration) -> some View {
         // The page's button is `--radius-md` whatever a phone screen rounds it to, so the Mac's bevel does not follow `radius`.
@@ -60,8 +64,8 @@ public struct GhostButtonStyle: ButtonStyle {
             .padding(.horizontal, size == .icon ? 0 : (size == .xs ? 0.5 : size == .compact ? 0.75 : 1) * Self.rem)
             .frame(width: size == .icon ? 2 * Self.rem : nil, height: size == .regular ? Self.touch : (size == .offer ? 2.25 : size == .xs ? 1.5 : 2) * Self.rem)
             .frame(maxWidth: fills ? .infinity : nil)
-            .background(fill, in: shape)
-            .overlay { if kind == .outline { shape.strokeBorder(Color.ghost.input, lineWidth: 1) } }
+            .background { shape.fill(fill).shadow(color: .black.opacity(outlined ? 0.05 : 0), radius: 1, y: 1) }
+            .overlay { if outlined { shape.strokeBorder(colorScheme == .dark ? Color.ghost.input : Color.ghost.border, lineWidth: 1) } }
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
             #if os(iOS)
             .modifier(Touch(icon: size == .icon, drawn: holdsLayout && size == .icon ? 2 * Self.rem : nil))

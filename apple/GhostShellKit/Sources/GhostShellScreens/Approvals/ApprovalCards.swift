@@ -235,18 +235,20 @@ private struct QuestionBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ChatStyle.questionGap) {
             // The page's legend runs inline, so a long question wraps back under the chip to the card's left edge.
-            InlineFlow(lineSpacing: 4 * Self.k, space: 3.8 * Self.k) {
+            InlineFlow(space: 3.3 * Self.k) {
                 if let header = question.header {
                     Text(verbatim: header).font(ChatStyle.chipFont).fontWeight(.medium).foregroundStyle(ChatStyle.chipInk)
                         .padding(ChatStyle.chipPadding)
                         .background(ChatStyle.chip, in: Capsule())
+                        // The page's `vertical-align: 0.1em`.
+                        .alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + 1.2 * Self.k }
                         .inlineGap(8 * Self.k)
                 }
                 ForEach(Array(Self.words(question.question).enumerated()), id: \.offset) { _, word in
-                    Text(verbatim: word).font(ChatStyle.questionFont)
+                    Text(verbatim: word).font(ChatStyle.questionFont).ghostLeading(14 * Self.k)
                 }
                 if question.multiSelect {
-                    ForEach(["(pick", "any)"], id: \.self) { word in Text(verbatim: word).font(ChatStyle.questionFont).foregroundStyle(ChatStyle.muted) }
+                    ForEach(["(pick", "any)"], id: \.self) { word in Text(verbatim: word).font(ChatStyle.questionFont).foregroundStyle(ChatStyle.muted).ghostLeading(14 * Self.k) }
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -255,7 +257,10 @@ private struct QuestionBlock: View {
                 let chosen = pick.chosen.contains(n)
                 OptionButton(label: option.label, description: option.description, chosen: chosen, busy: busy) { pick.choose(n, multiSelect: question.multiSelect) }
                     .accessibilityHint(Text(verbatim: question.question))
-                if chosen, let preview = option.preview { ToolIO(text: preview, maxHeight: 160) }
+                if chosen, let preview = option.preview {
+                    // The page's `.approval pre` sets the preview like a command, 0.5rem under the options' own gap.
+                    ToolIO(text: preview, maxHeight: ChatStyle.wellHeight, command: true).padding(.top, ChatStyle.cardGap)
+                }
             }
             TextField("Or write your own answer", text: Binding(
                 get: { pick.other },
@@ -288,14 +293,17 @@ struct OptionButton: View {
     let busy: Bool
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
+    private static let k = GhostMetrics.current.scale
+    /// The page's 20px line over its 14px text.
+    private static let lineHeight: CGFloat = 20 / 14
 
     var body: some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: label).font(ChatStyle.body).fontWeight(.medium)
+                VStack(alignment: .leading, spacing: 2 * Self.k) {
+                    Text(verbatim: label).font(ChatStyle.body).fontWeight(.medium).ghostLeading(14 * Self.k, Self.lineHeight)
                     if let description {
-                        Text(verbatim: description).font(ChatStyle.optionDescription).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.leading)
+                        Text(verbatim: description).font(ChatStyle.optionDescription).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.leading).ghostLeading(14 * Self.k, Self.lineHeight)
                     }
                 }
                 Spacer(minLength: 0)
@@ -328,7 +336,6 @@ private extension View {
 
 /// Lays views out like a line of text: left to right on shared baselines, then a new line from the left edge once the width runs out.
 private struct InlineFlow: Layout {
-    let lineSpacing: CGFloat
     let space: CGFloat
 
     private struct Line {
@@ -367,18 +374,19 @@ private struct InlineFlow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let all = lines(in: proposal.width ?? .infinity, subviews)
         let widest = all.map { line in line.width - (line.items.last?.gap ?? 0) }.max() ?? 0
-        return CGSize(width: widest, height: all.reduce(0) { $0 + $1.height } + lineSpacing * CGFloat(max(0, all.count - 1)))
+        return CGSize(width: widest, height: all.reduce(0) { $0 + $1.height })
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var y = bounds.minY
-        for line in lines(in: bounds.width, subviews) {
+        // The proposed width, since the rounded bounds can be a hair narrower than the line that set them and would break it again.
+        for line in lines(in: proposal.width ?? .infinity, subviews) {
             var x = bounds.minX
             for item in line.items {
                 subviews[item.index].place(at: CGPoint(x: x, y: y + line.ascent - item.baseline), proposal: ProposedViewSize(item.size))
                 x += item.size.width + item.gap
             }
-            y += line.height + lineSpacing
+            y += line.height
         }
     }
 }

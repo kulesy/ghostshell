@@ -91,13 +91,9 @@ private struct PendingRatio: ViewModifier {
     }
 }
 
-/// The page's widget cards have no shadow at phone width, so only the pointer layout draws one.
+/// The page's `--shadow-sm`, which its widget cards draw at every width.
 struct CardShadow: ViewModifier {
     func body(content: Content) -> some View {
-        #if os(iOS)
-        content
-        #else
         content.shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
-        #endif
     }
 }

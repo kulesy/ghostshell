@@ -239,7 +239,7 @@ final class ComposerModel {
             if let pinFailure { notPinned(pinFailure) }
             return true
         } catch {
-            notice = "Not started: \(error.localizedDescription)"
+            notice = error.localizedDescription
             return false
         }
     }

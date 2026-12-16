@@ -148,7 +148,8 @@ enum ChatStyle {
     static let askGap: CGFloat = 12 * k
     /// The page's `.approval-path` and `.approval-note` margins, taken off the card's gap.
     static let pathMargin = EdgeInsets(top: -4 * k, leading: 20 * k, bottom: 0, trailing: 0)
-    static let chipPadding = EdgeInsets(top: 2 * k, leading: 8 * k, bottom: 2 * k, trailing: 8 * k)
+    /// Includes the page's 1pt border and half of what its 16px line leaves over the text.
+    static let chipPadding = EdgeInsets(top: 3.2 * k, leading: 9 * k, bottom: 3.2 * k, trailing: 9 * k)
     static let optionPadding = EdgeInsets(top: 11 * k, leading: 13 * k, bottom: 11 * k, trailing: 13 * k)
     static let questionFont = Font.geist(14 * k, weight: .semibold)
 }

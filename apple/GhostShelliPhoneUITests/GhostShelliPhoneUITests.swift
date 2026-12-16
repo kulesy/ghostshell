@@ -778,6 +778,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         back(app)
         open(app, "Choose the test setup", expecting: "Claude is asking")
         app.buttons["node:test"].firstMatch.tap()
+        // The chosen border fades in, and a shot straight after the tap caught it half drawn.
+        sleep(1)
         shot("14-question-picked")
         back(app)
         open(app, "Edit the upload helper", expecting: "I need your go-ahead before I go on.")
@@ -1891,8 +1893,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5), app.debugDescription)
         start.tap()
         XCTAssertTrue(app.buttons["Start without pinning"].firstMatch.waitForNonExistence(timeout: 20), "The chat opens once the session starts\n\(app.debugDescription)")
-        let refused = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Not started'")).firstMatch
-        XCTAssertFalse(refused.exists, "The server takes the start, as Pinned is not a group it knows\n\(app.debugDescription)")
         // The list is back once the chat is left, and the new session counts under Pinned, so a failed pin would leave it at 1.
         for _ in 0..<3 where !chat.waitForExistence(timeout: 3) { back(app) }
         XCTAssertTrue(chat.exists, "Back returns to the list\n\(app.debugDescription)")

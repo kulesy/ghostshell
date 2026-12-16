@@ -139,4 +139,14 @@ final class FormTests: XCTestCase {
         XCTAssertTrue(ChatFold.groupable(call(.failed)))
         XCTAssertTrue(ChatFold.groupable(call(.denied)))
     }
+
+    func testOnlyToolRowsSitCloseTogether() {
+        func call(_ name: String, input: JSONObject = [:]) -> ToolCall {
+            ToolCall(id: "t", name: name, summary: "", input: .object(input), status: .ok, output: nil, images: [])
+        }
+        XCTAssertTrue(ChatFold.drawsAsToolRow(call("AskUserQuestion")))
+        XCTAssertTrue(ChatFold.drawsAsToolRow(call("Bash")))
+        XCTAssertFalse(ChatFold.drawsAsToolRow(call("mcp__capcom__show_form")))
+        XCTAssertFalse(ChatFold.drawsAsToolRow(call("mcp__capcom__show_widget", input: ["widget_code": .string("<p>Hi</p>")])))
+    }
 }

@@ -124,12 +124,8 @@ struct ComposerView: View {
 
     @ViewBuilder private var notice: some View {
         if !model.notice.isEmpty {
-            #if os(macOS)
-            // The minimum width stops the window's minimum height being measured at a width of 0, where fixedSize gives each letter a line.
+            // The minimum width stops the Mac window's minimum height being measured at a width of 0, where fixedSize gives each letter a line.
             DockNotice(text: model.notice).frame(minWidth: 200).fixedSize(horizontal: false, vertical: true)
-            #else
-            ErrorLine(text: model.notice) { model.notice = "" }
-            #endif
         }
     }
 
@@ -229,24 +225,6 @@ private struct SendButton: View {
         .accessibilityLabel(label)
     }
 }
-
-#if os(iOS)
-private struct ErrorLine: View {
-    let text: String
-    let dismiss: () -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text(verbatim: text).textSelection(.enabled).frame(minWidth: 200, maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-            Button("Dismiss", systemImage: "xmark", action: dismiss).labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-        }
-        .font(ChatStyle.small)
-        .accessibilityElement(children: .contain)
-    }
-}
-#endif
 
 /// The slot's body: the chat's composer, made on first use and kept for the visit.
 struct ComposerHost: View {
