@@ -25,6 +25,7 @@ struct ChatThreadView: View {
     @State private var anchorKeys: [String] = []
     @State private var restoring: Task<Void, Never>?
     @State private var settlesAt = ContinuousClock.now
+    @State private var landing: Task<Void, Never>?
 
     private static let near: CGFloat = 40
     private static let settle = Duration.milliseconds(500)
@@ -110,10 +111,12 @@ struct ChatThreadView: View {
                 overflows = new.content > new.container
                 let resized = new.content != old.content || new.container != old.container
                 if new.container != old.container { settlesAt = .now + Self.settle }
+                landing?.cancel()
                 if resized || .now < settlesAt {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
                     // A resize also moves the offset on its own for a moment with the sizes unchanged, which is not the reader scrolling up.
                     if pinned, overflows, new.gap > 0.5 { position.scrollTo(edge: .bottom) }
+                    if !pinned, new.gap <= Self.near { landing = Task { await land() } }
                 } else if new.gap <= Self.near {
                     pinned = true
                 } else if new.top < old.top {
@@ -130,6 +133,14 @@ struct ChatThreadView: View {
             .accessibilityLabel("Messages")
             .background(Color.ghost.background.ignoresSafeArea())
         }
+    }
+
+    /// A thread that comes to rest at its end while its sizes settle holds the end again, or the next resize would leave it short with the arrow on.
+    private func land() async {
+        try? await Task.sleep(for: Self.settle)
+        guard !Task.isCancelled else { return }
+        pinned = true
+        away = false
     }
 
     /// Puts the reader back on the row they were on. Rows not yet measured are sized by estimate, so one jump lands short and a few more settle it.

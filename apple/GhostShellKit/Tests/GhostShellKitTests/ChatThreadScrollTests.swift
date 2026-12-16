@@ -56,11 +56,11 @@ final class ChatThreadScrollTests: XCTestCase {
         return view.subviews.lazy.compactMap { self.findScroll($0) }.first
     }
 
-    private func rig(rows: Int = 50) async throws -> Rig {
+    private func rig(rows: Int = 50, page given: String? = nil) async throws -> Rig {
         let tokens = MemoryTokenStore()
         await tokens.save(String(repeating: "ab12", count: 16), for: address)
         let feed = Feed()
-        let page = #"{"items":[\#(items(0..<rows))],"start":0,"end":\#(rows),"hasEarlier":false}"#
+        let page = #"{"items":[\#(given ?? items(0..<rows))],"start":0,"end":\#(rows),"hasEarlier":false}"#
         let more = #"{"items":[\#(items(rows..<rows + 1))],"start":0,"end":\#(rows + 1)}"#
         TerminalStub.reset { request in
             request.url?.query?.contains("after") == true ? (200, feed.arrived ? more : #"{"items":[],"start":0,"end":\#(rows)}"#) : (200, page)
@@ -164,6 +164,32 @@ final class ChatThreadScrollTests: XCTestCase {
         r.window.setContentSize(smaller)
         try await settle(r, 40)
         XCTAssertGreaterThan(gap(r), 1000, "the thread jumped to its end")
+    }
+
+    /// The Mac's scroll bar, dragged or set by accessibility, moves the thread while its rows are still being measured.
+    func testDraggingTheBarToTheEndKeepsTheEndThroughAResize() async throws {
+        let fence = String(repeating: "`", count: 3)
+        let text = (0..<14).map { "Block \($0) runs a command and this sentence wraps at the smaller size of the window here.\\n\\n\(fence)bash\\ndocker run --rm -it -v work:/work -w /work -e NODE_ENV=production node:20 npm run build\\n\(fence)" }.joined(separator: "\\n\\n")
+        let r = try await rig(page: #"{"kind":"user","text":"Run it"},{"kind":"assistant","msgId":"m1","text":"\#(text)"}"#)
+        func drag(to end: Double) {
+            let clip = r.scroll.contentView
+            clip.scroll(to: NSPoint(x: 0, y: end * ((r.scroll.documentView?.frame.height ?? 0) - clip.bounds.height)))
+            r.scroll.reflectScrolledClipView(clip)
+        }
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        for end in [0.0, 1.0] {
+            drag(to: end)
+            try await settle(r, 20)
+            for size in [first, smaller] {
+                r.window.setContentSize(size)
+                try await settle(r, 11)
+                XCTAssertFalse(end == 1 && offersScrollToEnd(r), "the thread offered Scroll to end at its end")
+            }
+            if end == 0 { r.window.setContentSize(first); try await settle(r, 6) }
+        }
+        XCTAssertLessThan(gap(r), 1, "the resize left the thread short of its end")
     }
 }
 #endif
