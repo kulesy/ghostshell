@@ -57,6 +57,7 @@ struct WidgetAsk: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusCard))
         .overlay(GhostCorner(ChatStyle.radiusCard).strokeBorder(ChatStyle.border))
+        .modifier(CardShadow())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Request from the widget")
         .task(id: request.error) {
