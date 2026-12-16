@@ -168,11 +168,20 @@ struct EmptyDetail: View {
         }
     }
 
-    /// The page's `kbd`: a muted chip, 1.25rem tall, in 0.75rem medium.
-    private func key(_ text: String) -> some View {
+    private func key(_ text: String) -> some View { KeyChip(text).frame(minHeight: 24 * k) }
+}
+
+/// The page's `kbd`: a muted chip, 1.25rem tall, in 0.75rem medium.
+struct KeyChip: View {
+    let text: String
+    private let k = GhostMetrics.current.scale
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
         Text(text).font(.geist(12 * k, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
             .padding(.horizontal, 4 * k).frame(minWidth: 20 * k, minHeight: 20 * k).fixedSize()
-            .background(Color.ghost.muted, in: GhostShape(GhostMetrics.current.sm)).frame(minHeight: 24 * k)
+            .background(Color.ghost.muted, in: GhostCorner(GhostMetrics.current.sm))
     }
 }
 
