@@ -615,9 +615,10 @@ class App {
     }
     return false;
   }
+  menuButton(name) { return this.buttonsLike(name).find(node => node.role !== 'AXButton') ?? this.buttonsLike(name)[0]; }
   // Opens the menu of the button described `name` and lists its items' titles.
   buttonMenuItems(name) {
-    const button = this.buttonsLike(name).find(node => node.role !== 'AXButton') ?? this.buttonsLike(name)[0];
+    const button = this.menuButton(name);
     if (!button || !this.act(button)) return [];
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const items = this.findAll(node => node.role === 'AXMenuItem').map(node => node.title);
@@ -1096,15 +1097,19 @@ async function composerFlow(bundle, appearance) {
     check(await until('stream again', () => app.hasText('Go on, I am ready.'), 20), 'the busy chat opens again');
     await sleep(3000);
     check(app.hasButtonLike('Stop'), 'the busy chat shows Stop again');
-    const away = app.buttonsLike('Permission mode: ')[0];
-    check(!!away && app.set(away, 'AXFocused', true), 'the focus moves off the message box');
-    check(app.composerBox()?.focused !== true, 'the message box no longer has the focus');
+    const away = app.find(node => node.role === 'AXOutline');
+    check(!!away && app.set(away, 'AXFocused', true), 'the focus moves to the sidebar');
+    if (!check(await until('box unfocused', () => app.composerBox()?.focused === false, 3), 'the message box no longer has the focus')) console.log(app.findAll(node => node.focused).map(node => `${node.role} | ${node.desc ?? ''}`));
     await app.keys('escape');
     check(await until('escaped', () => stub.calls.stop.length === 2, 10), 'Escape stops a busy chat with the focus outside the box');
 
     // The model menu's number keys work while it is open, and a digit typed in the box after it closes goes to the box.
     check(app.buttonMenuItems(MODEL_BUTTON).includes('Fable 5.2'), 'the model menu opens for its number keys');
-    await app.keys('2');
+    const numbered = app.findAll(node => node.role === 'AXMenuItem' && node.key).map(node => `${node.key} ${node.title}`);
+    if (!check(numbered.length === 4 && numbered.includes('2 Fable 5.2'), 'the four models carry the numbers 1 to 4 while the menu is open')) console.log(numbered);
+    app.closeMenu();
+    await sleep(400);
+    await app.keys(`press:${JSON.stringify(app.menuButton(MODEL_BUTTON)?.path)}`, '2');
     check(await until('key picked', () => stub.calls.pick.some(call => call.model === 'claude-fable-5-2'), 10), 'the key 2 picks the second model while the menu is open');
     app.closeMenu();
     app.setComposer('');
@@ -1162,8 +1167,9 @@ async function composerStatesFlow(bundle, appearance) {
   });
   await withStub('nostatus', async app => {
     // The page disables the model and mode buttons until the status loads.
-    const off = part => app.buttonsLike(part).find(node => node.desc === part || node.desc?.startsWith(part))?.enabled === false;
-    check(off('Model') && off('Permission mode: '), 'the model and mode buttons are disabled until the status loads');
+    const named = part => app.buttonsLike(part).filter(node => [node.desc, node.help, node.title].some(text => text?.startsWith(part)));
+    const off = part => named(part).length > 0 && named(part).every(node => node.enabled === false);
+    if (!check(off('Model') && off('Permission mode: '), 'the model and mode buttons are disabled until the status loads')) console.log([...named('Model'), ...named('Permission mode: ')]);
     await app.both('status-loading');
   });
   // A native menu cannot be drawn open in a window shot, so the rows of More models are read from the menu instead.

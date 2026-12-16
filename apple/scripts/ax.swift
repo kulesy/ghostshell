@@ -7,7 +7,8 @@
 //   ax type  <pid> <text>                   append text to the focused element's value
 //   ax menu  <pid> <bar item> <item>        press an item in the app's menu bar
 //   ax pick  <pid> <target> <item>          open the target's context menu (AXShowMenu) and press the item
-//   ax keys  <pid> <key>...                 the one command that takes the focus: activate the app, send the keys to it, give the focus back
+//   ax keys  <pid> <key>...                 the one command that takes the focus: activate the app, send the keys to it, give the focus back.
+//                                           A key written press:<target> presses that button instead, because a menu opened before the app comes to the front may close
 //   ax quit  <pid>                          ask the app to quit, as the Dock would
 //   ax front                                the pid of the frontmost app
 //
@@ -82,6 +83,7 @@ case "tree":
     func walk(_ e: AXUIElement, _ path: [Int]) {
         var node: [String: Any] = ["path": path]
         for (key, name) in fields { if let v = plain(attr(e, name)) { node[key] = v } }
+        if node["role"] as? String == "AXMenuItem", let key = plain(attr(e, "AXMenuItemCmdChar")) { node["key"] = key }
         nodes.append(node)
         for (i, c) in children(e).enumerated() { walk(c, path + [i]) }
     }
@@ -142,16 +144,22 @@ case "keys":
     guard args.count >= 3 else { fail("usage: ax keys <pid> <key>...") }
     let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "down": 125, "up": 126, "1": 18, "2": 19, "3": 20, "4": 21]
     // Every name is checked before the app comes to the front, so a typo can't leave it there.
-    let keys: [(code: CGKeyCode, shift: Bool)] = args.dropFirst(2).map { spec in
+    let keys: [(code: CGKeyCode, shift: Bool, button: AXUIElement?)] = args.dropFirst(2).map { spec in
+        if spec.hasPrefix("press:") { return (0, false, target(app, String(spec.dropFirst(6)))) }
         let shift = spec.hasPrefix("shift-")
         guard let code = codes[shift ? String(spec.dropFirst(6)) : spec] else { fail("unknown key \(spec)") }
-        return (code, shift)
+        return (code, shift, nil)
     }
     let before = NSWorkspace.shared.frontmostApplication
     AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
     Thread.sleep(forTimeInterval: 0.4)
-    for (code, shift) in keys {
+    for (code, shift, button) in keys {
+        if let button {
+            AXUIElementPerformAction(button, "AXPress" as CFString)
+            Thread.sleep(forTimeInterval: 0.8)
+            continue
+        }
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)!
             if shift { event.flags = .maskShift }
