@@ -8,8 +8,11 @@ import XCTest
 @MainActor
 final class GhostButtonFadeTests: XCTestCase {
     private func render(_ label: some View, enabled: Bool, dark: Bool, size: GhostButtonStyle.Size) -> NSBitmapImageRep {
-        let view = Button {} label: { label }
-            .buttonStyle(.ghost(.primary, size: size))
+        shoot(Button {} label: { label }.buttonStyle(.ghost(.primary, size: size)), enabled: enabled, dark: dark)
+    }
+
+    private func shoot(_ button: some View, enabled: Bool, dark: Bool) -> NSBitmapImageRep {
+        let view = button
             .disabled(!enabled)
             .frame(width: 240, height: 100)
             .background(Color(white: 0.5))
@@ -57,6 +60,18 @@ final class GhostButtonFadeTests: XCTestCase {
 
     func testADisabledTextButtonFadesOnce() {
         for dark in [false, true] { assertFadesOnce(Text("Send answers"), size: .regular, dark: dark, "the Send answers label") }
+    }
+
+    func testADisabledPanelHeadButtonFadesOnce() {
+        for dark in [false, true] {
+            let button = PanelHeadButton(label: "Clear", icon: .trash) {}
+            let on = shoot(button, enabled: true, dark: dark), off = shoot(button, enabled: false, dark: dark)
+            let behind = grey(on, 4, 4)
+            let pixels = (0..<on.pixelsHigh).flatMap { y in (0..<on.pixelsWide).map { ($0, y) } }
+            let ink = pixels.max { abs(grey(on, $0.0, $0.1) - behind) < abs(grey(on, $1.0, $1.1) - behind) }!
+            XCTAssertGreaterThan(abs(grey(on, ink.0, ink.1) - behind), 40, "no icon found")
+            XCTAssertEqual((behind - grey(off, ink.0, ink.1)) / (behind - grey(on, ink.0, ink.1)), 0.5, accuracy: 0.08, "the icon is faded more than once in \(dark ? "dark" : "light")")
+        }
     }
 }
 #endif
