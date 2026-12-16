@@ -1,10 +1,5 @@
 import GhostShellKit
 import SwiftUI
-#if canImport(UIKit)
-import UIKit
-#else
-import AppKit
-#endif
 
 /// Turns the pieces of a rendered line into a styled string. The 16 palette colours are the page's, one set for each look, and a colour a program
 /// names by number is moved until its text keeps 4.5:1 on the output surface.
@@ -48,9 +43,7 @@ struct AnsiStyler {
             var run = AttributedString(piece.text)
             let look = piece.look
             let bold = look.bold || piece.stream == "in"
-            var font = bold ? ChatStyle.terminal.weight(.bold) : ChatStyle.terminal
-            if look.italic { font = font.italic() }
-            run.font = font
+            run.font = look.italic ? ChatStyle.terminalFace.oblique(weight: bold ? .bold : .regular) : bold ? ChatStyle.terminal.weight(.bold) : ChatStyle.terminal
             if let fg = look.fg { run.foregroundColor = text(fg) }
             else if look.inverseFg { run.foregroundColor = Color(white: scheme == .dark ? 0.05 : 0.95) }
             else if piece.stream == "err" { run.foregroundColor = color(1) }
@@ -73,7 +66,7 @@ struct AnsiStyler {
     /// The note above output whose first lines were dropped.
     func cut(_ count: Int) -> AttributedString {
         var note = AttributedString("\(count) earlier \(count == 1 ? "line is" : "lines are") not shown")
-        note.font = ChatStyle.terminal.italic()
+        note.font = ChatStyle.terminalFace.oblique(weight: .regular)
         note.foregroundColor = color(8)
         return note
     }
@@ -98,22 +91,11 @@ struct AnsiLines: View {
 }
 
 extension ChatStyle {
-    /// A run's output and command: 12pt monospaced, as on the page.
-    static let terminal = Font.system(size: 12, design: .monospaced)
+    /// A run's output: the page's `.run-out`, 0.75rem mono on a 1.5 line.
+    static let terminalFace = GhostFace(family: GhostFonts.mono, size: 0.75 * GhostMetrics.current.rem, weight: .regular, style: .caption)
+    static let terminal = terminalFace.font
 }
 
 extension View {
-    /// The page's `.run-out` line, 0.75rem on a 1.5 line, so 1.125rem from one line to the next. The extra over the font's own height is drawn as leading plus
-    /// half of it above and below, as CSS does.
-    func terminalLine() -> some View {
-        #if canImport(UIKit)
-        let font = UIFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        #else
-        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
-        #endif
-        // A line is whole points of ascent, descent and leading, so a round-up of each matches what the text draws.
-        let natural = font.ascender.rounded(.up) + (-font.descender).rounded(.up) + font.leading.rounded(.up)
-        let extra = max(0, 1.125 * GhostMetrics.current.rem - natural)
-        return lineSpacing(extra).padding(.vertical, extra / 2)
-    }
+    func terminalLine() -> some View { cssLine(ChatStyle.terminalFace, 1.125 * GhostMetrics.current.rem) }
 }

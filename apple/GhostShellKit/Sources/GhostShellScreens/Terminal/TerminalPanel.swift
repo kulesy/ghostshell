@@ -103,10 +103,12 @@ struct TerminalPanel: View {
         .accessibilityLabel("Terminal output")
     }
 
+    private static let errorFace = GhostFace.sans(0.8125 * GhostMetrics.current.rem)
+
     private var errorLine: some View {
         let rem = GhostMetrics.current.rem
         return HStack(alignment: .top, spacing: 0.5 * rem) {
-            Text(state.error).font(ChatStyle.small).textSelection(.enabled).padding(.vertical, 0.125 * rem).frame(minHeight: 1.5 * rem)
+            Text(state.error).font(Self.errorFace.font).textSelection(.enabled).cssLine(Self.errorFace, 1.25 * rem).padding(.vertical, 0.125 * rem)
             Spacer(minLength: 0)
             Button { store.report("") } label: { PageIcon(.x, size: 0.75 * rem).frame(width: 1.5 * rem, height: 1.5 * rem).phoneIconTouch().contentShape(Rectangle()) }
                 .buttonStyle(.plain).help("Dismiss").accessibilityLabel("Dismiss")
@@ -192,6 +194,8 @@ struct TerminalRunBlock: View, Equatable {
         } else { store.say(words) }
     }
 
+    private static let headFace = GhostFace(family: GhostFonts.mono, size: 0.8125 * GhostMetrics.current.rem, weight: .regular, style: .body)
+
     private func head(_ styler: AnsiStyler) -> some View {
         HStack(alignment: .top, spacing: 0.5 * rem) {
             HStack(spacing: 0.375 * rem) {
@@ -200,8 +204,10 @@ struct TerminalRunBlock: View, Equatable {
                     .help(TerminalRules.inHome(run.cwd, home: home))
                 Text(run.source == "bang" ? "!" : "$").accessibilityHidden(true)
             }
+            .cssLine(Self.headFace, 1.25 * rem).padding(.vertical, 0.125 * rem)
             .foregroundStyle(Color.ghost.mutedForeground)
-            Text(run.command).foregroundStyle(Color.ghost.foreground).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            Text(run.command).foregroundStyle(Color.ghost.foreground).textSelection(.enabled)
+                .cssLine(Self.headFace, 1.25 * rem).padding(.vertical, 0.125 * rem).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Self.toolGap) {
                 if live { tool("Stop command", .square) { Task { if let id = run.id { await store.stop(id) } } } }
                 if !run.output.isEmpty {
@@ -216,7 +222,7 @@ struct TerminalRunBlock: View, Equatable {
                 }
             }
         }
-        .font(.geistMono(0.8125 * rem))
+        .font(Self.headFace.font)
         .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: Self.toolEdge))
     }
 

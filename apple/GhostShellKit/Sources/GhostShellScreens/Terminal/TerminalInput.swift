@@ -41,7 +41,7 @@ struct TerminalInput: View {
             keyRow(target)
             #endif
             fieldBox(target, sending: sending)
-            Text(hint(target)).font(ChatStyle.caption).foregroundStyle(ChatStyle.muted)
+            Text(hint(target)).font(ChatStyle.small).foregroundStyle(ChatStyle.muted)
         }
         .padding(Self.inset)
         .background(Self.ground)
