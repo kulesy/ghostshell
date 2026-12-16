@@ -2189,7 +2189,7 @@ async function sidebarFlow(bundle, appearance) {
     project.submit();
     check(await until('marks list', () => project.sessionRows().length > 1, 20), 'the marks list loads') || project.printSidebar();
     check(project.pickView('Empty'), 'the project with no groups is picked');
-    check(await until('empty project', () => project.sessionRows().length === 1 && project.texts().split('\n').includes('No groups yet') && project.hasButton('New group')), 'a project with only a pinned session offers New group under it') || project.printSidebar();
+    check(await until('empty project', () => project.headings() === 1 && project.texts().split('\n').includes('No groups yet') && project.hasButton('New group')), 'a project with only a pinned session offers New group under it') || project.printSidebar();
     await project.both('empty-project-pinned');
   } finally {
     await project.quit();
