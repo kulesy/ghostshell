@@ -13,6 +13,7 @@ struct RowFold {
 struct SidebarSessionRow: View {
     @Environment(SidebarState.self) private var state
     @Environment(AppModel.self) private var app
+    @Environment(\.displayScale) private var displayScale
     @State private var hovered = false
     let row: SessionRow
     let title: String
@@ -36,8 +37,10 @@ struct SidebarSessionRow: View {
         // The page's rows have 2pt between them. The gap is inside the row so the nest line runs through it.
         HStack(spacing: 0) {
             if nested {
-                NestLine(first: first, last: last, touch: metrics.touch)
-                    .stroke(metrics.touch ? Color.ghost.sidebarBorder : Color.ghost.sidebarForeground.opacity(0.2), lineWidth: metrics.touch ? 1 : 0.5).frame(width: 19)
+                // The page asks for half a point, which a browser draws as one whole device pixel.
+                let width = metrics.touch ? 1 : 1 / displayScale
+                NestLine(first: first, last: last, touch: metrics.touch, width: width)
+                    .stroke(metrics.touch ? Color.ghost.sidebarBorder : Color.ghost.sidebarForeground.opacity(0.2), lineWidth: width).frame(width: 19)
             }
             HStack(spacing: metrics.gap) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -106,10 +109,11 @@ private struct NestLine: Shape {
     let first: Bool
     let last: Bool
     let touch: Bool
+    let width: CGFloat
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let x = rect.minX + (touch ? 9.5 : 11.25), mid = rect.midY, radius: CGFloat = touch ? 4 : 2.6
+        let x = rect.minX + (touch ? 9.5 : 11 + width / 2), mid = rect.midY - (touch ? 0 : width / 2), radius: CGFloat = touch ? 4 : 2.6
         path.move(to: CGPoint(x: x, y: rect.minY + (first && !touch ? 4.7 : 0)))
         if last {
             path.addLine(to: CGPoint(x: x, y: mid - radius))

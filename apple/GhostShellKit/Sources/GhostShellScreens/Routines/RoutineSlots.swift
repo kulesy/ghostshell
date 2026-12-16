@@ -72,7 +72,7 @@ private struct ScheduledSidebarRow: View {
                 let id = entry.id
                 if entry.isPending { model.navigator.show { ScheduledFormScreen(id: id) } } else { model.navigator.show { ScheduledScreen() } }
             } label: {
-                QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? .orange : nil)
+                QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? Color.ghost.warningForeground : nil)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(entry.title), \(note.text)")
