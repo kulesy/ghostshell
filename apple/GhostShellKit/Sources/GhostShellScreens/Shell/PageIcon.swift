@@ -26,6 +26,9 @@ public struct PageIconShape: Sendable, Equatable {
     public static let trash = PageIconShape(paths: ["M3 6h18", "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "M10 11v6", "M14 11v6"])
     public static let terminal = PageIconShape(paths: ["m4 17 6-6-6-6", "M12 19h8"])
     public static let play = PageIconShape(paths: ["M6 3l14 9-14 9Z"])
+    public static let square = PageIconShape(paths: ["M6 6h12v12H6Z"])
+    public static let copy = PageIconShape(paths: ["M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z", "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"])
+    public static let rotateCcw = PageIconShape(paths: ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"])
     /// The Projects button, which `public/ui/projects.js` draws by hand on a 20 square: a rounded panel and its divider.
     public static let panelLeft = PageIconShape(paths: ["M5 3.75H15A2.25 2.25 0 0 1 17.25 6V14A2.25 2.25 0 0 1 15 16.25H5A2.25 2.25 0 0 1 2.75 14V6A2.25 2.25 0 0 1 5 3.75Z", "M7.75 4v12"], box: 20, stroke: 1.6)
 
