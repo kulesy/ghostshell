@@ -1080,6 +1080,7 @@ async function composerFlow(bundle, appearance) {
     check(app.menu('File', 'New Session') || app.press('New Session'), 'New Session is opened from the File menu or the toolbar');
     check(await until('new screen', () => app.hasText('Starts Claude Code in'), 10), 'New Session opens');
     check(await until('folders', () => app.composerText() === '' && app.hasText('Say what Claude should do'), 10), 'the new session page shows its hint and an empty box');
+    check(await until('focus', () => app.composerBox()?.focused === true, 5), 'the new session box has the focus');
     await sleep(1000);
     await app.both('new-session');
     app.setComposer('Add a dark mode toggle');

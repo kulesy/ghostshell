@@ -56,14 +56,22 @@ private struct NewSessionBody: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
-                if let name = startName {
-                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { app.navigator.startSession() }
+            HStack(alignment: .center, spacing: 0.75 * Self.rem) {
+                VStack(alignment: .leading, spacing: 0) {
+                    #if os(macOS)
+                    Text(verbatim: "New session").font(.geist(Self.rem, weight: .bold)).foregroundStyle(Color.ghost.foreground).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    #endif
+                    Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
+                    if let name = startName {
+                        StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { app.navigator.startSession() }
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(macOS)
+                ChatLamp(state: "idle").accessibilityHidden(true)
+                #endif
             }
             .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .bottom) { Hairline() }
             Text("Say what Claude should do. Your first message starts the session.")
                 .font(.geist(0.875 * Self.rem)).lineSpacing(0.875 * Self.rem * 0.16).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
@@ -75,7 +83,14 @@ private struct NewSessionBody: View {
             ComposerView(model: model, autofocus: true)
         }
         .navigationTitle("New session")
-        #if os(iOS)
+        #if os(macOS)
+        .background(Color.ghost.background)
+        // The head above carries the title, as a chat's does. The empty item keeps the window's bar as tall as it is over a chat.
+        .toolbar(removing: .title)
+        .toolbar { BareToolbarItems { ToolbarItem { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } } }
+        .toolbarBackground(Color.ghost.background, for: .windowToolbar)
+        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        #else
         // NOTE: [11 Nov 2026] EK - A large title looped the layout on the iPhone 16 Pro and stalled the screen.
         .navigationBarTitleDisplayMode(.inline)
         #endif

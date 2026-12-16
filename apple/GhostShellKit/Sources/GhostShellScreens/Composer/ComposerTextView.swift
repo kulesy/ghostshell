@@ -68,7 +68,7 @@ struct ComposerTextView: NSViewRepresentable {
         view.onFocus = { [weak model] in model?.focused = $0 }
         view.onOver = { ComposerStore.shared.overText = $0 }
         scroll.documentView = view
-        if autofocus { DispatchQueue.main.async { view.window?.makeFirstResponder(view) } }
+        view.takesFocus = autofocus
         return scroll
     }
 
@@ -180,6 +180,15 @@ final class ComposerNSTextView: NSTextView {
     var onFocus: ((Bool) -> Void)?
     /// This view takes a drag over its own text itself, so it tells the box to light.
     var onOver: ((Bool) -> Void)?
+    /// Takes the focus when the box first gets a window, which can be some time after SwiftUI makes it.
+    var takesFocus = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard takesFocus, window != nil else { return }
+        takesFocus = false
+        DispatchQueue.main.async { [weak self] in self?.window?.makeFirstResponder(self) }
+    }
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()

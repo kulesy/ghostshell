@@ -78,7 +78,11 @@ struct ComposerView: View {
     }
     #else
     @Environment(\.colorScheme) private var scheme
+    @State private var boxTop: CGFloat = 0
     private let rem = GhostMetrics.current.rem
+
+    /// The page caps the list at 300 and at the room above the box, less its 8 point edge and 0.5rem.
+    private var menuLimit: CGFloat { min(300, max(0, boxTop - 8 - 0.5 * rem)) }
 
     /// The page's box: the attachments over one row of attach button, field and Send, with the pickers under it.
     private var content: some View {
@@ -104,8 +108,9 @@ struct ComposerView: View {
             .background(targeted ? Color.ghost.accent : (scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear), in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(targeted || model.focused ? Color.ghost.ring : Color.ghost.input, style: StrokeStyle(lineWidth: 1, dash: targeted ? [4, 3] : [])))
             .overlay { if model.focused { GhostCorner(GhostMetrics.current.xl).inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3) } }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { boxTop = $0 }
             .overlay(alignment: .topLeading) {
-                if model.menuOpen { SlashMenu(model: model).offset(y: -(SlashMenu.height(of: model) + 6)) }
+                if model.menuOpen { SlashMenu(model: model, limit: menuLimit).offset(y: -(SlashMenu.height(of: model, limit: menuLimit) + 0.375 * rem)) }
             }
             // As on the page, the row wraps when it does not fit: the mode on one line, the account, model and effort under it at the right.
             // The ring sits outside the choice so it is built once and keeps its popover open.

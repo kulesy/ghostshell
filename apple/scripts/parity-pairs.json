@@ -25,6 +25,7 @@
   {"mac": "7-approval-edit", "page": "approval-edit"},
   {"mac": "7-approval-nest", "page": "approval-nest"},
   {"mac": "7-composer-draft", "page": "composer-draft"},
+  {"mac": "7-new-session", "page": "new-session-1"},
   {"mac": "9-sidebar-routines", "page": "sidebar-routines"},
   {"mac": "9-routines-list", "page": "routines-list"},
   {"mac": "9-routine-form", "page": "routine-form"},

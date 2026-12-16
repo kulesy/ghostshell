@@ -533,8 +533,8 @@ const SCREENS = {
       await page.getByText('localhost:5173').first().waitFor({ timeout: 15_000 });
       await sleep(1200);
     })],
+    ['new-session-1', async (page, ctx) => { await ctx.go('#/new'); await page.locator('#text').waitFor(); }],
     // The screens below are the iPhone's, which the Mac run has no shot of.
-    ['new-session-1', async (page, ctx) => { await ctx.go('#/new'); await page.locator('#text').waitFor(); }, 'phone'],
     ['new-session-2-keyboard', async (page, ctx) => { await ctx.go('#/new'); await page.locator('#text').fill('Start from the phone'); }, 'phone'],
     ['composer-1-chat', chatScreen('composer', 'I renamed it in 4 files'), 'phone'],
     ['composer-3-quote', chatScreen('composer', 'I renamed it in 4 files', async page => {

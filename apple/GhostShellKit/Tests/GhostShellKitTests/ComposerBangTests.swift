@@ -93,6 +93,21 @@ final class ComposerBangTests: XCTestCase {
         XCTAssertTrue(model.escape())
         XCTAssertFalse(model.menuOpen)
     }
+
+    func testEnterTakesTheRowThePointerChoseAndTypingGoesBackToTheFirst() {
+        let model = ComposerModel.newSession(client: GhostShellClient(address: address, store: MemoryTokenStore()), group: nil, refreshIndex: {}, started: { _ in })
+        model.folder = "/tmp/slash-pointer"
+        ComposerStore.shared.store(commands: [SlashCommand(name: "clear"), SlashCommand(name: "compact"), SlashCommand(name: "context")], for: "cwd:/tmp/slash-pointer")
+        model.focused = true
+        (model.text, model.caret) = ("/c", 2)
+        model.highlight(2)
+        XCTAssertEqual(model.highlighted, 2)
+        (model.text, model.caret) = ("/co", 3)
+        XCTAssertEqual(model.highlighted, 0)
+        model.highlight(1)
+        XCTAssertTrue(model.slashKey(.accept))
+        XCTAssertEqual(model.text, "/context ")
+    }
 }
 
 @MainActor

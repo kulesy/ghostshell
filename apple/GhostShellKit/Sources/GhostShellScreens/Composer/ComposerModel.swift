@@ -182,6 +182,8 @@ final class ComposerModel {
         caret = next.caret
     }
 
+    func highlight(_ n: Int) { chosen = (slashQuery, n) }
+
     /// True when the key was used by the list.
     func slashKey(_ key: SlashKey) -> Bool {
         // The loading and error lines have no row to choose, so the keys go on to the box.
