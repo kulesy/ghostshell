@@ -47,8 +47,8 @@ struct TerminalInput: View {
         .background(Self.ground)
         .overlay(alignment: .top) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
         #if os(macOS)
-        // In onAppear the field is not in the window yet, and the focus is dropped.
-        .task { focused = true }
+        // A turn later, because while accessibility is on the message box keeps the focus from a field that has only just appeared.
+        .onAppear { DispatchQueue.main.async { focused = true } }
         #endif
     }
 
