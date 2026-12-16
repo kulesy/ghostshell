@@ -53,11 +53,13 @@ struct EscapeStop: NSViewRepresentable {
         }
 
         override func keyDown(with event: NSEvent) {
-            guard event.keyCode == 53, stop(at: event.timestamp) else { return super.keyDown(with: event) }
+            guard event.keyCode == 53 else { return super.keyDown(with: event) }
+            if !stop(at: event.timestamp) { (nextResponder as? End)?.keyDown(with: event) }
         }
 
+        /// An Escape nobody used ends here in silence, as on the page. `super` would beep for the key, and it has no `cancelOperation` at all.
         override func cancelOperation(_ sender: Any?) {
-            guard stop(at: NSApp.currentEvent?.timestamp) else { return super.cancelOperation(sender) }
+            if !stop(at: NSApp.currentEvent?.timestamp) { (nextResponder as? End)?.cancelOperation(sender) }
         }
 
         /// The page's test: no draft, a busy chat. True when the key was used.

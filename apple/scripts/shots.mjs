@@ -627,16 +627,17 @@ class App {
     }
     return [];
   }
-  // With a menu open, presses its item `title` and lists the items that opened under it.
-  menuItemsUnder(title) {
+  // With a menu open, presses its item `title` and lists the items that opened under it. Given `row`, it waits for that row, which can arrive after the menu opens.
+  menuItemsUnder(title, row) {
     const item = this.find(node => node.role === 'AXMenuItem' && node.title === title);
     if (!item || !this.act(item)) return [];
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-      const items = this.findAll(node => node.role === 'AXMenuItem' && node.path.length > item.path.length && node.path.join().startsWith(`${item.path.join()},`)).map(node => node.title);
-      if (items.length) return items;
+    let items = [];
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      items = this.findAll(node => node.role === 'AXMenuItem' && node.path.length > item.path.length && node.path.join().startsWith(`${item.path.join()},`)).map(node => node.title);
+      if (row ? items.includes(row) : items.length) return items;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
     }
-    return [];
+    return items;
   }
   // The composer attaches the file named in attach.txt (a Debug hook), because the file panel and the pasteboard can't be driven in the background.
   attachFile(file) {
@@ -1102,10 +1103,16 @@ async function composerFlow(bundle, appearance) {
     if (!check(await until('box unfocused', () => app.composerBox()?.focused === false, 3), 'the message box no longer has the focus')) console.log(app.findAll(node => node.focused).map(node => `${node.role} | ${node.desc ?? ''}`));
     await app.keys('escape');
     check(await until('escaped', () => stub.calls.stop.length === 2, 10), 'Escape stops a busy chat with the focus outside the box');
+    check(await until('idle', () => !app.hasButtonLike('Stop'), 10), 'the stopped chat no longer shows Stop');
+    // The sound check at the end of the run fails if this one beeps.
+    await app.keys('escape');
+    check(stub.calls.stop.length === 2, 'Escape on an idle chat stops nothing');
 
     // The model menu's number keys work while it is open, and a digit typed in the box after it closes goes to the box.
     check(app.buttonMenuItems(MODEL_BUTTON).includes('Fable 5.2'), 'the model menu opens for its number keys');
-    const numbered = app.findAll(node => node.role === 'AXMenuItem' && node.key).map(node => `${node.key} ${node.title}`);
+    let numbered = [];
+    // The keys arrive with the redraw that follows the menu opening.
+    await until('numbers', () => (numbered = app.findAll(node => node.role === 'AXMenuItem' && node.key).map(node => `${node.key} ${node.title}`)).length > 0, 4);
     if (!check(numbered.length === 4 && numbered.includes('2 Fable 5.2'), 'the four models carry the numbers 1 to 4 while the menu is open')) console.log(numbered);
     app.closeMenu();
     await sleep(400);
@@ -1176,8 +1183,8 @@ async function composerStatesFlow(bundle, appearance) {
   const moreModels = async (variant, row) => withStub(variant, async app => {
     const open = app.buttonMenuItems(MODEL_BUTTON);
     check(open.includes('More models'), `the model menu opens while the models are ${variant === 'modelsloading' ? 'loading' : 'failing'}`);
-    const nested = app.menuItemsUnder('More models');
-    check(nested.includes('Opus 5.5 (1M)') && nested.includes(row), `More models holds the 1M model and the row "${row}"`);
+    const nested = app.menuItemsUnder('More models', row);
+    if (!check(nested.includes('Opus 5.5 (1M)') && nested.includes(row), `More models holds the 1M model and the row "${row}"`)) console.log(nested);
     app.closeMenu();
   });
   await moreModels('modelsloading', 'Loading models');

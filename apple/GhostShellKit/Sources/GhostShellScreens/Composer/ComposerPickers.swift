@@ -9,6 +9,8 @@ struct ComposerPickers: View {
     #if os(macOS)
     /// The permission mode on one line and the account, model and effort on the next, at the right.
     var wrapped = false
+    /// The number keys are on the rows only while their menu is open. A standing `keyboardShortcut` could take a digit typed in the message box.
+    @State private var modelMenuOpen = false
     #endif
 
     var body: some View {
@@ -24,11 +26,11 @@ struct ComposerPickers: View {
         #if os(macOS)
         // The page asks again when the menu opens after a failure, or once a held list is a minute old. `loadModels` returns at once while a list is held, so this fetches only after a failure or while empty.
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { note in
-            if let menu = note.object as? NSMenu { ModelMenuKeys.opened(menu, keys: ModelMenuRules.keys(items)) }
+            if let menu = note.object as? NSMenu, ModelMenuRules.isModelMenu(menu.items.map(\.title)) { modelMenuOpen = true }
             Task { await model.loadModels() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { note in
-            if let menu = note.object as? NSMenu { ModelMenuKeys.closed(menu, keys: ModelMenuRules.keys(items)) }
+            if let menu = note.object as? NSMenu, ModelMenuRules.isModelMenu(menu.items.map(\.title)) { modelMenuOpen = false }
         }
         #endif
     }
@@ -132,6 +134,9 @@ struct ComposerPickers: View {
             // A check, or the fast mode switch. A checked row does nothing, as on the page.
             Toggle(isOn: Binding(get: { row.isOn ?? row.checked }, set: { _ in run(row.pick) })) { title(row.label, warn: row.warn) }
                 .help(row.tip ?? "")
+                #if os(macOS)
+                .keyboardShortcut(modelMenuOpen ? row.hint?.first.map { KeyboardShortcut(KeyEquivalent($0), modifiers: []) } : nil)
+                #endif
         }
     }
 
@@ -189,35 +194,6 @@ struct ComposerPickers: View {
         .accessibilityLabel("Permission mode: \(name)")
     }
 }
-
-#if os(macOS)
-/// The page's number keys, on the native rows only while their menu is open. A standing `keyboardShortcut` could take a digit typed in the message box.
-@MainActor enum ModelMenuKeys {
-    private static weak var open: NSMenu?
-
-    static func opened(_ menu: NSMenu, keys: [String: String]) {
-        open = menu
-        set(keys, on: menu)
-        // SwiftUI may fill the rows after tracking begins, so set them again from inside the open menu's run loop.
-        RunLoop.main.perform(inModes: [.eventTracking]) { MainActor.assumeIsolated { if let open { set(keys, on: open) } } }
-    }
-
-    static func closed(_ menu: NSMenu, keys: [String: String]) {
-        open = nil
-        set(keys.mapValues { _ in "" }, on: menu)
-    }
-
-    /// Does nothing on a menu that isn't the model menu, which is the one with a row for every key.
-    private static func set(_ keys: [String: String], on menu: NSMenu) {
-        guard !keys.isEmpty, keys.keys.allSatisfy({ menu.indexOfItem(withTitle: $0) >= 0 }) else { return }
-        for (title, key) in keys {
-            let row = menu.item(withTitle: title)
-            row?.keyEquivalentModifierMask = []
-            row?.keyEquivalent = key
-        }
-    }
-}
-#endif
 
 private extension ModelMenuRules.Item {
     var hasHeading: Bool { if case .group(_, true, _) = self { true } else { false } }

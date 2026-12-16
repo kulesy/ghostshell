@@ -30,11 +30,9 @@ public enum ModelMenuRules {
         case submenu(label: String, value: String?, warn: Bool, rows: [Row])
     }
 
-    /// The number key of each row that has one, by the row's label.
-    public static func keys(_ items: [Item]) -> [String: String] {
-        var keys: [String: String] = [:]
-        for case .group(_, _, let rows) in items { for row in rows { keys[row.label] = row.hint } }
-        return keys
+    /// Whether a menu with these titles is the model menu, which has a row for every main model.
+    public static func isModelMenu(_ titles: [String]) -> Bool {
+        ComposerOptions.mainModels.allSatisfy { titles.contains($0.label) }
     }
 
     /// The menu's items. `listed` is the CLI's models while they are known and nil before, and `error` says why they could not be loaded.

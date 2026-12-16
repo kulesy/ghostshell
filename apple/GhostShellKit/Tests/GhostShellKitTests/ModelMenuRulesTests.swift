@@ -230,29 +230,16 @@ final class ModelMenuRulesTests: XCTestCase {
         XCTAssertEqual(ModelMenuRules.button(model: "claude-opus-5-5", effort: "max", fast: true, listed: nil).label, "Opus 5.5 Fast, Max effort")
     }
 
-    private var keys: [String: String] { ModelMenuRules.keys(ModelMenuRules.menu(model: nil, effort: nil, fast: false, listed: nil, error: nil)) }
-
     func testTheFourModelsHaveTheKeysOneToFour() {
-        XCTAssertEqual(keys, ["Opus 5.5": "1", "Fable 5.2": "2", "Sonnet 5.5": "3", "Haiku 5.5": "4"])
+        let items = ModelMenuRules.menu(model: nil, effort: nil, fast: false, listed: nil, error: nil)
+        guard case .group(_, _, let rows) = items[0] else { return XCTFail("The menu begins with the models") }
+        XCTAssertEqual(rows.map(\.label), ["Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5"])
+        XCTAssertEqual(rows.map(\.hint), ["1", "2", "3", "4"])
     }
 
-    #if os(macOS)
-    @MainActor func testTheNumberKeysAreOnTheRowsOnlyWhileTheMenuIsOpen() {
-        let menu = NSMenu()
-        for title in ["Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5", "More models"] { menu.addItem(withTitle: title, action: nil, keyEquivalent: "") }
-        ModelMenuKeys.opened(menu, keys: keys)
-        XCTAssertEqual(menu.items.map(\.keyEquivalent), ["1", "2", "3", "4", ""])
-        XCTAssertEqual(menu.items[1].keyEquivalentModifierMask, [])
-        ModelMenuKeys.closed(menu, keys: keys)
-        XCTAssertEqual(menu.items.map(\.keyEquivalent), ["", "", "", "", ""])
+    func testOnlyAMenuWithEveryMainModelIsTheModelMenu() {
+        XCTAssertTrue(ModelMenuRules.isModelMenu(["Opus 5.5", "Fable 5.2", "Sonnet 5.5", "Haiku 5.5", "", "More models"]))
+        XCTAssertFalse(ModelMenuRules.isModelMenu(["Opus 5.5", "Rename"]))
+        XCTAssertFalse(ModelMenuRules.isModelMenu([]))
     }
-
-    @MainActor func testAnotherMenuKeepsItsOwnKeys() {
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Opus 5.5", action: nil, keyEquivalent: "o")
-        ModelMenuKeys.opened(menu, keys: keys)
-        ModelMenuKeys.closed(menu, keys: keys)
-        XCTAssertEqual(menu.items[0].keyEquivalent, "o")
-    }
-    #endif
 }
