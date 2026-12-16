@@ -122,14 +122,6 @@ struct SidebarList: View {
         #endif
     }
 
-    #if os(macOS)
-    /// Which key the person holds as the list's selection changes: Cmd or Shift makes a pick, and no key is a plain click or an arrow.
-    private static func click() -> MacPick.Click {
-        let flags = NSEvent.modifierFlags
-        return flags.contains(.command) ? .command : flags.contains(.shift) ? .shift : .plain
-    }
-    #endif
-
     // The first heading scrolls with the block, so the distance between them is what the sections take. A heading out of view stops reporting, so the last height stays.
     private func fillRest() {
         guard let sectionsTop, let blockTop, sectionsTop >= list.minY - 1, blockTop > sectionsTop else { return }
