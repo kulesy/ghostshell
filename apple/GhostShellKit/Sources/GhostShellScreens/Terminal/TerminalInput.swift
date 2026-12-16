@@ -102,12 +102,13 @@ struct TerminalInput: View {
     /// The page's line is 1.5rem tall inside 0.3125rem of padding, so the box is taller than the Run button beside it.
     private static let linePadding = 0.3125 * GhostMetrics.current.rem
 
+    /// The page sets no placeholder colour on this box, so it shows the browser's grey in both themes.
+    private static let promptInk = Color(red: 0x75 / 255, green: 0x75 / 255, blue: 0x75 / 255)
+
     #if os(macOS)
     private static let lineHeight: CGFloat? = 1.5 * GhostMetrics.current.rem
     /// The Mac draws a field's own prompt dark whatever colour it is given, so the box draws the page's one itself.
     private static let ownPrompt = true
-    /// The page sets no placeholder colour on this box, so it shows the browser's grey in both themes.
-    private static let promptInk = Color(red: 0x75 / 255, green: 0x75 / 255, blue: 0x75 / 255)
     #else
     private static let lineHeight: CGFloat? = nil
     private static let ownPrompt = false
