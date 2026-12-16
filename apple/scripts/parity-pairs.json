@@ -5,6 +5,8 @@
   {"mac": "1-list-rows", "page": "list-rows"},
   {"mac": "1-session-chosen", "page": "session-chosen"},
   {"mac": "2-list-empty", "page": "list-empty"},
+  {"mac": "1-loading", "page": "1-loading"},
+  {"mac": "6-list-load-failed", "page": "6-list-load-failed"},
   {"mac": "6-accounts", "page": "6-accounts"},
   {"mac": "6-accounts-empty", "page": "accounts-empty"},
   {"mac": "6-passkeys", "page": "6-passkeys"},

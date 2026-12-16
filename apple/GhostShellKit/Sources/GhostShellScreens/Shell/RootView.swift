@@ -123,41 +123,67 @@ private struct NoMinimumLayout: Layout {
 }
 #endif
 
-/// The page's empty pane: the mark over a soft shadow, and a line with the shortcuts as key caps.
+/// The page's empty pane: the mark floating over a soft shadow, and a line with the shortcuts as key caps.
 struct EmptyDetail: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date.now
+    /// What the page's `rem` sizes come to, as read at 16pt.
+    private let k = GhostMetrics.current.scale
+
     var body: some View {
-        VStack(spacing: 0) {
-            ShellMark().frame(width: 82, height: 82).foregroundStyle(Color.ghost.foreground)
-            Ellipse().fill(RadialGradient(colors: [Color.ghost.foreground.opacity(0.15), .clear], center: .center, startRadius: 0, endRadius: 26))
-                .frame(width: 52, height: 8).padding(.top, 6)
-            // The sentence breaks between clauses, so a narrow pane stacks whole clauses and no key cap is squeezed.
-            ViewThatFits {
-                HStack(spacing: 4) { find; start; home }
-                VStack(spacing: 4) { find; HStack(spacing: 4) { start; home } }
-                VStack(spacing: 4) { find; start; home }
+        VStack(spacing: 24 * k) {
+            if reduceMotion || LiveMotion.still { emblem(.emblem) } else {
+                TimelineView(.animation(minimumInterval: 1 / 30)) { emblem(.emblem(at: $0.date.timeIntervalSince(start))) }
             }
-            .padding(.top, 24)
+            FlowLayout(spacing: 4 * k, alignment: .center, lineSpacing: 0) {
+                words("Pick a session, press"); key("\u{2318}F"); words("to find one,"); key("\u{2318}N"); words("to start a new one, or")
+                key("\u{21E7}\u{2318}N"); words("to start one in Home.")
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Pick a session, press Command F to find one, Command N to start a new one, or Shift Command N to start one in Home.")
+            // The paragraph's bottom margin, which lifts the pair above the middle on the page.
+            .padding(.bottom, 16 * k)
         }
-        .padding(32)
+        .padding(32 * k)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.ghost.background)
     }
 
-    private var find: some View { HStack(spacing: 4) { words("Pick a session, press"); key("\u{2318}F"); words("to find one,") } }
-    private var start: some View { HStack(spacing: 4) { key("\u{2318}N"); words("to start a new one,") } }
-    private var home: some View { HStack(spacing: 4) { words("or"); key("\u{21E7}\u{2318}N"); words("to start one in Home.") } }
-
-    private func words(_ text: String) -> some View {
-        Text(text).font(.geist(14, relativeTo: .body)).foregroundStyle(Color.ghost.mutedForeground).fixedSize()
+    private func emblem(_ pose: ShellPose) -> some View {
+        ShellMark(pose: pose).frame(width: 88 * k, height: 88 * k).foregroundStyle(Color.ghost.foreground)
+            .offset(y: -4 * k * pose.lift)
+            .frame(width: 88 * k, height: 108 * k, alignment: .top)
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(EllipticalGradient(colors: [Color.ghost.emblemShadow, Color.ghost.emblemShadow.opacity(0)]))
+                    .frame(width: 56 * k, height: 8 * k)
+                    .scaleEffect(1 - 0.12 * pose.lift).opacity(1 - 0.4 * pose.lift)
+            }
+            .accessibilityHidden(true)
     }
 
-    /// The page's `kbd`: a muted chip, 20pt tall, in 12pt medium.
-    private func key(_ text: String) -> some View {
-        Text(text).font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
-            .padding(.horizontal, 4).frame(minWidth: 20, minHeight: 20).fixedSize()
-            .background(Color.ghost.muted, in: GhostShape(GhostRadius.sm))
+    /// One text per word, so the line wraps between any two words as the page's paragraph does.
+    private func words(_ text: String) -> some View {
+        ForEach(text.split(separator: " ").map(String.init), id: \.self) { word in
+            Text(word).font(.geist(16 * k, relativeTo: .body)).foregroundStyle(Color.ghost.mutedForeground).fixedSize().frame(minHeight: 24 * k)
+                // SwiftUI's line box sets the letters lower than the page's, which leaves them below the chips.
+                .offset(y: -1.5 * k)
+        }
+    }
+
+    private func key(_ text: String) -> some View { KeyChip(text).frame(minHeight: 24 * k) }
+}
+
+/// The page's `kbd`: a muted chip, 1.25rem tall, in 0.75rem medium.
+struct KeyChip: View {
+    let text: String
+    private let k = GhostMetrics.current.scale
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.geist(12 * k, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
+            .padding(.horizontal, 4 * k).frame(minWidth: 20 * k, minHeight: 20 * k).fixedSize()
+            .background(Color.ghost.muted, in: GhostCorner(GhostMetrics.current.sm))
     }
 }
 

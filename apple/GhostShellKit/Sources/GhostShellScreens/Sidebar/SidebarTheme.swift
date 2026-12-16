@@ -2,10 +2,13 @@ import GhostShellKit
 import SwiftUI
 
 extension GhostPalette {
-    /// The page's `--ready`, `--socket` and `--eye`, for the status dots.
+    /// The page's `--ready`, `--socket` and `--eye`, for the status dots and the mark.
     var ready: Color { Color(light: .init(0.577, 0.149, 260), dark: .init(0.65, 0.15, 260)) }
     var socket: Color { Color(light: .init(0.25), dark: .init(0.15)) }
     var eye: Color { Color(light: .init(0.99), dark: .init(0.99)) }
+    /// The page's `--core`, the light inside the mark while its plates are open, and the shadow under the empty pane's mark.
+    var core: Color { Color(light: .init(0.25, alpha: 0.1), dark: .init(0.955, alpha: 0.42)) }
+    var emblemShadow: Color { Color(light: .init(0.215, alpha: 0.15), dark: .init(0, alpha: 0.35)) }
     /// A row's second line and a heading's count: the sidebar's text at 70%.
     var sidebarMuted: Color { sidebarForeground.opacity(0.7) }
 }

@@ -20,10 +20,13 @@ struct SidebarList: View {
             if !model.hasLoaded {
                 // The page's `<p class="quiet pad">`: the words, in the list's place, until the first list arrives.
                 let rem = GhostMetrics.current.rem
-                Text(model.connection == .unreachable ? "Could not load sessions: \(GhostShellError.unreachable.errorDescription ?? "")" : "Loading sessions")
+                Text(model.loadError.map { "Could not load sessions: \($0)" } ?? "Loading sessions")
                     .font(.geist(rem, relativeTo: .body))
+                    .ghostLeading(rem)
                     .foregroundStyle(Color.ghost.mutedForeground)
                     .padding(rem)
+                    // A paragraph's own margin, which the page never resets here.
+                    .padding(.top, rem)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(Color.ghost.sidebar)
             } else {

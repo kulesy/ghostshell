@@ -15,7 +15,7 @@ extension GhostShellClient {
 
     /// The list, kept up to date. It reads `api/sessions` and never a session's own stream.
     public nonisolated func indexFeed() -> SessionIndexFeed {
-        SessionIndexFeed { [self] in try await self.sessionIndex() }
+        SessionIndexFeed { [self] in try await self.get("api/sessions", keepsWords: true) }
     }
 
     /// One session's live events: `status`, `subagents`, `terminal`, `changed`, `outside` and the chat's own.

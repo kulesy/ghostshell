@@ -29,8 +29,8 @@ private extension EmptyList {
         if let keys = text.range(of: "\u{2318}N"), text.hasPrefix("Press ") {
             HStack(spacing: 4) {
                 Text("Press")
-                Text("\u{2318}N").font(.geist(11, weight: .medium)).padding(.horizontal, 4).frame(minHeight: 18)
-                    .background(Color.ghost.muted, in: GhostShape(GhostRadius.sm))
+                // Held to the text's own height, as the page's line is no taller for its chip.
+                KeyChip("\u{2318}N").frame(height: 14)
                 Text(String(text[keys.upperBound...]).trimmingCharacters(in: .whitespaces))
             }
         } else { Text(text) }
@@ -40,7 +40,27 @@ private extension EmptyList {
     }
 }
 
-/// The page's empty list: a dashed box that fills the list, a muted square holding the 24px new-chat icon in the foreground colour, an 18px title and a 14px line under it.
+/// The page's `text-wrap: balance`: the narrowest width that keeps the text on as many lines.
+private struct BalancedWidth: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        func size(_ width: CGFloat?) -> CGSize { text.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        let full = size(proposal.width)
+        guard let offered = proposal.width, offered > 0, offered.isFinite else { return full }
+        var narrow: CGFloat = 0, wide = full.width
+        while wide - narrow > 1 {
+            let middle = (narrow + wide) / 2
+            if size(middle).height > full.height { narrow = middle } else { wide = middle }
+        }
+        return CGSize(width: wide, height: full.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// The page's empty list: a dashed box that fills the list, a muted square holding the new-chat icon in the foreground colour, a title and a line under it.
 struct EmptyList: View {
     let title: String
     var icon = PageIconShape.messageSquarePlus
@@ -48,33 +68,27 @@ struct EmptyList: View {
     var actionTitle: String?
     var action: (() -> Void)?
 
-    #if os(macOS)
-    private static let titleWeight = Font.Weight.regular
-    #else
-    private static let titleWeight = Font.Weight.medium
-    #endif
-
-    /// On a phone the page's empty box puts 16 points under the icon and 24 above the button.
-    private var gap: CGFloat { GhostMetrics.current.touch ? 16 : 8 }
+    /// What the page's `rem` sizes come to, as read at 16pt.
+    private let k = GhostMetrics.current.scale
 
     var body: some View {
-        VStack(spacing: gap) {
-            PageIcon(icon, size: 24).foregroundStyle(Color.ghost.foreground)
-                .frame(width: 40, height: 40)
-                .background(Color.ghost.muted, in: RoundedRectangle(cornerRadius: GhostRadius.lg))
+        VStack(spacing: 16 * k) {
+            PageIcon(icon, size: 24 * k).foregroundStyle(Color.ghost.foreground)
+                .frame(width: 40 * k, height: 40 * k)
+                .background(Color.ghost.muted, in: GhostCorner(GhostMetrics.current.lg))
                 .accessibilityHidden(true)
-            VStack(spacing: 8) {
-                Text(title).font(.geist(18, weight: Self.titleWeight, relativeTo: .title3)).foregroundStyle(Color.ghost.sidebarForeground)
-                Self.line(text).font(.geist(14, relativeTo: .callout)).foregroundStyle(Color.ghost.sidebarMuted).multilineTextAlignment(.center)
+            VStack(spacing: 8 * k) {
+                Text(title).font(.geist(18 * k, weight: .medium, relativeTo: .title3)).tracking(-0.45 * k).ghostLeading(18 * k, 28 / 18).foregroundStyle(Color.ghost.sidebarForeground)
+                BalancedWidth { Self.line(text) }.font(.geist(14 * k, relativeTo: .callout)).ghostLeading(14 * k, 1.625).foregroundStyle(Color.ghost.sidebarMuted).multilineTextAlignment(.center)
             }
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, GhostMetrics.current.touch ? 8 : 4)
+                Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, 8 * k)
             }
         }
-        .padding(16)
+        .padding(24 * k + 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(RoundedRectangle(cornerRadius: GhostRadius.lg).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-        .padding(8)
+        .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+        .padding(8 * k)
         .background(Color.ghost.sidebar)
         .accessibilityElement(children: action == nil ? .combine : .contain)
     }

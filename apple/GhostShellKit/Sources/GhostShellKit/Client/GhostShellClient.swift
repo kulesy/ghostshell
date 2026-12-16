@@ -102,8 +102,9 @@ public actor GhostShellClient {
 
     // MARK: Calls
 
-    public func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = []) async throws -> T {
-        try decode(try await call("GET", path, query: query))
+    /// `keepsWords` makes any refused status carry the server's own words. Without it a 500 is `.server(status: 500)`.
+    public func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], keepsWords: Bool = false) async throws -> T {
+        try decode(try await call("GET", path, query: query, keepsWords: keepsWords))
     }
 
     /// `mayHaveLanded` makes a request that went out and got no answer throw `NoReply` instead of `.unreachable`, for a call that must not be repeated.
@@ -152,14 +153,14 @@ public actor GhostShellClient {
     // MARK: Inside
 
     private func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil,
-                      headers: [String: String] = [:], mayHaveLanded: Bool = false) async throws -> Data {
+                      headers: [String: String] = [:], mayHaveLanded: Bool = false, keepsWords: Bool = false) async throws -> Data {
         await loadToken()
         guard let token else { throw GhostShellError.signedOut }
         let request = try build(method, path, query: query, body: body, contentType: contentType, headers: headers, token: token)
         let (data, response) = try await transport(request, mayHaveLanded: mayHaveLanded)
         if response.statusCode == 401 { await forget(); throw GhostShellError.signedOut }
         guard (200..<300).contains(response.statusCode) else {
-            throw Self.refusal(response.statusCode, data)
+            throw Self.refusal(response.statusCode, data, keepsWords: keepsWords)
         }
         return data
     }
@@ -167,7 +168,7 @@ public actor GhostShellClient {
     // A refusal carries the server's own words in `{error}` (see `send(res, status, { error })` in server.mjs), and the screens show them as they are,
     // cleaned first: control characters and line breaks (also U+2028 and U+2029) dropped, trimmed, capped at 300. A refused form also carries `{problems}`.
     // NOTE: [8 Nov 2026] EK - The server's "Not found" is its answer for a route it lacks, so it stays `.server(404)`. BannersState reads that as a server with no banners.
-    private static func refusal(_ status: Int, _ body: Data) -> GhostShellError {
+    private static func refusal(_ status: Int, _ body: Data, keepsWords: Bool = false) -> GhostShellError {
         struct Words: Decodable {
             var error: String?, itself: Bool?, subs: Int?, changed: Bool?
             var problems: [String: String]?
@@ -180,7 +181,7 @@ public actor GhostShellClient {
             }
         }
         let reply = try? JSONDecoder().decode(Words.self, from: body.prefix(20_000))
-        guard [400, 403, 404, 409, 413, 415, 507].contains(status), let raw = reply?.error,
+        guard keepsWords || [400, 403, 404, 409, 413, 415, 507].contains(status), let raw = reply?.error,
               !(status == 404 && raw == "Not found") else { return .server(status: status) }
         let clean = String(String.UnicodeScalarView(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) }))
         let words = String(clean.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))
