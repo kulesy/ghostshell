@@ -231,12 +231,23 @@ private struct SendButton: View {
             .frame(width: ComposerView.hit, height: ComposerView.hit)
             .contentShape(Rectangle())
         }
+        #if os(macOS)
+        .buttonStyle(SolidStyle())
+        #else
         .buttonStyle(.plain)
+        #endif
         .disabled(!stop && !model.canSend)
         .help(label)
         .accessibilityLabel(label)
     }
 }
+
+#if os(macOS)
+/// The plain style dims a disabled label by itself, which faded the half strength disc a second time.
+struct SolidStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.8 : 1) }
+}
+#endif
 
 private struct ErrorLine: View {
     let text: String

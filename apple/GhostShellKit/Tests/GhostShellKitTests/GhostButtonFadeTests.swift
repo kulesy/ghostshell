@@ -62,6 +62,12 @@ final class GhostButtonFadeTests: XCTestCase {
         for dark in [false, true] { assertFadesOnce(Text("Send answers"), size: .regular, dark: dark, "the Send answers label") }
     }
 
+    func testTheSendDiscsStyleLeavesADisabledLabelAlone() {
+        let button = Button {} label: { Circle().fill(.black).frame(width: 40, height: 40) }.buttonStyle(SolidStyle())
+        let on = shoot(button, enabled: true, dark: false), off = shoot(button, enabled: false, dark: false)
+        XCTAssertEqual(grey(off, off.pixelsWide / 2, off.pixelsHigh / 2), grey(on, on.pixelsWide / 2, on.pixelsHigh / 2), accuracy: 2)
+    }
+
     func testADisabledPanelHeadButtonFadesOnce() {
         for dark in [false, true] {
             let button = PanelHeadButton(label: "Clear", icon: .trash) {}
