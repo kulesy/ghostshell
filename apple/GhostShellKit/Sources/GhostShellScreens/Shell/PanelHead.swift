@@ -59,7 +59,6 @@ struct PanelHeadButton: View {
     let label: String
     let icon: PageIconShape
     let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         let side = 2 * GhostMetrics.current.rem
@@ -67,6 +66,15 @@ struct PanelHeadButton: View {
             PageIcon(icon, size: GhostMetrics.current.rem).frame(width: side, height: side).phoneIconTouch()
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).opacity(enabled ? 1 : 0.5).help(label).accessibilityLabel(label)
+        .buttonStyle(FadeStyle()).help(label).accessibilityLabel(label)
+    }
+
+    /// The plain style dims a disabled label by itself, so an opacity beside it faded the icon twice.
+    private struct FadeStyle: ButtonStyle {
+        @Environment(\.isEnabled) private var enabled
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.foregroundStyle(Color.ghost.foreground).opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
+        }
     }
 }
