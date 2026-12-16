@@ -85,7 +85,7 @@ struct TerminalInput: View {
                 .accessibilityLabel(labelText(target))
                 .background(alignment: .leading) {
                     if Self.ownPrompt, state.input.isEmpty {
-                        Text(placeholder).font(ChatStyle.mono).foregroundStyle(ChatStyle.muted).lineLimit(1).accessibilityHidden(true)
+                        Text(placeholder).font(ChatStyle.mono).foregroundStyle(Self.promptInk).lineLimit(1).accessibilityHidden(true)
                     }
                 }
                 .frame(minHeight: Self.lineHeight)
@@ -104,8 +104,10 @@ struct TerminalInput: View {
 
     #if os(macOS)
     private static let lineHeight: CGFloat? = 1.5 * GhostMetrics.current.rem
-    /// The Mac draws a field's own prompt dark whatever colour it is given, so the box draws the page's muted one itself.
+    /// The Mac draws a field's own prompt dark whatever colour it is given, so the box draws the page's one itself.
     private static let ownPrompt = true
+    /// The page sets no placeholder colour on this box, so it shows the browser's grey in both themes.
+    private static let promptInk = Color(red: 0x75 / 255, green: 0x75 / 255, blue: 0x75 / 255)
     #else
     private static let lineHeight: CGFloat? = nil
     private static let ownPrompt = false
