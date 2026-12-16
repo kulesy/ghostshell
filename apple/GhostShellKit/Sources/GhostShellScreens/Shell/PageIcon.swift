@@ -46,13 +46,13 @@ public struct PageIcon: View {
     }
 
     public var body: some View {
-        Canvas { context, canvas in
-            let scale = canvas.width / shape.box
-            let drawn = shape.path.applying(CGAffineTransform(scaleX: scale, y: scale))
-            context.stroke(drawn, with: .foreground, style: StrokeStyle(lineWidth: shape.stroke * scale, lineCap: .round, lineJoin: .round))
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        let scale = size / shape.box
+        // A path and not a Canvas, which the Mac shots draw upside down in the search dialog.
+        shape.path.applying(CGAffineTransform(scaleX: scale, y: scale))
+            .stroke(style: StrokeStyle(lineWidth: shape.stroke * scale, lineCap: .round, lineJoin: .round))
+            .frame(width: size, height: size)
+            .contentShape(Rectangle())
+            .accessibilityHidden(true)
     }
 }
 

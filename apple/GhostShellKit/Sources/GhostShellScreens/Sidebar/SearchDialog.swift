@@ -390,11 +390,12 @@ struct SearchDialog: View {
         @Bindable var search = search
         let rem = metrics.rem
         return HStack(spacing: 0.5 * rem) {
-            // Images, because the Mac shots draw a Canvas in this layer upside down.
-            PageIconShape.search.image(size: rem).foregroundStyle(Color.ghost.foreground).opacity(0.5).accessibilityHidden(true)
+            PageIcon(.search, size: rem).foregroundStyle(Color.ghost.foreground).opacity(0.5)
             TextField("", text: $search.query, selection: $caret, prompt: Text("Search").foregroundStyle(Color.ghost.mutedForeground))
                 .textFieldStyle(.plain)
                 .font(.geist(font, relativeTo: .body))
+                // The browser's own start padding on the page's input.
+                .padding(.leading, 2)
                 .focused($focused)
                 .autocorrectionDisabled()
                 .accessibilityLabel("Search")
@@ -406,7 +407,7 @@ struct SearchDialog: View {
         .frame(height: 3 * rem)
         .overlay(alignment: .trailing) {
             Button(action: close) {
-                PageIconShape.x.image(size: rem).foregroundStyle(Color.ghost.foreground).opacity(closeLit ? 1 : 0.7).frame(width: rem, height: rem).contentShape(Rectangle())
+                PageIcon(.x, size: rem).foregroundStyle(Color.ghost.foreground).opacity(closeLit ? 1 : 0.7).frame(width: rem, height: rem).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { closeLit = $0 }
@@ -418,6 +419,7 @@ struct SearchDialog: View {
 
     private func chips(narrow: Bool) -> some View {
         let rem = metrics.rem
+        let inset = (narrow ? 0.25 : 0.75) * rem
         return ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: narrow ? 0 : 0.25 * rem) {
@@ -435,9 +437,11 @@ struct SearchDialog: View {
                         .onHover { over in if over { litChip = chip } else if litChip == chip { litChip = nil } }
                         .accessibilityLabel(chip.title)
                         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
+                        // On the end chips and not the row, so scrolling to one brings its margin into view as the page does.
+                        .padding(.leading, chip == SearchChip.allCases.first ? inset : 0)
+                        .padding(.trailing, chip == SearchChip.allCases.last ? inset : 0)
                     }
                 }
-                .padding(.horizontal, (narrow ? 0.25 : 0.75) * rem)
             }
             .onChange(of: search.chip) { _, chip in proxy.scrollTo(chip.id) }
         }
@@ -607,7 +611,7 @@ private struct SearchHit: View {
         case "calendar.badge.plus": .calendarPlus
         default: .messageSquarePlus
         }
-        return shape.image(size: metrics.rem)
+        return PageIcon(shape, size: metrics.rem)
         #else
         return Image(systemName: symbol).font(.system(size: 14))
         #endif

@@ -12,7 +12,7 @@ export function marksData(now = Date.now()) {
     pinned: [row('pin-1', 'Pinned checklist')],
     groups: [
       { id: 'g1', name: 'Release', project: null, sessions: [
-        row('fam', 'Ship the release', { dot: 'ready', children: [row('kid-1', 'Draft the notes', { parent: 'fam', dot: 'awaiting', state: 'waiting' }), row('kid-2', 'Check the build', { parent: 'fam' })] }),
+        row('fam', 'Ship the release', { dot: 'ready', children: [row('kid-2', 'Check the build', { parent: 'fam' }), row('kid-1', 'Draft the notes', { parent: 'fam', dot: 'awaiting', state: 'waiting' })] }),
         row('rel-2', 'Write the changelog', { state: 'working', dot: 'running', turnMs: 125_000 })] },
       { id: 'g2', name: 'Site', project: 'p1', sessions: [row('site-1', 'Redo the landing page', { cwd: '/Users/me/Projects/web' })] },
     ],
