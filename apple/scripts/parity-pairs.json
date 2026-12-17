@@ -72,6 +72,7 @@
   {"mac": "14-find-results", "page": "14-find-results"},
   {"mac": "14-find-none", "page": "14-find-none"},
   {"mac": "14-find-archived", "page": "14-find-archived"},
+  {"mac": "11-old-server", "page": "11-group-old-server"},
   {"mac": "8-rename-field", "page": "organise-sheet-rename-session"},
   {"mac": "6-chat-long-scrolled-up", "page": "6-chat-long-scrolled-up"},
   {"mac": "7-approval-question-picked", "page": "7-approval-question-picked"},

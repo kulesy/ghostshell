@@ -68,6 +68,8 @@ public struct GroupTarget: Hashable, Sendable, Identifiable {
     public var chat: GroupChat?
     /// The top level sessions it holds, as the sidebar lists them, each with its family under it.
     public var sessions: [SessionRow]
+    /// How many archived sessions it holds, which the list leaves out.
+    public var archived = 0
 
     public var kind: String { isSection ? "Section" : "Group" }
 }
@@ -150,9 +152,9 @@ public enum GroupRules {
     public static func target(_ index: SessionIndex, _ id: String) -> GroupTarget? {
         if let name = sectionName(id) {
             guard let entry = index.sections.first(where: { $0.id == id }) else { return nil }
-            return GroupTarget(id: id, name: name, isSection: true, chat: entry.session, sessions: sectionRows(index, id))
+            return GroupTarget(id: id, name: name, isSection: true, chat: entry.session, sessions: sectionRows(index, id), archived: entry.archived)
         }
-        return index.groups.first { $0.id == id }.map { GroupTarget(id: $0.id, name: $0.name, isSection: false, chat: $0.session.map { GroupChat(id: $0.id, state: $0.state) }, sessions: $0.sessions) }
+        return index.groups.first { $0.id == id }.map { GroupTarget(id: $0.id, name: $0.name, isSection: false, chat: $0.session.map { GroupChat(id: $0.id, state: $0.state) }, sessions: $0.sessions, archived: $0.archived) }
     }
 
     public static func pane(_ index: SessionIndex?, _ id: String) -> GroupPane {
@@ -194,7 +196,7 @@ public enum GroupRules {
         return .idle
     }
 
-    private static func newestFirst(_ a: SessionRow, _ b: SessionRow) -> Bool {
+    static func newestFirst(_ a: SessionRow, _ b: SessionRow) -> Bool {
         let (x, y) = (a.lastActivityAt ?? .distantPast, b.lastActivityAt ?? .distantPast)
         return x != y ? x > y : a.id < b.id
     }

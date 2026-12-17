@@ -160,6 +160,10 @@ private struct ChatLayout: View {
         VStack(spacing: 0) {
             header(chat)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            #if os(macOS)
+            // A server that cannot summarise sessions gets the page's own panel for the group's sessions here, as the page draws it.
+            if let target = GroupRules.groupOfChat(app.index, chat.sessionID), app.index?.features?.subStatus != true { GroupStatusPanel(target: target) }
+            #endif
             VStack(spacing: 0) {
                 if let remote {
                     ElsewhereView(remote: remote, chat: chat)
