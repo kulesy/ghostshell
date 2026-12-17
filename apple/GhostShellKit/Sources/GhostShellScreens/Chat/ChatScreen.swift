@@ -112,6 +112,8 @@ private struct ChatLayout: View {
         VStack(spacing: 0) {
             #if os(macOS)
             ChatHeader(title: title, archivable: archivable)
+            // A server that cannot summarise sessions gets the page's own panel for the group's sessions here, as the page draws it.
+            if let target = GroupRules.groupOfChat(app.index, chat.sessionID), app.index?.features?.subStatus != true { GroupStatusPanel(target: target) }
             #endif
             ChatThreadView()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }

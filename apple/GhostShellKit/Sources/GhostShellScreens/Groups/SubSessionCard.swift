@@ -8,6 +8,9 @@ struct SubSessionCard: View {
     let node: SubLine
     let rows: [SessionRow]
     let now: Date
+    let drawn: [SessionRow]
+    let focus: FocusState<LandingSpot?>.Binding
+    @State private var titleHover = false
 
     var body: some View {
         let row = node.row
@@ -19,65 +22,199 @@ struct SubSessionCard: View {
         let pill = GroupRules.pill(row)
         let roll = GroupRules.rollup(rows, of: row.id, now: now)
         let running = GroupRules.isRunning(row)
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Button { app.navigator.openSession(row.id) } label: {
-                        Text(verbatim: name).font(.system(size: CardType.name, weight: .semibold)).multilineTextAlignment(.leading).lineLimit(3)
+        let acts = HStack(spacing: CardType.actsGap) {
+            CardButton(title: "Reply", icon: .reply, label: "Reply to \(name)", pressed: cards.box(row.id).open) { if cards.box(row.id).open { dismissKeyboard() }; cards.flipBox(row.id) }
+            CardButton(title: "Archive", icon: .archive, label: "\(running || GroupRules.runningBelow(rows, row.id) > 0 ? "Stop and archive" : "Archive") \(name)") {
+                Task { await cards.archive(row, running: running, rows: rows, near: GroupRules.landing(after: row.id, drawn: drawn, rows: rows)) }
+            }
+            .disabled(cards.archiving.contains(row.id))
+            CardButton(title: "Details", icon: .details(open: open), label: "Details of \(name)", expanded: open) { cards.flip(row.id) }
+        }
+        VStack(alignment: .leading, spacing: CardType.family) {
+            VStack(alignment: .leading, spacing: CardType.gap) {
+                VStack(alignment: .leading, spacing: CardType.inner) {
+                    HStack(alignment: .firstTextBaseline, spacing: CardType.headGap) {
+                        Button { app.navigator.openSession(row.id) } label: {
+                            Text(verbatim: name).font(CardType.title).underline(titleHover).multilineTextAlignment(.leading).lineLimit(CardType.titleLines)
+                        }
+                        .buttonStyle(.plain)
+                        .focusable()
+                        .focused(focus, equals: .card(row.id))
+                        .onHover { titleHover = $0 }
+                        .accessibilityLabel("\(name), \(pill.label)")
+                        .accessibilityHint("Opens the session")
+                        Spacer(minLength: 4)
+                        Text(SidebarOutline.when(row.lastActivityAt, now: now)).font(CardType.small.monospacedDigit()).foregroundStyle(CardType.muted)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(name), \(pill.label)")
-                    .accessibilityHint("Opens the session")
+                    Pill(pill: pill)
+                    if let step {
+                        if step.source == .said {
+                            Text(verbatim: step.text).font(CardType.line).lineLimit(3)
+                        } else {
+                            Text(verbatim: step.text).font(CardType.lineMedium).foregroundStyle(GroupTint.color(step.tone)).lineLimit(3)
+                        }
+                    }
+                    if let main, step?.source != .pending { PullView(pull: main, row: row, said: step?.source == .pull) }
+                }
+                #if os(macOS)
+                // The page's `margin-top: auto` on the foot: a card stretched to its row's height keeps the buttons at the bottom.
+                .frame(maxHeight: .infinity, alignment: .top)
+                #endif
+                #if os(macOS)
+                // The page's `.sub-foot`: the roll-up and the buttons share a line, and wrap onto two when they do not fit.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0.5 * CardType.rem) {
+                        if !roll.isEmpty { Words(text: roll).font(CardType.small).foregroundStyle(CardType.muted).fixedSize(horizontal: true, vertical: false) }
+                        Spacer(minLength: 0)
+                        acts
+                    }
+                    VStack(alignment: .leading, spacing: 0.25 * CardType.rem) {
+                        Words(text: roll).font(CardType.small).foregroundStyle(CardType.muted)
+                        acts.frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
+                #else
+                if !roll.isEmpty { Words(text: roll).font(CardType.small).foregroundStyle(CardType.muted) }
+                HStack(spacing: 4) {
                     Spacer(minLength: 4)
-                    Text(SidebarOutline.when(row.lastActivityAt, now: now)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    acts
                 }
-                Pill(pill: pill)
-                if let step {
-                    if step.source == .said {
-                        Text(verbatim: step.text).font(CardType.line).lineLimit(3)
-                    } else {
-                        Text(verbatim: step.text).font(CardType.line.weight(.medium)).foregroundStyle(GroupTint.color(step.tone)).lineLimit(3)
-                    }
-                }
-                if let main, step?.source != .pending { PullView(pull: main, row: row, said: step?.source == .pull) }
+                #endif
+                if open { DetailsView(row: row) }
+                if cards.box(row.id).open { GroupReplyBox(row: row, name: name) }
             }
-            if !roll.isEmpty { Words(text: roll).font(.caption).foregroundStyle(.secondary) }
-            HStack(spacing: 4) {
-                Spacer(minLength: 4)
-                CardButton(title: "Reply", icon: "bubble.left", label: "Reply to \(name)", pressed: cards.box(row.id).open) { if cards.box(row.id).open { dismissKeyboard() }; cards.flipBox(row.id) }
-                CardButton(title: "Archive", icon: "archivebox", label: "\(running || GroupRules.runningBelow(rows, row.id) > 0 ? "Stop and archive" : "Archive") \(name)") {
-                    Task { await cards.archive(row, running: running, rows: rows) }
-                }
-                .disabled(cards.archiving.contains(row.id))
-                CardButton(title: "Details", icon: open ? "chevron.down" : "chevron.right", label: "Details of \(name)", expanded: open) { cards.flip(row.id) }
+            .padding(CardType.pad)
+            .frame(maxWidth: .infinity, maxHeight: CardType.stretch, alignment: .topLeading)
+            // The page's card: the muted grey mixed 55% into the panel's background, with its border, at the page's xl radius.
+            .background(Color.ghost.background.mix(with: Color.ghost.muted, by: 0.55), in: GhostShape(GhostRadius.xl))
+            .overlay(GhostShape(GhostRadius.xl).strokeBorder(Color.ghost.border))
+            .accessibilityElement(children: .contain)
+            if open, !node.subs.isEmpty {
+                CardList(nodes: node.subs, rows: rows, now: now, drawn: drawn, focus: focus)
+                #if os(macOS)
+                // The page's `.sub-under`: indented by 0.75rem, then a 1px rule, then 0.75rem more.
+                .padding(.leading, 0.75 * CardType.rem)
+                .overlay(alignment: .leading) { Rectangle().fill(Color.ghost.border).frame(width: 1) }
+                .padding(.leading, 0.75 * CardType.rem)
+                #else
+                .padding(.leading, 16)
+                #endif
+                .accessibilityLabel("Sub sessions of \(name)")
             }
-            if open { DetailsView(row: row) }
-            if cards.box(row.id).open { GroupReplyBox(row: row, name: name) }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // The page's card: the muted grey mixed 55% into the panel's background, with its border, at the page's xl radius.
-        .background(Color.ghost.background.mix(with: Color.ghost.muted, by: 0.55), in: GhostShape(GhostRadius.xl))
-        .overlay(GhostShape(GhostRadius.xl).strokeBorder(Color.ghost.border))
-        .accessibilityElement(children: .contain)
-        if open, !node.subs.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(node.subs) { sub in SubSessionCard(node: sub, rows: rows, now: now) }
-            }
-            .padding(.leading, 16)
-            .accessibilityLabel("Sub sessions of \(name)")
-        }
+        #if os(macOS)
+        .foregroundStyle(Color.ghost.foreground)
+        #endif
     }
 }
 
-/// The page's card type, 15px for the name and 14px for the lines under it. The Mac keeps its own smaller scale.
+/// The cards of one list. The page lays them in a grid of 18rem columns, an open card or one with its reply box open on a row of its own. A phone stacks them.
+struct CardList: View {
+    @Environment(GroupCards.self) private var cards
+    let nodes: [SubLine]
+    let rows: [SessionRow]
+    let now: Date
+    let drawn: [SessionRow]
+    let focus: FocusState<LandingSpot?>.Binding
+
+    var body: some View {
+        #if os(macOS)
+        CardGrid(minimum: 18 * CardType.rem, gap: CardType.family) {
+            ForEach(nodes) { node in
+                SubSessionCard(node: node, rows: rows, now: now, drawn: drawn, focus: focus)
+                    .layoutValue(key: WholeRow.self, value: cards.opened.contains(node.row.id) || cards.box(node.row.id).open)
+            }
+        }
+        #else
+        VStack(alignment: .leading, spacing: CardType.family) {
+            ForEach(nodes) { SubSessionCard(node: $0, rows: rows, now: now, drawn: drawn, focus: focus) }
+        }
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct WholeRow: LayoutValueKey { static let defaultValue = false }
+
+/// The page's `.sub-lines` grid. Cards in a row share its height, and the rules for the columns and the rows are `CardGridRules`.
+private struct CardGrid: Layout {
+    let minimum: CGFloat
+    let gap: CGFloat
+
+    private func plan(_ width: CGFloat, _ subviews: Subviews) -> (columns: Int, cells: [CardGridRules.Cell]) {
+        let columns = CardGridRules.columns(width: width, minimum: minimum, gap: gap)
+        return (columns, CardGridRules.cells(full: subviews.map { $0[WholeRow.self] }, columns: columns))
+    }
+
+    /// Each row's height is its tallest card's, measured at the width the card gets.
+    private func heights(_ width: CGFloat, _ subviews: Subviews) -> (columns: Int, cells: [CardGridRules.Cell], rows: [CGFloat]) {
+        let (columns, cells) = plan(width, subviews)
+        let column = CardGridRules.columnWidth(width: width, columns: columns, gap: gap)
+        var rows = [CGFloat](repeating: 0, count: (cells.last?.row ?? -1) + 1)
+        for (subview, cell) in zip(subviews, cells) {
+            let wide = column * CGFloat(cell.span) + gap * CGFloat(cell.span - 1)
+            rows[cell.row] = max(rows[cell.row], subview.sizeThatFits(ProposedViewSize(width: wide, height: nil)).height)
+        }
+        return (columns, cells, rows)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? minimum
+        let found = heights(width, subviews)
+        return CGSize(width: width, height: found.rows.reduce(0, +) + gap * CGFloat(max(0, found.rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let found = heights(bounds.width, subviews)
+        let column = CardGridRules.columnWidth(width: bounds.width, columns: found.columns, gap: gap)
+        var tops: [CGFloat] = []
+        var top = bounds.minY
+        for height in found.rows { tops.append(top); top += height + gap }
+        for (subview, cell) in zip(subviews, found.cells) {
+            let wide = column * CGFloat(cell.span) + gap * CGFloat(cell.span - 1)
+            subview.place(at: CGPoint(x: bounds.minX + CGFloat(cell.column) * (column + gap), y: tops[cell.row]), anchor: .topLeading, proposal: ProposedViewSize(width: wide, height: found.rows[cell.row]))
+        }
+    }
+}
+#endif
+
+/// The page's card type. On a phone that is 15pt for the name and 14pt for the lines under it, as the page's `rem` of 16pt gives. A pointer's `rem` is 15pt, so the Mac takes the same `rem` multiples.
 enum CardType {
+    static let rem = GhostMetrics.current.rem
     #if os(iOS)
-    static let name: CGFloat = 15
+    static let title = Font.system(size: 15, weight: .semibold)
     static let line = Font.system(size: 14)
+    static let lineMedium = Font.system(size: 14).weight(.medium)
+    static let small = Font.caption
+    static let pillFont = Font.caption.weight(.medium)
+    static let pad: CGFloat = 12
+    static let gap: CGFloat = 10
+    static let inner: CGFloat = 6
+    static let family: CGFloat = 8
+    static let headGap: CGFloat = 8
+    static let actsGap: CGFloat = 4
+    static let titleLines: Int? = 3
+    static let linkLines: Int? = 2
+    static let stretch: CGFloat? = nil
+    static let pullGap: CGFloat = 2
+    static let muted = AnyShapeStyle(HierarchicalShapeStyle.secondary)
     #else
-    static let name: CGFloat = 14
-    static let line = Font.callout
+    static let title = Font.geist(0.9375 * rem, weight: .semibold)
+    static let line = Font.geist(0.875 * rem)
+    static let lineMedium = Font.geist(0.875 * rem, weight: .medium)
+    static let small = Font.geist(0.75 * rem)
+    static let pillFont = Font.geist(0.75 * rem, weight: .medium)
+    static let pad = rem
+    static let gap = 0.5 * rem
+    static let inner = 0.5 * rem
+    static let family = 0.75 * rem
+    static let headGap = 0.75 * rem
+    static let actsGap = 0.25 * rem
+    static let titleLines: Int? = nil
+    static let linkLines: Int? = nil
+    static let stretch: CGFloat? = .infinity
+    static let pullGap = 0.125 * rem
+    static let muted = AnyShapeStyle(Color.ghost.mutedForeground)
     #endif
 }
 
@@ -86,19 +223,23 @@ private struct Pill: View {
     let pill: StatePill
 
     var body: some View {
-        Text(pill.label).font(.caption.weight(.medium)).foregroundStyle(GroupTint.color(pill.tone))
-            .padding(.horizontal, 10).padding(.vertical, 1)
+        Text(pill.label).font(CardType.pillFont).foregroundStyle(GroupTint.color(pill.tone))
+            .padding(.horizontal, 0.625 * CardType.rem).padding(.vertical, 0.0625 * CardType.rem)
             .background(GroupTint.fill(pill.tone), in: Capsule())
             .overlay(Capsule().strokeBorder(border))
     }
 
     private var border: Color {
+        #if os(macOS)
+        GroupTint.border(pill.tone)
+        #else
         switch pill.tone {
         case .needs: Color.ghost.warning.mix(with: Color.ghost.warningMuted, by: 0.45)
         case .ready: Color.green.opacity(0.4)
         case .error: Color.ghost.destructive.opacity(0.4)
         default: Color.ghost.border
         }
+        #endif
     }
 }
 
@@ -107,44 +248,91 @@ private struct PullView: View {
     let pull: PullStatus
     let row: SessionRow
     let said: Bool
+    @State private var hover = false
 
     var body: some View {
         let line = GroupRules.pullLine(pull, row)
-        VStack(alignment: .leading, spacing: 2) {
-            if !said { Text(verbatim: line.text).font(CardType.line.weight(.medium)).foregroundStyle(GroupTint.color(line.tone)) }
+        VStack(alignment: .leading, spacing: CardType.pullGap) {
+            if !said { Text(verbatim: line.text).font(CardType.lineMedium).foregroundStyle(GroupTint.color(line.tone)) }
             if let url = URL(string: pull.url) {
-                Link(destination: url) { Text(verbatim: pull.url).font(.caption).underline().lineLimit(2).multilineTextAlignment(.leading) }
-                    .foregroundStyle(.secondary)
+                Link(destination: url) { Text(verbatim: pull.url).font(CardType.small).underline().lineLimit(CardType.linkLines).multilineTextAlignment(.leading) }
+                    .foregroundStyle(hover ? AnyShapeStyle(Color.ghost.foreground) : CardType.muted)
+                    .onHover { hover = $0 }
                     .accessibilityLabel("Pull request \(pull.number)")
             }
         }
     }
 }
 
+/// The three icons of a card's buttons. The page draws its own Lucide paths for them, and a phone keeps the system's symbols.
+private enum CardIcon {
+    case reply, archive, details(open: Bool)
+
+    var symbol: String {
+        switch self {
+        case .reply: "bubble.left"
+        case .archive: "archivebox"
+        case .details(let open): open ? "chevron.down" : "chevron.right"
+        }
+    }
+
+    var shape: PageIconShape {
+        switch self {
+        case .reply: .messageSquare
+        case .archive: .archive
+        case .details: .chevronRight
+        }
+    }
+}
+
 private struct CardButton: View {
     let title: String
-    let icon: String
+    let icon: CardIcon
     let label: String
     var expanded: Bool?
     var pressed = false
     let action: () -> Void
+    @State private var hover = false
+
+    // The page's ghost button reads in the muted colour, and in the accent's text colour when it is held open or hovered.
+    private var ink: AnyShapeStyle {
+        #if os(macOS)
+        pressed || expanded == true || hover ? AnyShapeStyle(Color.ghost.accentForeground) : CardType.muted
+        #else
+        CardType.muted
+        #endif
+    }
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 3) {
-                if expanded == nil { Image(systemName: icon) }
+            #if os(macOS)
+            // The page's xs ghost button: 1.5rem high, a 0.75rem icon before the word, and Details' 0.875rem chevron after it, turned down when open.
+            HStack(spacing: 0.25 * CardType.rem) {
+                if expanded == nil { PageIcon(icon.shape, size: 0.75 * CardType.rem) }
                 Text(title)
-                if expanded != nil { Image(systemName: icon).font(.system(size: 9, weight: .semibold)) }
+                if expanded != nil { PageIcon(icon.shape, size: 0.875 * CardType.rem).rotationEffect(.degrees(expanded == true ? 90 : 0)) }
+            }
+            .font(.geist(0.75 * CardType.rem, weight: .medium))
+            .padding(.horizontal, 0.375 * CardType.rem).frame(height: 1.5 * CardType.rem)
+            // The page's ghost button holds its accent fill while its box or details are open, and half of it on hover.
+            .background(pressed || expanded == true ? Color.ghost.accent : hover ? Color.ghost.accent.opacity(0.5) : .clear, in: GhostShape(GhostRadius.md))
+            .contentShape(Rectangle())
+            .onHover { hover = $0 }
+            #else
+            HStack(spacing: 3) {
+                if expanded == nil { Image(systemName: icon.symbol) }
+                Text(title)
+                if expanded != nil { Image(systemName: icon.symbol).font(.system(size: 9, weight: .semibold)) }
             }
             .font(.caption)
             .padding(.horizontal, 6).padding(.vertical, 3)
-            // The page's ghost button holds its accent fill while its box or details are open.
             .background(pressed || expanded == true ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
             .contentShape(Rectangle())
+            #endif
         }
         .buttonStyle(.plain)
         .phoneIconTouch()
-        .foregroundStyle(.secondary)
+        .foregroundStyle(ink)
         .help(label)
         .accessibilityLabel(label)
         .accessibilityValue(expanded.map { $0 ? "expanded" : "collapsed" } ?? "")
@@ -161,30 +349,60 @@ private struct DetailsView: View {
     var body: some View {
         let stamp = GroupRules.stamp(row)
         let held = cards.replies[row.id]
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Self.gap) {
             if let held {
                 if (held.summary.reply ?? "").isEmpty {
-                    Text("No reply yet.").font(.callout).foregroundStyle(.secondary)
+                    note("No reply yet.")
                 } else if let model {
-                    // NOTE: [8 Nov 2026] EK - The markdown view reads a ChatModel from the environment for its code blocks. This one never runs, so it opens no stream and marks nothing read.
-                    MarkdownView(blocks: ChatMarkdown.parse(held.summary.reply ?? ""), face: ChatStyle.smallFace)
-                        .environment(model)
-                        .selectableMarkdown()
-                        // The container takes the label, because a label on selectable text loops on macOS 27. See https://github.com/kulesy/ghostshell/issues/133.
-                        .accessibilityElement(children: .contain)
-                        .accessibilityLabel("Latest reply of \(row.title.isEmpty ? SidebarOutline.untitled : row.title)")
+                    reply(model, held.summary.reply ?? "")
                 }
             } else if let problem = cards.replyProblems[row.id] {
-                Text("Could not load the reply: \(problem)").font(.callout).foregroundStyle(.secondary)
+                note("Could not load the reply: \(problem)")
             } else {
-                Text("Loading the reply").font(.callout).foregroundStyle(.secondary)
+                note("Loading the reply")
             }
         }
+        #if os(iOS)
         .padding(.top, 2)
+        #endif
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             if model == nil, let client = app.client { model = ChatModel(chat: ChatContext(sessionID: row.id, client: client)) }
         }
         .task(id: stamp) { await cards.readReply(row) }
+    }
+
+    #if os(macOS)
+    private static let gap: CGFloat = 0
+    private static let face = GhostFace.sans(0.8125 * CardType.rem)
+    private func note(_ text: String) -> some View {
+        // The page's `.status-note`.
+        Text(text).font(.geist(0.8125 * CardType.rem)).foregroundStyle(CardType.muted).padding(0.5 * CardType.rem)
+    }
+    #else
+    private static let gap: CGFloat = 6
+    private static let face = ChatStyle.smallFace
+    private func note(_ text: String) -> some View { Text(text).font(.callout).foregroundStyle(CardType.muted) }
+    #endif
+
+    @ViewBuilder private func reply(_ model: ChatModel, _ text: String) -> some View {
+        // NOTE: [8 Nov 2026] EK - The markdown view reads a ChatModel from the environment for its code blocks. This one never runs, so it opens no stream and marks nothing read.
+        let markdown = MarkdownView(blocks: ChatMarkdown.parse(text), face: Self.face)
+            .environment(model)
+            .selectableMarkdown()
+            // The container takes the label, because a label on selectable text loops on macOS 27. See https://github.com/kulesy/ghostshell/issues/133.
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Latest reply of \(row.title.isEmpty ? SidebarOutline.untitled : row.title)")
+        #if os(macOS)
+        // The page's `.sub-reply`: a bordered box on the page's background, 18rem at most, that scrolls.
+        let shape = GhostShape(GhostRadius.md)
+        HuggingScroll(maxHeight: 18 * CardType.rem) {
+            markdown.padding(.horizontal, 0.75 * CardType.rem).padding(.vertical, 0.5 * CardType.rem)
+        }
+        .background(Color.ghost.background, in: shape)
+        .overlay(shape.strokeBorder(Color.ghost.border))
+        #else
+        markdown
+        #endif
     }
 }

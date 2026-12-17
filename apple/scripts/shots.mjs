@@ -2156,6 +2156,30 @@ async function groupsFlow(bundle, appearance) {
   }
 }
 
+// A server without subStatus draws the group's sessions as a status panel between the chat head and the chat, as the page does.
+async function groupsOldServerFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: the group status panel on a server without subStatus`);
+  const stub = await startGroupStub('nosub');
+  const app = new App(bundle, { address: stub.address, appearance, tag: '11' });
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    check(await until('heading button', () => app.headingButton('Open the Release chat'), 20), 'the Release heading has its chat button');
+    check(app.pressHeadingButton('Open the Release chat'), 'the heading button opens the group');
+    check(await until('panel', () => app.texts().includes('Waiting on you ('), 20), 'the status panel is drawn above the chat');
+    await sleep(800);
+    await app.both('old-server');
+    check(app.press('Idle and archived (', { prefix: true }), 'the Idle and archived fold opens');
+    check(await until('archived', () => app.texts().includes('Archived (3)') && app.texts().includes('Retire the old deploy script'), 15), 'the archived sessions are listed');
+    await sleep(500);
+    await app.both('old-server-archived');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // The terminal panel under a chat. The stub answers the terminal routes and records each call, so Run, Stop and a typed line are checked on the wire.
 async function terminalFlow(bundle, appearance) {
   const stub = await startChatStub();
@@ -2637,6 +2661,7 @@ try {
     if (flows.includes('files')) await subSessionsFlow(bundle, appearance);
     if (flows.includes('files')) await subagentsFlow(bundle, appearance);
     if (flows.includes('groups')) await groupsFlow(bundle, appearance);
+    if (flows.includes('groups')) await groupsOldServerFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalStatesFlow(bundle, appearance);
     if (flows.includes('composer')) await composerFlow(bundle, appearance);

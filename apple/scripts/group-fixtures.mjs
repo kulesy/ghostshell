@@ -20,6 +20,9 @@ npm run build && npm test
 
 > I did not touch the release workflow.`;
 
+// The archived sessions a server without subStatus lists for the group, newest archived first.
+const ARCHIVED = 3;
+
 export async function startGroupStub(variant = '') {
   const now = Date.now();
   const working = variant === 'working' || variant === 'workingedits';
@@ -36,7 +39,7 @@ export async function startGroupStub(variant = '') {
     station: 'stub', projects: [], pinned: [], routines: [], started: [], other: [],
     features: { groupSessions: variant !== 'nogroups', sectionSessions: true, subStatus: variant !== 'nosub', pullStatus: true, ...(variant === 'edits' || variant === 'workingedits' ? { groupEdits: true } : {}) },
     sections: [],
-    groups: [{ id: 'g1', name: 'Release', project: null, ...(variant === 'opening' || variant === 'openfail' ? {} : { session: { id: 'gchat', state: working ? 'working' : 'idle' } }), sessions: variant === 'empty' ? [] : subs }],
+    groups: [{ id: 'g1', name: 'Release', project: null, ...(variant === 'nosub' ? { archived: ARCHIVED } : {}), ...(variant === 'opening' || variant === 'openfail' ? {} : { session: { id: 'gchat', state: working ? 'working' : 'idle' } }), sessions: variant === 'empty' ? [] : subs }],
     ungrouped: [row('solo', 'A session outside the group', { lastActivityAt: now - 40 * HOUR })],
   };
   const summaries = {
@@ -64,6 +67,7 @@ export async function startGroupStub(variant = '') {
     'chip-started': { toolUseId: 'chip-started', sessionId: 'gchat', title: 'Tidy the release scripts', tldr: '', status: 'started', startedId: 'started-1', opensIn: 'Opened in Release', prompt: '' },
   };
 
+  const archived = ['Retire the old deploy script', 'Try the new linter', 'Spike the cache layer'].map((title, i) => row(`s-arch${i}`, title, { archived: true, lastActivityAt: now - (2 + i) * 24 * HOUR }));
   const calls = [];
   let startFails = true;
   const json = (res, body, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
@@ -77,6 +81,7 @@ export async function startGroupStub(variant = '') {
       const { pathname } = url;
       if (pathname === '/login') return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       if (pathname === '/api/sessions') return variant === 'unloaded' ? json(res, {}, 500) : json(res, index);
+      if (pathname === '/api/archived') return json(res, { archived: variant === 'nosub' && url.searchParams.get('group') === 'g1' ? archived : [] });
       if (pathname === '/api/groups/g1/session') return variant === 'openfail' ? json(res, { error: 'The session folder is missing.' }, 500) : undefined;
       if (pathname === '/api/summaries') {
         const detail = url.searchParams.get('detail');

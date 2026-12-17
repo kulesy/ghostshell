@@ -172,8 +172,10 @@ public struct SessionGroup: Hashable, Sendable, Identifiable, Decodable {
     /// The account the group pins its sessions to, and where they go when it is out of usage.
     public var account: String?
     public var overflow: String?
+    /// How many archived sessions it holds. They are not in `sessions`.
+    public var archived: Int
 
-    private enum Key: String, CodingKey { case id, name, project, sessions, session, account, overflow }
+    private enum Key: String, CodingKey { case id, name, project, sessions, session, account, overflow, archived }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         id = try c.decode(String.self, forKey: .id)
@@ -183,11 +185,12 @@ public struct SessionGroup: Hashable, Sendable, Identifiable, Decodable {
         session = try? c.decode(SessionRow.self, forKey: .session)
         account = try? c.decode(String.self, forKey: .account)
         overflow = try? c.decode(String.self, forKey: .overflow)
+        archived = (try? c.decode(Int.self, forKey: .archived)) ?? 0
     }
 
-    public init(id: String, name: String, project: String? = nil, sessions: [SessionRow] = [], session: SessionRow? = nil, account: String? = nil, overflow: String? = nil) {
+    public init(id: String, name: String, project: String? = nil, sessions: [SessionRow] = [], session: SessionRow? = nil, account: String? = nil, overflow: String? = nil, archived: Int = 0) {
         (self.id, self.name, self.project, self.sessions, self.session) = (id, name, project, sessions, session)
-        (self.account, self.overflow) = (account, overflow)
+        (self.account, self.overflow, self.archived) = (account, overflow, archived)
     }
 }
 
@@ -195,12 +198,14 @@ public struct SessionGroup: Hashable, Sendable, Identifiable, Decodable {
 public struct SectionEntry: Hashable, Sendable, Identifiable, Decodable {
     public var id: String
     public var session: GroupChat?
+    public var archived: Int
 
-    private enum Key: String, CodingKey { case id, session }
+    private enum Key: String, CodingKey { case id, session, archived }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         id = try c.decode(String.self, forKey: .id)
         session = c.value(.session)
+        archived = (try? c.decode(Int.self, forKey: .archived)) ?? 0
     }
 }
 

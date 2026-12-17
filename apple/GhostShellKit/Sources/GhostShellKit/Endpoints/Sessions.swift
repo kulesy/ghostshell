@@ -7,9 +7,9 @@ extension GhostShellClient {
         try await get("api/sessions")
     }
 
-    /// Archived sessions, newest archived first. Search reads these. Opening one does not unarchive it.
-    public func archivedSessions() async throws -> [SessionRow] {
-        let list: ArchivedList = try await get("api/archived")
+    /// Archived sessions, newest archived first, or those of one group or section. Search reads these. Opening one does not unarchive it.
+    public func archivedSessions(group: String? = nil) async throws -> [SessionRow] {
+        let list: ArchivedList = try await get("api/archived", query: group.map { [URLQueryItem(name: "group", value: $0)] } ?? [])
         return list.archived
     }
 

@@ -288,14 +288,19 @@ public enum SidebarOutline {
         return shown.split(separator: "/").suffix(2).joined(separator: "/")
     }
 
-    /// The row's hover text: folder, branch, the mark in words, then when. The time is dropped when it is already the shown title, as on an earlier run.
-    public static func tooltip(_ row: SessionRow, title: String? = nil, home: String = NSHomeDirectory(), now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
-        let word = switch row.dot {
+    /// The mark in words, or the state's when the mark says nothing, as the page's `DOT_LABEL` and `STATE_LABEL` give it.
+    public static func stateWord(_ row: SessionRow) -> String {
+        switch row.dot {
         case .awaiting?: "Needs input"
         case .error?: "Failed"
         case .ready?: "Unread"
         default: switch row.state { case .working: "working"; case .waiting: "needs you"; case .active: "active"; default: "" }
         }
+    }
+
+    /// The row's hover text: folder, branch, the mark in words, then when. The time is dropped when it is already the shown title, as on an earlier run.
+    public static func tooltip(_ row: SessionRow, title: String? = nil, home: String = NSHomeDirectory(), now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
+        let word = stateWord(row)
         let at = when(row.lastActivityAt, now: now, calendar: calendar, locale: locale)
         return [[folderName(row.cwd, home: home), row.branch, word].filter { !$0.isEmpty }.joined(separator: " · "), at == (title ?? row.title) ? "" : at]
             .filter { !$0.isEmpty }.joined(separator: " · ")

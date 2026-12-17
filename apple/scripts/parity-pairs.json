@@ -58,6 +58,7 @@
   {"mac": "13-chip-desktop", "page": "chip-desktop"},
   {"mac": "11-view", "page": "groups-2-group-chat"},
   {"mac": "11-sidebar-heading", "page": "groups-1-sidebar"},
+  {"mac": "11-old-server", "page": "11-group-old-server"},
   {"mac": "5-search-archived", "page": "organise-find-results", "note": "the page stub lists other hits"},
   {"mac": "8-rename-field", "page": "organise-sheet-rename-session"},
   {"mac": "6-chat-long-scrolled-up", "page": "6-chat-long-scrolled-up"},

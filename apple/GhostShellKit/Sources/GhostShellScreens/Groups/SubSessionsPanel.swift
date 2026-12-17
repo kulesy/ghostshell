@@ -4,6 +4,11 @@ import SwiftUI
 import UIKit
 #endif
 
+/// Where the page puts the focus after an archive: a card's title, or the summary line when no card is left.
+enum LandingSpot: Hashable {
+    case card(String), summary
+}
+
 /// The Sub sessions panel: a summary line, then the group's sessions as cards in the parts Waiting on you, Working, Recent activity and Idle.
 /// A chat that is not a group's lists the sessions nested under it the same way, and has no `target`.
 struct SubSessionsPanel: View {
@@ -12,6 +17,7 @@ struct SubSessionsPanel: View {
     let chat: String
     let cards: GroupCards
     @State private var now = Date()
+    @FocusState private var focus: LandingSpot?
 
     var body: some View {
         if let index = app.index {
@@ -27,15 +33,18 @@ struct SubSessionsPanel: View {
             VStack(spacing: 0) {
                 ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 14) {
-                        if !summary.isEmpty { Words(text: summary).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.ghost.foreground) }
-                        ForEach(GroupBucket.shown, id: \.self) { bucket in
-                            if let part = parts[bucket], !part.isEmpty { PartView(bucket: bucket, lines: part, rows: rows, now: now) }
-                        }
-                        if lines.isEmpty, let target { Text(GroupRules.emptyNote(target)).font(.callout).foregroundStyle(.secondary) }
-                        if cards.failed { Text("Could not read what these sessions last said.").font(.callout).foregroundStyle(.secondary) }
+                    LazyVStack(alignment: .leading, spacing: PanelType.spacing) {
+                        if !summary.isEmpty { Words(text: summary).font(PanelType.summary).foregroundStyle(Color.ghost.foreground).padding(PanelType.summaryPad).focusable().focused($focus, equals: .summary) }
+                        #if os(macOS)
+                        // The page's `.status-part + .status-part`: 1.25rem between the parts.
+                        VStack(alignment: .leading, spacing: 1.25 * CardType.rem) { partViews(parts, rows, drawn) }
+                        #else
+                        partViews(parts, rows, drawn)
+                        #endif
+                        if lines.isEmpty, let target { Text(GroupRules.emptyNote(target)).font(PanelType.note).foregroundStyle(CardType.muted).padding(PanelType.notePad) }
+                        if cards.failed { Text("Could not read what these sessions last said.").font(PanelType.note).foregroundStyle(CardType.muted).padding(PanelType.notePad) }
                     }
-                    .padding(14)
+                    .padding(PanelType.pad)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 #if os(iOS)
@@ -45,6 +54,9 @@ struct SubSessionsPanel: View {
                 if let toast = cards.toast { ToastBar(toast: toast, dismiss: { cards.toast = nil }) }
             }
             .environment(cards)
+            // After an archive the page moves the focus to the first of the card's children, the next card and the previous card still on show, else the summary line.
+            .onChange(of: cards.landing) { land(drawn) }
+            .onChange(of: drawn.map(\.id)) { land(drawn) }
             .background(Color.ghost.background, ignoresSafeAreaEdges: [])
             .clipped()
             // Looks when the cards change and every 20 seconds, because pull request answers go stale after a minute. A hidden app does not ask.
@@ -62,6 +74,19 @@ struct SubSessionsPanel: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Sub sessions")
         }
+    }
+
+    @ViewBuilder private func partViews(_ parts: [GroupBucket: [SubLine]], _ rows: [SessionRow], _ drawn: [SessionRow]) -> some View {
+        ForEach(GroupBucket.shown, id: \.self) { bucket in
+            if let part = parts[bucket], !part.isEmpty { PartView(bucket: bucket, lines: part, rows: rows, now: now, drawn: drawn, focus: $focus) }
+        }
+    }
+
+    private func land(_ drawn: [SessionRow]) {
+        guard let landing = cards.landing, !drawn.contains(where: { $0.id == landing.id }) else { return }
+        cards.landing = nil
+        let shown = Set(drawn.map(\.id))
+        focus = landing.near.first(where: shown.contains).map { .card($0) } ?? .summary
     }
 
     private var stopping: Binding<Bool> {
@@ -95,14 +120,43 @@ private struct PartView: View {
     let lines: [SubLine]
     let rows: [SessionRow]
     let now: Date
+    let drawn: [SessionRow]
+    let focus: FocusState<LandingSpot?>.Binding
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("\(bucket.label) (\(lines.count))").font(.system(size: 14, weight: .medium)).foregroundStyle(Color.ghost.foreground)
+        VStack(alignment: .leading, spacing: PanelType.headingGap) {
+            Text("\(bucket.label) (\(lines.count))").font(PanelType.heading).foregroundStyle(Color.ghost.foreground)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(lines) { line in SubSessionCard(node: line, rows: rows, now: now) }
+            CardList(nodes: lines, rows: rows, now: now, drawn: drawn, focus: focus)
         }
+        #if os(macOS)
+        .padding(.horizontal, 0.25 * CardType.rem)
+        #endif
     }
+}
+
+/// The panel's own type and spacing: the page's `.subs`, `.subs-sum`, `.status-part`, `.status-heading` and `.status-note` on a Mac, and the phone's own values on an iPhone.
+private enum PanelType {
+    #if os(macOS)
+    private static let rem = CardType.rem
+    static let spacing: CGFloat = 0
+    static let pad = EdgeInsets(top: 0.5 * rem, leading: 0.5 * rem, bottom: rem, trailing: 0.5 * rem)
+    static let summary = Font.geist(0.8125 * rem, weight: .medium)
+    static let summaryPad = EdgeInsets(top: 0.25 * rem, leading: 0.5 * rem, bottom: rem, trailing: 0.5 * rem)
+    static let heading = Font.geist(0.875 * rem, weight: .medium)
+    static let headingGap = 0.5 * rem
+    static let note = Font.geist(0.8125 * rem)
+    static let notePad = EdgeInsets(top: 0.5 * rem, leading: 0.5 * rem, bottom: 0.5 * rem, trailing: 0.5 * rem)
+    #else
+    static let spacing: CGFloat = 14
+    static let pad = EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14)
+    static let summary = Font.system(size: 13, weight: .medium)
+    static let summaryPad = EdgeInsets()
+    static let heading = Font.system(size: 14, weight: .medium)
+    static let headingGap: CGFloat = 8
+    static let note = Font.callout
+    static let notePad = EdgeInsets()
+    #endif
 }
 
 /// A line that says what just happened, with Undo after an archive.
@@ -136,13 +190,19 @@ struct Words: View {
     }
 }
 
-/// The colors the tones are drawn in, as the page draws them. The error and ready colors are mixed toward the text color so they read on both light and dark.
+/// The colors the tones are drawn in, as the page draws them (`public/group.css`). The Mac mixes the page's own tokens, ready blue and destructive red, toward the text color
+/// the way the page does. A phone keeps the system's red and green.
 enum GroupTint {
     static func color(_ tone: GroupTone?) -> Color {
         switch tone {
         case .needs: Color.ghost.warningForeground
+        #if os(macOS)
+        case .error: Color.ghost.destructive.mix(with: Color.ghost.foreground, by: 0.4)
+        case .ready: Color.ghost.ready.mix(with: Color.ghost.foreground, by: 0.3)
+        #else
         case .error: Color.red.mix(with: .primary, by: 0.3)
         case .ready: Color.green.mix(with: .primary, by: 0.45)
+        #endif
         case .working: Color.ghost.foreground
         case .quiet, .idle, nil: Color.ghost.mutedForeground.mix(with: Color.ghost.foreground, by: 0.2)
         }
@@ -151,10 +211,27 @@ enum GroupTint {
     static func fill(_ tone: GroupTone) -> Color {
         switch tone {
         case .needs: Color.ghost.warningMuted
+        #if os(macOS)
+        case .error: Color.ghost.background.mix(with: Color.ghost.destructive, by: 0.12)
+        case .ready: Color.ghost.background.mix(with: Color.ghost.ready, by: 0.12)
+        #else
         case .error: Color.red.opacity(0.14)
         case .ready: Color.green.opacity(0.14)
+        #endif
         case .working: Color.ghost.muted
         case .quiet, .idle: Color.clear
         }
     }
+
+    #if os(macOS)
+    /// The pill's border: the page mixes 40% of the tone into the background, and the warning with its muted fill.
+    static func border(_ tone: GroupTone) -> Color {
+        switch tone {
+        case .needs: Color.ghost.warning.mix(with: Color.ghost.warningMuted, by: 0.45)
+        case .ready: Color.ghost.background.mix(with: Color.ghost.ready, by: 0.4)
+        case .error: Color.ghost.background.mix(with: Color.ghost.destructive, by: 0.4)
+        default: Color.ghost.border
+        }
+    }
+    #endif
 }

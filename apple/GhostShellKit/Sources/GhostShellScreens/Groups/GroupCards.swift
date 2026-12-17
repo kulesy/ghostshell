@@ -31,6 +31,12 @@ struct StopQuestion: Identifiable {
     var detail: String
 }
 
+/// Where the focus can go once a card is archived and gone from the list: `near` is the ids to try, nearest first.
+struct Landing: Equatable {
+    let id: String
+    let near: [String]
+}
+
 /// Everything the Sub sessions panel of one group keeps between polls: summaries and pulls by session, which cards are open, the reply boxes and what an archive left.
 /// Summaries and pulls are read again only for a row whose stamp moved. The panel never opens a session's event stream, because that marks the session read.
 @Observable @MainActor
@@ -47,6 +53,9 @@ final class GroupCards {
     /// The session whose reply box has the keyboard, so a box drawn afresh in another part takes it back.
     var focusing: String?
     private(set) var archiving: Set<String> = []
+    /// Set when an archive went through. The panel moves the focus once the card has left its list, and clears it.
+    var landing: Landing?
+    @ObservationIgnored private var near: [String: [String]] = [:]
 
     @ObservationIgnored let client: GhostShellClient
     @ObservationIgnored private let refreshIndex: @MainActor () async -> Void
@@ -155,7 +164,8 @@ final class GroupCards {
     // MARK: Archiving
 
     /// Archives a card. A running session is asked about first, using the server's own refusal as the question when it refuses an unasked stop.
-    func archive(_ row: SessionRow, running: Bool, rows: [SessionRow]) async {
+    func archive(_ row: SessionRow, running: Bool, rows: [SessionRow], near: [String] = []) async {
+        self.near[row.id] = near
         let name = row.title.isEmpty ? SidebarOutline.untitled : row.title
         let below = GroupRules.runningBelow(rows, row.id)
         if running || below > 0 {
@@ -172,11 +182,12 @@ final class GroupCards {
 
     private func archive(id: String, name: String, stop: Bool) async {
         guard archiving.insert(id).inserted else { return }
-        defer { archiving.remove(id) }
+        defer { archiving.remove(id); near[id] = nil }
         do {
             let reply = try await client.archiveSession(id, stop: stop)
             say(GroupToast(text: OrganiseRules.archiveNote(archived: 1, total: 1, stopped: reply.stoppedCount, subs: reply.subs, name: name), undo: { [weak self] in Task { await self?.unarchive(id, name: name) } }))
             await refreshIndex()
+            landing = Landing(id: id, near: near[id] ?? [])
         } catch GhostShellError.running(_, _, let message) where !stop {
             // The server says something is running that the list did not show, so the owner is asked as for a running card.
             stopQuestion = StopQuestion(id: id, title: name, detail: message.isEmpty ? GroupRules.stopDetail : message)
