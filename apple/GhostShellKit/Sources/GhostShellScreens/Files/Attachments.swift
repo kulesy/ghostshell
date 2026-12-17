@@ -222,7 +222,9 @@ struct FlowLayout: Layout {
     private func rows(in width: CGFloat, _ subviews: Subviews) -> [Row] {
         var rows = [Row()]
         for (index, subview) in subviews.enumerated() {
-            let size = subview.sizeThatFits(.unspecified)
+            var size = subview.sizeThatFits(.unspecified)
+            // A child wider than the whole row shrinks to it, as a flex item does.
+            if size.width > width { size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
             if let last = rows.last, !last.items.isEmpty, last.width + spacing + size.width > width { rows.append(Row()) }
             rows[rows.count - 1].width += (rows[rows.count - 1].items.isEmpty ? 0 : spacing) + size.width
             rows[rows.count - 1].height = max(rows[rows.count - 1].height, size.height)

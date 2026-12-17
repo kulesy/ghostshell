@@ -336,7 +336,7 @@ struct SearchDialog: View {
                 card(laid, keys: keys, pick: pick, canUnarchive: canUnarchive, width: width, height: height - bar - 2 * rem)
                     .frame(maxWidth: 32 * rem)
                     .padding(.horizontal, rem)
-                    .padding(.top, narrow ? max(0.12 * height, bar + rem) : bar)
+                    .padding(.top, narrow ? max(0.12 * height, bar + rem) : 0)
                     .frame(maxHeight: .infinity, alignment: narrow ? .top : .center)
                 if let toast = search.toast {
                     ToastLine(toast: toast).frame(maxWidth: 32 * rem).padding(rem).frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
@@ -381,8 +381,13 @@ struct SearchDialog: View {
         .padding(1)
         .background(Color.ghost.background, in: GhostCorner(metrics.lg))
         .overlay(GhostCorner(metrics.lg).strokeBorder(Color.ghost.border, lineWidth: 1))
-        .shadow(color: .black.opacity(0.1), radius: 7.5, y: 10)
-        .shadow(color: .black.opacity(0.1), radius: 3, y: 4)
+        // The page's --shadow-lg, whose two shadows fall from a box 3px and 4px inside the card.
+        .background {
+            ZStack {
+                GhostCorner(metrics.lg).inset(by: 3).fill(Color.ghost.popover.shadow(.drop(color: .black.opacity(0.1), radius: 7.5, y: 10)))
+                GhostCorner(metrics.lg).inset(by: 4).fill(Color.ghost.popover.shadow(.drop(color: .black.opacity(0.1), radius: 3, y: 4)))
+            }
+        }
         .accessibilityElement(children: .contain)
     }
 
@@ -437,7 +442,7 @@ struct SearchDialog: View {
                         .onHover { over in if over { litChip = chip } else if litChip == chip { litChip = nil } }
                         .accessibilityLabel(chip.title)
                         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
-                        // On the end chips and not the row, so scrolling to one brings its margin into view as the page does.
+                        // On the end chips and not the row, so scrolling to one brings its margin into view.
                         .padding(.leading, chip == SearchChip.allCases.first ? inset : 0)
                         .padding(.trailing, chip == SearchChip.allCases.last ? inset : 0)
                     }
@@ -446,7 +451,7 @@ struct SearchDialog: View {
             .onChange(of: search.chip) { _, chip in proxy.scrollTo(chip.id) }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 0.5 * rem).padding(.bottom, 0.6 * rem)
+        .padding(.top, 0.5 * rem).padding(.bottom, 0.6 * rem + 1)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
     }
 
@@ -657,10 +662,10 @@ private struct SearchHit: View {
                     Text(title).font(.geist(14 * k, relativeTo: .body)).foregroundStyle(Color.ghost.foreground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(height: 20 * k)
+                .help(title)
                 if !found.pulls.isEmpty {
-                    HStack(spacing: 12 * k) {
+                    FlowLayout(spacing: 12 * k, lineSpacing: 0) {
                         ForEach(found.pulls, id: \.self) { PullTag(link: $0) }
-                        Spacer(minLength: 0)
                     }
                 }
             }
@@ -674,11 +679,14 @@ private struct PullTag: View {
 
     var body: some View {
         let at = link.lastIndex(of: "#") ?? link.endIndex
-        HStack(spacing: 3) {
+        let k = GhostMetrics.current.scale
+        HStack(spacing: 3 * k) {
             Text(String(link[..<at])).lineLimit(1).truncationMode(.tail)
             Text(String(link[at...])).monospacedDigit().fontWeight(.medium).fixedSize()
         }
-        .font(.geist(12 * GhostMetrics.current.scale, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
+        .font(.geist(12 * k, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
+        .frame(minHeight: 16 * k)
+        .help("\(link[..<at]) \(link[at...])")
     }
 }
 
