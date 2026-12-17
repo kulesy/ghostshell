@@ -627,6 +627,8 @@ export async function startChatStub({ decisions = false, more = false, composer 
       res.on('close', () => timers.splice(0).forEach(clearInterval));
     });
   });
+  // Node closes an idle connection after 5 seconds, and a POST the app sends on it as it closes fails with no retry.
+  server.keepAliveTimeout = 120_000;
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
     address: `http://localhost:${server.address().port}`,

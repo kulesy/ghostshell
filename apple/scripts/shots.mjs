@@ -1084,10 +1084,12 @@ async function composerFlow(bundle, appearance) {
     for (const chip of app.buttonsLike('Remove ')) app.act(chip);
 
     // Stop on a busy chat.
+    // The exact name, because the header's "Stop and archive" holds the word too.
+    const showsStop = () => !!app.find(node => node.role === 'AXButton' && [node.desc, node.help, node.title].includes('Stop'));
     app.chooseRow(rowOf(stub, 'stream'));
     check(await until('stream', () => app.hasText('Go on, I am ready.'), 20), 'the busy chat opens');
     await sleep(3000);
-    check(app.hasButtonLike('Stop'), 'a busy chat with an empty box shows Stop');
+    check(showsStop(), 'a busy chat with an empty box shows Stop');
     await app.both('composer-busy');
     check(app.press('Stop'), 'Stop is pressed');
     check(await until('stopped', () => stub.calls.stop.length === 1, 10), 'Stop stops a busy chat');
@@ -1097,13 +1099,13 @@ async function composerFlow(bundle, appearance) {
     app.chooseRow(rowOf(stub, 'stream'));
     check(await until('stream again', () => app.hasText('Go on, I am ready.'), 20), 'the busy chat opens again');
     await sleep(3000);
-    check(app.hasButtonLike('Stop'), 'the busy chat shows Stop again');
+    check(showsStop(), 'the busy chat shows Stop again');
     const away = app.find(node => node.role === 'AXOutline');
     check(!!away && app.set(away, 'AXFocused', true), 'the focus moves to the sidebar');
     if (!check(await until('box unfocused', () => app.composerBox()?.focused === false, 3), 'the message box no longer has the focus')) console.log(app.findAll(node => node.focused).map(node => `${node.role} | ${node.desc ?? ''}`));
     await app.keys('escape');
     check(await until('escaped', () => stub.calls.stop.length === 2, 10), 'Escape stops a busy chat with the focus outside the box');
-    check(await until('idle', () => !app.hasButtonLike('Stop'), 10), 'the stopped chat no longer shows Stop');
+    check(await until('idle', () => !showsStop(), 10), 'the stopped chat no longer shows Stop');
     // The sound check at the end of the run fails if this one beeps.
     await app.keys('escape');
     check(stub.calls.stop.length === 2, 'Escape on an idle chat stops nothing');

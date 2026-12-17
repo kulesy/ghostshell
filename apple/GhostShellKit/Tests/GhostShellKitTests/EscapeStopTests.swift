@@ -6,14 +6,10 @@ import XCTest
 
 @MainActor
 final class EscapeStopTests: XCTestCase {
-    /// Stands for whatever follows the window in its responder chain, and counts the keys that reach it.
-    private final class Behind: NSResponder {
-        var keys: [UInt16] = []
-        override func keyDown(with event: NSEvent) { keys.append(event.keyCode) }
-    }
+    /// Stands for the window SwiftUI makes. `NSWindow` has an answer of its own, so only a subclass can be given another.
+    private final class Window: NSWindow {}
 
-    private let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
-    private let behind = Behind()
+    private let window = Window(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
     private let anchor = EscapeStop.Anchor()
 
     private func open(_ state: String) async -> ChatContext {
@@ -22,38 +18,38 @@ final class EscapeStopTests: XCTestCase {
         let chat = ChatContext(sessionID: "escape-\(state)", client: GhostShellClient(address: address, store: tokens, protocols: [TerminalStub.self]), session: ChatSessionInfo(id: "escape-\(state)", cwd: "/h/x"))
         chat.apply(status: ChatStatus(state: state == "busy" ? .working : .idle))
         window.isReleasedWhenClosed = false
-        window.nextResponder = behind
         window.contentView?.addSubview(anchor)
-        anchor.end.model = ComposerModel.of(chat, refreshIndex: {})
+        anchor.model = ComposerModel.of(chat, refreshIndex: {})
         return chat
     }
 
-    private func key(_ code: UInt16, _ characters: String) -> NSEvent {
-        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 100, windowNumber: 0, context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
-    }
+    /// Where AppKit takes an Escape that no view in the window used.
+    private func escape() { window.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
 
     private func stops() -> Int { TerminalStub.requests().filter { $0.request.url?.path.hasSuffix("/stop") == true }.count }
 
-    func testAnEscapeAnIdleChatHasNoUseForEndsInSilence() async {
-        TerminalStub.reset { _ in (200, #"{"state":"idle"}"#) }
-        _ = await open("idle")
-        window.nextResponder?.keyDown(with: key(53, "\u{1b}"))
-        anchor.end.cancelOperation(nil)
-        XCTAssertEqual(behind.keys, [])
-        XCTAssertEqual(stops(), 0)
-        window.nextResponder?.keyDown(with: key(0, "a"))
-        XCTAssertEqual(behind.keys, [0], "any other key goes on down the chain")
-    }
-
-    func testOnePressThatComesTwiceStopsABusyChatOnce() async throws {
-        TerminalStub.reset { _ in (200, #"{"state":"idle"}"#) }
-        _ = await open("busy")
-        window.nextResponder?.keyDown(with: key(53, "\u{1b}"))
-        window.nextResponder?.keyDown(with: key(53, "\u{1b}"))
+    private func settle() async throws {
         for _ in 0..<300 where stops() == 0 { try await Task.sleep(for: .milliseconds(10)) }
         try await Task.sleep(for: .milliseconds(100))
+    }
+
+    func testTheWindowStopsABusyChatOnEscape() async throws {
+        TerminalStub.reset { _ in (200, #"{"state":"idle"}"#) }
+        _ = await open("busy")
+        escape()
+        try await settle()
         XCTAssertEqual(stops(), 1)
-        XCTAssertEqual(behind.keys, [])
+    }
+
+    func testEscapeStopsNothingInAnIdleChatOrOnceTheChatHasLeftTheWindow() async throws {
+        TerminalStub.reset { _ in (200, #"{"state":"idle"}"#) }
+        _ = await open("idle")
+        escape()
+        _ = await open("busy")
+        anchor.removeFromSuperview()
+        escape()
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(stops(), 0)
     }
 }
 #endif

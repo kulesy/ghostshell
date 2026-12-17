@@ -26,7 +26,8 @@ struct ComposerPickers: View {
         #if os(macOS)
         // The page asks again when the menu opens after a failure, or once a held list is a minute old. `loadModels` returns at once while a list is held, so this fetches only after a failure or while empty.
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { note in
-            if let menu = note.object as? NSMenu, ModelMenuRules.isModelMenu(menu.items.map(\.title)) { modelMenuOpen = true }
+            guard let menu = note.object as? NSMenu, ModelMenuRules.isModelMenu(menu.items.map(\.title)) else { return }
+            modelMenuOpen = true
             Task { await model.loadModels() }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { note in

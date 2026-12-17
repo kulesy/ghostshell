@@ -180,7 +180,7 @@ final class ComposerModel {
 
     func loadModels() async {
         guard let key = listKey, let target, store.modelLists[key] == nil else { return }
-        modelsFailure = nil
+        // The last failure stays up until this load ends, because an open Mac menu does not redraw and would hold a loading row for good.
         do { store.store(models: try await client.models(target), for: key) } catch {
             // A load dropped for a newer one says nothing.
             if !Task.isCancelled { modelsFailure = (key, error.localizedDescription) }

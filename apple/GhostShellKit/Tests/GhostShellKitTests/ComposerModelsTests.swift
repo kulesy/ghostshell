@@ -47,6 +47,18 @@ final class ComposerModelsTests: XCTestCase {
         XCTAssertEqual(model.listedModels?.count, 1)
     }
 
+    func testTheLastErrorStaysWhileTheNextLoadRuns() async throws {
+        slowFailure()
+        let model = await makeModel(id: "models-d")
+        await model.loadModels()
+        let error = try XCTUnwrap(model.modelsError)
+        slowFailure()
+        let retry = Task { await model.loadModels() }
+        try await waitForRequest()
+        XCTAssertEqual(model.modelsError, error)
+        await retry.value
+    }
+
     func testACancelledLoadSaysNothing() async throws {
         slowFailure()
         let model = await makeModel(id: "models-c")

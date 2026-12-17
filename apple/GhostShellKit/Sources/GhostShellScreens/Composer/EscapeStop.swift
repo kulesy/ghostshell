@@ -4,37 +4,41 @@ import GhostShellKit
 import SwiftUI
 
 /// Escape stops a busy chat from anywhere in its window, as the page's document listener does. The text box's own Escape (`ComposerModel.escape`) covers the box.
-/// This sits at the END of the window's responder chain, so it hears the key only once every nearer view has passed it on, as the page's listener does for a key
-/// nobody called `preventDefault` on.
+/// The window answers the key, so every nearer view has passed on it first, as the page's listener only acts on a key nobody called `preventDefault` on.
 struct EscapeStop: NSViewRepresentable {
     let model: ComposerModel
 
     func makeNSView(context: Context) -> Anchor { Anchor() }
-    func updateNSView(_ view: Anchor, context: Context) { view.end.model = model }
-    static func dismantleNSView(_ view: Anchor, coordinator: ()) { view.end.unlink() }
+    func updateNSView(_ view: Anchor, context: Context) { view.model = model }
 
     @MainActor
     final class Anchor: NSView {
-        let end = End()
+        private static let all = NSHashTable<Anchor>.weakObjects()
+        private static var answered: Set<ObjectIdentifier> = []
+        var model: ComposerModel?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            end.unlink()
-            if let window { end.link(after: window) }
+            guard let window else { return }
+            Self.all.add(self)
+            Self.answerEscape(in: type(of: window))
         }
-    }
 
-    @MainActor
-    final class End: NSResponder {
-        var model: ComposerModel?
-        private weak var window: NSWindow?
-        /// The press that already stopped the chat. A text view turns Escape into `cancelOperation`, so one press can come by both doors.
-        private var stoppedAt: TimeInterval?
-
-        func link(after window: NSWindow) {
-            self.window = window
-            nextResponder = window.nextResponder
-            window.nextResponder = self
+        /// SwiftUI makes the window, so its class cannot be subclassed here. A responder placed after the window hears the key only once AppKit has beeped for it.
+        private static func answerEscape(in windowClass: NSWindow.Type) {
+            let escape = #selector(NSResponder.cancelOperation(_:))
+            guard answered.insert(ObjectIdentifier(windowClass)).inserted, let method = class_getInstanceMethod(windowClass, escape) else { return }
+            typealias Answer = @convention(c) (NSWindow, Selector, Any?) -> Void
+            let inherited = unsafeBitCast(method_getImplementation(method), to: Answer.self)
+            let answer: @convention(block) (NSWindow, Any?) -> Void = { window, sender in
+                let used = MainActor.assumeIsolated {
+                    let here = all.allObjects.filter { $0.window === window }
+                    // AppKit's own answer beeps, and the page is silent on a key it has no use for. A full screen window still gets it, as Escape can leave full screen.
+                    return here.contains { $0.stop() } || (!here.isEmpty && !window.styleMask.contains(.fullScreen))
+                }
+                if !used { inherited(window, escape, sender) }
+            }
+            class_addMethod(windowClass, escape, imp_implementationWithBlock(answer), method_getTypeEncoding(method))
         }
 
         /// A web view passes on a key its page did not use, but the page's own widget frame never hands its keys to the document, so the widget keeps the key.
@@ -44,29 +48,10 @@ struct EscapeStop: NSViewRepresentable {
             return view != nil
         }
 
-        /// Takes this out of the chain wherever it now sits, as another responder may have been put in front of it since.
-        func unlink() {
-            defer { (window, nextResponder) = (nil, nil) }
-            var before: NSResponder? = window
-            while let current = before, current.nextResponder !== self { before = current.nextResponder }
-            before?.nextResponder = nextResponder
-        }
-
-        override func keyDown(with event: NSEvent) {
-            guard event.keyCode == 53 else { return super.keyDown(with: event) }
-            if !stop(at: event.timestamp) { (nextResponder as? End)?.keyDown(with: event) }
-        }
-
-        /// An Escape nobody used ends here in silence, as on the page. `super` would beep for the key, and it has no `cancelOperation` at all.
-        override func cancelOperation(_ sender: Any?) {
-            if !stop(at: NSApp.currentEvent?.timestamp) { (nextResponder as? End)?.cancelOperation(sender) }
-        }
-
-        /// The page's test: no draft, a busy chat. True when the key was used.
-        private func stop(at time: TimeInterval?) -> Bool {
+        /// The page's test: a busy chat that is not a draft. True when the key was used.
+        private func stop() -> Bool {
             guard let model, model.chat != nil, model.busy, !inWidget else { return false }
-            if time == nil || time != stoppedAt { Task { await model.stop() } }
-            stoppedAt = time
+            Task { await model.stop() }
             return true
         }
     }
