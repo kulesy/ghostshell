@@ -34,7 +34,12 @@ struct SubSessionsPanel: View {
                 ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: PanelType.spacing) {
-                        if !summary.isEmpty { Words(text: summary).font(PanelType.summary).foregroundStyle(Color.ghost.foreground).cardLine(0.8125, 1.25).padding(PanelType.summaryPad).focusable().focused($focus, equals: .summary) }
+                        if !summary.isEmpty {
+                            Words(text: summary).font(PanelType.summary).foregroundStyle(Color.ghost.foreground).cardLine(0.8125, 1.25).padding(PanelType.summaryPad)
+                                #if os(macOS)
+                                .focusable().focused($focus, equals: .summary)
+                                #endif
+                        }
                         #if os(macOS)
                         // The page's `.status-part + .status-part`: 1.25rem between the parts.
                         VStack(alignment: .leading, spacing: 1.25 * CardType.rem) { partViews(parts, rows, drawn) }
@@ -54,9 +59,11 @@ struct SubSessionsPanel: View {
                 if let toast = cards.toast { ToastBar(toast: toast, dismiss: { cards.toast = nil }) }
             }
             .environment(cards)
+            #if os(macOS)
             // After an archive the page moves the focus to the first of the card's children, the next card and the previous card still on show, else the summary line.
             .onChange(of: cards.landing) { land(drawn) }
             .onChange(of: drawn.map(\.id)) { land(drawn) }
+            #endif
             .background(Color.ghost.background, ignoresSafeAreaEdges: [])
             .clipped()
             // Looks when the cards change and every 20 seconds, because pull request answers go stale after a minute. A hidden app does not ask.
@@ -82,12 +89,16 @@ struct SubSessionsPanel: View {
         }
     }
 
+    #if os(macOS)
     private func land(_ drawn: [SessionRow]) {
         guard let landing = cards.landing, !drawn.contains(where: { $0.id == landing.id }) else { return }
         cards.landing = nil
+        // The page moves the focus before it asks the server. This runs after the answer, so it leaves a box someone has started typing in alone.
+        if NSApp.keyWindow?.firstResponder is NSText { return }
         let shown = Set(drawn.map(\.id))
         focus = landing.near.first(where: shown.contains).map { .card($0) } ?? .summary
     }
+    #endif
 
     private var stopping: Binding<Bool> {
         Binding(get: { cards.stopQuestion != nil }, set: { if !$0 { cards.stopQuestion = nil } })
