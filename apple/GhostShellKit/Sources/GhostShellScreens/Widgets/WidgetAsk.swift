@@ -11,28 +11,29 @@ struct WidgetAsk: View {
     @State private var armed = false
     @State private var wide = false
     @FocusState private var focused: Bool
+    private let rem = GhostMetrics.current.rem
 
     private var isLink: Bool { request.kind == .link }
     private var isLong: Bool { request.text.count > 240 || request.text.split(separator: "\n", omittingEmptySubsequences: false).count > 4 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0.6 * rem) {
             Text(isLink ? "A widget wants to open a link" : "A widget wants to send this to Claude")
-                .font(ChatStyle.caption).fontWeight(.semibold).textCase(.uppercase).tracking(0.6).foregroundStyle(ChatStyle.muted)
+                .font(ChatStyle.small).fontWeight(.semibold).textCase(.uppercase).tracking(0.03 * rem).foregroundStyle(ChatStyle.muted)
             if isLink {
-                Text(verbatim: request.host).font(.system(size: 17, weight: .semibold)).textSelection(.enabled)
-                Text(verbatim: request.text).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).lineLimit(wide ? nil : 3).textSelection(.enabled)
+                Text(verbatim: request.host).font(.geist(1.0625 * rem, weight: .semibold)).textSelection(.enabled)
+                Text(verbatim: request.text).font(ChatStyle.monoSmall).lineSpacing(0.11 * rem).foregroundStyle(ChatStyle.muted).lineLimit(wide ? nil : 3).textSelection(.enabled).padding(.vertical, 0.055 * rem)
             } else {
-                Text(verbatim: request.text).font(.system(size: 15)).lineLimit(wide ? nil : 4).textSelection(.enabled)
+                Text(verbatim: request.text).font(.geist(0.9375 * rem)).lineSpacing(0.14 * rem).lineLimit(wide ? nil : 4).textSelection(.enabled).padding(.vertical, 0.07 * rem)
             }
             if isLong {
                 Button(wide ? "Show less" : "Show all") { wide.toggle() }
-                    .buttonStyle(.borderless).font(ChatStyle.small).phoneTouch()
+                    .buttonStyle(.ghost(.ghost, size: .xs)).padding(.leading, -0.5 * rem)
             }
             if !request.error.isEmpty {
                 Text(request.error).font(ChatStyle.body).foregroundStyle(ChatStyle.removed).accessibilityAddTraits(.isStaticText)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 0.75 * rem) {
                 Button(isLink ? "Open link" : "Send") { if armed && !request.working { confirm() } }
                     .buttonStyle(.ghost(.primary, size: .compact))
                     .opacity(armed && !request.working ? 1 : 0.5)
@@ -53,11 +54,12 @@ struct WidgetAsk: View {
             cancel()
             return .handled
         }
-        .padding(14)
+        .padding(.vertical, 0.75 * rem)
+        .padding(.horizontal, 0.85 * rem)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusCard))
+        // On the shape alone, or the text and buttons cast it too.
+        .background { GhostCorner(ChatStyle.radiusCard).fill(ChatStyle.card).modifier(CardShadow()) }
         .overlay(GhostCorner(ChatStyle.radiusCard).strokeBorder(ChatStyle.border))
-        .modifier(CardShadow())
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Request from the widget")
         .task(id: request.error) {
