@@ -38,9 +38,14 @@ struct SubSessionCard: View {
                             Text(verbatim: name).font(CardType.title).cardLine(0.9375, 1.375).underline(titleHover).multilineTextAlignment(.leading).lineLimit(CardType.titleLines)
                         }
                         .buttonStyle(.plain)
-                        .focusable()
-                        .focused(focus, equals: .card(row.id))
                         #if os(macOS)
+                        // Focusable without keyboard navigation turned on, so an archive can land here. That focus is outside the button, so Return is handled here too.
+                        .focusable()
+                        .onKeyPress(.return, phases: .down) { _ in
+                            app.navigator.openSession(row.id)
+                            return .handled
+                        }
+                        .focused(focus, equals: .card(row.id))
                         .focusEffectDisabled()
                         .focusRing(focus.wrappedValue == .card(row.id))
                         #endif
@@ -176,7 +181,9 @@ private struct CardGrid: Layout {
         for height in found.rows { tops.append(top); top += height + gap }
         for (subview, cell) in zip(subviews, found.cells) {
             let wide = column * CGFloat(cell.span) + gap * CGFloat(cell.span - 1)
-            subview.place(at: CGPoint(x: bounds.minX + CGFloat(cell.column) * (column + gap), y: tops[cell.row]), anchor: .topLeading, proposal: ProposedViewSize(width: wide, height: found.rows[cell.row]))
+            // A card with a row to itself has nothing to stretch to, and a set height would take room from its text for its boxes.
+            let height = subview[WholeRow.self] ? nil : found.rows[cell.row]
+            subview.place(at: CGPoint(x: bounds.minX + CGFloat(cell.column) * (column + gap), y: tops[cell.row]), anchor: .topLeading, proposal: ProposedViewSize(width: wide, height: height))
         }
     }
 }
@@ -283,7 +290,6 @@ private struct PullView: View {
                     .foregroundStyle(hover ? AnyShapeStyle(Color.ghost.foreground) : CardType.muted)
                     .onHover { hover = $0 }
                     #if os(macOS)
-                    .focusable()
                     .focused($focused)
                     .focusEffectDisabled()
                     .focusRing(focused)
