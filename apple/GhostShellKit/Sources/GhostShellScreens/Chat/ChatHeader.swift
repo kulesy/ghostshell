@@ -122,6 +122,7 @@ private struct SubsButton: View {
             let shown = chat.shownTab
             Button { chat.panels.toggle(chat.sessionID, .subs, shown: shown) } label: { PageIcon(.listTree, size: Self.rem) }
                 .buttonStyle(.ghost(.ghost, size: .icon))
+                .background(shown == .subs ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
                 .overlay(alignment: .topTrailing) {
                     if status.needs > 0 {
                         Circle().fill(Color.ghost.warning).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
