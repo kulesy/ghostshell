@@ -100,7 +100,7 @@ private struct SubagentsPane: View {
         let agents = model.agents
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: ChatAgents.summaryLine(agents)).font(.geist(0.8125 * Self.rem, weight: .medium)).foregroundStyle(Color.ghost.foreground)
+                Text(verbatim: ChatAgents.summaryLine(agents)).font(.geist(0.8125 * Self.rem, weight: .medium)).foregroundStyle(Color.ghost.foreground).cardLine(0.8125, 1.25)
                     .padding(.top, 0.25 * Self.rem).padding(.horizontal, 0.5 * Self.rem).padding(.bottom, Self.rem)
                 AgentCards(agents: agents, active: active).padding(.horizontal, 0.25 * Self.rem)
             }

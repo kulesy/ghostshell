@@ -28,6 +28,15 @@ extension View {
         return lineSpacing(extra).padding(.vertical, extra / 2)
     }
 
+    /// The page's line height, in `rem`, over a font size in `rem`. A phone keeps the system's.
+    func cardLine(_ size: CGFloat, _ height: CGFloat) -> some View {
+        #if os(macOS)
+        ghostLeading(size * GhostMetrics.current.rem, height / size)
+        #else
+        self
+        #endif
+    }
+
     /// The page's muted 14pt secondary line.
     func ghostMuted(_ size: CGFloat = 14) -> some View {
         font(.geist(size)).foregroundStyle(Color.ghost.mutedForeground)

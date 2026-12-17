@@ -248,6 +248,11 @@ private extension EnvironmentValues {
     @Entry var codeCanRun = false
 }
 
+extension EnvironmentValues {
+    /// The space between a reply's lines, for a box whose text has its own line height.
+    @Entry var markdownLeading = ChatStyle.lineSpacing
+}
+
 /// A reply's Markdown blocks: headings, lists, quotes, code with a label and Copy, and tables. `canRun` lets a code block draw the Run slot, which
 /// only a finished reply of the assistant does, as on the page. A streaming reply and a thinking block never do.
 struct MarkdownView: View {
@@ -274,11 +279,12 @@ private struct MarkdownBlockView: View {
     let block: MDBlock
     let face: GhostFace
     let depth: Int
+    @Environment(\.markdownLeading) private var leading
 
     var body: some View {
         switch block {
         case .paragraph(let inlines):
-            InlineRuns(inlines: inlines, face: face, lineSpacing: ChatStyle.lineSpacing)
+            InlineRuns(inlines: inlines, face: face, lineSpacing: leading)
         case .heading(let level, let inlines):
             InlineRuns(inlines: inlines, face: Self.headingFace(level))
                 .fontWeight(.semibold)
@@ -296,7 +302,7 @@ private struct MarkdownBlockView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         marker(ordered ? "\(start + n)." : nil, depth: depth)
                         VStack(alignment: .leading, spacing: 4) {
-                            InlineRuns(inlines: item.text, face: face, lineSpacing: ChatStyle.lineSpacing)
+                            InlineRuns(inlines: item.text, face: face, lineSpacing: leading)
                             ForEach(Array(item.children.enumerated()), id: \.offset) { _, child in
                                 MarkdownBlockView(block: child, face: face, depth: depth + 1)
                             }
