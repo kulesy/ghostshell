@@ -62,20 +62,22 @@ struct ComposerView: View {
 
     #if os(iOS)
     private var content: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            notice
-            ComposerChips(model: model)
-            field
-            ViewThatFits(in: .horizontal) {
-                footer(compact: false)
-                footer(compact: true)
+        VStack(alignment: .leading, spacing: 0) {
+            notice.padding(.bottom, 0.5 * GhostMetrics.current.rem)
+            VStack(alignment: .leading, spacing: 8) {
+                ComposerChips(model: model)
+                field
+                ViewThatFits(in: .horizontal) {
+                    footer(compact: false)
+                    footer(compact: true)
+                }
             }
-        }
-        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
-        .background(.background, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator), lineWidth: targeted ? 2 : 1))
-        .overlay(alignment: .topLeading) {
-            if model.menuOpen { SlashMenu(model: model).offset(y: -(SlashMenu.height(for: model.matches.count) + 6)) }
+            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
+            .background(.background, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator), lineWidth: targeted ? 2 : 1))
+            .overlay(alignment: .topLeading) {
+                if model.menuOpen { SlashMenu(model: model).offset(y: -(SlashMenu.height(for: model.matches.count) + 6)) }
+            }
         }
     }
     #else
