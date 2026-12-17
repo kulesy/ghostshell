@@ -386,11 +386,12 @@ const openTerminal = async page => {
   if (!await page.locator('#term-input').count()) await page.getByRole('button', { name: 'Terminal', exact: true }).click();
   await page.locator('#term-input').waitFor({ timeout: 15_000 });
 };
-// The Mac's wide shots have the chat pane 704pt or more across, with the sidebar at 270pt. The page's sidebar is 288pt, so the viewport is 1010pt for the same pane.
+// The Mac's wide shots have the chat pane 704pt or more across, with the sidebar at 270pt: a 722pt pane on the runner's screen. The page's sidebar is 383px, so the viewport is 1105px for the same pane.
 // A screen marked 'wide' runs at 960 only, and the run puts the viewport back after its shot.
-const WIDE = 1010;
+const WIDE = 1105;
 const wide = run => async (page, ctx) => {
   await page.setViewportSize({ width: WIDE, height: SIZES[960] });
+  await ctx.go('#/');
   await page.evaluate(() => localStorage.clear());
   await run(page, ctx);
 };
@@ -549,10 +550,14 @@ const SCREENS = {
       await page.getByText('localhost:5173').first().waitFor({ timeout: 15_000 });
       await sleep(1200);
     })],
-    // The panel beside the chat, and the file as its other tab.
+    // The panel beside the chat, and the file as its other tab. The Mac's flow has typed a line, stopped the command and run a block by then.
     ['term-wide', wide(chatScreen('term', 'Both blocks have a Run button', async page => {
       await openTerminal(page);
-      await page.getByText('localhost:5173').first().waitFor({ timeout: 15_000 });
+      await page.locator('#term-input').fill('echo hi');
+      await page.getByRole('button', { name: 'Send line' }).click();
+      await stopTerminal(page);
+      await page.getByRole('button', { name: 'Run in terminal', exact: true }).first().click();
+      await page.getByText('ran npm test -- upload').first().waitFor({ timeout: 15_000 });
       await sleep(1200);
     })), 'wide'],
     ['term-wide-file', wide(chatScreen('term', 'Both blocks have a Run button', async page => {
@@ -1034,11 +1039,11 @@ const SCREENS = {
       await ctx.go('#/s/nested');
       await page.getByText('Two sessions are running under this chat.').first().waitFor({ timeout: 15_000 });
       await page.locator('#subsButton').click();
-      await page.getByText('Draft the release notes').first().waitFor({ timeout: 15_000 });
+      await page.locator('#panel').getByText('Draft the release notes').first().waitFor({ timeout: 15_000 });
       await sleep(800);
     }, 'desktop'],
     ['subs-beside', wide(chatScreen('nested', 'Two sessions are running under this chat.', async page => {
-      await page.getByText('Draft the release notes').first().waitFor({ timeout: 15_000 });
+      await page.locator('#panel').getByText('Draft the release notes').first().waitFor({ timeout: 15_000 });
       await sleep(800);
     })), 'wide'],
   ],
