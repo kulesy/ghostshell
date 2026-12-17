@@ -34,15 +34,15 @@ struct SubSessionsPanel: View {
                 ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: PanelType.spacing) {
-                        if !summary.isEmpty { Words(text: summary).font(PanelType.summary).foregroundStyle(Color.ghost.foreground).padding(PanelType.summaryPad).focusable().focused($focus, equals: .summary) }
+                        if !summary.isEmpty { Words(text: summary).font(PanelType.summary).foregroundStyle(Color.ghost.foreground).cardLine(0.8125, 1.25).padding(PanelType.summaryPad).focusable().focused($focus, equals: .summary) }
                         #if os(macOS)
                         // The page's `.status-part + .status-part`: 1.25rem between the parts.
                         VStack(alignment: .leading, spacing: 1.25 * CardType.rem) { partViews(parts, rows, drawn) }
                         #else
                         partViews(parts, rows, drawn)
                         #endif
-                        if lines.isEmpty, let target { Text(GroupRules.emptyNote(target)).font(PanelType.note).foregroundStyle(CardType.muted).padding(PanelType.notePad) }
-                        if cards.failed { Text("Could not read what these sessions last said.").font(PanelType.note).foregroundStyle(CardType.muted).padding(PanelType.notePad) }
+                        if lines.isEmpty, let target { Text(GroupRules.emptyNote(target)).font(PanelType.note).foregroundStyle(CardType.muted).cardLine(0.8125, 1.25).padding(PanelType.notePad) }
+                        if cards.failed { Text("Could not read what these sessions last said.").font(PanelType.note).foregroundStyle(CardType.muted).cardLine(0.8125, 1.25).padding(PanelType.notePad) }
                     }
                     .padding(PanelType.pad)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -125,7 +125,7 @@ private struct PartView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: PanelType.headingGap) {
-            Text("\(bucket.label) (\(lines.count))").font(PanelType.heading).foregroundStyle(Color.ghost.foreground)
+            Text("\(bucket.label) (\(lines.count))").font(PanelType.heading).foregroundStyle(Color.ghost.foreground).cardLine(0.875, 1.25)
                 .accessibilityAddTraits(.isHeader)
             CardList(nodes: lines, rows: rows, now: now, drawn: drawn, focus: focus)
         }

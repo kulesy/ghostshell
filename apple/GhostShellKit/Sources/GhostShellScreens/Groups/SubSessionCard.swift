@@ -35,11 +35,15 @@ struct SubSessionCard: View {
                 VStack(alignment: .leading, spacing: CardType.inner) {
                     HStack(alignment: .firstTextBaseline, spacing: CardType.headGap) {
                         Button { app.navigator.openSession(row.id) } label: {
-                            Text(verbatim: name).font(CardType.title).underline(titleHover).multilineTextAlignment(.leading).lineLimit(CardType.titleLines)
+                            Text(verbatim: name).font(CardType.title).cardLine(0.9375, 1.375).underline(titleHover).multilineTextAlignment(.leading).lineLimit(CardType.titleLines)
                         }
                         .buttonStyle(.plain)
                         .focusable()
                         .focused(focus, equals: .card(row.id))
+                        #if os(macOS)
+                        .focusEffectDisabled()
+                        .focusRing(focus.wrappedValue == .card(row.id))
+                        #endif
                         .onHover { titleHover = $0 }
                         .accessibilityLabel("\(name), \(pill.label)")
                         .accessibilityHint("Opens the session")
@@ -49,9 +53,9 @@ struct SubSessionCard: View {
                     Pill(pill: pill)
                     if let step {
                         if step.source == .said {
-                            Text(verbatim: step.text).font(CardType.line).lineLimit(3)
+                            Text(verbatim: step.text).font(CardType.line).cardLine(0.875, 1.375).lineLimit(3)
                         } else {
-                            Text(verbatim: step.text).font(CardType.lineMedium).foregroundStyle(GroupTint.color(step.tone)).lineLimit(3)
+                            Text(verbatim: step.text).font(CardType.lineMedium).foregroundStyle(GroupTint.color(step.tone)).cardLine(0.875, 1.375).lineLimit(3)
                         }
                     }
                     if let main, step?.source != .pending { PullView(pull: main, row: row, said: step?.source == .pull) }
@@ -64,12 +68,12 @@ struct SubSessionCard: View {
                 // The page's `.sub-foot`: the roll-up and the buttons share a line, and wrap onto two when they do not fit.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 0.5 * CardType.rem) {
-                        if !roll.isEmpty { Words(text: roll).font(CardType.small).foregroundStyle(CardType.muted).fixedSize(horizontal: true, vertical: false) }
+                        if !roll.isEmpty { Words(text: roll).font(CardType.small).foregroundStyle(CardType.muted).cardLine(0.75, 1).fixedSize(horizontal: true, vertical: false) }
                         Spacer(minLength: 0)
                         acts
                     }
                     VStack(alignment: .leading, spacing: 0.25 * CardType.rem) {
-                        Words(text: roll).font(CardType.small).foregroundStyle(CardType.muted)
+                        Words(text: roll).font(CardType.small).foregroundStyle(CardType.muted).cardLine(0.75, 1)
                         acts.frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
@@ -86,8 +90,8 @@ struct SubSessionCard: View {
             .padding(CardType.pad)
             .frame(maxWidth: .infinity, maxHeight: CardType.stretch, alignment: .topLeading)
             // The page's card: the muted grey mixed 55% into the panel's background, with its border, at the page's xl radius.
-            .background(Color.ghost.background.mix(with: Color.ghost.muted, by: 0.55), in: GhostShape(GhostRadius.xl))
-            .overlay(GhostShape(GhostRadius.xl).strokeBorder(Color.ghost.border))
+            .background(Color.ghost.background.mix(with: Color.ghost.muted, by: 0.55), in: CardType.round(GhostMetrics.current.xl))
+            .overlay(CardType.round(GhostMetrics.current.xl).strokeBorder(Color.ghost.border))
             .accessibilityElement(children: .contain)
             if open, !node.subs.isEmpty {
                 CardList(nodes: node.subs, rows: rows, now: now, drawn: drawn, focus: focus)
@@ -218,13 +222,41 @@ enum CardType {
     #endif
 }
 
+extension CardType {
+    /// The page rounds the card and its reply box, which `ghost.css` leaves out of its bevel list, so the Mac draws them round. A phone keeps its own shape.
+    static func round(_ radius: CGFloat) -> some InsettableShape {
+        #if os(macOS)
+        RoundedRectangle(cornerRadius: radius)
+        #else
+        GhostShape(radius)
+        #endif
+    }
+}
+
+extension View {
+    /// The page's line height, in `rem`, over a font size in `rem`. A phone keeps the system's.
+    func cardLine(_ size: CGFloat, _ height: CGFloat) -> some View {
+        #if os(macOS)
+        ghostLeading(size * CardType.rem, height / size)
+        #else
+        self
+        #endif
+    }
+
+    /// The page's `:focus-visible` ring: 2px outside a rounded box, in the ring colour. The Mac only, where the system's own ring is switched off.
+    func focusRing(_ shown: Bool, radius: CGFloat = GhostMetrics.current.sm) -> some View {
+        overlay { if shown { RoundedRectangle(cornerRadius: radius + 2).strokeBorder(Color.ghost.ring, lineWidth: 2).padding(-2) } }
+    }
+}
+
 /// The page's `.sub-pill`: a bordered capsule, tinted by tone.
 private struct Pill: View {
     let pill: StatePill
 
     var body: some View {
-        Text(pill.label).font(CardType.pillFont).foregroundStyle(GroupTint.color(pill.tone))
-            .padding(.horizontal, 0.625 * CardType.rem).padding(.vertical, 0.0625 * CardType.rem)
+        Text(pill.label).font(CardType.pillFont).foregroundStyle(GroupTint.color(pill.tone)).cardLine(0.75, 1.125)
+            // The page's padding sits inside its 1px border, so the Mac adds the border to it.
+            .padding(.horizontal, 0.625 * CardType.rem + macOr(1, 0)).padding(.vertical, 0.0625 * CardType.rem + macOr(1, 0))
             .background(GroupTint.fill(pill.tone), in: Capsule())
             .overlay(Capsule().strokeBorder(border))
     }
@@ -249,15 +281,22 @@ private struct PullView: View {
     let row: SessionRow
     let said: Bool
     @State private var hover = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         let line = GroupRules.pullLine(pull, row)
         VStack(alignment: .leading, spacing: CardType.pullGap) {
-            if !said { Text(verbatim: line.text).font(CardType.lineMedium).foregroundStyle(GroupTint.color(line.tone)) }
+            if !said { Text(verbatim: line.text).font(CardType.lineMedium).foregroundStyle(GroupTint.color(line.tone)).cardLine(0.875, 1.375) }
             if let url = URL(string: pull.url) {
-                Link(destination: url) { Text(verbatim: pull.url).font(CardType.small).underline().lineLimit(CardType.linkLines).multilineTextAlignment(.leading) }
+                Link(destination: url) { Text(verbatim: pull.url).font(CardType.small).cardLine(0.75, 1).underline().lineLimit(CardType.linkLines).multilineTextAlignment(.leading) }
                     .foregroundStyle(hover ? AnyShapeStyle(Color.ghost.foreground) : CardType.muted)
                     .onHover { hover = $0 }
+                    #if os(macOS)
+                    .focusable()
+                    .focused($focused)
+                    .focusEffectDisabled()
+                    .focusRing(focused)
+                    #endif
                     .accessibilityLabel("Pull request \(pull.number)")
             }
         }
@@ -293,6 +332,7 @@ private struct CardButton: View {
     var pressed = false
     let action: () -> Void
     @State private var hover = false
+    @FocusState private var focused: Bool
 
     // The page's ghost button reads in the muted colour, and in the accent's text colour when it is held open or hovered.
     private var ink: AnyShapeStyle {
@@ -331,6 +371,17 @@ private struct CardButton: View {
             #endif
         }
         .buttonStyle(.plain)
+        #if os(macOS)
+        .focused($focused)
+        .focusEffectDisabled()
+        // The page's `.btn:focus-visible`: a ring-coloured border and a 3px ring at half strength.
+        .overlay {
+            if focused {
+                GhostShape(GhostRadius.md).strokeBorder(Color.ghost.ring)
+                GhostShape(GhostRadius.md).strokeBorder(Color.ghost.ring.opacity(0.5), lineWidth: 3).padding(-3)
+            }
+        }
+        #endif
         .phoneIconTouch()
         .foregroundStyle(ink)
         .help(label)
@@ -377,7 +428,7 @@ private struct DetailsView: View {
     private static let face = GhostFace.sans(0.8125 * CardType.rem)
     private func note(_ text: String) -> some View {
         // The page's `.status-note`.
-        Text(text).font(.geist(0.8125 * CardType.rem)).foregroundStyle(CardType.muted).padding(0.5 * CardType.rem)
+        Text(text).font(.geist(0.8125 * CardType.rem)).foregroundStyle(CardType.muted).cardLine(0.8125, 1.25).padding(0.5 * CardType.rem)
     }
     #else
     private static let gap: CGFloat = 6
@@ -395,7 +446,7 @@ private struct DetailsView: View {
             .accessibilityLabel("Latest reply of \(row.title.isEmpty ? SidebarOutline.untitled : row.title)")
         #if os(macOS)
         // The page's `.sub-reply`: a bordered box on the page's background, 18rem at most, that scrolls.
-        let shape = GhostShape(GhostRadius.md)
+        let shape = CardType.round(GhostMetrics.current.md)
         HuggingScroll(maxHeight: 18 * CardType.rem) {
             markdown.padding(.horizontal, 0.75 * CardType.rem).padding(.vertical, 0.5 * CardType.rem)
         }
