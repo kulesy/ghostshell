@@ -261,6 +261,7 @@ struct ToolIO: View {
     var body: some View {
         ScrollView(.vertical) {
             Text(verbatim: text).font(command ? ChatStyle.commandMono : ChatStyle.monoSmall).lineSpacing(command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing).textSelection(.enabled)
+                .padding(.vertical, command ? ChatStyle.commandHalfLeading : 0)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(ChatStyle.ioPadding)
         }
         .frame(maxHeight: maxHeight)

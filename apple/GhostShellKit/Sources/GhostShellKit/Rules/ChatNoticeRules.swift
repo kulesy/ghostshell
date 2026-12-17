@@ -42,6 +42,9 @@ public enum ChatNoticeRules {
         "discarded": "This chat ended before anyone approved.",
     ]
 
+    /// The notice above the prompt box when a message did not send (`session.js:362`).
+    public static func notSent(_ reason: String) -> String { "Not sent: \(reason)" }
+
     /// The newest groups of a holds box. The page shows three.
     public static let heldShown = 3
     public static let unseen = "Claude has seen none of it. The CLI gives GhostShell no way to approve a held message."

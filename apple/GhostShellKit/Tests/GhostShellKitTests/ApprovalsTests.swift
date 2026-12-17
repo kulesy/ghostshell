@@ -297,4 +297,21 @@ final class ApprovalsTests: XCTestCase {
         let text = Approvals.allInput(of: try prompt("Bash", "{\"command\":\"ls\",\"timeout\":5}"))
         XCTAssertTrue(text.contains("\"command\": \"ls\"") && text.contains("\"timeout\": 5"))
     }
+
+    func testTheAskBodyCapIsThePagesMinOfFortyFivePercentAndTwentyEightRem() {
+        XCTAssertEqual(Approvals.askBodyMax(windowHeight: 420, rem: 16), 189, accuracy: 0.001, "at the smallest window 45% is the smaller")
+        XCTAssertEqual(Approvals.askBodyMax(windowHeight: 640, rem: 16), 288, accuracy: 0.001)
+        XCTAssertEqual(Approvals.askBodyMax(windowHeight: 1200, rem: 16), 448, accuracy: 0.001, "a tall window stops at 28rem")
+    }
+
+    func testOnlyADockOfOneQuestionKeepsItsCardHeight() throws {
+        let ask = try prompt("AskUserQuestion", askJSON)
+        let bash = try prompt("Bash", "{\"command\":\"ls\"}")
+        XCTAssertTrue(Approvals.dockKeepsCardHeight([ask]))
+        XCTAssertFalse(Approvals.dockKeepsCardHeight([ask, ask]), "two cards can be taller than the window, so the stack scrolls above the box")
+        XCTAssertFalse(Approvals.dockKeepsCardHeight([bash]), "a permission card's buttons stay in view above the box")
+        XCTAssertFalse(Approvals.dockKeepsCardHeight([ask, bash]), "a permission card in the stack")
+        XCTAssertFalse(Approvals.dockKeepsCardHeight([try prompt("ExitPlanMode", "{\"plan\":\"x\"}")]))
+        XCTAssertFalse(Approvals.dockKeepsCardHeight([]))
+    }
 }

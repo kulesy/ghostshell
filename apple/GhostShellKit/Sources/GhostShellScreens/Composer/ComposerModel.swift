@@ -215,7 +215,7 @@ final class ComposerModel {
                 return true
             } catch {
                 chat.endSending(mine)
-                notice = "Not sent: \(error.localizedDescription)"
+                notice = ChatNoticeRules.notSent(error.localizedDescription)
                 return false
             }
         }

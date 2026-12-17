@@ -30,7 +30,7 @@ struct WidgetAsk: View {
                     .buttonStyle(.borderless).font(ChatStyle.small).phoneTouch()
             }
             if !request.error.isEmpty {
-                Text(request.error).font(ChatStyle.small).foregroundStyle(.red).accessibilityAddTraits(.isStaticText)
+                Text(request.error).font(macOr(ChatStyle.body, ChatStyle.small)).foregroundStyle(macOr(ChatStyle.removed, .red)).accessibilityAddTraits(.isStaticText)
             }
             HStack(spacing: 10) {
                 Button(isLink ? "Open link" : "Send") { if armed && !request.working { confirm() } }

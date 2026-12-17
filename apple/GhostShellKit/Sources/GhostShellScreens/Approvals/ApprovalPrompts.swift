@@ -21,11 +21,17 @@ struct ApprovalPrompts: View {
         let model = chat.store(ApprovalsModel.self) { ApprovalsModel() }
         let pending = chat.status?.pending ?? []
         let cap = max(chatHeight, 120)
+        #if os(macOS)
+        // As on the page, a question's card keeps its height and the message box gives way. A permission card's buttons stay in view above the box instead.
+        let keepsCards = Approvals.dockKeepsCardHeight(pending)
+        #else
+        let keepsCards = false
+        #endif
         if !pending.isEmpty {
             VStack(spacing: 0) {
                 // The floor shows a card's title and the start of its body, so a tall draft and chips cannot squeeze the card out. The composer keeps its room and the stack scrolls.
-                HuggingScroll(minHeight: 180 * GhostMetrics.current.scale, maxHeight: cap) {
-                    VStack(spacing: 10) {
+                HuggingScroll(minHeight: keepsCards ? .infinity : 180 * GhostMetrics.current.scale, maxHeight: cap) {
+                    VStack(spacing: ChatStyle.dockGap) {
                         ForEach(pending) { prompt in
                             ApprovalCard(prompt: prompt, chat: chat, model: model).id(prompt.requestID)
                         }
@@ -34,7 +40,7 @@ struct ApprovalPrompts: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16).padding(.top, Self.topPadding).padding(.bottom, Self.bottomPadding)
                     // The dock and the thread share one room, so a short room caps each card's body and its buttons stay in view. CardFrame takes an error line off it.
-                    .environment(\.approvalBodyCap, max(threadHeight + dockHeight - Self.topPadding - Self.bottomPadding - ChatStyle.cardChrome, 60))
+                    .environment(\.approvalBodyCap, keepsCards ? .infinity : max(threadHeight + dockHeight - Self.topPadding - Self.bottomPadding - ChatStyle.cardChrome, 60))
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }

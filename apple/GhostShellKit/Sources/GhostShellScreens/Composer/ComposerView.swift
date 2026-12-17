@@ -85,7 +85,7 @@ struct ComposerView: View {
     /// The page's box: the attachments over one row of attach button, field and Send, with the pickers under it.
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            notice.padding(.bottom, 0.375 * rem)
+            notice.padding(.bottom, macOr(0.5, 0.375) * rem)
             VStack(alignment: .leading, spacing: 0) {
                 ComposerChips(model: model)
                 HStack(alignment: .bottom, spacing: 0) {
@@ -123,7 +123,14 @@ struct ComposerView: View {
     #endif
 
     @ViewBuilder private var notice: some View {
-        if !model.notice.isEmpty { ErrorLine(text: model.notice) { model.notice = "" } }
+        if !model.notice.isEmpty {
+            #if os(macOS)
+            // The minimum width stops the window's minimum height being measured at a width of 0, where fixedSize gives each letter a line.
+            DockNotice(text: model.notice).frame(minWidth: 200).fixedSize(horizontal: false, vertical: true)
+            #else
+            ErrorLine(text: model.notice) { model.notice = "" }
+            #endif
+        }
     }
 
     private var field: some View {
@@ -223,6 +230,7 @@ private struct SendButton: View {
     }
 }
 
+#if os(iOS)
 private struct ErrorLine: View {
     let text: String
     let dismiss: () -> Void
@@ -230,24 +238,27 @@ private struct ErrorLine: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            // The minimum width stops the window's minimum height being measured at a width of 0, where fixedSize gives each letter a line.
             Text(verbatim: text).textSelection(.enabled).frame(minWidth: 200, maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             Button("Dismiss", systemImage: "xmark", action: dismiss).labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-                #if os(iOS)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                #endif
         }
         .font(ChatStyle.small)
         .accessibilityElement(children: .contain)
     }
 }
+#endif
 
 /// The slot's body: the chat's composer, made on first use and kept for the visit.
 struct ComposerHost: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.draftTyped) private var draftTyped
     let chat: ChatContext
 
-    var body: some View { ComposerView(model: ComposerModel.of(chat) { [app] in await app.refreshIndex() }, autofocus: true) }
+    var body: some View {
+        let model = ComposerModel.of(chat) { [app] in await app.refreshIndex() }
+        ComposerView(model: model, autofocus: true)
+            .onChange(of: model.text) { _, text in draftTyped?(!text.isEmpty) }
+    }
 }
 
 /// "Quote" in the menu of a user or assistant message. It adds the whole message to the quotes every composer in the app shows.

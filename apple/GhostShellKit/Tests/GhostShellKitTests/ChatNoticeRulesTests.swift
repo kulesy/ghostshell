@@ -82,4 +82,8 @@ final class ChatNoticeRulesTests: XCTestCase {
         XCTAssertEqual(status.blocked?.pin, .init(kind: "session", id: "s"))
         XCTAssertEqual(status.blocked?.message, "Gone.")
     }
+
+    func testNotSentNamesTheReason() {
+        XCTAssertEqual(ChatNoticeRules.notSent("That message is too long for this session."), "Not sent: That message is too long for this session.")
+    }
 }

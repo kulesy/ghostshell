@@ -148,7 +148,8 @@ class App {
   // Another process is also named GhostShell (the installed app, and a Chrome app), so the launched app is found by its unique Keychain service.
   async launch() {
     fs.mkdirSync(this.shotDir, { recursive: true });
-    const opened = spawnSync('open', ['-g', '-n', this.bundle, '--args', '-NSAppSleepDisabled', 'YES', '-GSKeychainService', this.service, '-GSAddress', this.address,
+    // A runner with no trackpad reserves room for scroll bars, and the page's headless browser hides its own.
+    const opened = spawnSync('open', ['-g', '-n', this.bundle, '--args', '-NSAppSleepDisabled', 'YES', '-AppleShowScrollBars', 'WhenScrolling', '-GSKeychainService', this.service, '-GSAddress', this.address,
       '-GSDefaultsSuite', this.suite, '-GSAppearance', this.appearance, '-GSShotDir', this.shotDir,
       ...(this.notify ? ['-GSNotify', 'on', '-GSAlertLog', this.alertLog] : [])], { encoding: 'utf8', timeout: 30_000 });
     if (opened.status !== 0) throw new Error(`open failed: ${opened.stderr}`);
@@ -838,10 +839,30 @@ async function approvalsFlow(bundle, appearance) {
     await shown('ask-question', 'Claude is asking');
     await sleep(800);
     await app.both('approval-question');
+    // At the smallest window the card keeps the page's height: the second option shows whole and the own answer field at least half, with the message box below the fold.
+    app.resize(MIN_SIZE);
+    await sleep(700);
+    const nodes = app.tree();
+    const second = nodes.filter(n => n.role === 'AXButton' && n.help === 'Which test runner should the new tests use?')[1];
+    const own = nodes.find(n => n.role === 'AXTextField' && [n.desc, n.title].includes('Your own answer'));
+    const body = n => n && nodes.filter(a => a.role === 'AXScrollArea' && n.path.join().startsWith(`${a.path.join()},`)).at(-1);
+    const shows = (n, share) => { const area = body(n); return !!n?.pos && !!area?.pos && n.pos[1] >= area.pos[1] - 1 && n.pos[1] + n.size[1] * share <= area.pos[1] + area.size[1] + 1; };
+    check(shows(second, 1), 'at the smallest window the question card shows its second option whole');
+    check(shows(own, 0.5), 'at the smallest window the question card shows its own answer field');
+    const inWindow = n => !!n?.pos && n.pos[1] >= nodes[0].pos[1] && n.pos[1] + n.size[1] <= nodes[0].pos[1] + nodes[0].size[1] + 1;
+    const named = name => nodes.find(n => n.role === 'AXButton' && [app.label(n), n.title].includes(name));
+    check(['Send answers', 'Skip'].every(name => inWindow(named(name))), 'at the smallest window Send answers and Skip are inside the window');
+    app.setComposer('Use the first one');
+    await sleep(700);
+    check(inWindow(app.composerBox()), 'typing brings the message box into the window');
+    await app.shot(`7-approval-question-typed-${appearance}-min`);
+    app.setComposer('');
+    app.resize(DEFAULT_SIZE);
+    await sleep(700);
     check(app.pressHelped('Which test runner should the new tests use?', 0), 'an option is picked');
     check(app.pressHelped('Which checks should run before each commit?', 0) && app.pressHelped('Which checks should run before each commit?', 1), 'two checks are picked');
     await sleep(600);
-    // Scrolls the questions to their end. At the smallest window only the last option fits above the buttons.
+    // Scrolls the questions to their end, where the second question's last option and field sit.
     check(app.scrollPrompts(1), 'the question card scrolls to its end');
     await sleep(600);
     await app.both('approval-question-picked');
@@ -949,7 +970,8 @@ async function widgetsMoreFlow(bundle, appearance) {
     await asked('widget-fail', 'a widget wants to send this to claude')();
     await sleep(800);
     app.press('Send');
-    check(await until('refused', () => app.texts().includes('That message is too long for this session.'), 10), 'a send the server refuses shows its reason in the bar');
+    check(await until('refused', () => app.texts().includes('That did not send. Try again, or cancel.'), 10), 'a send the server refuses says in the bar that it did not send');
+    check(await until('not sent', () => app.hasText('Not sent: That message is too long for this session.'), 10), 'the prompt box shows the reason above it, as the page does');
     await sleep(500);
     await app.both('widget-send-failed');
     app.chooseRow(rowOf(stub, 'widget-closed'));
