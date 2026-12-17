@@ -503,10 +503,10 @@ class App {
     const lines = link ? [1, 2].map(up => nodes.find(node => node.path.join() === link.path.slice(0, -up).join())).filter(Boolean) : [];
     return lines.some(line => this.act(line, `Open ${text}`));
   }
-  // A picture tile's name is "View image 1 of 5, from a tool", or "View 2 more images" for the last. The nth (from 0) is pressed, in the order they sit.
+  // A picture tile's name is "View image 1 of 5, from browser" (the tool's own name), or "View 2 more images" for the last. The nth (from 0) is pressed, in the order they sit.
   clickTile(n) {
     const tiles = new Map();
-    for (const node of this.findAll(node => node.role === 'AXButton' && /^View (image \d+ of \d+, from a tool|\d+ more images)$/.test(node.desc ?? ''))) tiles.set(node.desc, node);
+    for (const node of this.findAll(node => node.role === 'AXButton' && /^View (image \d+ of \d+, from .+|\d+ more images)$/.test(node.desc ?? ''))) tiles.set(node.desc, node);
     const tile = [...tiles.values()].sort((a, b) => a.pos[0] - b.pos[0])[n];
     return !!tile && this.act(tile);
   }
@@ -2077,8 +2077,10 @@ async function filesFlow(bundle, appearance) {
     check(await until('next', () => app.hasText('4 of 7'), 10), 'the viewer steps to the next picture');
     await sleep(600);
     await app.shot(`10-viewer-next-${appearance}`);
-    check(app.press('Close'), 'the viewer has a Close button');
-    check(await until('viewer closed', () => !app.hasText('4 of 7'), 10), 'Close closes the viewer');
+    await app.keys('right');
+    check(await until('right', () => app.hasText('5 of 7'), 10), 'the right arrow steps to the next picture');
+    await app.keys('escape');
+    check(await until('viewer closed', () => !app.hasText('5 of 7'), 10), 'Esc closes the viewer');
 
     // The message the person sent, with two pictures and a file.
     app.scrollChat(0);
