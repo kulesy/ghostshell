@@ -7,6 +7,8 @@ struct ChatAttachments {
     var files: [ChatFile]
     var images: [ChatImageRef]
     var source: Source
+    /// The tool each of `images` came from, when they come from several (a folded group). Empty when `source` names the one tool.
+    var imageTools: [String] = []
 }
 
 /// A fenced code block, as the reply wrote it.

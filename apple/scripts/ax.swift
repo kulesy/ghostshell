@@ -144,7 +144,7 @@ case "pick":
     out(["ok": false, "code": -1])
 case "keys":
     guard args.count >= 3 else { fail("usage: ax keys <pid> <key>...") }
-    let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "down": 125, "up": 126, "1": 18, "2": 19, "3": 20, "4": 21]
+    let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "down": 125, "up": 126, "1": 18, "2": 19, "3": 20, "4": 21, "left": 123, "right": 124]
     // Every name is checked before the app comes to the front, so a typo can't leave it there.
     let keys: [(code: CGKeyCode, shift: Bool, button: AXUIElement?)] = args.dropFirst(2).map { spec in
         if spec.hasPrefix("press:") { return (0, false, target(app, String(spec.dropFirst(6)))) }
