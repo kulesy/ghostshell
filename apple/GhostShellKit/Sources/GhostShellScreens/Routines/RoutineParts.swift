@@ -328,7 +328,11 @@ struct RowLayout<Info: View, Controls: View>: View {
         #else
         ViewThatFits(in: .horizontal) {
             // The text asks for 16rem and wraps in whatever is left, as the page's `minmax(0, 1fr)` column does, so a long line never moves the controls.
-            HStack(alignment: .top, spacing: GhostMetrics.current.rem) { info.frame(minWidth: 0, idealWidth: 16 * GhostMetrics.current.rem, maxWidth: .infinity, alignment: .leading); controls }
+            // The page's menu button is 2rem tall, so it sits level with the row's other button even when it is the only one.
+            HStack(alignment: .top, spacing: GhostMetrics.current.rem) {
+                info.frame(minWidth: 0, idealWidth: 16 * GhostMetrics.current.rem, maxWidth: .infinity, alignment: .leading)
+                controls.frame(minHeight: 2 * GhostMetrics.current.rem)
+            }
             VStack(alignment: .leading, spacing: 8) { info; controls }
         }
         #endif
