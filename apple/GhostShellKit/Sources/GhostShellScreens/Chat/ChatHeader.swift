@@ -126,7 +126,7 @@ private struct SubsButton: View {
                 .overlay(alignment: .topTrailing) {
                     if status.needs > 0 {
                         Circle().fill(Color.ghost.warning).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
-                            .overlay(Circle().stroke(Color.ghost.background, lineWidth: 2))
+                            .background(Circle().fill(Color.ghost.background).padding(-2))
                             .padding(0.3125 * Self.rem).allowsHitTesting(false).accessibilityHidden(true)
                     }
                 }
@@ -158,7 +158,7 @@ private struct AgentsButton: View {
             .overlay(alignment: .topTrailing) {
                 if !ChatAgents.parts(agents).running.isEmpty {
                     Circle().fill(Color.ghost.success).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
-                        .overlay(Circle().stroke(Color.ghost.background, lineWidth: 2))
+                        .background(Circle().fill(Color.ghost.background).padding(-2))
                         .padding(0.3125 * Self.rem).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
