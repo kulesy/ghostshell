@@ -27,9 +27,19 @@ on:
         type: boolean
         default: false
       tests:
-        description: Run only these iPhone UI tests (comma list of test names), to rerun a failure quickly. Empty runs them all.
+        description: Run only these iPhone UI tests (comma list of test names), without the iPhone pair run. Empty runs them all.
         type: string
         default: ''
+      device:
+        description: The iPhone to run the iPhone UI tests on
+        type: choice
+        options: [all, se, 16pro]
+        default: all
+      appearance:
+        description: The appearance to run the iPhone UI tests in
+        type: choice
+        options: [all, light, dark]
+        default: all
       flows:
         description: Also try these Mac flows (comma list, such as files,accounts) in a step that may fail, to get their screenshots from a runner that fails their checks.
         type: string
@@ -167,8 +177,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [se, 16pro]
-        appearance: [light, dark]
+        device: ${{ fromJSON(inputs.device == 'all' && '["se", "16pro"]' || format('["{0}"]', inputs.device)) }}
+        appearance: ${{ fromJSON(inputs.appearance == 'all' && '["light", "dark"]' || format('["{0}"]', inputs.appearance)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -177,10 +187,12 @@ jobs:
         with:
           node-version: 20
           package-manager-cache: false
-      # The tests input goes through the environment, never into the script text.
-      - run: npm run apple:ios-shot -- --device ${{ matrix.device }} --only ${{ matrix.appearance }} ${TESTS:+--test "$TESTS"} --out "$RUNNER_TEMP/shots/iphone"
+      # The inputs go through the environment, never into the script text.
+      - run: npm run apple:ios-shot -- --device "$DEVICE" --only "$APPEARANCE" ${TESTS:+--test "$TESTS"} --out "$RUNNER_TEMP/shots/iphone"
         env:
           GS_IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2
+          DEVICE: ${{ matrix.device }}
+          APPEARANCE: ${{ matrix.appearance }}
           TESTS: ${{ inputs.tests }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -217,9 +229,10 @@ jobs:
           retention-days: 14
 
   # The web page at the iPhone sizes in WebKit, each shot paired with the iPhone shot of the same screen. See apple/README.md.
+  # A run of named tests takes only a few of the shots, so it skips this job.
   iphone-parity:
     needs: iphone-shots
-    if: ${{ !cancelled() && inputs.iphone }}
+    if: ${{ !cancelled() && inputs.iphone && inputs.tests == '' }}
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
