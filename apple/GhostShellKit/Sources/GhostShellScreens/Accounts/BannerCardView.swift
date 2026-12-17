@@ -61,14 +61,19 @@ struct BannerCardView: View {
     private var steps: some View {
         VStack(alignment: .leading, spacing: 2.4 * k) {
             // The page's ordered list: the number hangs in a 1.4rem gutter, so wrapped lines align with the words.
-            ForEach(Array(card.steps.enumerated()), id: \.offset) { n, step in marked(Text(verbatim: "\(n + 1)."), Text(verbatim: step)) }
+            ForEach(Array(card.steps.enumerated()), id: \.offset) { n, step in marked(number: n + 1, Text(verbatim: step)) }
         }
     }
 
-    /// One list item as the page draws it: the marker right aligned in the gutter, then the words.
-    private func marked(_ marker: Text, bullet: Bool = false, _ words: some View) -> some View {
+    /// One list item as the page draws it: a number right aligned in its gutter, or WebKit's disc at the gutter's start, then the words.
+    private func marked(number: Int? = nil, _ words: some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            marker.padding(.trailing, 4 * k).frame(width: (bullet ? 17.6 : 22.4) * k, alignment: .trailing).accessibilityHidden(bullet)
+            if let number {
+                Text(verbatim: "\(number).").padding(.trailing, 4 * k).frame(width: 22.4 * k, alignment: .trailing)
+            } else {
+                Circle().frame(width: 4.5, height: 4.5).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.25 }
+                    .padding(.leading, 1.25).frame(width: 17.6 * k, alignment: .leading).accessibilityHidden(true)
+            }
             words.frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.geist(listSize))
@@ -79,11 +84,11 @@ struct BannerCardView: View {
     private var changes: some View {
         VStack(alignment: .leading, spacing: 2.4 * k) {
             ForEach(Array(card.changes.enumerated()), id: \.offset) { _, change in
-                marked(Text(verbatim: "\u{2022}"), bullet: true, Group {
+                marked(Group {
                     if let url = change.url { Link(change.title, destination: url).foregroundStyle(ink).underline() } else { Text(change.title) }
                 })
             }
-            if card.more > 0 { marked(Text(verbatim: "\u{2022}"), bullet: true, Text("and \(card.more) more")) }
+            if card.more > 0 { marked(Text("and \(card.more) more")) }
         }
     }
 
