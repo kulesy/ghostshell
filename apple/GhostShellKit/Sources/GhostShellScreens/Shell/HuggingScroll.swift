@@ -5,8 +5,8 @@ import SwiftUI
 struct HuggingScroll<Content: View>: View {
     var minHeight: CGFloat = 0
     let maxHeight: CGFloat
-    /// Where the scroll rests when its content is taller than the cap; the page's held messages rest at the foot.
-    var anchor: UnitPoint?
+    /// Rests at the foot when the content is taller than the cap, as the page's held messages do.
+    var atFoot = false
     var fades = false
     @ViewBuilder let content: Content
     @State private var contentHeight: CGFloat = 0
@@ -24,7 +24,6 @@ struct HuggingScroll<Content: View>: View {
             content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .defaultScrollAnchor(anchor)
         .frame(minHeight: min(contentHeight, minHeight, maxHeight), maxHeight: min(contentHeight, maxHeight))
         .frame(maxWidth: .infinity, alignment: .leading)
         if fades {
@@ -34,6 +33,8 @@ struct HuggingScroll<Content: View>: View {
                           height: geometry.containerSize.height)
                 } action: { _, new in edges = new }
                 .mask { fadeMask }
+        } else if atFoot {
+            scroll.modifier(FootRest())
         } else {
             scroll
         }
@@ -48,5 +49,24 @@ struct HuggingScroll<Content: View>: View {
             Color.black
             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: reach * min(1, edges.below / (4 * rem)))
         }
+    }
+}
+
+/// Scrolls to the foot each time the content or the box changes height. An anchor alone settles before the cap does, which left the last card cut off.
+private struct FootRest: ViewModifier {
+    private struct Heights: Equatable {
+        let content: CGFloat
+        let box: CGFloat
+    }
+
+    @State private var position = ScrollPosition()
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .onScrollGeometryChange(for: Heights.self) { Heights(content: $0.contentSize.height, box: $0.containerSize.height) } action: { _, new in
+                if new.content > new.box { position.scrollTo(edge: .bottom) }
+            }
     }
 }

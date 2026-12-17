@@ -138,50 +138,51 @@ struct ChipActions: View {
         let signing = line?.state == .signedOut ? store.accounts?.first { $0.id == line?.id } : nil
         let failure = signing?.stage == .failed ? signing?.problem ?? "" : ""
         let problem = store.problems[call.id] ?? (failure.isEmpty ? nil : failure)
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: macOr(ChatStyle.chipGap, 6)) {
             Text(verbatim: GroupRules.chipStartsIn(folder: folder, home: store.home, model: GroupRules.chipValue(record: record?.model, input: call.input["model"]?.string),
                                                    effort: GroupRules.chipValue(record: record?.effort, input: call.input["effort"]?.string)))
                 .font(ChatStyle.monoSmall)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(Self.quiet)
+                .pageLeading(4.4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("chip-starts-in")
             if let opens = record?.opensIn, !opens.isEmpty {
-                Text(verbatim: opens).font(ChatStyle.monoSmall).foregroundStyle(Color.secondary).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: opens).font(ChatStyle.monoSmall).foregroundStyle(Self.quiet).pageLeading(4.4).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
             switch record?.status {
             case .started?:
                 if let id = record?.startedId, !id.isEmpty {
-                    Button("Open the session") { app.navigator.openSession(id) }.buttonStyle(.ghost(.outline, size: .compact))
+                    Button("Open the session") { app.navigator.openSession(id) }.buttonStyle(.ghost(.outline, size: Self.button)).padding(.top, Self.lift)
                 }
             case .dismissed?:
-                Text("Dismissed").font(CardType.line).foregroundStyle(.secondary)
+                Text("Dismissed").font(macOr(ChatStyle.body, CardType.line)).foregroundStyle(Self.quiet).pageLeading(1.8).padding(.top, Self.lift).preference(key: ChipDismissed.self, value: true)
             default:
                 if let line { ChipAccountLineView(line: line) }
-                ChipFlow(spacing: 8) {
+                if macOr(true, false), let problem { refusal(problem) }
+                ChipFlow(spacing: macOr(8 * GhostMetrics.current.scale, 8)) {
                     Button("Start session") { Task { await store.press(start: true, call, folder: folder, line: line) } }
-                        .buttonStyle(.ghost(.primary, size: .compact))
+                        .buttonStyle(.ghost(.primary, size: Self.button))
                         .disabled(busy || (line.map { !$0.ok } ?? false))
                     if let line, let card, let accounts = store.accounts {
                         if line.state == .signedOut, let id = line.id {
                             let waiting = signing?.stage == .waiting
                             Button(waiting ? "Waiting for the Mac" : "Sign in to \(line.name)") { Task { await store.signIn(call.id, account: id) } }
-                                .buttonStyle(.ghost(.outline, size: .compact))
+                                .buttonStyle(.ghost(.outline, size: Self.button))
                                 .disabled(waiting || store.signingIn.contains(call.id))
                         }
                         ChipAccountMenu(accounts: accounts, card: card, line: line) { store.pick($0, for: call.id) }
                     }
                     Button("Dismiss") { Task { await store.press(start: false, call, folder: folder) } }
-                        .buttonStyle(.ghost(.ghost, size: .compact))
+                        .buttonStyle(.ghost(.ghost, size: Self.button))
                         .disabled(busy)
-                    if busy { ProgressView().controlSize(.small) }
+                    if busy, macOr(false, true) { ProgressView().controlSize(.small) }
                 }
+                .padding(.top, Self.lift)
             }
-            if let problem {
-                Text(verbatim: problem).font(ChatStyle.small).foregroundStyle(GroupTint.color(.error)).accessibilityLabel("Not done: \(problem)")
-            }
+            if macOr(false, true), let problem { refusal(problem) }
         }
-        .padding(.top, 6)
+        .padding(.top, macOr(0, 6))
         .task(id: call.id) { await store.load(call.id) }
         .task { await store.loadHome() }
         .task(id: card != nil) { if card != nil { await store.loadAccounts() } }
@@ -194,6 +195,23 @@ struct ChipActions: View {
         }
         .task(id: pinsKey(app.index)) { await store.pins(pinsKey(app.index)) }
     }
+
+    /// The page's button height and colours on the Mac, and its 0.75rem over the buttons less the gap above them.
+    static let button: GhostButtonStyle.Size = macOr(.regular, .compact)
+    static let quiet = macOr(ChatStyle.muted, AnyShapeStyle(Color.secondary))
+    static let stopped = macOr(Color.ghost.destructive, GroupTint.color(.error))
+    static let lift: CGFloat = macOr(8 * GhostMetrics.current.scale, 0)
+
+    /// Why the last press was refused. The page says it over the buttons, in the account line's type.
+    private func refusal(_ problem: String) -> some View {
+        Text(verbatim: problem).font(macOr(ChatStyle.monoSmall, ChatStyle.small)).foregroundStyle(Self.stopped).pageLeading(4.4).accessibilityLabel("Not done: \(problem)")
+    }
+}
+
+/// Set by a dismissed task's actions, so the card around them can fade as the page's does.
+struct ChipDismissed: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 /// The sentence under the folder that says which account Start uses and why, in red when Start is stopped, and the chip's note that it leaves its place's pin.
@@ -201,11 +219,12 @@ private struct ChipAccountLineView: View {
     let line: ChipAccountLine
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: macOr(ChatStyle.chipGap, 2)) {
             Text(verbatim: line.line)
-                .foregroundStyle(line.ok ? Color.secondary : GroupTint.color(.error))
+                .foregroundStyle(line.ok ? ChipActions.quiet : AnyShapeStyle(ChipActions.stopped))
+                .pageLeading(4.4)
                 .accessibilityIdentifier("chip-account-line")
-            if !line.replaces.isEmpty { Text(verbatim: line.replaces).foregroundStyle(.secondary) }
+            if !line.replaces.isEmpty { Text(verbatim: line.replaces).foregroundStyle(ChipActions.quiet).pageLeading(4.4) }
         }
         .font(ChatStyle.monoSmall)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -231,7 +250,7 @@ private struct ChipAccountMenu: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(.ghost(.ghost, size: .compact))
+        .buttonStyle(.ghost(.ghost, size: ChipActions.button))
         .fixedSize()
         .accessibilityLabel("Change account")
     }
