@@ -21,6 +21,7 @@ public final class AppModel {
     public private(set) var address: ServerAddress?
     public let navigator = Navigator()
     public let routines = RoutinesStore()
+    let links = LinkStore()
     /// The sidebar's organising state, set when the sidebar appears, so the chat header can archive through the same landing.
     weak var organise: OrganiseModel?
 

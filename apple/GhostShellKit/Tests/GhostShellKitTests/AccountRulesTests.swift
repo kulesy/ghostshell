@@ -396,6 +396,30 @@ final class AccountRulesTests: XCTestCase {
         XCTAssertEqual(planRows(nil), [])
     }
 
+    func testMcpRowsReadAsWordsAndATone() {
+        let rows = mcpRows([
+            McpServer(name: "notes", status: "connected", reloadable: true),
+            McpServer(name: "tracker", status: "failed", error: "Could not start.", reloadable: true),
+            McpServer(name: "wait", status: "pending", reloadable: true),
+            McpServer(name: "login", status: "needs-auth", reloadable: true),
+            McpServer(name: "paused", status: "disabled", error: ""),
+            McpServer(name: "odd", status: "half-open"),
+        ])
+        XCTAssertEqual(rows.map(\.state), ["Connected", "Failed", "Starting", "Needs sign-in", "Off", "Half open"])
+        XCTAssertEqual(rows.map(\.tone), [.ok, .problem, .wait, .wait, .idle, .idle])
+        XCTAssertEqual(rows.map(\.reloadable), [true, true, true, true, false, false])
+        XCTAssertEqual(rows.map(\.error), [nil, "Could not start.", nil, nil, nil, nil])
+        XCTAssertEqual(mcpRows(nil), [])
+    }
+
+    func testTheMcpSectionShowsForANotRunningChatAndOneWithServers() {
+        XCTAssertFalse(hasMcp(nil))
+        XCTAssertTrue(hasMcp(McpList(running: false, servers: [])))
+        XCTAssertFalse(hasMcp(McpList(running: true, servers: [])))
+        XCTAssertFalse(hasMcp(McpList(running: true, servers: nil)))
+        XCTAssertTrue(hasMcp(McpList(running: true, servers: [McpServer(name: "notes", status: "connected")])))
+    }
+
     // MARK: Passkeys
 
     func testPasskeyWords() {

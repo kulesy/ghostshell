@@ -45,6 +45,31 @@ final class ContextState {
         }
     }
 
+    /// The chat's MCP servers, kept after the popover closes so a reload still lands.
+    private(set) var mcp: McpList?
+    private(set) var reloading: String?
+    private(set) var problem: (name: String, text: String)?
+
+    func loadMcp(_ client: GhostShellClient, sessionID: String) async {
+        if reloading == nil { problem = nil }
+        if let list = await client.mcp(sessionID: sessionID) { mcp = list }
+    }
+
+    /// One reload at a time. It runs in its own task, so closing the popover does not cancel it.
+    func reload(_ client: GhostShellClient, sessionID: String, name: String) {
+        guard reloading == nil else { return }
+        reloading = name
+        problem = nil
+        Task {
+            do { mcp = try await client.reloadMcp(sessionID: sessionID, name: name) } catch {
+                problem = (name, error.localizedDescription)
+                // A refused reload carries the fresh list, which the page draws when it is an array.
+                if let list = await client.mcp(sessionID: sessionID), list.servers != nil { mcp = list }
+            }
+            reloading = nil
+        }
+    }
+
     func loadPlan(_ client: GhostShellClient, sessionID: String) async {
         plan = try? await client.plan(sessionID: sessionID)
     }

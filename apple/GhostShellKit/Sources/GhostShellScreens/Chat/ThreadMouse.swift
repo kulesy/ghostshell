@@ -42,7 +42,7 @@ final class ThreadMouseView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let event = NSApp.currentEvent, event.type == .leftMouseDown, !event.modifierFlags.contains(.control) else { return nil }
         let local = convert(point, from: superview)
-        return bounds.contains(local) && !selection.overButton(local) && selection.leaf(at: local) != nil ? self : nil
+        return bounds.contains(local) && !selection.overButton(local) && !selection.overBadge(local) && selection.leaf(at: local) != nil ? self : nil
     }
 
     override func viewDidMoveToWindow() {

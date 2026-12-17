@@ -125,3 +125,34 @@ public func planRows(_ rows: [PlanLimit]?, now: Date = Date(), calendar: Calenda
             text: "\(row.percent)% used\(reset.map { ", \($0.prefix(1).lowercased() + $0.dropFirst())" } ?? "")")
     }
 }
+
+// MARK: MCP servers
+
+public enum McpTone: Hashable, Sendable { case ok, wait, problem, idle }
+
+public struct McpRow: Hashable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var state: String
+    public var tone: McpTone
+    public var reloadable: Bool
+    public var error: String?
+}
+
+private let mcpStates: [String: (String, McpTone)] = [
+    "connected": ("Connected", .ok), "failed": ("Failed", .problem), "pending": ("Starting", .wait), "needs-auth": ("Needs sign-in", .wait), "disabled": ("Off", .idle),
+]
+
+/// The servers are the server's, in its order. A status the CLI adds later reads as its own word, in the idle tone.
+public func mcpRows(_ servers: [McpServer]?) -> [McpRow] {
+    (servers ?? []).map { s in
+        let (state, tone) = mcpStates[s.status] ?? (capital(s.status.replacingOccurrences(of: "-", with: " ")), .idle)
+        return McpRow(id: s.name, name: s.name, state: state, tone: tone, reloadable: s.reloadable, error: s.error.flatMap { $0.isEmpty ? nil : $0 })
+    }
+}
+
+/// A chat that is not running lists no servers and says so. One that runs with none, or that the CLI did not answer for, has no section.
+public func hasMcp(_ mcp: McpList?) -> Bool {
+    guard let mcp else { return false }
+    return !mcp.running || !(mcp.servers ?? []).isEmpty
+}

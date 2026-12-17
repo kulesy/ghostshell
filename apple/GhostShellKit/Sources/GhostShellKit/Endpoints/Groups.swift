@@ -58,8 +58,10 @@ public struct PullStatus: Hashable, Sendable, Decodable {
     public var conflicts: Bool
     public var clean: Bool
     public var threads: Int?
+    /// Why a closed issue closed: completed, not_planned or duplicate. Nil for a pull request.
+    public var reason: String?
 
-    private enum Key: String, CodingKey { case kind, url, title, repo, number, state, mine, asked, requested, review, checks, conflicts, clean, threads }
+    private enum Key: String, CodingKey { case kind, url, title, repo, number, state, mine, asked, requested, review, checks, conflicts, clean, threads, reason }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         kind = c.value(.kind) ?? "pull"
@@ -76,10 +78,12 @@ public struct PullStatus: Hashable, Sendable, Decodable {
         conflicts = c.value(.conflicts) ?? false
         clean = c.value(.clean) ?? false
         threads = c.count(.threads)
+        reason = c.value(.reason)
     }
     public init(url: String, state: String = "open", number: Int = 1, title: String = "", repo: String = "", mine: Bool? = true, asked: Bool = false, requested: Int = 0,
-                review: String = "", checks: String = "none", conflicts: Bool = false, clean: Bool = true, threads: Int? = nil) {
-        (kind, self.url, self.title, self.repo, self.number, self.state, self.mine, self.asked) = ("pull", url, title, repo, number, state, mine, asked)
+                review: String = "", checks: String = "none", conflicts: Bool = false, clean: Bool = true, threads: Int? = nil, kind: String = "pull", reason: String? = nil) {
+        (self.kind, self.reason) = (kind, reason)
+        (self.url, self.title, self.repo, self.number, self.state, self.mine, self.asked) = (url, title, repo, number, state, mine, asked)
         (self.requested, self.review, self.checks, self.conflicts, self.clean, self.threads) = (requested, review, checks, conflicts, clean, threads)
     }
 }
@@ -96,6 +100,20 @@ public struct PullAnswer: Hashable, Sendable, Decodable {
         settling = c.value(.settling) ?? false
     }
     public init(pulls: [String: [PullStatus]] = [:], settling: Bool = false) { (self.pulls, self.settling) = (pulls, settling) }
+}
+
+/// The status of the pull requests and issues a reply links to, by address.
+public struct LinkAnswer: Hashable, Sendable, Decodable {
+    public var links: [String: PullStatus]
+    public var settling: Bool
+    private enum Key: String, CodingKey { case links, settling }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        let raw = (try? c.decode([String: Lossy<PullStatus>].self, forKey: .links)) ?? [:]
+        links = raw.compactMapValues(\.value)
+        settling = c.value(.settling) ?? false
+    }
+    public init(links: [String: PullStatus] = [:], settling: Bool = false) { (self.links, self.settling) = (links, settling) }
 }
 
 public enum ChipStatus: Hashable, Sendable, ServerWord {
@@ -313,6 +331,11 @@ extension GhostShellClient {
             answer.settling = answer.settling || reply.settling
         }
         return answer
+    }
+
+    /// The status of each link, which the server reads for at most 40 addresses at a time.
+    public func links(_ urls: [String]) async throws -> LinkAnswer {
+        try await get("api/links", query: urls.map { URLQueryItem(name: "url", value: $0) })
     }
 
     public func chips(sessionID: String) async throws -> [ChipRecord] { try await chipList(sessionID: sessionID).chips }

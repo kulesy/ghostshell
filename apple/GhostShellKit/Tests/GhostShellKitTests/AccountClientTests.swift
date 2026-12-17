@@ -125,6 +125,25 @@ final class AccountClientTests: XCTestCase {
         XCTAssertFalse(seen.contains { $0.request.url?.path.hasSuffix("/events") == true }, "the meter must never open the events stream")
     }
 
+    func testMcpListsAndReloadsAndKeepsTheWordsOfARefusedReload() async throws {
+        Echo.reset { request in
+            let path = request.url?.path ?? ""
+            if path.hasSuffix("/mcp") { return (200, #"{"running":true,"servers":[{"name":"notes","status":"connected","reloadable":true},{"bad":1}]}"#) }
+            return (502, #"{"error":"Could not reload notes.","running":true,"servers":[]}"#)
+        }
+        let client = await client()
+        let found = await client.mcp(sessionID: "s_1")
+        let list = try XCTUnwrap(found)
+        XCTAssertEqual(list.servers?.map(\.name), ["notes"])
+        do { _ = try await client.reloadMcp(sessionID: "s_1", name: "notes"); XCTFail("a refused reload throws") } catch {
+            XCTAssertEqual(error.localizedDescription, "Could not reload notes.")
+        }
+        let seen = Echo.requests()
+        XCTAssertEqual(seen[0].request.url?.path, "/api/sessions/s_1/mcp")
+        XCTAssertEqual(seen[1].request.url?.path, "/api/sessions/s_1/mcp-reload")
+        XCTAssertEqual(try json(seen[1].body)["name"] as? String, "notes")
+    }
+
     func testAnIdThatCouldChangeThePathIsRefusedBeforeAnythingIsSent() async {
         Echo.reset { _ in (200, "{}") }
         let client = await client()

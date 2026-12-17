@@ -10,7 +10,7 @@ struct LiveArea: View {
         VStack(alignment: .leading, spacing: 20) {
             if let think = model.think { LiveThink(think: think, open: think.done ? model.opened.contains("live-think") : true) }
             if !model.live.isEmpty {
-                MarkdownView(blocks: ChatMarkdown.parse(model.live, fileLinks: model.chat.fileLinks))
+                MarkdownView(blocks: ChatMarkdown.parse(model.live, fileLinks: model.chat.fileLinks), linkBadges: true)
                     .selectableMarkdown()
                     // NOTE: [15 Nov 2026] EK - A label put straight on selectable text loops forever when an accessibility client reads it on macOS 27.
                     // The container takes the label instead. See https://github.com/kulesy/ghostshell/issues/133.

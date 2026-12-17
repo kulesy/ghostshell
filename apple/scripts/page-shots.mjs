@@ -24,6 +24,7 @@ import { routinesStub } from './routines-fixtures.mjs';
 import { startSettingsStub } from './settings-fixtures.mjs';
 import { startSidebarStub } from './sidebar-fixtures.mjs';
 import { BANNER_STATES, bannerState, bannersFixture } from './banner-fixtures.mjs';
+import { mcpAnswer, sendMcp } from './mcp-fixtures.mjs';
 import { CHROME_CLOSED, LIST_FAILED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { startScratch } from './test-server.mjs';
 
@@ -97,6 +98,13 @@ function meterAnswer(pathname, body) {
   return undefined;
 }
 
+// Opens the context popover of a chat, where the MCP servers are listed.
+async function openMcp(page, ctx, id) {
+  await ctx.go(`#/s/${id}`);
+  await page.getByRole('button', { name: /^Context:/ }).click();
+  await page.getByText('MCP servers').waitFor({ timeout: 15_000 });
+}
+
 // What the page gets where a stub has no route, so a screen draws its empty state and not an error. The approve route is the exception: the chat stub leaves it out on purpose, so a decision fails.
 const empty = pathname => (pathname === '/api/routines' ? { routines: [] } : pathname === '/api/scheduled' ? { scheduled: [] } : /\/chips$/.test(pathname) ? { chips: [] }
   : pathname === '/renew' ? { ok: true } : {});
@@ -127,6 +135,7 @@ function startProxy(upstream, { answer = () => undefined, patch = () => undefine
     req.on('end', () => {
       const body = Buffer.concat(chunks);
       const mine = answer(pathname, req, body);
+      if (mine?.body && mine.status) return void sendMcp(res, mine);
       if (mine !== undefined) return json(res, mine);
       const change = patch(pathname, new URL(req.url, 'http://page').searchParams);
       const up = http.request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers: { ...req.headers, host: target.host } }, reply => {
@@ -190,11 +199,17 @@ const SETS = {
   composercommandsfail: () => SETS.composer('commandsfail'),
   composerlimits: () => SETS.composer('limits'),
   composerupload: () => SETS.composer('uploadheld'),
+  // A reply that links pull requests and issues in each state, from the fixture the Mac's shots read too.
+  async linkreplies() {
+    const stub = await startChatStub({ extra: ['linkreply'] });
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
   async banners() {
     const stub = await startChatStub();
     const fixtures = accountsFixture();
     const proxy = await startProxy(stub.address, {
-      answer: (p, req, body) => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? bannersFixture() : p === '/api/passkeys' ? fixtures.passkeys : meterAnswer(p, body)),
+      answer: (p, req, body) => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/banners' ? bannersFixture() : p === '/api/passkeys' ? fixtures.passkeys : mcpAnswer(p, body, ['long']) ?? meterAnswer(p, body)),
       // The Mac's chosen chat runs on the Work account, which is what its row says.
       patch: (p, query) => (p === '/api/sessions' ? body => ({ ...LIST, ...body, features: FEATURES, ungrouped: body.ungrouped.map(row => (row.id === 'rich' ? { ...row, account: 'work' } : row)) }) : forList(FEATURES)(p, query)),
     });
@@ -342,6 +357,13 @@ const chatScreen = (id, text, after = async () => {}) => async (page, ctx) => {
   await page.getByText(text).first().waitFor({ timeout: 15_000 });
   await after(page, ctx);
 };
+
+// The reply of the `linkreply` chat once its seven badges are drawn: the merged one twice, and none after the link the server cannot read.
+const linkReply = (after = async () => {}) => chatScreen('linkreply', 'so look at it before the others.', async (page, ctx) => {
+  await page.waitForFunction(() => document.querySelectorAll('.link-badge').length === 7, null, { timeout: 15_000 });
+  await sleep(500);
+  await after(page, ctx);
+});
 
 // The prompt box's states. `openModels` opens the model button's menu.
 const COMPOSER_WAIT = 'I renamed it in 4 files';
@@ -1054,6 +1076,15 @@ const SCREENS = {
     ['accounts-empty', (page, ctx) => ctx.go('#/accounts')],
     ['passkeys-empty', (page, ctx) => ctx.go('#/passkeys')],
   ],
+  linkreplies: [
+    ['6-chat-links', linkReply(async () => {})],
+    // The pointer is moved off the badge afterwards, so the card shows as the Mac's does, opened by a press with nothing under the pointer.
+    ['6-link-card', linkReply(async page => {
+      await page.locator('.link-badge').first().click();
+      await page.mouse.move(2, 2);
+      await page.locator('.link-card').waitFor({ timeout: 15_000 });
+    })],
+  ],
   bannersignedout: [
     ['6-banner-signed-out', (page, ctx) => bannerShot(page, ctx, 'signedout')],
   ],
@@ -1133,7 +1164,19 @@ const SCREENS = {
       await page.getByRole('button', { name: /^Context:/ }).click();
       await page.getByText('Plan usage').first().waitFor({ timeout: 15_000 });
       await page.getByText('Autocompact buffer').waitFor({ timeout: 15_000 });
+      await page.getByText('MCP servers').waitFor({ timeout: 15_000 });
     }],
+    ['6-mcp-failed', async (page, ctx) => {
+      await openMcp(page, ctx, 'rich');
+      await page.getByRole('button', { name: 'Reload calendar' }).click();
+      await page.getByText('Could not reload calendar.').waitFor({ timeout: 15_000 });
+    }],
+    ['6-mcp-reloading', async (page, ctx) => {
+      await openMcp(page, ctx, 'rich');
+      await page.getByRole('button', { name: 'Reload notes' }).click();
+      await page.getByText('Reloading').waitFor({ timeout: 15_000 });
+    }],
+    ['6-mcp-not-running', async (page, ctx) => { await openMcp(page, ctx, 'long'); await page.getByText('This chat is not running.').waitFor({ timeout: 15_000 }); }],
     ['6-accounts', async (page, ctx) => { await ctx.go('#/accounts'); await page.locator('.accounts-body').waitFor(); }],
     ['6-passkeys', async (page, ctx) => { await ctx.go('#/passkeys'); await page.getByText('MacBook Pro, Safari').first().waitFor(); }],
   ],

@@ -189,9 +189,11 @@ extension View {
 
 /// Turns the Markdown tree's inline runs into one styled string. A link carries a URL that `ChatLink` reads when it is tapped.
 enum MarkdownText {
-    static func attributed(_ inlines: [MDInline], face: GhostFace = ChatStyle.bodyFace) -> AttributedString {
+    /// `room` gives the width a badge takes after the link at an address, or nil for a link with none. That much is left empty after the link and tagged
+    /// with `BadgeGapKey`, for the badge to be drawn over.
+    static func attributed(_ inlines: [MDInline], face: GhostFace = ChatStyle.bodyFace, room: ((String) -> CGFloat?)? = nil) -> AttributedString {
         var out = AttributedString()
-        append(inlines, to: &out, style: Style(face: face))
+        append(inlines, to: &out, style: Style(face: face, room: room))
         return out
     }
 
@@ -201,6 +203,7 @@ enum MarkdownText {
         var italic = false
         var struck = false
         var link = false
+        var room: ((String) -> CGFloat?)?
     }
 
     private static func append(_ inlines: [MDInline], to out: inout AttributedString, style: Style) {
@@ -226,6 +229,14 @@ enum MarkdownText {
                 inner.link = url
                 Self.styleLink(&inner)
                 out += inner
+                if let room = style.room?(url.absoluteString) {
+                    // The same no-break space as inline code's padding, so a line never parts the badge from the link, and the kern widens it to the badge.
+                    let plain = Style(face: style.face)
+                    var gap = run(ChatStyle.codePad, plain)
+                    gap.kern = room - style.face.width(of: ChatStyle.codePad)
+                    gap[BadgeGapKey.self] = url.absoluteString
+                    out += gap
+                }
             case .file(let text, let path, let line):
                 var inner = AttributedString()
                 var linked = style
@@ -268,6 +279,8 @@ struct MarkdownView: View {
     let blocks: [MDBlock]
     var face: GhostFace = ChatStyle.bodyFace
     var canRun = false
+    /// A Claude message in the thread: its pull request and issue links get a badge, as the page's `.msg.claude` in the transcript.
+    var linkBadges = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -280,6 +293,34 @@ struct MarkdownView: View {
         .environment(\.pictureGallery, MarkdownPieces.gallery(blocks, without: refused))
         .environment(\.refusedPictures, refused)
         .environment(\.refusePicture) { refused.insert($0) }
+        .environment(\.linkBadges, linkBadges)
+        .modifier(LinkWatch(urls: linkBadges ? MarkdownPieces.linkURLs(blocks) : []))
+    }
+}
+
+/// Keeps the status of a message's links current while it is on screen, from a task that starts over when the links change, so a reply still being
+/// written holds still before its links are asked about.
+private struct LinkWatch: ViewModifier {
+    @Environment(AppModel.self) private var app: AppModel?
+    @State private var message = UUID()
+    let urls: [String]
+
+    private struct Job: Equatable {
+        var urls: [String]
+        var on: Bool
+    }
+
+    /// Asked about only while the app is in front, and again each time it comes back, as the page does on `visibilitychange`.
+    private var on: Bool { app?.index?.features?.linkStatus == true && app?.visible == true }
+
+    func body(content: Content) -> some View {
+        content.task(id: Job(urls: urls, on: on)) {
+            guard let app else { return }
+            await app.links.watch(urls, client: app.client, on: on)
+        }
+        .onAppear { app?.links.draw(urls, for: message) }
+        .onChange(of: urls) { app?.links.draw(urls, for: message) }
+        .onDisappear { app?.links.draw([], for: message) }
     }
 }
 
@@ -431,8 +472,9 @@ struct CodeBlockView: View {
             .frame(minHeight: ChatStyle.codeHeadHeight)
             .padding(ChatStyle.codeHead)
             if wraps {
-                Text(Self.marked(block)).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).fixedSize(horizontal: false, vertical: true)
-                    .threadLeaf(Self.marked(block), spacing: ChatStyle.codeLineSpacing, native: true)
+                Self.marked(block).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).fixedSize(horizontal: false, vertical: true)
+                    .threadLeaf(verbatim: block.text, spacing: ChatStyle.codeLineSpacing, native: true)
+                    .commandMarks()
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(ChatStyle.codeBody)
             } else {
@@ -448,22 +490,53 @@ struct CodeBlockView: View {
         .background(ChatStyle.codeBlock, in: GhostCorner(ChatStyle.radiusBlock))
     }
 
-    /// Puts each command line, with the lines a backslash joins to it, on a darker ground so the owner sees all of what Run would run.
-    private static func marked(_ block: ChatCodeBlock) -> AttributedString {
-        let ranges = TerminalRules.commandLines(language: block.language, text: block.text)
-        guard !ranges.isEmpty else { return AttributedString(block.text) }
+    /// The block's text with each command, and the lines a backslash joins to it, tagged so the marks can be drawn behind them. The text is the block's, character for character.
+    private static func marked(_ block: ChatCodeBlock) -> Text {
         let lines = block.text.components(separatedBy: "\n")
-        let ground = Color.secondary.opacity(0.25)
-        var out = AttributedString()
-        for (n, line) in lines.enumerated() {
-            let inCommand = ranges.contains { $0.contains(n) }
-            var piece = AttributedString(line)
-            if inCommand { piece.backgroundColor = ground }
-            out += piece
-            if n < lines.count - 1 {
-                var newline = AttributedString("\n")
-                if inCommand, ranges.contains(where: { $0.contains(n + 1) }) { newline.backgroundColor = ground }
-                out += newline
+        let ranges = TerminalRules.commandLines(language: block.language, text: block.text)
+            .filter { $0.upperBound < lines.count }.sorted { $0.lowerBound < $1.lowerBound }
+        var out: Text?
+        func add(_ piece: Text) { out = out.map { $0 + piece } ?? piece }
+        var next = 0
+        for range in ranges where range.lowerBound >= next {
+            if range.lowerBound > next { add(Text(lines[next..<range.lowerBound].joined(separator: "\n") + "\n")) }
+            add(Text(lines[range].joined(separator: "\n")).customAttribute(CommandMark()))
+            next = range.upperBound + 1
+            if next < lines.count { add(Text("\n")) }
+        }
+        if next < lines.count { add(Text(lines[next...].joined(separator: "\n"))) }
+        return out ?? Text(block.text)
+    }
+}
+
+/// Tags a command in the laid out code, which an attributed string cannot do for a rounded fill.
+struct CommandMark: TextAttribute {}
+
+extension View {
+    /// Fills a rounded rectangle behind each line of a tagged command, as the page's `.cmd` does with `box-decoration-break: clone`.
+    func commandMarks() -> some View {
+        backgroundPreferenceValue(Text.LayoutKey.self) { found in
+            GeometryReader { geo in
+                if let item = found.first {
+                    let origin = geo[item.origin]
+                    ForEach(Array(CommandMarkRects.lines(item.layout).enumerated()), id: \.offset) { _, rect in
+                        GhostCorner(GhostMetrics.current.sm).fill(Color.ghost.foreground.opacity(0.12))
+                            .frame(width: rect.width, height: rect.height)
+                            .offset(x: origin.x + rect.minX, y: origin.y + rect.minY)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum CommandMarkRects {
+    static func lines(_ layout: Text.Layout) -> [CGRect] {
+        var out: [CGRect] = []
+        for line in layout {
+            for run in line where run[CommandMark.self] != nil {
+                let rect = run.typographicBounds.rect
+                if rect.width > 0 { out.append(rect) }
             }
         }
         return out

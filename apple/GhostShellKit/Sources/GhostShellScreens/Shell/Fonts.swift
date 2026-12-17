@@ -45,6 +45,16 @@ struct GhostFace {
         return Font(CTFontCreateCopyWithAttributes(base, scaledSize, &slant, variation))
     }
 
+    /// How wide `text` sets in this face at `weight`, read from CoreText so a view can leave room for a drawn box before the text is laid out.
+    func width(of text: String, weight: Font.Weight? = nil) -> CGFloat {
+        GhostFonts.register()
+        let base = CTFontCreateWithName(family as CFString, scaledSize, nil)
+        let variation = CTFontDescriptorCreateWithAttributes([kCTFontVariationAttribute: [GhostFonts.weightAxis: GhostFonts.axisValue(weight ?? self.weight)]] as CFDictionary)
+        let font = CTFontCreateCopyWithAttributes(base, scaledSize, nil, variation)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
+        return CTLineGetTypographicBounds(line, nil, nil, nil)
+    }
+
     /// A CoreText font does not follow Dynamic Type by itself.
     private var scaledSize: CGFloat {
         #if os(iOS)

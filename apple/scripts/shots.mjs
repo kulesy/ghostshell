@@ -21,6 +21,7 @@ import { startChipStub } from './chip-fixtures.mjs';
 import { startGroupStub } from './group-fixtures.mjs';
 import { JOURNEYS, shotName, verbOf } from './journeys.mjs';
 import { BANNER_STATES, bannerState } from './banner-fixtures.mjs';
+import { HOLD_MS, mcpAnswer, sendMcp } from './mcp-fixtures.mjs';
 import { CHROME_CLOSED, LIST_FAILED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
 import { settingsFixture } from './settings-fixtures.mjs';
@@ -821,6 +822,39 @@ async function chatsMoreFlow(bundle, appearance) {
   }
 }
 
+// A reply that links pull requests and issues in each state: the badges after the links, then a badge's card open, at both sizes. The same fixture is behind the page's shots.
+async function chatLinksFlow(bundle, appearance) {
+  const stub = await startChatStub({ extra: ['linkreply'] });
+  console.log(`\n== ${appearance}: link badges`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
+  const states = ['Merged, pull request status', 'Open, pull request status', 'Draft, pull request status', 'Closed, pull request status', 'Open, issue status', 'Closed, issue status'];
+  try {
+    await signInToChatStub(app, stub);
+    app.chooseRow(rowOf(stub, 'linkreply'));
+    check(await until('link reply', () => app.hasText('so look at it before the others.'), 20), 'a reply with links shows its last line');
+    check(await until('badges', () => states.every(state => app.hasButtonLike(state)), 20), 'each state of a pull request or issue link gets its badge');
+    check(app.buttonsLike('pull request status').length + app.buttonsLike('issue status').length === 7, 'a link that appears twice gets two badges and a link the server cannot read gets none');
+    await sleep(800);
+    await app.both('chat-links');
+    for (const [size, to] of [['default', DEFAULT_SIZE], ['min', MIN_SIZE]]) {
+      app.resize(to);
+      await sleep(700);
+      check(app.press('Merged, pull request status'), `the merged badge presses at the ${size} size`);
+      check(await until('link card', () => app.hasText('kulesy/ghostshell #101'), 10), `the badge opens its card at the ${size} size`);
+      await sleep(400);
+      await app.shot(`6-link-card-${appearance}-${size}`);
+      app.escape();
+      await sleep(500);
+    }
+    app.resize(DEFAULT_SIZE);
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // Chats that stop on a prompt. The stub holds each chat's `pending` list, so the cards can be drawn without a model.
 async function approvalsFlow(bundle, appearance) {
   const stub = await startChatStub();
@@ -1548,6 +1582,8 @@ async function accountsFlow(bundle, appearance) {
       if (pathname === '/api/banners/force-restart') return send(res, { ...banners, update: { ...update, stage: 'restarting', busy: 3, jobs: ['Write the release notes'] } });
       if (pathname === '/api/passkeys') return send(res, passkeys);
       if (pathname === '/api/settings') return settings.handle(req, Buffer.concat(chunks).toString(), res);
+      const mcp = mcpAnswer(pathname, Buffer.concat(chunks), ['acct-1']);
+      if (mcp) return sendMcp(res, mcp);
       if (pathname.endsWith('/context')) return send(res, context(JSON.parse(Buffer.concat(chunks).toString() || '{}').detail));
       if (pathname.endsWith('/plan')) return send(res, { limits });
       // The same mode, model and effort as the page's shot of this chat, so the row under the box is laid against it with its real words.
@@ -1658,15 +1694,31 @@ async function accountsFlow(bundle, appearance) {
       await sleep(700);
       checkRow(name);
       check(app.press('Context:', { prefix: true }), `the meter opens its popover at the ${name} size`);
-      const shown = () => sees('Plan usage') && sees('Messages');
+      const shown = () => sees('Plan usage') && sees('Messages') && sees('MCP servers');
       // On macOS 27.2 the first press at the default size leaves the popover shut, for a reason not yet found, so it is pressed once more.
       if (!(await until('popover', shown, 5))) app.press('Context:', { prefix: true });
       check(await until('popover', shown, 10), `the popover shows the parts and the plan at the ${name} size`);
       await app.shot(`${app.tag}-meter-popover-${appearance}-${name}`);
+      check(sees('Needs sign-in') && sees('Starting') && sees('Off'), `the popover lists each server with its state at the ${name} size`);
+      check(app.press('Reload calendar'), `a server's Reload button presses at the ${name} size`);
+      check(await until('refused reload', () => sees('Could not reload calendar.'), 10), `a refused reload says why under its server at the ${name} size`);
+      await app.shot(`${app.tag}-mcp-failed-${appearance}-${name}`);
+      check(app.press('Reload notes'), `the notes server's Reload button presses at the ${name} size`);
+      check(await until('reloading', () => app.hasButton('Reload notes', 'Reloading') || sees('Reloading'), 10), `a server being reloaded says so at the ${name} size`);
+      await app.shot(`${app.tag}-mcp-reloading-${appearance}-${name}`);
       app.escape();
-      await sleep(500);
+      // The held reload answers on its own, so the next size starts with every button free.
+      await sleep(HOLD_MS + 1000);
     }
     app.resize(DEFAULT_SIZE);
+    await sleep(700);
+    check(app.chooseRow(1), 'the second chat has no process');
+    check(await until('meter of the idle chat', () => app.hasButtonLike('Context:'), 15), 'the idle chat shows its meter');
+    app.press('Context:', { prefix: true });
+    check(await until('not running', () => sees('This chat is not running. Its servers load fresh when it next starts.'), 10), 'a chat with no process says its servers load when it next starts');
+    await app.shot(`${app.tag}-mcp-not-running-${appearance}-default`);
+    app.escape();
+    await sleep(500);
 
     // The same two screens with nothing on them. Passkeys is opened first so the Accounts screen is built afresh.
     accounts.accounts = [];
@@ -2572,6 +2624,7 @@ try {
     if (flows.includes('marks')) await marks(bundle, appearance);
     if (flows.includes('chats')) await chatFlow(bundle, appearance);
     if (flows.includes('chats')) await chatsMoreFlow(bundle, appearance);
+    if (flows.includes('chats')) await chatLinksFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetsMoreFlow(bundle, appearance);
     if (flows.includes('accounts')) await accountsFlow(bundle, appearance);
