@@ -57,14 +57,11 @@ extension View {
     }
 }
 
-// The page's `.routines-body` pads 1.25rem above and 1rem at the sides, and its text is 1rem. A phone keeps 16pt above.
-private var bodyTop: CGFloat { macOr(1.25 * GhostMetrics.current.rem, 16) }
-
 struct LoadingLine: View {
     let text: String
 
     var body: some View {
-        Text(text).ghostMuted(GhostMetrics.current.rem).padding(.horizontal, GhostMetrics.current.rem).padding(.top, bodyTop).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        Text(text).ghostMuted(GhostMetrics.current.rem).rowLine(16).emptyColumn()
     }
 }
 
@@ -79,16 +76,14 @@ struct ListFailure: View {
         VStack(alignment: .leading, spacing: 0) {
             if ruled { Rule() }
             VStack(alignment: .leading, spacing: 0.5 * rem) {
-                Text(text).font(.geist(rem)).foregroundStyle(Color.ghost.destructive).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.geist(rem)).foregroundStyle(Color.ghost.destructive).rowLine(16).fixedSize(horizontal: false, vertical: true)
                 if let action { Button(button, action: action).buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, ruled ? macOr(0.85 * rem, 14) : 0)
             if ruled { Rule() }
         }
-        .padding(.horizontal, rem)
-        .padding(.top, bodyTop)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .emptyColumn()
         .accessibilityElement(children: .contain)
     }
 }

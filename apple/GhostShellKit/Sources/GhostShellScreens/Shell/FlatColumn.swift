@@ -89,6 +89,17 @@ func macOr<T>(_ mac: @autoclosure () -> T, _ phone: @autoclosure () -> T) -> T {
     #endif
 }
 
+extension View {
+    /// The page's `.routines-body` column for a screen with no rows: 1.25rem above, 1rem at the sides and centred at 46rem. A phone keeps 16pt around it.
+    func emptyColumn() -> some View {
+        let rem = GhostMetrics.current.rem
+        return frame(maxWidth: macOr(46 * rem, .infinity), alignment: .leading)
+            .padding(.horizontal, rem)
+            .padding(.top, macOr(1.25 * rem, 16))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: macOr(.top, .topLeading))
+    }
+}
+
 /// The page's empty state: a title, a muted paragraph and an action, left aligned between two 1px rules.
 struct FlatEmpty<Action: View>: View {
     let title: String
@@ -96,20 +107,19 @@ struct FlatEmpty<Action: View>: View {
     @ViewBuilder var action: Action
 
     var body: some View {
+        let rem = GhostMetrics.current.rem
         VStack(alignment: .leading, spacing: 0) {
             Rule()
-            VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.geist(ghostBodySize)).foregroundStyle(Color.ghost.foreground)
-                Text(text).ghostMuted(ghostBodySize).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 0.5 * rem) {
+                Text(title).font(.geist(rem)).foregroundStyle(Color.ghost.foreground).rowLine(16)
+                Text(text).ghostMuted(rem).rowLine(16).fixedSize(horizontal: false, vertical: true)
                 action
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 14)
+            .padding(.vertical, macOr(0.85 * rem, 14))
             Rule()
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .emptyColumn()
     }
 }
 
