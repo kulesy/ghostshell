@@ -203,8 +203,8 @@ public struct SignInScreen: View {
                 .foregroundStyle(Color.ghost.cardForeground)
                 .padding(.horizontal, macOr(0.75 * Self.rem, 12))
                 .frame(minHeight: Self.fieldHeight)
-                .background(Self.cardFill, in: GhostShape(Self.fieldRadius, rounded: true))
                 .background(Self.fieldTint, in: GhostShape(Self.fieldRadius, rounded: true))
+                .background(Self.cardFill, in: GhostShape(Self.fieldRadius, rounded: true))
                 .overlay(GhostShape(Self.fieldRadius, rounded: true)
                     .strokeBorder(problem != nil ? Color.ghost.destructive : focused ? Self.ring : Self.inputLine, lineWidth: 1))
                 .overlay {

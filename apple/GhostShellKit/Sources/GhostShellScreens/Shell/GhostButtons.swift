@@ -52,6 +52,8 @@ public struct GhostButtonStyle: ButtonStyle {
         let shape = GhostShape(radius ?? GhostRadius.sm)
         #endif
         configuration.label
+            // The page fades a disabled button once, as a whole. The Mac dims a disabled label by itself too, so the label is told it is live.
+            .environment(\.isEnabled, true)
             .font(.geist((size == .xs ? 0.75 : 0.875) * Self.rem, weight: .medium))
             // The label keeps its width, as the page's flex buttons do, so a row shares out the rest and no label wraps or truncates.
             .fixedSize(horizontal: true, vertical: false)

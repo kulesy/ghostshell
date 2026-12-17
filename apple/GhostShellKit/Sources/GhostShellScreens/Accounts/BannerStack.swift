@@ -52,6 +52,7 @@ public struct BannerStack: View {
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .flatScrollEdges()
                 // A Mac with a mouse keeps a gutter for a scroll bar that is only hidden, which narrows the cards.
                 .scrollIndicators(macOr(.never, .automatic))
                 .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentSize.height - $0.visibleRect.maxY) } action: { _, left in remaining = left }
