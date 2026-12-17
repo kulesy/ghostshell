@@ -13,6 +13,10 @@ final class ClipPlayer {
     private(set) var elapsed: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var failed = false
+    /// Kept across clips, so a chosen speed, volume or mute holds while the person steps through a chat's clips.
+    private(set) var muted = false
+    private(set) var volume: Float = 1
+    private(set) var rate: Float = 1
 
     @ObservationIgnored private(set) var player: AVAudioPlayer?
     @ObservationIgnored private var ticker: Task<Void, Never>?
@@ -25,6 +29,9 @@ final class ClipPlayer {
         #endif
         do {
             let fresh = try AVAudioPlayer(data: data)
+            fresh.enableRate = true
+            fresh.rate = rate
+            fresh.volume = muted ? 0 : volume
             fresh.prepareToPlay()
             player = fresh
             duration = fresh.duration
@@ -51,6 +58,23 @@ final class ClipPlayer {
         isPlaying = false
         elapsed = player?.currentTime ?? 0
         ticker?.cancel()
+    }
+
+    func toggleMute() {
+        muted.toggle()
+        player?.volume = muted ? 0 : volume
+    }
+
+    /// Moving the volume takes the mute off, as the browser's bar does.
+    func setVolume(_ volume: Float) {
+        self.volume = volume
+        muted = false
+        player?.volume = volume
+    }
+
+    func setRate(_ rate: Float) {
+        self.rate = rate
+        player?.rate = rate
     }
 
     func seek(to time: TimeInterval) {

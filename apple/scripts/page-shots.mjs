@@ -101,6 +101,9 @@ function meterAnswer(pathname, body) {
 const empty = pathname => (pathname === '/api/routines' ? { routines: [] } : pathname === '/api/scheduled' ? { scheduled: [] } : /\/chips$/.test(pathname) ? { chips: [] }
   : pathname === '/renew' ? { ok: true } : {});
 
+// A file the stub does not have answers 404 with its error, and the file panel shows that, so these two routes are not turned into an empty answer.
+const FILE_ROUTE = /^\/api\/sessions\/[^/]+\/(preview|file)$/;
+
 // What the sign-in page is told when it asks for passkey options. Nothing, unless a shot sets it to show the passkey button or the reason there is none.
 let passkeyReply = {};
 
@@ -130,7 +133,7 @@ function startProxy(upstream, { answer = () => undefined, patch = () => undefine
       if (mine !== undefined) return json(res, mine);
       const change = patch(pathname, new URL(req.url, 'http://page').searchParams);
       const up = http.request({ host: target.hostname, port: target.port, path: req.url, method: req.method, headers: { ...req.headers, host: target.host } }, reply => {
-        if (reply.statusCode === 404 && (pathname.startsWith('/api/') || pathname === '/renew') && !pathname.endsWith('/approve')) { reply.resume(); return void json(res, empty(pathname)); }
+        if (reply.statusCode === 404 && (pathname.startsWith('/api/') || pathname === '/renew') && !pathname.endsWith('/approve') && !FILE_ROUTE.test(pathname)) { reply.resume(); return void json(res, empty(pathname)); }
         if (!change || reply.statusCode >= 400) { res.writeHead(reply.statusCode, reply.headers); return void reply.pipe(res); }
         const parts = [];
         reply.on('data', chunk => parts.push(chunk));
