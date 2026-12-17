@@ -45,7 +45,9 @@ struct TerminalInput: View {
         .background(Self.ground)
         .overlay(alignment: .top) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
         #if os(macOS)
-        .onAppear { focused = true }
+        .onChange(of: chat.panels.want, initial: true) {
+            if chat.shownTab == .terminal, chat.panels.takeWant(chat.sessionID) { focused = true }
+        }
         #endif
     }
 
@@ -142,7 +144,11 @@ struct TerminalInput: View {
             return .handled
         }
         if press.key == .escape {
+            #if os(macOS)
+            chat.leavePanel()
+            #else
             chat.terminalOpen = false
+            #endif
             return .handled
         }
         if mods == .control {

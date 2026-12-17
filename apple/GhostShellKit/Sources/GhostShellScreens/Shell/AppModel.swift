@@ -21,6 +21,8 @@ public final class AppModel {
     public private(set) var address: ServerAddress?
     public let navigator = Navigator()
     public let routines = RoutinesStore()
+    /// Which side panel each chat has open, which outlasts the chat screen.
+    let panels: PanelState
     /// The sidebar's organising state, set when the sidebar appears, so the chat header can archive through the same landing.
     weak var organise: OrganiseModel?
 
@@ -59,6 +61,7 @@ public final class AppModel {
     public init(store: TokenStore, defaults: UserDefaults = .standard, address: String? = nil) {
         self.store = store
         self.defaults = defaults
+        self.panels = PanelState(defaults: defaults)
         ComposerStore.shared.bind(defaults)
         #if os(iOS)
         // localhost on a phone is the phone, so a new install asks for the address.

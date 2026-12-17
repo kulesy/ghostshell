@@ -194,4 +194,69 @@ final class GroupRulesTests: XCTestCase {
         index.features = SessionFeatures(groupSessions: true, sectionSessions: true)
         XCTAssertEqual(GroupRules.pane(index, "pinned"), .missing(kind: "Section"))
     }
+
+    // MARK: The header button and the tab of a plain chat
+
+    /// `top` has `kid` (waiting) under it with `grand` (working) below that, and `quiet`. `loner` has nothing below. `work` is a group of two sessions, one with a child, and its chat.
+    private func family() -> SessionIndex {
+        let grand = row("grand", .working, hours: 1, parent: "kid")
+        let kid = row("kid", .waiting, hours: 1, parent: "top", children: [grand])
+        let quiet = row("quiet", hours: 50, parent: "top")
+        let top = row("top", children: [kid, quiet])
+        let w1 = row("w1", children: [row("w1a", .waiting, hours: 1, parent: "w1")])
+        let group = SessionGroup(id: "g", name: "Work", sessions: [w1, row("w2", .working, hours: 1)], session: row("work"))
+        return SessionIndex(groups: [group], ungrouped: [top, row("loner")], features: SessionFeatures(subStatus: true))
+    }
+
+    func testTheSubSessionsTabIsOfferedForAGroupsChatAndForAChatWithASessionUnderIt() {
+        let index = family()
+        XCTAssertTrue(GroupRules.subsOffered(index, chat: "top"))
+        XCTAssertTrue(GroupRules.subsOffered(index, chat: "kid"), "a session with one below it")
+        XCTAssertFalse(GroupRules.subsOffered(index, chat: "quiet"))
+        XCTAssertFalse(GroupRules.subsOffered(index, chat: "loner"))
+        XCTAssertTrue(GroupRules.subsOffered(index, chat: "work"))
+        XCTAssertFalse(GroupRules.subsOffered(index, chat: ""))
+        XCTAssertFalse(GroupRules.subsOffered(index, chat: "nobody"))
+        XCTAssertFalse(GroupRules.subsOffered(nil, chat: "top"))
+        var older = index
+        older.features = SessionFeatures(groupSessions: true)
+        XCTAssertFalse(GroupRules.subsOffered(older, chat: "top"), "a server that cannot summarise sessions has no tab")
+        XCTAssertFalse(GroupRules.subsOffered(older, chat: "work"))
+    }
+
+    func testAPlainChatListsTheSessionsNestedUnderItWithTheOnesThatWaitFirstAndAGroupsChatListsItsSessions() {
+        let index = family()
+        func shape(_ lines: [SubLine]) -> [String] { lines.map { "\($0.id)>" + $0.subs.map(\.id).joined(separator: ",") } }
+        XCTAssertEqual(shape(GroupRules.lines(index, chat: "top", now: now)), ["kid>grand", "quiet>"])
+        XCTAssertEqual(shape(GroupRules.lines(index, chat: "kid", now: now)), ["grand>"])
+        XCTAssertEqual(GroupRules.lines(index, chat: "loner", now: now).count, 0)
+        XCTAssertEqual(shape(GroupRules.lines(index, chat: "work", now: now)), ["w1>w1a", "w2>"], "w1 has a session waiting under it, so it comes before the one that is working")
+    }
+
+    func testTheHeaderButtonCountsTheSessionsBelowTheChatOrAllOfAGroupsAndSaysHowManyWait() {
+        let index = family()
+        XCTAssertTrue(GroupRules.subsStatus(index, chat: "top", now: now) == (3, 1))
+        XCTAssertTrue(GroupRules.subsStatus(index, chat: "kid", now: now) == (1, 0))
+        XCTAssertTrue(GroupRules.subsStatus(index, chat: "work", now: now) == (3, 1))
+        XCTAssertTrue(GroupRules.subsStatus(index, chat: "loner", now: now) == (0, 0))
+        XCTAssertTrue(GroupRules.subsStatus(nil, chat: "top", now: now) == (0, 0))
+        XCTAssertEqual(GroupRules.subsButtonName(total: 3, needs: 1), "Sub sessions: 3, 1 waiting on you")
+        XCTAssertEqual(GroupRules.subsButtonName(total: 1, needs: 0), "Sub sessions: 1")
+        XCTAssertEqual(GroupRules.subsButtonName(total: 4, needs: 4), "Sub sessions: 4, 4 waiting on you")
+        XCTAssertTrue(GroupRules.subsStatus(index, chat: "top", now: now, needs: ["grand"]) == (3, 2), "a session whose pull request waits on the owner counts as waiting")
+    }
+
+    func testTheTypingPingIsForAGroupsChatOnAServerThatTakesItAtMostEveryTenSeconds() {
+        var index = SessionIndex(groups: [SessionGroup(id: "g", name: "Work", session: row("chat"))], features: SessionFeatures(groupUpdates: true))
+        XCTAssertTrue(GroupRules.typingOffered(index, chat: "chat"))
+        XCTAssertFalse(GroupRules.typingOffered(index, chat: "other"))
+        XCTAssertFalse(GroupRules.typingOffered(index, chat: ""))
+        XCTAssertFalse(GroupRules.typingOffered(nil, chat: "chat"))
+        index.features = SessionFeatures()
+        XCTAssertFalse(GroupRules.typingOffered(index, chat: "chat"), "an older server")
+        let last = Date(timeIntervalSince1970: 1000)
+        XCTAssertFalse(GroupRules.pingDue(last: last, now: last.addingTimeInterval(9.999)))
+        XCTAssertTrue(GroupRules.pingDue(last: last, now: last.addingTimeInterval(10)))
+        XCTAssertTrue(GroupRules.pingDue(last: nil, now: last))
+    }
 }
