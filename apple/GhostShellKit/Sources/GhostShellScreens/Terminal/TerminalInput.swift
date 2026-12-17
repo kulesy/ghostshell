@@ -72,7 +72,7 @@ struct TerminalInput: View {
                 .frame(minHeight: Self.lineHeight)
                 .padding(.vertical, Self.linePadding)
             TextField("", text: Binding(get: { state.input }, set: { store.setInput($0) }), selection: $selection,
-                      prompt: Self.ownPrompt ? nil : Text(placeholder), axis: .vertical)
+                      prompt: Self.ownPrompt ? nil : Text(placeholder).foregroundStyle(Self.promptInk), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(ChatStyle.mono)
                 .lineLimit(1...8)
