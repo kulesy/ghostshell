@@ -23,6 +23,8 @@ public final class AppModel {
     public let routines = RoutinesStore()
     /// The sidebar's organising state, set when the sidebar appears, so the chat header can archive through the same landing.
     weak var organise: OrganiseModel?
+    /// The projects rail, which the header's button, the window's width and the Projects command in the menu bar all read.
+    let rail: ProjectsRail
 
     /// Set by an app that may use passkeys (the iPhone's, with its Associated Domains entitlement). Nil hides every passkey control.
     public var passkeySupport: PasskeySupport?
@@ -59,6 +61,7 @@ public final class AppModel {
     public init(store: TokenStore, defaults: UserDefaults = .standard, address: String? = nil) {
         self.store = store
         self.defaults = defaults
+        self.rail = ProjectsRail(defaults: defaults)
         ComposerStore.shared.bind(defaults)
         #if os(iOS)
         // localhost on a phone is the phone, so a new install asks for the address.
@@ -68,6 +71,11 @@ public final class AppModel {
         #endif
         routines.afterWrite = { [weak self] in await self?.refreshIndex() }
     }
+
+    /// The menu bar's Projects command: opens the projects rail, or closes it.
+    public func toggleProjects() { rail.toggle() }
+    /// The rail covers the list as a sheet.
+    public var projectsSheetOpen: Bool { rail.sheet && !rail.wide }
 
     /// Reads the saved token once. A token opens the window, otherwise sign-in. The Keychain read happens inside the client, off the main actor.
     public func start() async {
