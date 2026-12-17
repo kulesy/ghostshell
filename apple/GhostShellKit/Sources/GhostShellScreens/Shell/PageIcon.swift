@@ -13,7 +13,6 @@ public struct PageIconShape: Sendable, Equatable {
 
     // NOTE: [3 Dec 2026] EK - Copied from `icons` in public/ui/menu.js, so the app draws what the page draws. Nothing checks that they match.
     public static let messageSquare = PageIconShape(paths: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"])
-    public static let chevronRight = PageIconShape(paths: ["m9 18 6-6-6-6"])
     public static let messageSquarePlus = PageIconShape(paths: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M12 7v6", "M9 10h6"])
     public static let folderPlus = PageIconShape(paths: ["M12 10v6", "M9 13h6", "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"])
     public static let folder = PageIconShape(paths: ["M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"])
