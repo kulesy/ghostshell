@@ -24,19 +24,18 @@ struct SidebarNameField: View {
 
     // The page's phone field is as tall as a row, with a 2px ring (its border and an inset ring) and rounded corners.
     // A session row's field takes the row less the 2pt gap the page leaves between rows, so the list does not move when it opens.
-    private var box: RoundedRectangle {
-        #if os(iOS)
-        RoundedRectangle(cornerRadius: 6)
-        #else
-        RoundedRectangle(cornerRadius: GhostRadius.md)
-        #endif
-    }
-    private var ringWidth: CGFloat {
-        #if os(iOS)
-        2
-        #else
-        1
-        #endif
+    #if os(iOS)
+    private var box: RoundedRectangle { RoundedRectangle(cornerRadius: 6) }
+    private let fill = Color.ghost.background
+    #else
+    private var box: GhostShape { GhostShape(GhostRadius.md) }
+    private let fill = Color.clear
+    #endif
+    /// The rail says what is being named, as the page's field does. The other fields keep their short prompt.
+    private var label: String { rail ? naming.title : naming.prompt }
+    private var font: Font {
+        if rail { return .geist(0.875 * metrics.rem, relativeTo: .body) }
+        return heading ? .geist(metrics.headingFont, weight: .semibold, relativeTo: .caption) : .geist(metrics.rowFont, relativeTo: .body)
     }
     private var boxHeight: CGFloat {
         #if os(iOS)
@@ -67,9 +66,9 @@ struct SidebarNameField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            TextField(naming.prompt, text: $text, selection: $selection)
+            TextField(label, text: $text, selection: $selection)
                 .focused($focused)
-                .font(heading ? .geist(metrics.headingFont, weight: .semibold, relativeTo: .caption) : .geist(metrics.rowFont, relativeTo: .body))
+                .font(font)
                 .foregroundStyle(Color.ghost.sidebarForeground)
                 .submitLabel(.done)
                 .textFieldStyle(.plain)
@@ -82,9 +81,9 @@ struct SidebarNameField: View {
                 .padding(.leading, leadingPadding)
                 .padding(.trailing, 8)
                 .frame(minHeight: boxHeight)
-                .background(Color.ghost.background, in: box)
-                .overlay(box.strokeBorder(Color.ghost.ring, lineWidth: ringWidth))
-                .accessibilityLabel(naming.prompt)
+                .background(fill, in: box)
+                .overlay(box.strokeBorder(Color.ghost.ring, lineWidth: 2))
+                .accessibilityLabel(label)
             if let problem = organise.namingProblem {
                 Text(problem).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.destructive)
             }

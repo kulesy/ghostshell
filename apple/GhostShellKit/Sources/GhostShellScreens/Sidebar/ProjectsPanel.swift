@@ -112,7 +112,7 @@ struct ProjectsPanel: View {
     private var gap: CGFloat { pointer ? 0.5 * metrics.rem : 10 }
     private var rowHeight: CGFloat { pointer ? 2 * metrics.rem : metrics.target }
     private var font: CGFloat { pointer ? 0.875 * metrics.rem : metrics.rowFont }
-    private func rowShape() -> GhostShape { GhostShape(metrics.md) }
+    private func rowShape() -> GhostShape { GhostShape(GhostRadius.md) }
 
     /// One view's row. A project has its actions button on the row, and Home has none.
     private func scope(_ name: String, id: String?, project: SessionProject?, current: Bool, in index: SessionIndex) -> some View {
@@ -121,7 +121,9 @@ struct ProjectsPanel: View {
         let key = id ?? "home"
         let over = hovered == key
         // A pointer swaps the count for the dots on hover, so the count hides while the dots show.
-        let showsCount = !(pointer && over && project != nil)
+        let showsCount = !(pointer && project != nil && (over || focus == id.map { Stop.project($0) }))
+        // Never fully clear, because SwiftUI drops a clear view from the accessibility tree and VoiceOver would lose the menu.
+        let showsDots = metrics.touch || over || focus == (id.map { Stop.project($0) } ?? Stop.home)
         let dotsWidth = metrics.touch ? metrics.button.width : 1.25 * metrics.rem
         let summary = [count.map { "\($0) session\($0 == 1 ? "" : "s")" }, lamp.map { $0 == .waiting ? "needs you" : "working" }].compactMap { $0 }.joined(separator: ", ")
         return ZStack(alignment: .trailing) {
@@ -138,7 +140,7 @@ struct ProjectsPanel: View {
                     if let count {
                         Text("\(count)")
                             .font(.geist(metrics.countFont, relativeTo: .caption2)).monospacedDigit()
-                            .foregroundStyle(Color.ghost.sidebarMuted)
+                            .foregroundStyle(pointer ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
                             .frame(minWidth: pointer ? 1.25 * metrics.rem : 0, minHeight: pointer ? 1.25 * metrics.rem : 0)
                             .opacity(showsCount ? 1 : 0)
                             .padding(.trailing, pointer ? -0.25 * metrics.rem : 0)
@@ -167,12 +169,15 @@ struct ProjectsPanel: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .opacity(metrics.touch || over ? 1 : 0)
+                .opacity(showsDots ? 1 : 0.01)
                 .padding(.trailing, metrics.touch ? 0 : 0.125 * metrics.rem)
                 .accessibilityLabel("Actions for \(project.name)")
             }
         }
         .background(current || over ? Color.ghost.sidebarAccent : .clear, in: rowShape())
+        #if os(macOS)
+        .overlay { if current { rowShape().strokeBorder(Color.ghost.sidebarForeground.opacity(0.16), lineWidth: 1).allowsHitTesting(false) } }
+        #endif
         .onHover { inside in
             if inside { hovered = key } else if hovered == key { hovered = nil }
         }

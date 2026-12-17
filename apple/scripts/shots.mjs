@@ -345,8 +345,7 @@ class App {
   pickView(name) { return this.openRail() && !!this.railRow(name) && this.press(name); }
   // Presses an item of a project's actions menu, opened from the dots on its row.
   projectMenu(name, item) {
-    const dots = this.find(node => ['AXMenuButton', 'AXPopUpButton', 'AXButton'].includes(node.role) && this.label(node) === `Actions for ${name}`);
-    if (!dots || !this.act(dots)) return false;
+    if (!this.openMenuButton(`Actions for ${name}`)) return false;
     const found = this.waitFor(node => node.role === 'AXMenuItem' && node.title?.startsWith(item));
     return !!found && this.act(found);
   }
@@ -2363,10 +2362,17 @@ async function railFlow(bundle, appearance) {
   const stub = await startSidebarStub({ variant: 'rail', anyIndex: true });
   const app = new App(bundle, { address: stub.address, appearance, tag: '14' });
   const field = () => app.find(node => node.role === 'AXTextField');
-  const lines = () => app.sessionRows().map(([, help]) => help);
+  const lists = title => !!app.find(node => [node.desc, node.title, node.value, node.help].some(text => String(text ?? '').includes(title)));
+  const listed = () => console.log(`     the list holds: ${JSON.stringify(app.outline())}`);
   const saved = (route, text) => stub.calls.some(call => call.startsWith(`/api/${route} `) && call.includes(text));
   // Types a name into the rail's open field and saves it with Return.
-  const name = async text => app.set(field(), 'AXValue', text) && app.enter() && await until('saved', () => !field());
+  const name = async text => {
+    const steps = [() => app.set(field(), 'AXFocused', true), () => app.set(field(), 'AXValue', text), () => app.act(field(), 'AXConfirm')];
+    const refused = steps.findIndex(step => !(field() && step()));
+    if (refused < 0 && await until('saved', () => !field())) return true;
+    console.log(`     ${refused < 0 ? 'the field stayed open' : `the field refused its ${['focus', 'text', 'Return'][refused]}`}. The stub was asked: ${stub.calls.slice(-3).join(' | ') || 'nothing'}`);
+    return false;
+  };
   try {
     await app.launch();
     app.type('whatever');
@@ -2377,14 +2383,14 @@ async function railFlow(bundle, appearance) {
 
     check(app.menu('View', 'Projects') && await until('opened', () => app.railOpen() && !!app.railRow('Website')), 'the Projects command in the View menu opens the rail');
     check(!app.projectsDot(), 'the dot goes while the rail is open');
-    check(app.press('Website') && await until('website', () => lines().some(help => help.includes('Projects/web'))), 'a pick shows the project\'s chats');
+    if (!check(app.press('Website') && await until('website', () => lists('Redo the landing page')), 'a pick shows the project\'s chats')) listed();
     check(app.railOpen(), 'a pick leaves the docked rail open');
     await app.railShots('rail-open');
 
     // At the smallest size the rail is a sheet that a pick closes.
     app.resize(MIN_SIZE);
     await sleep(700);
-    check(app.openRail() && app.press('Docs') && await until('picked', () => !app.railOpen() && lines().some(help => help.includes('Review the handbook'))), 'a pick in the sheet shows the project and closes the sheet');
+    if (!check(app.openRail() && app.press('Docs') && await until('picked', () => !app.railOpen() && lists('Review the handbook')), 'a pick in the sheet shows the project and closes the sheet')) listed();
     check(app.pickView('Website') && await until('shut', () => !app.railOpen()), 'a second pick closes the sheet again');
     app.resize(DEFAULT_SIZE);
     await sleep(700);

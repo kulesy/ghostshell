@@ -74,6 +74,8 @@ public final class AppModel {
 
     /// The menu bar's Projects command: opens the projects rail, or closes it.
     public func toggleProjects() { rail.toggle() }
+    /// The rail covers the list as a sheet.
+    public var projectsSheetOpen: Bool { rail.sheet && !rail.wide }
 
     /// Reads the saved token once. A token opens the window, otherwise sign-in. The Keychain read happens inside the client, off the main actor.
     public func start() async {
