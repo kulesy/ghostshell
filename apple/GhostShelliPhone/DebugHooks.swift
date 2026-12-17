@@ -21,7 +21,8 @@ enum DebugHooks {
         let store: TokenStore = args.string(forKey: "GSKeychainService").map { KeychainTokenStore(service: $0) } ?? KeychainTokenStore()
         let defaults = args.string(forKey: "GSDefaultsSuite").flatMap { UserDefaults(suiteName: $0) } ?? .standard
         if let folder = args.string(forKey: "GSAttachDir") { AttachWatcher.start(folder: URL(fileURLWithPath: folder)) }
-        let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"))
+        let drafts = args.string(forKey: "GSDefaultsSuite").map { FileManager.default.temporaryDirectory.appending(path: "\($0).drafts", directoryHint: .isDirectory) }
+        let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"), draftsFolder: drafts)
         // Stands in for the system sheet, which a Simulator without an entitled team cannot show, and lets any address through the domain check.
         if ProcessInfo.processInfo.arguments.contains("-GSPasskeyStub") { model.passkeySupport = PasskeySupport(ceremony: StubPasskeyCeremony(), domain: nil) }
         return model

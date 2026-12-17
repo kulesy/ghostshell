@@ -8,7 +8,7 @@ import CoreServices
 #endif
 
 /// Everything the file panel and the image viewer of one chat hold. One per visit, kept on the `ChatContext`. All bytes come through `client`, and none is written
-/// to disk except by Download, to a place the person picks, and by Open in new tab, whose copy is removed when its preview closes.
+/// to disk except by Download, to a place the person picks, by Open in new tab, whose copy is removed when its preview closes, and by `FileDrafts`, which keeps unsaved text.
 @Observable @MainActor
 final class FilesStore {
     /// The file the panel shows. `preview` is nil while it loads or when it failed.
@@ -23,7 +23,8 @@ final class FilesStore {
     }
 
     struct Edit {
-        var text: String
+        /// Typing puts away a failed save's reason and the restored hint, as the page's does.
+        var text: String { didSet { if text != oldValue { error = nil; restored = false } } }
         /// The text as the server last sent it, so "changed" means different from this.
         var original: String
         /// The `version` this text started from, which a save sends back.
@@ -40,7 +41,6 @@ final class FilesStore {
         let id = UUID()
         var title: String
         var message: String
-        var conflict = false
     }
 
     enum Media {
@@ -87,8 +87,8 @@ final class FilesStore {
     /// Fetches the preview, then shows it in the panel. A picture opens in the viewer instead, and the panel is left as it was.
     func open(path: String, line: Int?, autoplay: Bool = false) {
         guard let chat else { return }
-        #if os(iOS)
         keepDraft(leavingFor: path)
+        #if os(iOS)
         export = nil
         #endif
         edit = nil
@@ -170,7 +170,7 @@ final class FilesStore {
         }
     }
 
-    /// Re-reads the open file, for after Discard and reload.
+    /// Re-reads the open file, for after a draft is discarded.
     func reload() {
         guard let file else { return }
         open(path: file.path, line: file.line)
@@ -187,8 +187,8 @@ final class FilesStore {
     var openable: Bool { file?.preview.map { !$0.tooLarge && $0.kind.isShown } ?? false }
 
     func close() {
-        #if os(iOS)
         keepDraft(leavingFor: "")
+        #if os(iOS)
         export = nil
         #endif
         edit = nil
@@ -206,7 +206,7 @@ final class FilesStore {
     func startEdit() {
         guard canEdit, let file, let text = file.preview?.text, let version = file.preview?.version else { return }
         if let draft = FileDrafts.read(draftKey(file.path)) {
-            edit = Edit(text: draft.text, original: text, base: draft.base, conflict: draft.base != version, restored: true)
+            edit = Edit(text: draft.text, original: text, base: draft.base, conflict: draft.base != version, restored: draft.text != text)
         } else {
             edit = Edit(text: text, original: text, base: version)
         }
@@ -228,6 +228,8 @@ final class FilesStore {
         guard let file, let pending = edit, !pending.saving, pending.changed || pending.conflict else { return }
         edit?.saving = true
         edit?.error = nil
+        parkDraft()
+        FileDrafts.flush()
         let (path, name) = (file.path, file.preview?.name ?? "file")
         Task {
             do {
@@ -244,24 +246,14 @@ final class FilesStore {
                 edit = nil
                 flash("Saved \(fresh.name.isEmpty ? name : fresh.name)")
                 #endif
-            } catch GhostShellError.refused(409, let message, _, true) {
+            } catch GhostShellError.refused(409, _, _, true) {
                 guard self.file?.path == path else { return }
                 edit?.saving = false
                 edit?.conflict = true
-                #if os(iOS)
-                // A phone shows the conflict as the page's note over the text, so no alert asks as well.
-                _ = message
-                #else
-                alert = Alert(title: "Not saved", message: message, conflict: true)
-                #endif
             } catch {
                 guard self.file?.path == path else { return }
                 edit?.saving = false
-                #if os(iOS)
                 edit?.error = error.localizedDescription
-                #else
-                alert = Alert(title: "Not saved", message: error.localizedDescription)
-                #endif
             }
         }
     }
@@ -270,9 +262,7 @@ final class FilesStore {
     func copyEdit() {
         guard let text = edit?.text else { return }
         ChatLinks.copy(text)
-        #if os(iOS)
         say("Copied your text")
-        #endif
     }
 
     private func flash(_ words: String) {
@@ -363,7 +353,6 @@ final class FilesStore {
     }
     #endif
 
-    #if os(iOS)
     // MARK: Toast
 
     /// The page's toast (public/ui/toast.js): one note at the foot of the screen, kept for 6 seconds.
@@ -393,11 +382,18 @@ final class FilesStore {
 
     /// The page's leaveEdit: unsaved text stays parked as a draft, and a toast says so when another file takes the panel.
     private func keepDraft(leavingFor next: String) {
-        guard let file, edit?.changed == true, file.path != next else { return }
+        guard let file, edit?.changed == true else { return }
+        FileDrafts.flush()
         let name = file.preview?.name.isEmpty == false ? file.preview!.name : Self.exportName(file.path)
-        say("Unsaved changes to \(name) are kept. Open the file again to finish.")
+        if FileDrafts.lost.contains(draftKey(file.path)) {
+            say("Your changes to \(name) could not be kept, because GhostShell would not store them.", problem: true)
+        } else if file.path != next {
+            say("Unsaved changes to \(name) are kept. Open the file again to finish.")
+        }
     }
-    #endif
+
+    /// Whether the open file's unsaved text could not be written to disk, which the panel says in its hint.
+    var unstored: Bool { file.map { FileDrafts.lost.contains(draftKey($0.path)) } ?? false }
 
     // MARK: Open in new tab
 

@@ -108,8 +108,8 @@ public actor GhostShellClient {
     }
 
     /// `mayHaveLanded` makes a request that went out and got no answer throw `NoReply` instead of `.unreachable`, for a call that must not be repeated.
-    public func post<T: Decodable & Sendable>(_ path: String, json body: some Encodable & Sendable, mayHaveLanded: Bool = false) async throws -> T {
-        try decode(try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json", mayHaveLanded: mayHaveLanded))
+    public func post<T: Decodable & Sendable>(_ path: String, json body: some Encodable & Sendable, mayHaveLanded: Bool = false, keepsWords: Bool = false) async throws -> T {
+        try decode(try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json", mayHaveLanded: mayHaveLanded, keepsWords: keepsWords))
     }
 
     /// A POST whose reply is not read.

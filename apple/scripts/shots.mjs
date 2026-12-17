@@ -2086,6 +2086,8 @@ async function filesFlow(bundle, appearance) {
     await sleep(600);
     await app.both('file-empty');
     await opens('a long log', 'build.log', 'Showing the first 240 lines');
+    // With the panel open its scroll bar is the last in the window, and the page's shot is scrolled to the same end.
+    app.scrollChat(1);
     await sleep(600);
     await app.both('file-truncated');
     await opens('a file past the size limit', 'dump.bin', 'This file is too large to open here.');
@@ -2097,21 +2099,34 @@ async function filesFlow(bundle, appearance) {
     check(await until('files chat again', () => app.hasText('All five match the notes.'), 20), 'the files chat shows its last message again');
     await sleep(800);
 
-    // A save after the file changed on disk meets the server's 409.
+    // A failed save, a draft that comes back when the file is opened again, and a save after the file changed on disk, which meets the server's 409.
     await opens('a markdown file again', 'NOTES.md:14', 'Upload notes');
     check(app.press('Edit file'), 'a markdown file can be edited');
     await sleep(800);
     await app.shot(`10-file-editing-${appearance}-default`);
     check(app.focusFileText(), 'the editor takes the text');
     app.type('x');
-    stub.touch('/work/example/NOTES.md');
+    stub.failNext();
     check(app.press('Save'), 'the editor has a Save button');
+    check(await until('failed save', () => app.hasText('The disk is full, so nothing was saved.'), 15), 'a refused save says why in the panel');
+    await sleep(600);
+    await app.shot(`10-file-save-failed-${appearance}-default`);
+    // Leaving the chat leaves the file, and the changed text stays as a draft.
+    app.chooseRow(rowOf(stub, 'pictures'));
+    check(await until('pictures chat', () => app.hasText('That is the whole flow.'), 20), 'another chat is opened while a file is being edited');
+    app.chooseRow(rowOf(stub, 'files'));
+    check(await until('files chat', () => app.hasText('All five match the notes.'), 20), 'the files chat is opened again');
+    await sleep(800);
+    await opens('the markdown file again', 'NOTES.md:14', 'These are your unsaved edits from earlier.');
+    await sleep(600);
+    await app.shot(`10-file-restored-${appearance}-default`);
+    stub.touch('/work/example/NOTES.md');
+    check(app.press('Save'), 'the restored draft has a Save button');
     check(await until('conflict', () => app.hasText('This file changed on disk after you opened it, so nothing was saved.'), 15), 'a stale save says the file changed');
+    check(app.hasButton('Copy text') && app.hasButton('Open the new version'), 'the conflict note has Copy text and Open the new version in the panel');
+    check(!app.hasButton('Keep editing'), 'a conflict is a note in the panel, not an alert');
     await sleep(600);
     await app.shot(`10-file-conflict-${appearance}-default`);
-    // Keep editing leaves the draft in place. Drafts live in memory only.
-    check(app.press('Keep editing'), 'the conflict alert has a Keep editing button');
-    await sleep(800);
 
     app.signOutFromMenu();
     check(await until('signed out', () => app.hasText('Address'), 10), 'signed out of the files stub');

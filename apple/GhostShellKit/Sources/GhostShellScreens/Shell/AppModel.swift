@@ -56,10 +56,12 @@ public final class AppModel {
 
     private static let addressKey = "serverAddress"
 
-    public init(store: TokenStore, defaults: UserDefaults = .standard, address: String? = nil) {
+    /// `draftsFolder` is where unsaved file text is kept. The test run gives a folder of its own, so it never touches the real one.
+    public init(store: TokenStore, defaults: UserDefaults = .standard, address: String? = nil, draftsFolder: URL? = nil) {
         self.store = store
         self.defaults = defaults
         ComposerStore.shared.bind(defaults)
+        if let draftsFolder { FileDrafts.bind(draftsFolder) }
         #if os(iOS)
         // localhost on a phone is the phone, so a new install asks for the address.
         self.addressText = address ?? defaults.string(forKey: Self.addressKey) ?? ""

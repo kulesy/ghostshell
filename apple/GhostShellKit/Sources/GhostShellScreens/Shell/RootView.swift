@@ -21,12 +21,17 @@ public struct RootView: View {
         .environment(model)
         .task { await model.start() }
         #if os(iOS)
-        .onChange(of: scenePhase) { _, phase in model.setVisible(phase == .active) }
+        .onChange(of: scenePhase) { _, phase in
+            model.setVisible(phase == .active)
+            if phase != .active { FileDrafts.flush() }
+        }
         .modifier(ReconnectOnWake(model: model))
         #else
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeOcclusionStateNotification)) { _ in
             model.setVisible(NSApp.occlusionState.contains(.visible))
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in FileDrafts.flush() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in FileDrafts.flush() }
         #endif
     }
 

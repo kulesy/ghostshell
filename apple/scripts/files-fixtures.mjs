@@ -189,6 +189,7 @@ export async function startFilesStub() {
     file.text += '\nChanged on disk by another program.\n';
     file.bytes = Buffer.from(file.text);
   };
+  let failNext = false;
   const send = (res, status, body, type = 'application/json') => res.writeHead(status, { 'Content-Type': type }).end(body);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -197,6 +198,7 @@ export async function startFilesStub() {
     req.on('end', () => {
       if (url.pathname === '/login') return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       if (url.pathname === '/touch') { touch(`${ROOT}/NOTES.md`); return void send(res, 200, '{}'); }
+      if (url.pathname === '/fail') { failNext = true; return void send(res, 200, '{}'); }
       if (url.pathname === '/api/sessions') return void send(res, 200, JSON.stringify({ ungrouped: rows }));
       const m = /^\/api\/sessions\/(files|pictures|notes)\/([a-z]+)(?:\/([^/]+))?$/.exec(url.pathname);
       if (!m) return void send(res, 404, '{}');
@@ -218,6 +220,7 @@ export async function startFilesStub() {
         const { path: target, text, base } = JSON.parse(body || '{}');
         const file = files[target];
         if (!file?.editable) return void send(res, 403, JSON.stringify({ error: 'GhostShell does not edit that file.' }));
+        if (failNext) { failNext = false; return void send(res, 500, JSON.stringify({ error: 'The disk is full, so nothing was saved.' })); }
         if (base !== sha(file.text)) return void send(res, 409, JSON.stringify({ error: 'This file changed on disk after you opened it, so nothing was saved.', changed: true }));
         Object.assign(file, { text, bytes: Buffer.from(text) });
         return void send(res, 200, JSON.stringify(previewOf(target, file)));
@@ -236,6 +239,8 @@ export async function startFilesStub() {
     rows,
     // Changes a file on disk behind the app's back, so its next save meets a 409.
     touch,
+    // Makes the next save fail with a 500, so the editor shows a failed save.
+    failNext: () => { failNext = true; },
     stop: () => { server.closeAllConnections(); server.close(); },
   };
 }

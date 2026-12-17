@@ -206,6 +206,7 @@ private struct ChatLayout: View {
         }
         // The page's file panel takes the whole main pane. An inspector squeezed the chat to a sliver and ran past the window's edge.
         .overlay { if chat.filePanelOpen { ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal) } }
+        .overlay(alignment: .bottomTrailing) { ChatSlots.toast(chat) }
         #endif
         .overlay { ChatSlots.viewer(chat) }
         .environment(\.chatToast) { toast = $0 }

@@ -1191,14 +1191,36 @@ const SCREENS = {
       await sleep(400);
     }],
     ['10-file-too-large', fileScreen('dump.bin', 'This file is too large to open here.', 600, 'notes', 'That is everything it left.')],
-    // A save after the file changed on disk meets the server's 409.
+    ['10-file-editing', editScreen()],
+    // A save the server refuses, then a draft that comes back when the file is opened again, then a save after the file changed on disk.
+    ['10-file-save-failed', async (page, ctx) => {
+      await editScreen()(page, ctx);
+      const box = page.locator('textarea.file-editor');
+      await box.fill(`${await box.inputValue()}x`);
+      await fetch(`${ctx.address}/fail`);
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await page.getByText('The disk is full, so nothing was saved.').first().waitFor({ timeout: 15_000 });
+      await sleep(600);
+    }],
+    ['10-file-restored', async (page, ctx) => {
+      await editScreen()(page, ctx);
+      const box = page.locator('textarea.file-editor');
+      await box.fill(`${await box.inputValue()}x`);
+      // By hash, because the sidebar is hidden at 640 and a reload would not be a person switching chats.
+      await page.evaluate(() => { location.hash = '#/s/pictures'; });
+      await page.getByText('That is the whole flow.').first().waitFor({ timeout: 15_000 });
+      await page.evaluate(() => { location.hash = '#/s/files'; });
+      await page.getByText('All five match the notes.').first().waitFor({ timeout: 15_000 });
+      await page.getByText('NOTES.md:14', { exact: true }).first().click();
+      await page.getByText('These are your unsaved edits from earlier.').first().waitFor({ timeout: 15_000 });
+      await sleep(600);
+    }],
     ['10-file-conflict', async (page, ctx) => {
-      await fileScreen('NOTES.md:14', 'Upload notes')(page, ctx);
-      await page.getByRole('button', { name: 'Edit file' }).click();
+      await editScreen()(page, ctx);
       const box = page.locator('textarea.file-editor');
       await box.fill(`${await box.inputValue()}x`);
       await fetch(`${ctx.address}/touch`);
-      await page.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('This file changed on disk after you opened it, so nothing was saved.').first().waitFor({ timeout: 15_000 });
       await sleep(600);
     }],

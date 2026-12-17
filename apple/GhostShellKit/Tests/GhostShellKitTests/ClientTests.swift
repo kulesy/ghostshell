@@ -315,6 +315,16 @@ final class ClientTests: XCTestCase {
         }
     }
 
+    func testAFailedSaveAndPreviewCarryTheServersOwnWords() async throws {
+        Stub.reset { _ in (500, [:], #"{"error": "The disk is full, so nothing was saved."}"#, nil) }
+        let store = MemoryTokenStore()
+        await signedIn(store)
+        let client = client(store)
+        let refused = GhostShellError.refused(status: 500, message: "The disk is full, so nothing was saved.")
+        do { _ = try await client.saveFile(sessionID: "files", path: "NOTES.md", text: "x", base: "1"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, refused) }
+        do { _ = try await client.preview(sessionID: "files", path: "NOTES.md"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, refused) }
+    }
+
     func testAnErrorBodyThatIsNotJSONWithAStringErrorStaysAServerError() async throws {
         Stub.reset { request in
             switch request.url?.lastPathComponent {

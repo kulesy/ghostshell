@@ -255,7 +255,7 @@ final class FilesTests: XCTestCase {
     }
 }
 
-/// The file panel's state, against a stub server. Drafts are held in memory by server, chat and path, so each test uses a chat of its own.
+/// The file panel's state, against a stub server. Drafts are kept by server, chat and path, so each test uses a chat of its own, and a folder of its own.
 @MainActor
 final class FilesStoreTests: XCTestCase {
     private let address = ServerAddress("https://ghost.example.com")!
@@ -263,9 +263,17 @@ final class FilesStoreTests: XCTestCase {
 
     // The store holds its chat weakly, as the chat holds the store, so the test keeps the chats.
     private var chats: [ChatContext] = []
+    private var drafts = FileManager.default.temporaryDirectory
+
+    override func setUp() async throws {
+        drafts = FileManager.default.temporaryDirectory.appending(path: "gs-drafts-\(UUID().uuidString)", directoryHint: .isDirectory)
+        FileDrafts.bind(drafts)
+    }
 
     override func tearDown() async throws {
         FileDrafts.forgetAll()
+        FileDrafts.bind(nil)
+        try? FileManager.default.removeItem(at: drafts)
         chats = []
     }
 
@@ -308,6 +316,8 @@ final class FilesStoreTests: XCTestCase {
         XCTAssertEqual(second.edit?.original, "hello")
         XCTAssertEqual(second.edit?.restored, true)
         XCTAssertEqual(second.edit?.conflict, false)
+        second.edit?.text = "typed more"
+        XCTAssertEqual(second.edit?.restored, false)
     }
 
     func testADraftOfAnOlderVersionStartsInConflictAndAnotherChatsDraftIsNotSeen() async {
@@ -356,14 +366,16 @@ final class FilesStoreTests: XCTestCase {
         XCTAssertNil(FileDrafts.read(key))
     }
 
-    func testTheDraftListKeepsTheNewestForty() {
+    func testTheDraftListKeepsTheNewestForty() throws {
         for index in 0..<45 { FileDrafts.write("k\(index)", FileDrafts.Draft(text: "x", base: "v")) }
+        FileDrafts.flush()
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: drafts.path).count, 40)
         XCTAssertNil(FileDrafts.read("k4"))
         XCTAssertNotNil(FileDrafts.read("k5"))
         XCTAssertNotNil(FileDrafts.read("k44"))
     }
 
-    func testOnlyAChangedFileShowsTheConflictAlert() async {
+    func testOnlyAChangedFileShowsTheConflictNote() async {
         let body = preview()
         for (reply, conflict, title) in [(#"{"error":"Changed on disk.","changed":true}"#, true, "Changed on disk."),
                                          (#"{"error":"This file is already being saved."}"#, false, "This file is already being saved.")] {
@@ -372,13 +384,33 @@ final class FilesStoreTests: XCTestCase {
             await openAndEdit(store)
             store.edit?.text = "typed"
             store.save()
-            await wait("the alert shows") { store.alert != nil }
-            XCTAssertEqual(store.alert?.message, title)
-            XCTAssertEqual(store.alert?.conflict, conflict)
+            await wait("the save ends") { store.edit?.saving == false }
+            XCTAssertNil(store.alert)
+            XCTAssertEqual(store.edit?.error, conflict ? nil : title)
             XCTAssertEqual(store.edit?.conflict, conflict)
             XCTAssertEqual(store.edit?.saving, false)
             XCTAssertEqual(store.edit?.text, "typed")
+            store.edit?.text = "typed more"
+            XCTAssertNil(store.edit?.error)
+            XCTAssertEqual(store.edit?.conflict, conflict)
         }
+    }
+
+    func testADraftThatCannotBeWrittenShowsTheHintAndTheToastOnLeaving() async throws {
+        let blocker = drafts.appending(path: "file")
+        try FileManager.default.createDirectory(at: drafts, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: blocker)
+        FileDrafts.bind(blocker.appending(path: "inside", directoryHint: .isDirectory))
+        let body = preview()
+        Stub.reset { _ in (200, [:], body, nil) }
+        let store = await store(session: "unwritable")
+        await openAndEdit(store)
+        store.edit?.text = "typed"
+        store.parkDraft()
+        store.close()
+        XCTAssertTrue(store.unstored)
+        XCTAssertEqual(store.toast?.problem, true)
+        XCTAssertEqual(store.toast?.text, "Your changes to NOTES.md could not be kept, because GhostShell would not store them.")
     }
 
     func testEscHidesThePanelUnlessTheEditorOrTheViewerHoldsTheKey() async {
@@ -424,5 +456,93 @@ final class FilesStoreTests: XCTestCase {
         XCTAssertEqual(FilesStore.exportName("~/notes/"), "notes")
         XCTAssertEqual(FilesStore.exportName("/home/me/../../etc/.passwd"), "passwd")
         XCTAssertEqual(FilesStore.exportName("/"), "file")
+    }
+}
+
+/// The drafts folder: one private file per draft, named by a hash of its key, and nothing waiting to be written once a draft is deleted.
+@MainActor
+final class FileDraftsTests: XCTestCase {
+    private var folder = FileManager.default.temporaryDirectory
+    private let draft = FileDrafts.Draft(text: "typed", base: "v1")
+
+    override func setUp() async throws {
+        folder = FileManager.default.temporaryDirectory.appending(path: "gs-drafts-\(UUID().uuidString)", directoryHint: .isDirectory)
+        FileDrafts.bind(folder)
+    }
+
+    override func tearDown() async throws {
+        FileDrafts.forgetAll()
+        FileDrafts.bind(nil)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func files() throws -> [String] {
+        FileManager.default.fileExists(atPath: folder.path) ? try FileManager.default.contentsOfDirectory(atPath: folder.path) : []
+    }
+
+    private func mode(_ url: URL) throws -> Int { try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int) }
+
+    func testADraftSurvivesANewStoreOverTheSameFolder() throws {
+        FileDrafts.write("a", draft)
+        FileDrafts.flush()
+        FileDrafts.bind(folder)
+        XCTAssertEqual(FileDrafts.read("a"), draft)
+    }
+
+    func testAFlushWaitsForAWriteAlreadyRunning() throws {
+        for index in 0..<40 { FileDrafts.write("k\(index)", draft) }
+        FileDrafts.commit()
+        FileDrafts.flush()
+        XCTAssertEqual(try files().count, 40)
+    }
+
+    func testTheFileIsNamedByAHashAndKeptPrivate() throws {
+        FileDrafts.write("/home/me/secret.txt", draft)
+        FileDrafts.flush()
+        let name = try XCTUnwrap(try files().first)
+        XCTAssertEqual(try files().count, 1)
+        XCTAssertFalse(name.contains("secret"))
+        XCTAssertEqual(name.count, 64 + ".draft".count)
+        XCTAssertEqual(try mode(folder), 0o700)
+        XCTAssertEqual(try mode(folder.appending(path: name)), 0o600)
+    }
+
+    func testSigningOutEmptiesTheFolderAndDropsWhatWasWaiting() async throws {
+        FileDrafts.write("a", draft)
+        FileDrafts.flush()
+        FileDrafts.write("b", draft)
+        FileDrafts.forgetAll()
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(try files(), [])
+        XCTAssertNil(FileDrafts.read("a"))
+        XCTAssertNil(FileDrafts.read("b"))
+    }
+
+    func testADeletedDraftIsNotWrittenLater() async throws {
+        FileDrafts.write("a", draft)
+        FileDrafts.write("a", nil)
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(try files(), [])
+        FileDrafts.write("a", draft)
+        FileDrafts.flush()
+        FileDrafts.write("a", nil)
+        XCTAssertEqual(try files(), [])
+    }
+
+    func testAnUnreadableFileIsIgnored() throws {
+        FileDrafts.write("a", draft)
+        FileDrafts.flush()
+        try Data("not json".utf8).write(to: folder.appending(path: try XCTUnwrap(try files().first)))
+        XCTAssertNil(FileDrafts.read("a"))
+    }
+
+    func testOlderFilesGoFirstWhenANewStoreFindsMoreThanForty() throws {
+        for index in 0..<40 { FileDrafts.write("k\(index)", draft) }
+        FileDrafts.flush()
+        FileDrafts.bind(folder)
+        FileDrafts.write("new", draft)
+        FileDrafts.flush()
+        XCTAssertEqual(try files().count, 40)
+        XCTAssertNotNil(FileDrafts.read("new"))
     }
 }

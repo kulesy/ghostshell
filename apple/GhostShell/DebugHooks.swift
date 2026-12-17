@@ -40,7 +40,8 @@ enum DebugHooks {
             NSApplication.shared.setActivationPolicy(.accessory)
             ClipSound.silent = true
         }
-        let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"))
+        let drafts = args.string(forKey: "GSDefaultsSuite").map { FileManager.default.temporaryDirectory.appending(path: "\($0).drafts", directoryHint: .isDirectory) }
+        let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"), draftsFolder: drafts)
         model.ignoresOcclusion = shotDir != nil
         return model
     }

@@ -26,16 +26,11 @@ struct FilePanel: View {
             if let file = store.file {
                 FileHeader(store: store, file: file)
                 Rule()
-                #if os(iOS)
-                PhoneNotes(store: store, file: file)
-                #else
                 FileNotes(store: store, file: file)
-                #endif
                 FileBody(store: store, file: file)
                     // A new file or line starts a fresh view, so the text scrolls to its own line. Clips share one, so their list stays where it was.
                     .id(file.preview?.kind == .audio ? "audio" : "\(file.path)\u{0}\(file.line ?? 0)")
                     .clipped()
-                FileFooter(file: file)
             } else {
                 Text("No file open.").font(.geist(0.875 * fileRem, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -58,20 +53,12 @@ struct FilePanel: View {
         #endif
         // The chat sets this on the layout, and the inspector is part of it. Set again so a link in a rendered file can only reach the chat's own path.
         .environment(\.openURL, OpenURLAction { url in
-            #if os(iOS)
             if url == openInNewTabLink { store.openInNewTab(); return .handled }
-            #endif
             guard let link = ChatLink(url: url) else { return .discarded }
             return FilesSlot.openLink(link, chat) ? .handled : .discarded
         })
         .alert(store.alert?.title ?? "", isPresented: Binding(get: { store.alert != nil }, set: { if !$0 { store.alert = nil } }), presenting: store.alert) { alert in
-            if alert.conflict {
-                Button("Copy text") { store.copyEdit() }
-                Button("Discard and reload", role: .destructive) { store.discardEdit() }
-                Button("Keep editing", role: .cancel) {}
-            } else {
-                Button("OK", role: .cancel) {}
-            }
+            Button("OK", role: .cancel) {}
         } message: { alert in
             Text(verbatim: alert.message)
         }
@@ -89,11 +76,10 @@ struct FilePanel: View {
     }
 }
 
-#if os(iOS)
 /// The link at the end of the truncated note. The panel's openURL takes it before any chat link.
 private let openInNewTabLink = URL(string: "ghostshell-file:open-in-new-tab")!
 
-/// The page's toast (public/app.css `[data-sonner-toast]`) at the foot of a phone: a card 16pt in from the sides and the bottom, with the warning icon for a problem.
+/// The page's toast (public/app.css `[data-sonner-toast]`): a card at the foot of a phone, 16pt in from the sides and the bottom, or at the window's bottom right, 356pt wide and 24pt in. A problem has the warning icon.
 struct FileToast: View {
     let store: FilesStore
 
@@ -114,7 +100,11 @@ struct FileToast: View {
                 .background(Color.ghost.popover, in: shape)
                 .overlay(shape.strokeBorder(Color.ghost.border, lineWidth: 1))
                 .shadow(color: .black.opacity(0.1), radius: 6, y: 4)
+                #if os(macOS)
+                .frame(width: 356).padding(24)
+                #else
                 .padding(16)
+                #endif
                 .id(toast.id)
                 // A swipe right or down puts it away, as the page's does.
                 .gesture(DragGesture(minimumDistance: 10).onEnded { drag in
@@ -126,7 +116,6 @@ struct FileToast: View {
         .animation(.easeOut(duration: 0.4), value: store.toast)
     }
 }
-#endif
 
 /// The page's 1px border between the panel's parts.
 struct Rule: View {
@@ -191,8 +180,8 @@ private struct FileHeader: View {
             Spacer(minLength: 0)
             if store.edit != nil {
                 Button("Cancel") { dismissKeyboard(); store.cancelEdit() }
-                    .buttonStyle(.ghost(.outline, size: .compact)).disabled(store.edit?.saving == true)
-                Button("Save") { dismissKeyboard(); store.save() }
+                    .buttonStyle(.ghost(.outline, size: .compact))
+                Button(store.edit?.saving == true ? "Saving" : "Save") { dismissKeyboard(); store.save() }
                     .buttonStyle(.ghost(.primary, size: .compact))
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(store.edit.map { $0.saving || !($0.changed || $0.conflict) } ?? true)
@@ -252,7 +241,7 @@ private struct FileHeader: View {
         if let edit = store.edit {
             HStack(spacing: 4) {
                 Button("Cancel") { dismissKeyboard(); store.cancelEdit() }
-                    .buttonStyle(.ghost(.outline, size: .compact)).disabled(edit.saving)
+                    .buttonStyle(.ghost(.outline, size: .compact))
                 Button(edit.saving ? "Saving" : "Save") { dismissKeyboard(); store.save() }
                     .buttonStyle(.ghost(.primary, size: .compact))
                     .keyboardShortcut("s", modifiers: .command)
@@ -286,50 +275,9 @@ private struct FileHint: View {
     }
 }
 
-#if os(macOS)
-/// The small lines between the header and the file: why it cannot be edited, what a draft is, a conflict, a save.
-private struct FileNotes: View {
-    let store: FilesStore
-    let file: FilesStore.Opened
-
-    // Editing with nothing to say shows no band at all, because an empty one is a stray grey block.
-    private var banded: Bool {
-        if store.saved != nil { return true }
-        if let edit = store.edit { return edit.conflict }
-        return file.preview?.readOnly != nil
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if banded {
-                VStack(spacing: 0) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        // The page's read-only band is plain words, 13px, with no lock.
-                        if store.edit == nil, let why = file.preview?.readOnly { note(why, nil) }
-                        if store.edit?.conflict == true {
-                            note("This file changed on disk after you opened it, so nothing was saved. Your text is still here.", "exclamationmark.triangle")
-                        }
-                        if let saved = store.saved { note(saved, "checkmark.circle") }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(Color.ghost.muted)
-                    Rule()
-                }
-            }
-            if store.edit?.restored == true { FileHint(words: restoredWords) }
-        }
-    }
-
-    @ViewBuilder private func note(_ words: String, _ symbol: String?) -> some View {
-        Label { Text(verbatim: words) } icon: { if let symbol { Image(systemName: symbol) } }
-            .font(.geist(13, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-#else
 /// The notes the page draws over the text (public/ui/file-edit.js:126, file-view.js:180): why a file is read-only, a draft restored, a save that failed, and a change on disk.
-/// A save that went well is a toast, so no band says so.
-private struct PhoneNotes: View {
+/// A save that went well is a toast on a phone and a band on a Mac.
+private struct FileNotes: View {
     let store: FilesStore
     let file: FilesStore.Opened
 
@@ -338,19 +286,23 @@ private struct PhoneNotes: View {
             if edit.conflict { conflict }
             if let error = edit.error { alert { Text(verbatim: error) } }
             if edit.restored { FileHint(words: restoredWords) }
+            if store.unstored { FileHint(words: "GhostShell would not keep a draft of your text, so save or copy it before you leave.") }
         } else if let why = file.preview?.readOnly {
             FileHint(words: why)
         }
+        #if os(macOS)
+        if let saved = store.saved { savedBand(saved) }
+        #endif
     }
 
     private var conflict: some View {
         alert {
             Text("This file changed on disk after you opened it, so nothing was saved. Your text is still here.")
-            HStack(spacing: 8) {
+            HStack(spacing: 0.5 * fileRem) {
                 Button("Copy text") { store.copyEdit() }.buttonStyle(.ghost(.outline, size: .compact))
                 Button("Open the new version") { store.openInNewTab() }.buttonStyle(.ghost(.outline, size: .compact))
             }
-            .padding(.top, 8)
+            .padding(.top, 0.5 * fileRem)
         }
     }
 
@@ -358,43 +310,51 @@ private struct PhoneNotes: View {
     private func alert<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) { content() }
-                .font(.geist(13, relativeTo: .subheadline)).lineSpacing(3).foregroundStyle(Color.ghost.foreground)
+                .font(.geist(0.8125 * fileRem, relativeTo: .subheadline)).lineSpacing(0.1875 * fileRem).foregroundStyle(Color.ghost.foreground)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16).padding(.vertical, 12)
+                .padding(.horizontal, fileRem).padding(.vertical, 0.75 * fileRem)
                 .background(Color.ghost.destructive.opacity(0.08))
             Rectangle().fill(Color.ghost.destructive).frame(height: 1)
         }
     }
-}
-#endif
 
-private struct FileFooter: View {
-    let file: FilesStore.Opened
+    #if os(macOS)
+    private func savedBand(_ words: String) -> some View {
+        VStack(spacing: 0) {
+            Label { Text(verbatim: words) } icon: { Image(systemName: "checkmark.circle") }
+                .font(.geist(0.8125 * fileRem, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, fileRem).padding(.vertical, 0.5 * fileRem)
+                .background(Color.ghost.muted)
+            Rule()
+        }
+    }
+    #endif
+}
+
+/// The page's `.file-end`: where a truncated file stops, ending the scrolling text, with a link to the whole file.
+private struct FileEnd: View {
+    let lines: Int
+    let size: Int
 
     var body: some View {
-        if let preview = file.preview, preview.truncated, let lines = file.lines {
-            words(lines: lines.count, size: preview.size)
-                .font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
+        VStack(spacing: 0) {
+            Rule()
+            words.font(.geist(0.8125 * fileRem, relativeTo: .subheadline)).lineSpacing(0.1875 * fileRem).foregroundStyle(Color.ghost.mutedForeground)
                 .tint(Color.ghost.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(Color.ghost.muted)
+                .padding(.top, 0.75 * fileRem).padding(.horizontal, fileRem).padding(.bottom, fileRem)
         }
     }
 
-    private func words(lines: Int, size: Int) -> Text {
-        let note = "Showing the first \(lines) lines of \(ChatFiles.fileSize(size))."
-        #if os(iOS)
-        // The page ends the note with a link to the whole file. It reaches the panel's openURL, which fetches and previews it.
-        var text = AttributedString(note + " ")
+    // The link reaches the panel's openURL, which fetches and previews the whole file.
+    private var words: Text {
+        var text = AttributedString("Showing the first \(grouped(lines)) lines of \(ChatFiles.fileSize(size)). ")
         var link = AttributedString("Open in new tab")
         link.link = openInNewTabLink
         link.underlineStyle = .single
         text.append(link)
         return Text(text)
-        #else
-        return Text(verbatim: note)
-        #endif
     }
 }
 
@@ -412,11 +372,14 @@ private struct FileBody: View {
                 switch preview.kind {
                 case .markdown where !store.showSource && file.blocks != nil:
                     ScrollView {
-                        MarkdownView(blocks: file.blocks ?? [])
-                            .padding(Self.documentPadding).frame(maxWidth: .infinity, alignment: .leading)
+                        VStack(spacing: 0) {
+                            MarkdownView(blocks: file.blocks ?? [])
+                                .padding(Self.documentPadding).frame(maxWidth: .infinity, alignment: .leading)
+                            end(preview, file)
+                        }
                     }
                 case .markdown, .text:
-                    if let lines = file.lines { NumberedText(lines: lines, highlight: file.line) } else { FileCard(store: store, preview: preview) }
+                    if let lines = file.lines { NumberedText(lines: lines, highlight: file.line, end: end(preview, file)) } else { FileCard(store: store, preview: preview) }
                 case .pdf:
                     switch store.media {
                     case .pdf(let data): PDFPane(data: data)
@@ -435,6 +398,10 @@ private struct FileBody: View {
         } else {
             loading
         }
+    }
+
+    @ViewBuilder private func end(_ preview: FilePreview, _ file: FilesStore.Opened) -> some View {
+        if preview.truncated, let lines = file.lines { FileEnd(lines: lines.count, size: preview.size) }
     }
 
     // The page's `.file-doc`.
@@ -496,72 +463,98 @@ private struct FileCard: View {
     }
 }
 
-#if os(iOS)
+/// The page's code text.
+private let codeSize = 0.8125 * fileRem
+
 /// The extra space between lines that gives a mono font the page's line height of 1.5em, which Geist Mono's own height of about 1.3em falls short of.
 private func monoLeading(size: CGFloat) -> CGFloat {
     GhostFonts.register()
+    #if os(iOS)
     let natural = UIFont(name: GhostFonts.mono, size: size)?.lineHeight ?? size * 1.3
+    #else
+    let font = codeFont(size: size)
+    let natural = font.ascender - font.descender + font.leading
+    #endif
     return max(0, size * 1.5 - natural)
+}
+
+#if os(macOS)
+private func codeFont(size: CGFloat) -> NSFont {
+    GhostFonts.register()
+    return NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: GhostFonts.mono]), size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
 }
 #endif
 
-/// A text file with its line numbers. The line the reply linked is tinted and brought a quarter of the way down.
-private struct NumberedText: View {
+/// A text file with its line numbers. The line the reply linked is tinted and brought to where the page puts it.
+private struct NumberedText<End: View>: View {
     let lines: [String]
     let highlight: Int?
-    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 7.8
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 13
-    private static let landing = UnitPoint(x: 0.5, y: 0.25)
+    let end: End
+    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 0.6 * codeSize
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = codeSize
+    #if os(macOS)
+    @Environment(\.narrowWindow) private var narrow
+    @State private var height: CGFloat = 0
 
-    // The page's rows (`.file-lines` in public/app.css): the number is `--digits` wide with 16pt before it and 12pt after, the text has 16pt after it, and a line is 1.5em tall.
-    #if os(iOS)
-    private var leading: CGFloat { monoLeading(size: size) }
-    private let slack: CGFloat = 0
-    private let trailing: CGFloat = 16
-    private let inset: CGFloat = 12
+    // NOTE: [15 Dec 2026] EK - The page centres the line while its panel still sits under the chat's header and dock, so its body is 155pt (191pt below 768pt wide) shorter than it ends up.
+    // See https://github.com/kulesy/ghostshell/issues/299.
+    private var landing: UnitPoint {
+        let row = 1.5 * codeSize
+        return UnitPoint(x: 0.5, y: height > row ? max(0, (height - (narrow ? 191 : 155) - row) / (2 * (height - row))) : 0.25)
+    }
     #else
-    private let leading: CGFloat = 2.5
-    private let slack: CGFloat = 4
-    private let trailing: CGFloat = 12
-    private let inset: CGFloat = 8
+    private let landing = UnitPoint(x: 0.5, y: 0.25)
     #endif
+
+    // The page's rows (`.file-lines` in public/app.css): the number is `--digits` wide with 1rem before it and 0.75rem after, the text has 1rem after it, and a line is 1.5em tall.
+    private let edge = fileRem
+    private let inset = 0.75 * fileRem
 
     var body: some View {
         if lines.isEmpty {
-            Text("This file is empty.").font(.geist(14, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("This file is empty.").font(.geist(0.875 * fileRem, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
+                .padding(.horizontal, fileRem).padding(.vertical, 2 * fileRem)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else {
-            let gutter = CGFloat(String(lines.count).count) * glyph + slack
-            let gap = leading
+            let gutter = CGFloat(String(lines.count).count) * glyph
+            let gap = monoLeading(size: size)
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(lines.indices, id: \.self) { row in
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(verbatim: String(row + 1)).font(.geistMono(13, relativeTo: .body))
-                                    .lineLimit(1).fixedSize()
-                                    .foregroundStyle(highlight == row + 1 ? Color.ghost.foreground : Color.ghost.mutedForeground)
-                                    .frame(width: gutter, alignment: .trailing).accessibilityHidden(true)
-                                Text(verbatim: lines[row].isEmpty ? " " : lines[row]).font(.geistMono(13, relativeTo: .body))
-                                    .foregroundStyle(Color.ghost.foreground)
-                                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(spacing: 0) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(lines.indices, id: \.self) { row in
+                                HStack(alignment: .firstTextBaseline, spacing: inset) {
+                                    Text(verbatim: String(row + 1)).font(.geistMono(codeSize, relativeTo: .body))
+                                        .lineLimit(1).fixedSize()
+                                        .foregroundStyle(highlight == row + 1 ? Color.ghost.foreground : Color.ghost.mutedForeground)
+                                        .frame(width: gutter, alignment: .trailing).accessibilityHidden(true)
+                                    Text(verbatim: lines[row].isEmpty ? " " : lines[row]).font(.geistMono(codeSize, relativeTo: .body))
+                                        .foregroundStyle(Color.ghost.foreground)
+                                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .lineSpacing(gap)
+                                // Space between lines only reaches a wrapped row's inner lines, so the row's first and last get their half here.
+                                .padding(.vertical, gap / 2)
+                                .padding(.horizontal, edge)
+                                .background(highlight == row + 1 ? Color.ghost.foreground.opacity(0.08) : Color.clear)
+                                .id(row + 1)
                             }
-                            .lineSpacing(gap)
-                            #if os(iOS)
-                            // Space between lines only reaches a wrapped row's inner lines, so the row's first and last get their half here.
-                            .padding(.vertical, gap / 2)
-                            #endif
-                            .padding(.leading, 16).padding(.trailing, trailing)
-                            .background(highlight == row + 1 ? Color.ghost.foreground.opacity(0.08) : Color.clear)
-                            .id(row + 1)
                         }
+                        .padding(.vertical, inset)
+                        end
                     }
-                    .padding(.vertical, inset)
                 }
+                #if os(macOS)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                #endif
                 .task {
                     guard let highlight, (1...lines.count).contains(highlight) else { return }
-                    // Lazy rows need a pass to lay out before the scroll can find the line.
-                    try? await Task.sleep(for: .milliseconds(60))
-                    proxy.scrollTo(highlight, anchor: Self.landing)
+                    // Lazy rows need a pass to lay out before the scroll can find the line, and a second once the rows around it have their real heights.
+                    for _ in 0..<2 {
+                        try? await Task.sleep(for: .milliseconds(60))
+                        if Task.isCancelled { return }
+                        proxy.scrollTo(highlight, anchor: landing)
+                    }
                 }
             }
         }
@@ -581,7 +574,7 @@ private struct FileEditor: View {
         let name = store.file.map { $0.preview?.name.isEmpty == false ? $0.preview!.name : FilesStore.exportName($0.path) } ?? "file"
         #endif
         #if os(macOS)
-        CodeTextView(text: text, readOnly: readOnly).padding(.horizontal, 8).padding(.vertical, 6)
+        CodeTextView(text: text, readOnly: readOnly)
         #else
         TextEditor(text: text)
             .font(.geistMono(16, relativeTo: .body))
@@ -619,8 +612,15 @@ private struct CodeTextView: NSViewRepresentable {
         view.smartInsertDeleteEnabled = false
         view.isAutomaticTextCompletionEnabled = false
         if #available(macOS 15, *) { view.writingToolsBehavior = .none }
-        view.font = .monospacedSystemFont(ofSize: 12.5, weight: .regular)
-        view.textContainerInset = .zero
+        // The page's `.file-editor`: the code text in lines 1.5em tall, 1rem in from the sides and 0.75rem from the top.
+        let gap = monoLeading(size: codeSize)
+        let lines = NSMutableParagraphStyle()
+        lines.lineSpacing = gap
+        view.font = codeFont(size: codeSize)
+        view.defaultParagraphStyle = lines
+        view.typingAttributes[.paragraphStyle] = lines
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainerInset = NSSize(width: fileRem, height: 0.75 * fileRem + gap / 2)
         view.drawsBackground = false
         scroll.drawsBackground = false
         view.setAccessibilityLabel("File text")

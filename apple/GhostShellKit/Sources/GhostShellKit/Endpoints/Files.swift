@@ -7,7 +7,7 @@ import Foundation
 extension GhostShellClient {
     /// What the server says of a file the chat links: how to show it, and the text when it can.
     public func preview(sessionID: String, path: String) async throws -> FilePreview {
-        try await get("api/sessions/\(try Self.checked(sessionID))/preview", query: [URLQueryItem(name: "path", value: path)])
+        try await get("api/sessions/\(try Self.checked(sessionID))/preview", query: [URLQueryItem(name: "path", value: path)], keepsWords: true)
     }
 
     /// The file's bytes. The server stops at 20 MB, and at 1 GB for audio.
@@ -18,7 +18,7 @@ extension GhostShellClient {
 
     /// Saves text over a file this chat may edit. `base` is the `version` the text was read at, so a change on disk since is refused with a 409.
     public func saveFile(sessionID: String, path: String, text: String, base: String) async throws -> FilePreview {
-        try await post("api/sessions/\(try Self.checked(sessionID))/save", json: SaveRequest(path: path, text: text, base: base))
+        try await post("api/sessions/\(try Self.checked(sessionID))/save", json: SaveRequest(path: path, text: text, base: base), keepsWords: true)
     }
 
     /// Every picture of the chat in the order the thread draws them, as items with refs and no bytes.
