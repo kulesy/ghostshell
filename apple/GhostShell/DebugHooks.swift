@@ -109,9 +109,20 @@ enum ShotWatcher {
         NotificationCenter.default.post(name: Notification.Name("GSDebugSidebar"), object: String(request[request.index(after: space)...]))
     }
 
+    private static var dragSet = ""
+
+    // `drag.txt` holds `<number> <state>`. The sidebar is put into that drag, because a held pointer can't be driven without input.
+    private static func dragRequested(_ folder: URL) {
+        guard let request = try? String(contentsOf: folder.appendingPathComponent("drag.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+              request != dragSet, let space = request.firstIndex(of: " ") else { return }
+        dragSet = request
+        NotificationCenter.default.post(name: Notification.Name("GSDebugDrag"), object: String(request[request.index(after: space)...]))
+    }
+
     private static func check(_ folder: URL) {
         attachRequested(folder)
         sidebarRequested(folder)
+        dragRequested(folder)
         guard let request = try? String(contentsOf: folder.appendingPathComponent("request.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
               request != handled else { return }
         let parts = request.split(separator: " ", maxSplits: 1).map(String.init)

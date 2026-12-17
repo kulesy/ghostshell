@@ -241,6 +241,8 @@ const SETS = {
   rail: () => SETS.marks({ variant: 'rail' }),
   // The Mac find flow's data: the row menu's Move to and Nest under lists with their search box.
   find: () => SETS.marks({ variant: 'rail' }),
+  // The Mac drag flow's data: a second Home group, and a server that takes group edits, several sessions and a project order.
+  drag: () => SETS.marks({ variant: 'drag' }, { ...FEATURES, projectOrder: true }),
   // The marks index with one change each, for the organise menus and their refusals.
   markorg: () => SETS.marks({}),
   markorgfail: () => SETS.marks({ variant: 'layoutfail' }),
@@ -325,7 +327,7 @@ const SETS = {
 
 // MARK: Screens
 
-// Each screen is [name, run(page, ctx)], and a third entry of 'phone' keeps it to the phone widths so the Mac run is unchanged. `ctx.go(hash)` opens a route and waits for the page to draw, and `ctx.shot()` saves the current look under the screen's name.
+// Each screen is [name, run(page, ctx)], and a third entry of 'phone' keeps it to the phone widths so the Mac run is unchanged, 'mac' to the two Mac widths and 'wide' to the 960 one. `ctx.go(hash)` opens a route and waits for the page to draw, and `ctx.shot()` saves the current look under the screen's name.
 // The page's own scroll box in a chat, scrolled from its end by `back` pixels.
 const scrollThread = (page, back) => page.evaluate(b => { const t = document.querySelector('.transcript'); t.scrollTop = Math.max(0, t.scrollHeight - t.clientHeight - b); }, back);
 // The sign-in page after the server answered the passkey question with `reply`. A headless browser has no autofill passkeys, so the autofill request that
@@ -475,6 +477,19 @@ const setRail = async (page, open) => {
   await page.waitForSelector(`button.projects-toggle[aria-expanded="${open}"]`);
   await sleep(300);
 };
+// A real pointer drag, left held for the shot: press on `grip`, move past the slop and on to `target` (`at` is how far down it, from 0 to 1). `letGo` ends it
+// with Escape, as a person cancels one, before the next screen.
+const holdDrag = async (page, grip, target, at = 0.5) => {
+  await target.scrollIntoViewIfNeeded();
+  const from = await grip.boundingBox();
+  const to = await target.boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height * at, { steps: 12 });
+  await sleep(400);
+};
+const letGo = async page => { await page.keyboard.press('Escape'); await page.mouse.up().catch(() => {}); await sleep(200); };
 const groupStub = (hash, text) => async (page, ctx) => { await ctx.go(hash); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
 
 const SCREENS = {
@@ -957,6 +972,48 @@ const SCREENS = {
       await page.getByText('It has no groups.').first().waitFor({ timeout: 15_000 });
     }],
   ],
+  // Named after the Mac drag flow's shots (tag 16). Each holds a pointer drag: a group over the slot after Support with the Move strip over the header, a group over the
+  // Docs row of the rail (the rail covers the list at 640, so only the wide size), a project over the slot before Website, a row under Nest here and a selection under Can't nest.
+  drag: [
+    ['16-drag-group-slot', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, false);
+      await holdDrag(page, page.locator('.bar[data-handle="g1"]'), page.locator('a.row[data-id="sup-1"]'));
+      await page.locator('.move-strip').waitFor({ timeout: 15_000 });
+    }, 'mac'],
+    ['16-drag-group-rail', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, true);
+      await holdDrag(page, page.locator('.bar[data-handle="g1"]'), page.locator('button.scope', { hasText: 'Docs' }));
+      await page.locator('.scope[data-over]').waitFor({ timeout: 15_000 });
+    }, 'wide'],
+    ['16-drag-project-slot', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, true);
+      await holdDrag(page, page.locator('.scope[data-project="p3"]'), page.locator('.scope[data-project="p1"]'), 0.1);
+      await page.locator('.scopes > li[data-line]').waitFor({ timeout: 15_000 });
+    }, 'mac'],
+    ['16-drag-nest', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, false);
+      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="pin-1"]'));
+      await page.locator('a.row[data-over]').waitFor({ timeout: 15_000 });
+    }, 'mac'],
+    ['16-drag-cant-nest', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, false);
+      await page.locator('button.more[aria-label="Actions for Pinned checklist"]').click();
+      await page.getByRole('menuitem', { name: /^Select/ }).first().click();
+      await page.locator('a.row[data-id="rel-2"]').click();
+      await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'));
+      await page.locator('a.row[data-refused][data-over]').waitFor({ timeout: 15_000 });
+    }, 'mac'],
+  ],
   // Named after the Mac find flow's shots (tag 15): a row's Move to and Nest under lists, open, with a query that finds something, with one that finds nothing, and for sessions.
   find: [
     ['15-find-places', (page, ctx) => openFind(page, ctx, /^Move to/)],
@@ -1396,6 +1453,8 @@ async function runSet(browser, name, width, scheme) {
     for (const [screen, run, where] of SCREENS[name]) {
       if (only && !screen.startsWith(only)) continue;
       if (where === 'phone' && !PHONES.includes(width)) continue;
+      if (where === 'mac' && PHONES.includes(width)) continue;
+      if (where === 'wide' && width !== 960) continue;
       const ctx = {
         address: server.address,
         go: async hash => {

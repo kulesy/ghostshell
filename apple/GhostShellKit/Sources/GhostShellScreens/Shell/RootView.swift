@@ -77,6 +77,9 @@ public struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("GSDebugSidebar"))) { note in
             debugSidebar = (note.object as? String).flatMap(Double.init).map { CGFloat($0) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("GSDebugDrag"))) { note in
+            model.organise?.debugDrag(note.object as? String ?? "")
+        }
         #endif
     }
 

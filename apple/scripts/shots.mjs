@@ -32,7 +32,7 @@ const option = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? ''
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(option('--out') || path.join(here, '..', 'screenshots'));
 const FLOW = option('--flow')?.split(',');
-const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'rail', 'find', 'journeys'];
+const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'rail', 'find', 'drag', 'journeys'];
 if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(flow)))) {
   console.error(`${FLOW[0] ? `Unknown --flow ${FLOW.join(',')}.` : '--flow needs a value.'} The flows are: ${FLOWS.join(', ')}.`);
   process.exit(2);
@@ -708,6 +708,12 @@ class App {
   setSidebar(width) {
     this.sidebarCount = (this.sidebarCount ?? 0) + 1;
     fs.writeFileSync(path.join(this.shotDir, 'sidebar.txt'), `${this.sidebarCount} ${width}`);
+  }
+  // The Debug build puts the sidebar into the drag named in drag.txt (a held pointer can't be driven in the background), and out of it for any other word.
+  async setDrag(state) {
+    this.dragCount = (this.dragCount ?? 0) + 1;
+    fs.writeFileSync(path.join(this.shotDir, 'drag.txt'), `${this.dragCount} ${state}`);
+    await sleep(900);
   }
   // For a failed check: the buttons and fields in the window, so the next run can be fixed from the log.
   dump() {
@@ -2549,6 +2555,46 @@ async function findFlow(bundle, appearance) {
   }
 }
 
+// A group, a project and a row in the middle of a drag, which the Debug build puts the sidebar into (drag.txt): a group over the slot after Support with the Move strip
+// over the header, a group over the Docs row of the rail, a project over the slot before Website, a row under Nest here and a selection under Can't nest.
+// The page's `drag` set (apple/scripts/page-shots.mjs) holds a real pointer drag over the same data.
+async function dragFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: drags in the sidebar`);
+  const stub = await startSidebarStub({ variant: 'drag', anyIndex: true });
+  const app = new App(bundle, { address: stub.address, appearance, tag: '16' });
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    check(await until('rows', () => app.sessionRows().length > 0), 'the drag stub lists its chats');
+    check(await app.closeRail(), 'the rail starts shut');
+
+    await app.setDrag('group-slot');
+    check(await until('strip', () => app.hasText('Move to')), 'a carried group puts the Move strip over the header');
+    await app.both('drag-group-slot');
+    await app.setDrag('none');
+
+    await app.setDrag('nest');
+    check(await until('nest', () => app.hasText('Nest here')), 'a row under a carried row says Nest here');
+    await app.both('drag-nest');
+    await app.setDrag('cant-nest');
+    check(await until('refused', () => app.hasText('Can\u2019t nest')), 'a selection over one of its own rows says Can\u2019t nest');
+    await app.both('drag-cant-nest');
+    await app.setDrag('none');
+    check(await until('cleared', () => !app.hasText('Nest here') && !app.hasText('Can\u2019t nest')), 'ending the drag clears the hint');
+
+    check(app.openRail(), 'the rail opens');
+    await app.setDrag('group-rail');
+    check(await until('strip gone', () => !app.hasText('Move to')), 'the Move strip steps aside while the rail is open');
+    await app.shot(`${app.tag}-drag-group-rail-${app.appearance}-default`);
+    await app.setDrag('none');
+    await app.railShots('drag-project-slot', async () => { await app.setDrag('project-slot'); return true; }, async () => { await app.setDrag('none'); });
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // MARK: Journeys
 
 // The stub for each journey's `stub`: where the app signs in, when its sidebar is ready, and how a chat id becomes a row.
@@ -2743,6 +2789,7 @@ try {
     if (flows.includes('chips')) await chipsFlow(bundle, appearance);
     if (flows.includes('rail')) await railFlow(bundle, appearance);
     if (flows.includes('find')) await findFlow(bundle, appearance);
+    if (flows.includes('drag')) await dragFlow(bundle, appearance);
     if (flows.includes('journeys') && appearance === 'light') await journeysFlow(bundle, appearance);
   }
   // watch() has already failed a check for each app that came forward.
