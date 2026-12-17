@@ -381,6 +381,18 @@ final class FilesStoreTests: XCTestCase {
         }
     }
 
+    func testOnlyAFileThePanelShowsWholeIsOpenableElsewhere() async {
+        let kinds = [("markdown", false, true), ("audio", false, true), ("binary", false, false), ("image", true, false), ("markdown", true, false)]
+        for (n, (kind, tooLarge, openable)) in kinds.enumerated() {
+            let body = #"{"name":"f","path":"/work/f","size":5,"kind":"\#(kind)","tooLarge":\#(tooLarge)}"#
+            Stub.reset { _ in (200, [:], body, nil) }
+            let store = await store(session: "openable-\(n)")
+            store.open(path: "/work/f", line: nil)
+            await wait("the file opens") { store.file?.preview != nil }
+            XCTAssertEqual(store.openable, openable, "\(kind) too large \(tooLarge)")
+        }
+    }
+
     func testADisplayNameLosesBidiAndControlCharactersAndLeadingDots() {
         XCTAssertEqual(ChatFiles.displayName("notes\u{202E}gpj.exe"), "notesgpj.exe")
         XCTAssertEqual(ChatFiles.displayName("  ..\n.hidden\u{0007}.txt "), "hidden.txt")

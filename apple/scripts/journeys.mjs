@@ -35,6 +35,8 @@ export const JOURNEYS = [
   { id: 'files', stub: 'files', steps: [
     { id: 'open', do: { open: 'files' }, expect: { text: 'All five match the notes.' } },
     { id: 'link', do: { link: 'NOTES.md:14' }, expect: { text: 'Upload notes' } },
+    { id: 'close', do: { press: 'Close file' }, expect: { gone: 'Upload notes' } },
+    { id: 'reopen', do: { link: 'NOTES.md:14' }, expect: { text: 'Upload notes' } },
     { id: 'escape', do: { key: 'Escape' }, expect: { gone: 'Upload notes' } },
   ] },
   { id: 'routines', stub: 'routines', steps: [

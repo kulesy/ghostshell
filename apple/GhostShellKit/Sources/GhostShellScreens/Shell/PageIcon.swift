@@ -50,6 +50,12 @@ public struct PageIconShape: Sendable, Equatable {
     public static let headerPlus = PageIconShape(paths: ["M10 4v12", "M4 10h12"], box: 20, stroke: 1.8)
     public static let headerFind = PageIconShape(paths: ["M3 8.5a5.5 5.5 0 1 0 11 0 5.5 5.5 0 1 0-11 0", "M12.6 12.6 17 17"], box: 20, stroke: 1.8)
 
+    /// The file panel's own icons, which `public/ui/file-view.js` and `public/ui/viewer.js` draw by hand on a 20 square.
+    public static let download = PageIconShape(paths: ["M10 3.5v9M6 8.5l4 4 4-4M4 15.5h12"], box: 20, stroke: 1.8)
+    public static let code = PageIconShape(paths: ["M7.5 6 3.5 10l4 4M12.5 6l4 4-4 4"], box: 20, stroke: 1.8)
+    public static let page = PageIconShape(paths: ["M6 3.5h5.5L15 7v9a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5ZM11 3.5V7h4M8 10.5h4M8 13h4"], box: 20, stroke: 1.8)
+    public static let newTab = PageIconShape(paths: ["M8.5 5H5.5A1.5 1.5 0 0 0 4 6.5v8A1.5 1.5 0 0 0 5.5 16h8a1.5 1.5 0 0 0 1.5-1.5v-3M11.5 4H16v4.5M16 4l-6 6"], box: 20, stroke: 1.8)
+
     var path: Path {
         var all = Path()
         for d in paths { all.addPath(SVGPath.path(d)) }

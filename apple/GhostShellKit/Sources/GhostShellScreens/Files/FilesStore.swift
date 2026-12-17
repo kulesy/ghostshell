@@ -8,7 +8,7 @@ import CoreServices
 #endif
 
 /// Everything the file panel and the image viewer of one chat hold. One per visit, kept on the `ChatContext`. All bytes come through `client`, and none is written
-/// to disk except by Download, to a place the person picks.
+/// to disk except by Download, to a place the person picks, and by Open in new tab, whose copy is removed when its preview closes.
 @Observable @MainActor
 final class FilesStore {
     /// The file the panel shows. `preview` is nil while it loads or when it failed.
@@ -178,6 +178,9 @@ final class FilesStore {
         open(path: file.path, line: file.line)
     }
 
+    /// The page's `openable`: a file the panel shows whole, which Open in new tab and Download are offered for.
+    var openable: Bool { file?.preview.map { !$0.tooLarge && $0.kind.isShown } ?? false }
+
     func close() {
         #if os(iOS)
         keepDraft(leavingFor: "")
@@ -323,6 +326,9 @@ final class FilesStore {
         return name.contains("/") ? "file" : name
     }
 
+    /// Back hides the panel without closing the file, so a late answer checks the panel is still on screen as well as the path.
+    private func stillShowing(_ path: String) -> Bool { file?.path == path && chat?.filePanelOpen == true }
+
     #if os(iOS)
     /// The bytes the system's Files sheet writes where the person picks. They are held in memory until the system sheet takes them.
     struct Export {
@@ -332,9 +338,6 @@ final class FilesStore {
 
     var export: Export?
     @ObservationIgnored private var exporting = false
-
-    /// Back hides the panel without closing the file, so a late answer checks the panel is still on screen as well as the path.
-    private func stillShowing(_ path: String) -> Bool { file?.path == path && chat?.filePanelOpen == true }
 
     func saveToFiles() {
         guard let file, let preview = file.preview, !preview.tooLarge, !exporting else { return }
@@ -355,7 +358,6 @@ final class FilesStore {
     #endif
 
     #if os(iOS)
-    // MARK: Open in new tab
 
     /// The page's leaveEdit: unsaved text stays parked as a draft, and a toast says so when another file takes the panel.
     private func keepDraft(leavingFor next: String) {
@@ -363,8 +365,11 @@ final class FilesStore {
         let name = file.preview?.name.isEmpty == false ? file.preview!.name : Self.exportName(file.path)
         say("Unsaved changes to \(name) are kept. Open the file again to finish.")
     }
+    #endif
 
-    /// The whole file in the system's preview, which is a phone's new tab. It is written to the caches folder under its own name, and removed when the preview goes.
+    // MARK: Open in new tab
+
+    /// The whole file in the system's preview, which is the new tab of a phone and a Mac. It is written to the caches folder under its own name, and removed when the preview goes.
     var quickLook: URL?
     @ObservationIgnored private var opening = false
 
@@ -382,6 +387,10 @@ final class FilesStore {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let target = folder.appendingPathComponent(Self.exportName(path))
                 try data.write(to: target, options: .atomic)
+                #if os(macOS)
+                // Quick Look on a Mac has an Open with button.
+                Self.quarantine(target)
+                #endif
                 quickLook = target
             } catch {
                 guard stillShowing(path) else { return }
@@ -394,7 +403,6 @@ final class FilesStore {
         if let url = quickLook { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         quickLook = nil
     }
-    #endif
 
     // MARK: Pictures
 
@@ -433,5 +441,15 @@ final class FilesStore {
         galleryToken += 1
         widening = false
         viewer = nil
+    }
+}
+
+extension FileKind {
+    /// The kinds the panel shows, which the page also offers Open in new tab and Download for.
+    var isShown: Bool {
+        switch self {
+        case .markdown, .text, .pdf, .audio: true
+        case .image, .binary, .other: false
+        }
     }
 }
