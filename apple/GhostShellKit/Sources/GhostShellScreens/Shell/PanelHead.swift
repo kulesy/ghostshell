@@ -29,10 +29,6 @@ struct PanelHead<Tools: View>: View {
     var body: some View {
         HStack(spacing: 0.25 * rem) {
             tabRow
-                .onKeyPress(.leftArrow) { move(.left) }
-                .onKeyPress(.rightArrow) { move(.right) }
-                .onKeyPress(.home) { move(.home) }
-                .onKeyPress(.end) { move(.end) }
             Spacer(minLength: 0)
             tools
             PanelHeadButton(label: "Close panel", symbol: "xmark", shape: Self.closeShape, key: closeKey, action: close)
@@ -62,6 +58,11 @@ struct PanelHead<Tools: View>: View {
     /// Tabs keep their whole label, and a row too wide for the panel scrolls sideways, as the page's `.panel-tabs` does.
     @ViewBuilder private var tabRow: some View {
         let row = HStack(spacing: 0.25 * rem) { ForEach(tabs) { tab in tabButton(tab) } }
+            // Inside the scroll view, which takes Home and End for itself.
+            .onKeyPress(.leftArrow) { move(.left) }
+            .onKeyPress(.rightArrow) { move(.right) }
+            .onKeyPress(.home) { move(.home) }
+            .onKeyPress(.end) { move(.end) }
         if select == nil { row } else {
             ScrollViewReader { scroll in
                 ScrollView(.horizontal) { row.fixedSize() }

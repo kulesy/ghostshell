@@ -156,12 +156,16 @@ private struct ChatLayout: View {
     #if os(macOS)
     /// As the page does (public/ui/panel.js): the panel sits beside the header and the thread in a pane 704pt wide or more, and covers them in a narrower one.
     private func column(_ chat: ChatContext) -> some View {
-        HStack(spacing: 0) {
-            // A chat under the panel takes no keys, as the page makes it inert.
-            thread(chat).disabled(over && chat.shownTab != nil)
-            // A panel kept open waits for the pane's real width, so it never draws beside the chat in a narrow window first.
-            if measured, !over, chat.shownTab != nil {
-                SidePanel(chat: chat, over: false, paneWidth: paneWidth).frame(width: PanelRules.clamp(chat.panels.width, paneWidth))
+        // A panel kept open waits for the pane's real width, so it never draws beside the chat in a narrow window first.
+        let open = measured && chat.shownTab != nil
+        let width = PanelRules.clamp(chat.panels.width, paneWidth)
+        // A chat under the panel takes no keys, as the page makes it inert.
+        return thread(chat).disabled(over && chat.shownTab != nil)
+        .padding(.trailing, open && !over ? width : 0)
+        // One panel for both places, so a window resized past the break keeps the panel's drafts, scroll and open cards.
+        .overlay(alignment: .trailing) {
+            if open {
+                SidePanel(chat: chat, over: over, paneWidth: paneWidth).frame(width: over ? nil : width).accessibilityAddTraits(over ? .isModal : [])
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0; measured = true }
@@ -226,13 +230,6 @@ private struct ChatLayout: View {
         .navigationBarBackButtonHidden(chat.filePanelOpen || chat.terminalOpen)
         // The composer under the terminal would keep the keyboard.
         .onChange(of: chat.terminalOpen) { _, open in if open { dismissKeyboard() } }
-        #else
-        // A pane too narrow for the panel beside the chat gives it the whole chat, header included. An inspector squeezed the chat to a sliver and ran past the window's edge.
-        .overlay {
-            if over, chat.shownTab != nil {
-                SidePanel(chat: chat, over: true, paneWidth: paneWidth).background(Color.ghost.background).accessibilityAddTraits(.isModal)
-            }
-        }
         #endif
         .overlay { ChatSlots.viewer(chat) }
         .environment(\.chatToast) { toast = $0 }
