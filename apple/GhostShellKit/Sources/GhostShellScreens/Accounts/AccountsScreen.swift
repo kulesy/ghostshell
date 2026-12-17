@@ -44,7 +44,7 @@ public struct AccountsScreen: View {
                 }
                 .padding(.top, macOr(1.5 * rem, 0))
             } else if state.problem.isEmpty {
-                Text("Loading accounts").ghostMuted()
+                Text("Loading accounts").ghostMuted(macOr(rem, 14)).macLeading(rem)
             }
             if !state.problem.isEmpty { Notice(text: state.problem, size: noticeSize).padding(.top, macOr(0.85 * rem, 0)) }
         }
@@ -281,7 +281,7 @@ struct AccountRow: View {
     }
 }
 
-private extension View {
+extension View {
     /// The page's 1.5 line height on the Mac. The phone keeps the line its text had, which 1.3 leaves unchanged.
     func macLeading(_ size: CGFloat) -> some View { ghostLeading(size, macOr(1.5, 1.3)) }
 }
