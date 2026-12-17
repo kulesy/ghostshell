@@ -23,6 +23,7 @@ public struct PageIconShape: Sendable, Equatable {
     public static let keyRound = PageIconShape(paths: ["M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z", "M16.5 7.5h.01"])
     public static let indentIncrease = PageIconShape(paths: ["M21 12H11", "M21 18H11", "M21 6H11", "m3 8 4 4-4 4"])
     public static let pin = PageIconShape(paths: ["M12 17v5", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"])
+    public static let quote = PageIconShape(paths: ["M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z", "M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"])
     /// The Projects button, which `public/ui/projects.js` draws by hand on a 20 square: a rounded panel and its divider.
     public static let panelLeft = PageIconShape(paths: ["M5 3.75H15A2.25 2.25 0 0 1 17.25 6V14A2.25 2.25 0 0 1 15 16.25H5A2.25 2.25 0 0 1 2.75 14V6A2.25 2.25 0 0 1 5 3.75Z", "M7.75 4v12"], box: 20, stroke: 1.6)
 

@@ -89,6 +89,7 @@ struct UserMessageView: View {
                 BubbleWidth() {
                     Text(verbatim: body)
                         .font(ChatStyle.body).lineSpacing(ChatStyle.lineSpacing)
+                        .threadLeaf(verbatim: body, spacing: ChatStyle.lineSpacing)
                         .selectableMarkdown()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(ChatStyle.bubblePadding)
@@ -243,7 +244,7 @@ struct ThinkRow: View {
             }
             if open {
                 MarkdownView(blocks: model.blocks(key: item.key, text: text), face: ChatStyle.bodyFace)
-                    .foregroundStyle(ChatStyle.muted).textSelection(.enabled)
+                    .foregroundStyle(ChatStyle.muted).selectable()
                     .railed(padding: 12)
                     .padding(.leading, ChatStyle.thinkIndent).padding(.trailing, 8).padding(.bottom, ChatStyle.thinkBottom)
             }
@@ -260,12 +261,14 @@ struct ToolIO: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            Text(verbatim: text).font(command ? ChatStyle.commandMono : ChatStyle.monoSmall).lineSpacing(command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing).textSelection(.enabled)
+            Text(verbatim: text).font(command ? ChatStyle.commandMono : ChatStyle.monoSmall).lineSpacing(command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing)
+                .threadLeaf(verbatim: text, spacing: command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing, native: true)
                 .padding(.vertical, command ? ChatStyle.commandHalfLeading : 0)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(ChatStyle.ioPadding)
         }
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
+        .threadClipped()
         .background(ChatStyle.well, in: GhostCorner(ChatStyle.radiusInner))
     }
 }
@@ -446,7 +449,8 @@ private struct SystemNoticeView: View {
                     .foregroundStyle(failed ? AnyShapeStyle(ChatStyle.removed) : ChatStyle.text)
                 if let text = notice.text, !text.isEmpty {
                     Text(verbatim: ChatText.lf(text)).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing)
-                        .foregroundStyle(failed ? AnyShapeStyle(ChatStyle.removed.opacity(0.9)) : ChatStyle.muted).textSelection(.enabled)
+                        .foregroundStyle(failed ? AnyShapeStyle(ChatStyle.removed.opacity(0.9)) : ChatStyle.muted)
+                        .threadLeaf(verbatim: ChatText.lf(text), spacing: ChatStyle.noticeLineSpacing, native: true)
                 }
                 if let output = notice.output, !output.isEmpty { ToolIO(text: ChatText.clip(output, lines: 500, characters: 50_000), maxHeight: 144) }
                 if !notice.details.isEmpty {
@@ -459,7 +463,7 @@ private struct SystemNoticeView: View {
                             ForEach(Array(notice.details.enumerated()), id: \.offset) { _, detail in
                                 GridRow {
                                     Text(verbatim: detail.label).foregroundStyle(ChatStyle.muted)
-                                    Text(verbatim: ChatText.lf(detail.value)).font(ChatStyle.detailValue).textSelection(.enabled)
+                                    Text(verbatim: ChatText.lf(detail.value)).font(ChatStyle.detailValue).threadLeaf(verbatim: ChatText.lf(detail.value), native: true)
                                 }
                             }
                         }
@@ -483,7 +487,7 @@ private struct BashRunView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("!").font(ChatStyle.monoSmall).fontWeight(.bold).foregroundStyle(ChatStyle.muted)
-                Text(verbatim: run.command).font(ChatStyle.monoSmall).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: run.command).font(ChatStyle.monoSmall).threadLeaf(verbatim: run.command, native: true).frame(maxWidth: .infinity, alignment: .leading)
                 Button("Copy command", systemImage: "doc.on.doc") { ChatLinks.copy(run.command) }
                     .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(ChatStyle.muted).help("Copy command")
             }

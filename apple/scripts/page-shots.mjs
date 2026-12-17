@@ -346,6 +346,15 @@ const chatScreen = (id, text, after = async () => {}) => async (page, ctx) => {
 // The prompt box's states. `openModels` opens the model button's menu.
 const COMPOSER_WAIT = 'I renamed it in 4 files';
 const openModels = async page => { await page.locator('#model').click(); await page.getByText('More models').waitFor({ timeout: 15_000 }); };
+// Selects the long reply from its first paragraph to its fourth, as a drag does.
+const selectParagraphs = page => page.evaluate(() => {
+  const paragraphs = [...document.querySelectorAll('.transcript p')].filter(p => /^(First|Fourth),/.test(p.textContent));
+  const range = document.createRange();
+  range.setStart(paragraphs[0].firstChild, 0);
+  range.setEnd(paragraphs[1].lastChild, paragraphs[1].lastChild.length);
+  document.getSelection().removeAllRanges();
+  document.getSelection().addRange(range);
+});
 // A file of `bytes` bytes in a folder of its own, for the upload limits.
 const fileOf = (name, bytes) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-page-composer-'));
@@ -611,15 +620,12 @@ const SCREENS = {
       await page.locator('#text').press('Enter');
       await page.locator('#notice:not([hidden])').waitFor({ timeout: 15_000 });
     })],
+    ['4-quote-button', chatScreen('longreply', 'Fourth, publish the notes.', async page => {
+      await selectParagraphs(page);
+      await page.locator('button[data-tip="Add to your message"]').waitFor({ timeout: 15_000 });
+    })],
     ['4-quote-chip', chatScreen('longreply', 'Fourth, publish the notes.', async page => {
-      await page.evaluate(() => {
-        const paragraphs = [...document.querySelectorAll('.transcript p')].filter(p => /^(First|Fourth),/.test(p.textContent));
-        const range = document.createRange();
-        range.setStart(paragraphs[0].firstChild, 0);
-        range.setEnd(paragraphs[1].lastChild, paragraphs[1].lastChild.length);
-        document.getSelection().removeAllRanges();
-        document.getSelection().addRange(range);
-      });
+      await selectParagraphs(page);
       await page.locator('button[data-tip="Add to your message"]').click({ timeout: 15_000 });
       await page.locator('ul.quotes li.quote').waitFor({ timeout: 15_000 });
     })],

@@ -44,7 +44,7 @@ private struct LiveThink: View {
             .buttonStyle(.plain)
             if open {
                 MarkdownView(blocks: ChatMarkdown.parse(think.text, fileLinks: model.chat.fileLinks), face: ChatStyle.smallFace)
-                    .foregroundStyle(.secondary).textSelection(.enabled)
+                    .foregroundStyle(.secondary).selectable()
                     .padding(.leading, 26).padding(.trailing, 8)
             }
         }

@@ -264,13 +264,14 @@ struct ComposerHost: View {
 /// "Quote" in the menu of a user or assistant message. It adds the whole message to the quotes every composer in the app shows.
 struct QuoteMenuItem: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.selectedWords) private var selectedWords
     let message: ChatItem
     let chat: ChatContext
 
     var body: some View {
         if let text {
             Button("Quote", systemImage: "quote.opening") {
-                ComposerStore.shared.addQuote(text, fromID: chat.sessionID, fromTitle: chat.session.title)
+                ComposerStore.shared.addQuote(selectedWords() ?? text, fromID: chat.sessionID, fromTitle: chat.session.title)
                 ComposerModel.of(chat) { [app] in await app.refreshIndex() }.requestFocus()
             }
         }

@@ -1,5 +1,5 @@
 // Drives a running app through its accessibility tree, by exact pid. shots.mjs compiles this into apple/build/ax.
-// Apart from `keys`, it sends no key or mouse event and never activates the app, so the app can stay in the background.
+// Apart from `keys` and `drag`, it sends no key or mouse event and never activates the app, so the app can stay in the background.
 //
 //   ax tree  <pid>                          every node under the first standard window, depth first, as JSON
 //   ax act   <pid> <target> [action]        perform an action (default AXPress). A name the app gave an action works too
@@ -8,6 +8,7 @@
 //   ax menu  <pid> <bar item> <item>        press an item in the app's menu bar
 //   ax pick  <pid> <target> <item>          open the target's context menu (AXShowMenu) and press the item
 //   ax keys  <pid> <key>...                 the one command that takes the focus: activate the app, send the keys to it, give the focus back
+//   ax drag  <pid> <x1> <y1> <x2> <y2>      the other command that takes the focus: press at the first screen point, drag to the second and let go
 //   ax quit  <pid>                          ask the app to quit, as the Dock would
 //   ax front                                the pid of the frontmost app
 //
@@ -162,6 +163,33 @@ case "keys":
     }
     if let before, before.processIdentifier != pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(before.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
     out(["ok": true])
+case "drag":
+    guard args.count >= 6, let x1 = Double(args[2]), let y1 = Double(args[3]), let x2 = Double(args[4]), let y2 = Double(args[5]) else { fail("usage: ax drag <pid> <x1> <y1> <x2> <y2>") }
+    let was = NSWorkspace.shared.frontmostApplication
+    AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
+    Thread.sleep(forTimeInterval: 0.4)
+    // An event posted to a pid carries no window, and AppKit drops a mouse event it can't route, so the window under the press is named.
+    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+    let window = windows.first { info in
+        guard info[kCGWindowOwnerPID as String] as? Int32 == pid, info[kCGWindowLayer as String] as? Int == 0,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
+        return rect.contains(CGPoint(x: x1, y: y1))
+    }?[kCGWindowNumber as String] as? Int64 ?? 0
+    func mouse(_ type: CGEventType, _ x: Double, _ y: Double) {
+        let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)!
+        event.setIntegerValueField(.mouseEventClickState, value: 1)
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: window)
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: window)
+        event.postToPid(pid)
+        Thread.sleep(forTimeInterval: 0.04)
+    }
+    mouse(.leftMouseDown, x1, y1)
+    for step in 1...10 { mouse(.leftMouseDragged, x1 + (x2 - x1) * Double(step) / 10, y1 + (y2 - y1) * Double(step) / 10) }
+    mouse(.leftMouseUp, x2, y2)
+    Thread.sleep(forTimeInterval: 0.3)
+    if let was, was.processIdentifier != pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(was.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
+    out(["ok": window != 0])
 case "quit":
     out(NSRunningApplication(processIdentifier: pid)?.terminate() ?? false)
 default:
