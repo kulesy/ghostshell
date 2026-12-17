@@ -13,13 +13,17 @@ final class NavigatorOverlayTests: XCTestCase {
         XCTAssertNil(navigator.overlay)
     }
 
-    func testTheNewestLayerWinsAndSetsItsDim() {
+    func testTheNewestLayerWinsAndTakesItsOwnKeys() {
         let navigator = Navigator()
-        navigator.raise("force", AnyView(Text("Force restart")))
-        navigator.raise("viewer", dim: 0.92, AnyView(Text("Picture")))
-        XCTAssertEqual(navigator.overlayDim, 0.92)
+        navigator.raise("force", keys: { _ in false }, AnyView(Text("Force restart")))
+        navigator.raise("viewer", blur: true, keys: { $0 == .escape }, AnyView(Text("Picture")))
+        XCTAssertTrue(navigator.overlayBlur)
+        XCTAssertEqual(navigator.overlayKeys?(.escape), true)
+        XCTAssertEqual(navigator.overlayKeys?(.left), false)
         navigator.lower("force")
         XCTAssertNotNil(navigator.overlay)
+        navigator.lower("viewer")
+        XCTAssertNil(navigator.overlayKeys)
     }
 
     func testClearDropsAStaleLayer() {
@@ -30,4 +34,28 @@ final class NavigatorOverlayTests: XCTestCase {
         navigator.lower("force")
         XCTAssertNil(navigator.overlay)
     }
+
+    #if os(macOS)
+    /// The viewer's arrows and Esc once went to whatever held the focus, and beeped.
+    func testTheLayerTakesItsKeysAfterFocusMovesBehindIt() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20)), anchor = LayerAnchor()
+        window.contentView?.addSubview(text)
+        window.contentView?.addSubview(anchor)
+        window.makeFirstResponder(text)
+        var taken: [LayerKey] = []
+        anchor.keys = { taken.append($0); return true }
+        anchor.content = AnyView(Text("Picture"))
+        anchor.apply()
+        window.makeFirstResponder(text)
+        let right = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\u{F703}", charactersIgnoringModifiers: "\u{F703}", isARepeat: false, keyCode: 124))
+        XCTAssertTrue(anchor.takes(right))
+        XCTAssertEqual(taken, [.right])
+        XCTAssertTrue(window.firstResponder is WindowLayerView)
+        anchor.content = nil
+        anchor.apply()
+        XCTAssertTrue(window.firstResponder === text, "closing the layer gives the focus back")
+        XCTAssertFalse(anchor.takes(right))
+    }
+    #endif
 }
