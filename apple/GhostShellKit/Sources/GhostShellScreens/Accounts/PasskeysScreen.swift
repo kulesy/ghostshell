@@ -26,12 +26,12 @@ public struct PasskeysScreen: View {
     public var body: some View {
         // The page spaces this screen by each item's own margin, so the Mac gets its gaps as padding and the phone keeps its even 16pt.
         FlatForm(spacing: macOr(0, 16)) {
-            Text(passkeyLead).ghostMuted(ghostBodySize).fixedSize(horizontal: false, vertical: true)
+            Text(passkeyLead).ghostMuted(macOr(rem, ghostBodySize)).macLeading(rem).fixedSize(horizontal: false, vertical: true)
             if let list {
                 VStack(alignment: .leading, spacing: 0) {
                     Rule()
                     if list.passkeys.isEmpty {
-                        Text("No passkeys added yet.").ghostMuted(macOr(rem, ghostBodySize)).padding(.vertical, macOr(0.85 * rem, 14))
+                        Text("No passkeys added yet.").ghostMuted(macOr(rem, ghostBodySize)).macLeading(rem).padding(.vertical, macOr(0.85 * rem, 14))
                         Rule()
                     } else {
                         ForEach(list.passkeys) { passkey in
@@ -51,11 +51,11 @@ public struct PasskeysScreen: View {
                 if !problem.isEmpty { Notice(text: problem, size: 0.875 * rem).padding(.top, 0.85 * rem) }
                 if !status.isEmpty { Text(status).font(.geist(0.875 * rem)).foregroundStyle(Color.ghost.successForeground).padding(.top, 0.85 * rem) }
                 if !list.passkeys.isEmpty {
-                    Text(passkeyFootnote).ghostMuted(0.8125 * rem).fixedSize(horizontal: false, vertical: true).padding(.top, 1.5 * rem)
+                    Text(passkeyFootnote).ghostMuted(0.8125 * rem).macLeading(0.8125 * rem).fixedSize(horizontal: false, vertical: true).padding(.top, 1.5 * rem)
                 }
                 #endif
             } else {
-                if problem.isEmpty { Text("Loading passkeys").ghostMuted() }
+                if problem.isEmpty { Text("Loading passkeys").ghostMuted(macOr(rem, 14)).macLeading(rem) }
                 #if os(macOS)
                 // The page's button is there while the list loads, and off until it has.
                 Button("Add a passkey") {}.buttonStyle(.ghost(.primary)).disabled(true).padding(.top, 1.25 * rem)
@@ -105,7 +105,7 @@ public struct PasskeysScreen: View {
             }
             .padding(.top, 1.25 * rem)
         }
-        if !list.available { Text(passkeyUnavailable).ghostMuted(0.8125 * rem).fixedSize(horizontal: false, vertical: true).padding(.top, 0.5 * rem) }
+        if !list.available { Text(passkeyUnavailable).ghostMuted(0.875 * rem).macLeading(0.875 * rem).fixedSize(horizontal: false, vertical: true).padding(.top, 0.5 * rem) }
     }
 
     private func canAdd(_ list: PasskeyList) -> Bool {
@@ -115,12 +115,12 @@ public struct PasskeysScreen: View {
 
     private func row(_ passkey: Passkey) -> some View {
         VStack(alignment: .leading, spacing: macOr(0.5 * rem, 8)) {
-            HStack(alignment: .top, spacing: macOr(rem, 8)) {
+            HStack(alignment: macOr(.center, .top), spacing: macOr(rem, 8)) {
                 VStack(alignment: .leading, spacing: macOr(0.1 * rem, 3)) {
-                    Text(passkeyDevice(passkey)).font(.geist(ghostBodySize, weight: macOr(.medium, .semibold))).foregroundStyle(Color.ghost.foreground)
+                    Text(passkeyDevice(passkey)).font(.geist(macOr(rem, ghostBodySize), weight: .semibold)).macLeading(rem).foregroundStyle(Color.ghost.foreground)
                     let meta = [passkey.rpId, "Added \(passkeyDate(passkey.created))", lastUsedWords(passkey.used)].filter { !$0.isEmpty }
                     // The page wraps the pieces with a gap between them: 0.9rem, which is 14.4pt on the phone.
-                    FlowLayout(spacing: 0.9 * rem, lineSpacing: 0) { ForEach(meta, id: \.self) { Text($0) } }
+                    FlowLayout(spacing: 0.9 * rem, lineSpacing: 0) { ForEach(meta, id: \.self) { Text($0).macLeading(0.75 * rem) } }
                         .font(.geistMono(macOr(0.75 * rem, 12))).foregroundStyle(Color.ghost.mutedForeground)
                 }
                 Spacer(minLength: 8)
