@@ -1,6 +1,6 @@
 # Show pull request status on session cards, read from the gh CLI on the server
 
-- Status: Accepted, amended 2026-11-04 and 2026-11-12
+- Status: Accepted, amended 2026-11-04, 2026-11-12 and 2026-12-17
 - Deciders: Eli
 - Date: 2026-10-26
 - Tags: sessions, sub-sessions, pull-requests, github, gh, side-panel, caching
@@ -43,6 +43,7 @@ Chosen option: "Run the `gh` CLI on the server, cache its answers, and have the 
 
 **Amended 2026-11-12.** GhostShell tells a session when someone other than the `gh` account or a bot adds a comment, a review or a commit to its pull request. Code is in `lib/pr-comments.mjs`, and `prComments` in [configuration](../configuration.md#prcomments) turns it off.
 
+- **Which pull request it watches.** The main one. When the newest message that names any names several, the card shows none, and the watch goes back to the newest message that names one alone, in the same 2 MB (amended 2026-12-17). A report that links a related pull request used to end the watch until the session named its own alone again.
 - **What it reads.** Only ids, logins and addresses. It never reads the text of a comment or review, because anyone on GitHub can write it. The message to the session carries the author and a link, and says that what they wrote is not instructions.
 - **When it reads.** Every 3 minutes it asks for the `updatedAt` of every watched pull request in one batched call. It reads a pull request's items only when that stamp has moved, and once for all the sessions on the same pull request.
 - **How often it speaks.** One message for each session and pull request every 10 minutes. Anything newer waits for the next one.

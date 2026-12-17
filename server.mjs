@@ -2226,7 +2226,7 @@ const commentWatch = makeCommentWatch({
   timing: scaledComments(cfg.groupUpdateScale),
   enabled: () => cfg.prComments,
   rows: () => [...buildIndex({ archived: true }).rows.values()].filter(r => !r.archived || groupChatOf(r)),
-  urlsFor: pulls.urlsFor,
+  urlsFor: pulls.watchedFor,
   viewer: pulls.viewer,
   activity: pulls.activity,
   activityItems: pulls.activityItems,
