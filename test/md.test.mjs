@@ -65,15 +65,27 @@ test('a target that is the root, a folder written with a slash, or has a . or ..
   assert.equal(fileTarget('/Users/eli/a\n.md'), null);
 });
 
-test('a path followed by a very long run of closing punctuation and then a letter is drawn in well under 100 ms, with and without the callback', () => {
-  // The quickest of three runs, so a busy machine does not fail it. Code that scans from every mark takes seconds.
-  const best = run => Math.min(...[1, 2, 3].map(() => { const started = performance.now(); run(); return performance.now() - started; }));
-  const took = [];
-  for (const mark of ["'", '"', '.', ',', ';', ':', '!', '?']) {
-    const src = `see /Users/eli/a.md${mark.repeat(100_000)}x`;
-    took.push(best(() => md(src, href)), best(() => md(src)), best(() => linkedFiles(src)));
+// How many times longer `run` takes on one text with 20,000 marks than on ten texts with 2,000 each. Both hold the same number of
+// marks, so steady code gives about 1 on any machine and code that scans again from every mark gives about 10.
+function growth(run, textWith, limit) {
+  const timed = (text, times) => { const started = performance.now(); for (let n = 0; n < times; n++) run(text); return performance.now() - started; };
+  const [short, long] = [textWith(2_000), textWith(20_000)];
+  let [shorts, longs] = [Infinity, Infinity];
+  // A busy machine only adds time, so the quickest of each counts, and a result over the limit is timed again before it is believed.
+  for (let turn = 0; turn < 5 || (turn < 40 && longs / shorts >= limit); turn++) {
+    shorts = Math.min(shorts, timed(short, 10));
+    longs = Math.min(longs, timed(long, 1));
   }
-  assert.ok(Math.max(...took) < 100, `slowest was ${Math.max(...took).toFixed(1)} ms`);
+  return longs / shorts;
+}
+
+test('a path followed by a very long run of closing punctuation and then a letter takes time in step with its length, with and without the callback', () => {
+  for (const mark of ["'", '"', '.', ',', ';', ':', '!', '?']) {
+    for (const [name, run] of [['md with the callback', src => md(src, href)], ['md', src => md(src)], ['linkedFiles', linkedFiles]]) {
+      const grew = growth(run, marks => `see /Users/eli/a.md${mark.repeat(marks)}x`, 4);
+      assert.ok(grew < 4, `${name} took ${grew.toFixed(1)} times as long on one run of 20,000 ${mark} as on ten runs of 2,000`);
+    }
+  }
   assert.deepEqual(found("see /Users/eli/a.md'''. and (/tmp/b.txt)!?"), [
     { file: '/Users/eli/a.md', line: null, text: '/Users/eli/a.md' },
     { file: '/tmp/b.txt', line: null, text: '/tmp/b.txt' },
