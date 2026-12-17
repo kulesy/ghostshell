@@ -24,7 +24,7 @@ import { BANNER_STATES, bannerState } from './banner-fixtures.mjs';
 import { CHROME_CLOSED, LIST_FAILED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
 import { settingsFixture } from './settings-fixtures.mjs';
-import { marksData } from './sidebar-fixtures.mjs';
+import { marksData, startSidebarStub } from './sidebar-fixtures.mjs';
 import { copyTranscript, startScratch, TEST_CWD } from './test-server.mjs';
 
 const argv = process.argv.slice(2);
@@ -32,7 +32,7 @@ const option = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? ''
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(option('--out') || path.join(here, '..', 'screenshots'));
 const FLOW = option('--flow')?.split(',');
-const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'journeys'];
+const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'rail', 'journeys'];
 if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(flow)))) {
   console.error(`${FLOW[0] ? `Unknown --flow ${FLOW.join(',')}.` : '--flow needs a value.'} The flows are: ${FLOWS.join(', ')}.`);
   process.exit(2);
@@ -328,20 +328,42 @@ class App {
     const fold = heading && this.find(node => node.role === 'AXButton' && node.help?.match(/^(Fold|Unfold) /) && node.path.slice(0, heading.path.length).join() === heading.path.join());
     return !!fold && ((fold.value === 'Expanded') === open || this.act(fold));
   }
-  // The sidebar header's projects button. Its value says when another view needs you or is working.
-  viewPopup() { return this.find(node => node.role === 'AXMenuButton' && ['Projects', 'split view horizontally left'].some(name => [node.title, node.desc].includes(name))); }
-  // What the projects button says about the other views: "View", "View, another view needs you" or "View, another view is working".
-  viewMenu() { const popup = this.viewPopup(); return popup ? `View${popup.value ? `, ${String(popup.value).toLowerCase()}` : ''}` : ''; }
-  // Picks a project (or Home) from the Projects menu in the sidebar's header. A project's item reads "Name (count)".
-  pickView(name) {
-    const popup = this.viewPopup();
-    if (!popup || !this.act(popup)) return false;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      const item = this.find(node => node.role === 'AXMenuItem' && node.title?.startsWith(name));
-      if (item) return this.act(item);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+  // The sidebar header's Projects button, or the sheet's own head button while the sheet is open. Its value says Expanded or Collapsed, then whether a chat in another view needs you.
+  projectsToggle() { return this.find(node => node.role === 'AXButton' && this.label(node) === 'Projects'); }
+  railOpen() { return this.projectsToggle()?.value?.startsWith('Expanded') === true; }
+  // The dot on the Projects button, which shows only while the rail is shut.
+  projectsDot() { return String(this.projectsToggle()?.value ?? '').includes('needs you'); }
+  // A rail row is a button named for its project, or Home.
+  railRow(name) { return this.find(node => node.role === 'AXButton' && this.label(node) === name); }
+  // Opens the rail from the menu bar when it is shut, then waits for it to be drawn.
+  openRail() { return (this.railOpen() || this.menu('View', 'Projects')) && !!this.waitFor(node => node.role === 'AXButton' && this.label(node) === 'Home'); }
+  // Shuts the rail from the menu bar when it is open, then waits for the Projects button to say so.
+  async closeRail() {
+    if (this.railOpen() && !this.menu('View', 'Projects')) return false;
+    return until('rail shut', () => !this.railOpen(), 6);
+  }
+  // Picks a project (or Home) in the rail, opening it first. A docked rail stays open afterwards and a sheet closes.
+  pickView(name) { return this.openRail() && !!this.railRow(name) && this.press(name); }
+  // Presses an item of a project's actions menu, opened from the dots on its row.
+  projectMenu(name, item) {
+    if (!this.openMenuButton(`Actions for ${name}`)) return false;
+    const found = this.waitFor(node => node.role === 'AXMenuItem' && node.title?.startsWith(item));
+    return !!found && this.act(found);
+  }
+  // The same rail state at the window's default size, where it is docked, and its smallest, where it is a sheet. The rail is shut again afterwards, which ends an open name field.
+  async railShots(state, setup = () => true, teardown = async () => {}) {
+    for (const [size, label] of [[DEFAULT_SIZE, 'default'], [MIN_SIZE, 'min']]) {
+      this.resize(size);
+      await sleep(700);
+      if (!check(this.openRail() && await until('set up', () => setup(), 6), `the rail is set up for ${state} at ${label}`)) return false;
+      await sleep(400);
+      await this.shot(`${this.tag}-${state}-${this.appearance}-${label}`);
+      await teardown();
+      await this.closeRail();
     }
-    return false;
+    this.resize(DEFAULT_SIZE);
+    await sleep(400);
+    return true;
   }
   // Opens the sidebar's search field from its icon, then sets its text.
   search(text) {
@@ -437,15 +459,6 @@ class App {
   // The names of a row's or heading's menu items. The menu is closed again.
   menuItems(kind, nth) {
     const items = this.rowMenu(kind, nth);
-    this.closeMenu();
-    return items;
-  }
-  // The names of the View menu's items. The menu is closed again.
-  viewItems() {
-    const popup = this.viewPopup();
-    if (!popup || !this.act(popup)) return [];
-    const menu = this.waitFor(node => node.role === 'AXMenu' && node.path.length === popup.path.length + 1 && node.path.slice(0, -1).join() === popup.path.join());
-    const items = menu ? this.menuItemsOf(menu).map(item => item.title) : [];
     this.closeMenu();
     return items;
   }
@@ -1200,9 +1213,9 @@ async function mainFlow(bundle, appearance, withChat) {
     app.submit();
     check(await until('rows', () => app.sessionRows().length === 8), 'signing in shows the 8 seeded sessions');
     await app.both('list-rows');
-    // A Mac menu that can't draw its label keeps an empty, zero-width button in the tree, so its size is what shows it.
+    // A Mac button or menu that can't draw its label keeps an empty, zero-width node in the tree, so its size is what shows it.
     const shown = node => node?.size?.[0] >= 16 && node.size[1] >= 16;
-    check(shown(app.viewPopup()), 'the sidebar header shows the Projects button');
+    check(shown(app.projectsToggle()), 'the sidebar header shows the Projects button');
     check(shown(app.find(node => node.role === 'AXMenuButton' && [node.title, node.desc].some(name => ['Account', 'account'].includes(name)))), 'the sidebar footer shows the Account button');
 
     // The bell starts on (-GSNotify), turns notifications off and on again, and the pane agrees with it.
@@ -1427,11 +1440,13 @@ async function marks(bundle, appearance) {
     app.pickView('Website');
     check(await until('project', () => app.headings() === 2 && lines().some(help => help.includes('Projects/web'))), 'the Website view shows Pinned and its own group, and not Release');
     await app.both('project-view');
-    check(app.viewMenu() === 'View, another view needs you', 'Home needs you, so the View menu carries the waiting lamp');
+    check(app.railOpen(), 'a pick leaves the docked rail open');
+    await app.closeRail();
+    check(app.projectsDot(), 'Home needs you, so the shut rail\'s button carries the waiting dot');
 
-    // With nothing in Home waiting, its one working chat lights the green lamp instead.
+    // With nothing in Home waiting, its one working chat gives no dot, because the dot is for a chat that needs you.
     index.groups[0].sessions[0].children[0].state = 'idle';
-    check(await until('working lamp', () => app.viewMenu() === 'View, another view is working'), 'a working view lights the working lamp when none waits');
+    check(await until('no dot', () => !app.projectsDot()), 'a working view gives the Projects button no dot');
     await app.both('project-view-working');
 
     // A project with no groups and nothing pinned says "No groups yet" once. Pinned rows show in every view, so the stub drops its own first.
@@ -1441,6 +1456,7 @@ async function marks(bundle, appearance) {
     const saysNoGroups = () => app.texts().split('\n').filter(line => line === 'No groups yet').length;
     check(await until('empty project', () => app.headings() === 0 && app.sessionRows().length === 0 && saysNoGroups() === 1), 'an empty project says "No groups yet" once');
     await app.both('empty-project');
+    await app.closeRail();
 
     app.search('release');
     // Typing is slower than the list, so the row count is what shows the whole word has arrived.
@@ -1807,9 +1823,8 @@ async function organiseFlow(bundle, appearance) {
     check(await until('gone', () => app.headings() === before && !app.texts().includes('Release work')), 'the group is gone and its sessions stay');
     await app.both('after-delete');
 
-    const views = app.viewItems();
-    console.log('view menu:', views.join(' | '));
-    check(views.some(item => item.startsWith('New project')), 'the View menu offers New project');
+    check(app.openRail() && !!app.press('New project'), 'the Projects rail offers New project');
+    await app.closeRail();
     app.signOutFromMenu();
   } finally {
     await app.quit();
@@ -1837,7 +1852,7 @@ async function routinesFlow(bundle, appearance) {
     check(await until('scheduled', () => hasRow('Draft the release notes:') && hasRow('Rotate the keys:') && !hasRow('Archive the old logs:')), 'Scheduled lists the pending and skipped sessions and not the started one');
     await app.both('sidebar-routines');
 
-    // A routine in a project shows in that project's view, above Pinned. The runner can't drive the View menu, so the view is set in the defaults and the app relaunched.
+    // A routine in a project shows in that project's view, above Pinned. The view is set in the defaults and the app relaunched, which also leaves the rail shut.
     await app.quit();
     spawnSync('defaults', ['write', app.suite, 'sidebar.project', 'web'], { stdio: 'ignore', timeout: 10_000 });
     await app.launch();
@@ -2450,6 +2465,69 @@ async function chipsPageFlow(bundle, appearance) {
   }
 }
 
+// The projects rail, docked at the default size and a sheet at the smallest: the menu bar command, a pick, the waiting dot, and naming a project in the rail with no sheet.
+// The page's `rail` set (apple/scripts/page-shots.mjs) draws the same data and states.
+async function railFlow(bundle, appearance) {
+  console.log(`\n== ${appearance}: projects rail, docked and sheet, naming in the rail`);
+  const stub = await startSidebarStub({ variant: 'rail', anyIndex: true });
+  const app = new App(bundle, { address: stub.address, appearance, tag: '14' });
+  const field = () => app.find(node => node.role === 'AXTextField');
+  const lists = title => !!app.find(node => [node.desc, node.title, node.value, node.help].some(text => String(text ?? '').includes(title)));
+  const listed = () => console.log(`     the list holds: ${JSON.stringify(app.outline())}`);
+  const saved = (route, text) => stub.calls.some(call => call.startsWith(`/api/${route} `) && call.includes(text));
+  // Types a name into the rail's open field and saves it with Return.
+  const name = async text => {
+    const steps = [() => app.set(field(), 'AXFocused', true), () => app.set(field(), 'AXValue', text), () => app.act(field(), 'AXConfirm')];
+    const refused = steps.findIndex(step => !(field() && step()));
+    if (refused < 0 && await until('saved', () => !field())) return true;
+    console.log(`     ${refused < 0 ? 'the field stayed open' : `the field refused its ${['focus', 'text', 'Return'][refused]}`}. The stub was asked: ${stub.calls.slice(-3).join(' | ') || 'nothing'}`);
+    return false;
+  };
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    check(await until('rows', () => app.sessionRows().length > 0), 'the rail stub lists its chats');
+    check(!app.railOpen() && app.projectsDot(), 'the rail starts shut, and the button carries a dot because Docs has a chat waiting');
+    await app.both('rail-closed');
+
+    check(app.menu('View', 'Projects') && await until('opened', () => app.railOpen() && !!app.railRow('Website')), 'the Projects command in the View menu opens the rail');
+    check(!app.projectsDot(), 'the dot goes while the rail is open');
+    if (!check(app.press('Website') && await until('website', () => lists('Redo the landing page')), 'a pick shows the project\'s chats')) listed();
+    check(app.railOpen(), 'a pick leaves the docked rail open');
+    await app.railShots('rail-open');
+
+    // At the smallest size the rail is a sheet that a pick closes.
+    app.resize(MIN_SIZE);
+    await sleep(700);
+    if (!check(app.openRail() && app.press('Docs') && await until('picked', () => !app.railOpen() && lists('Review the handbook')), 'a pick in the sheet shows the project and closes the sheet')) listed();
+    check(app.pickView('Website') && await until('shut', () => !app.railOpen()), 'a second pick closes the sheet again');
+    app.resize(DEFAULT_SIZE);
+    await sleep(700);
+    check(await app.closeRail(), 'the command shuts the docked rail');
+
+    await app.railShots('rail-new-project', () => !!field() || (app.press('New project') && !!field()));
+    await app.railShots('rail-rename', () => !!field() || (app.projectMenu('Website', 'Rename') && !!field()));
+    const asks = 'Delete project \u201CEmpty\u201D?';
+    await app.railShots('rail-delete-ask', () => app.hasText(asks) || (app.projectMenu('Empty', 'Delete project') && app.hasText(asks)), async () => { app.press('Cancel'); await sleep(400); });
+
+    check(app.openRail() && app.press('New project') && await until('field', () => !!field()), 'New project turns into a field in the rail');
+    check(!app.find(node => node.role === 'AXSheet'), 'naming a project opens no sheet');
+    check(await name('Archive') && await until('added', () => saved('layout/project/add', 'Archive') && !!app.railRow('Archive')), 'a new project is saved and listed');
+    check(app.projectMenu('Docs', 'Rename') && await until('rename', () => !!field()), 'Rename turns the project\'s row into a field');
+    check(!app.find(node => node.role === 'AXSheet'), 'renaming a project opens no sheet');
+    check(await name('Handbook') && await until('renamed', () => saved('layout/project/rename', 'Handbook') && !!app.railRow('Handbook')), 'an inline rename is saved and shows');
+
+    // A click on the Projects button closes the rail and saves the name typed in it, as clicking away does on the page.
+    check(app.press('New project') && await until('field', () => !!field()) && app.set(field(), 'AXFocused', true) && app.set(field(), 'AXValue', 'Later'), 'a name is typed and left unsaved');
+    check(app.press('Projects') && await until('kept', () => !app.railOpen() && saved('layout/project/add', 'Later')), 'the Projects button closes the rail and saves the name');
+    check(app.openRail() && await until('listed', () => !!app.railRow('Later')) && await app.closeRail(), 'the saved project is listed, and the command shuts the rail again');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // MARK: Journeys
 
 // The stub for each journey's `stub`: where the app signs in, when its sidebar is ready, and how a chat id becomes a row.
@@ -2645,6 +2723,7 @@ try {
     if (flows.includes('composer')) await composerFlow(bundle, appearance);
     if (flows.includes('composer')) await composerStatesFlow(bundle, appearance);
     if (flows.includes('chips')) { await chipsFlow(bundle, appearance); await chipsPageFlow(bundle, appearance); }
+    if (flows.includes('rail')) await railFlow(bundle, appearance);
     if (flows.includes('journeys') && appearance === 'light') await journeysFlow(bundle, appearance);
   }
   // watch() has already failed a check for each app that came forward.

@@ -25,13 +25,23 @@ final class OrganiseModel {
         var was: String
         var limit: Int
         var target: Target = .sheet
-        var run: @MainActor (String) async -> String?
+        /// Sends the name. `away` is true when a click elsewhere saved it, and Return did not.
+        var run: @MainActor (_ text: String, _ away: Bool) async -> String?
 
-        /// Where the name is typed. A session's or group's name goes on its own row and a new group's at the top of the list, as on the page. The rest use the sheet.
-        enum Target: Equatable { case sheet, session(String), group(String), newGroup }
+        /// Where the name is typed. A session's or group's name goes on its own row and a new group's at the top of the list, as on the page.
+        /// A project's goes in the projects rail on the Mac. The rest use the sheet.
+        enum Target: Equatable { case sheet, session(String), group(String), newGroup, newProject, project(String) }
 
         /// True where the list draws the field itself, so no sheet opens.
         var inline: Bool { target != .sheet }
+
+        /// True where the field is in the projects rail, so closing the rail takes the field away.
+        var inRail: Bool {
+            switch target {
+            case .newProject, .project: true
+            default: false
+            }
+        }
     }
 
     /// The line at the foot of the sidebar saying what just happened, or why it did not. The page calls it a toast.
@@ -63,6 +73,8 @@ final class OrganiseModel {
     var naming: Naming?
     var namingProblem: String?
     private(set) var saving = false
+    /// What the open inline field holds now, kept so a click that closes the rail can still save it.
+    @ObservationIgnored var draft = ""
 
     private weak var app: AppModel?
     private weak var state: SidebarState?
@@ -126,37 +138,49 @@ final class OrganiseModel {
 
     // MARK: Names
 
-    func submitName(_ text: String) {
+    func submitName(_ text: String, away: Bool = false) {
         guard let current = naming, !saving else { return }
         let name = OrganiseRules.clean(text)
         if name.isEmpty || name == OrganiseRules.clean(current.was) { naming = nil; return }
         saving = true
         namingProblem = nil
         Task {
-            let failure = await current.run(text)
+            let failure = await current.run(text, away)
             saving = false
+            // The rail can close while the name is on its way, and then the sidebar's note is the only place left for a refusal.
+            guard naming?.id == current.id else {
+                if let failure { say(failure, problem: true) }
+                return
+            }
             if let failure { namingProblem = failure } else { naming = nil }
         }
     }
 
+    /// A click that closes the rail, or picks another view in it, saves the project name typed there, as clicking away does on the page.
+    /// AppKit leaves the focus in a text field when a button is clicked, so the field never sees these clicks.
+    func saveRailName() {
+        if naming?.inRail == true { submitName(draft, away: true) }
+    }
+
     func cancelName() { naming = nil; namingProblem = nil }
 
-    private func askName(_ title: String, prompt: String, text: String = "", limit: Int, target: Naming.Target = .sheet, run: @escaping @MainActor (String) async -> String?) {
+    private func askName(_ title: String, prompt: String, text: String = "", limit: Int, target: Naming.Target = .sheet, run: @escaping @MainActor (_ text: String, _ away: Bool) async -> String?) {
         namingProblem = nil
+        draft = text
         naming = Naming(title: title, prompt: prompt, text: text, was: text, limit: limit, target: target, run: run)
     }
 
     // MARK: One session
 
     func rename(_ row: SessionRow) {
-        askName("Rename session", prompt: "Title", text: row.title, limit: OrganiseRules.titleMax, target: .session(row.id)) { [self] text in
+        askName("Rename session", prompt: "Title", text: row.title, limit: OrganiseRules.titleMax, target: .session(row.id)) { [self] text, _ in
             await attempt { try await $0.renameSession(row.id, title: OrganiseRules.clean(text)) }
         }
     }
 
     /// A routine's latest run renames the routine, as the page's row does, so the title the list draws follows it.
     func rename(_ row: SessionRow, routine: RoutineRuns) {
-        askName("Rename routine", prompt: "Title", text: routine.title ?? row.title, limit: OrganiseRules.titleMax, target: .session(row.id)) { [self] text in
+        askName("Rename routine", prompt: "Title", text: routine.title ?? row.title, limit: OrganiseRules.titleMax, target: .session(row.id)) { [self] text, _ in
             var change = RoutineRequest()
             change.title = .value(OrganiseRules.clean(text))
             let failure = await attempt { _ = try await $0.editRoutine(id: routine.name, change) }
@@ -502,7 +526,7 @@ final class OrganiseModel {
     func newGroup() {
         let project = view
         let name = project.flatMap { id in index.projects.first { $0.id == id }?.name }
-        askName(name.map { "New group in \($0)" } ?? "New group", prompt: "Name", limit: OrganiseRules.nameMax, target: .newGroup) { [self] text in
+        askName(name.map { "New group in \($0)" } ?? "New group", prompt: "Name", limit: OrganiseRules.nameMax, target: .newGroup) { [self] text, _ in
             await attempt { _ = try await $0.addGroup(name: text, project: project) }
         }
     }
@@ -514,7 +538,7 @@ final class OrganiseModel {
     }
 
     func rename(_ group: SessionGroup) {
-        askName("Rename group", prompt: "Name", text: group.name, limit: OrganiseRules.nameMax, target: .group(group.id)) { [self] text in
+        askName("Rename group", prompt: "Name", text: group.name, limit: OrganiseRules.nameMax, target: .group(group.id)) { [self] text, _ in
             await attempt { try await $0.renameGroup(group.id, name: text) }
         }
     }
@@ -552,23 +576,34 @@ final class OrganiseModel {
 
     // MARK: Projects
 
+    /// The Mac types a project's name in the projects rail, which opens for it. The phone keeps its name sheet.
+    private func projectName(_ target: Naming.Target) -> Naming.Target {
+        #if os(macOS)
+        app?.rail.reveal()
+        return target
+        #else
+        return .sheet
+        #endif
+    }
+
     func newProject() {
-        askName("New project", prompt: "Name", limit: OrganiseRules.nameMax) { [self] text in
+        askName("New project", prompt: "Name", limit: OrganiseRules.nameMax, target: projectName(.newProject)) { [self] text, away in
             var made: MadeFolder?
             let failure = await attempt { made = try await $0.addProject(name: text) }
-            if failure == nil, let made { state?.project = made.id }
+            // A name saved by clicking away leaves the view where that click took it.
+            if failure == nil, !away, let made { state?.project = made.id }
             return failure
         }
     }
 
     func rename(_ project: SessionProject) {
-        askName("Rename project", prompt: "Name", text: project.name, limit: OrganiseRules.nameMax) { [self] text in
+        askName("Rename project", prompt: "Name", text: project.name, limit: OrganiseRules.nameMax, target: projectName(.project(project.id))) { [self] text, _ in
             await attempt { try await $0.renameProject(project.id, name: text) }
         }
     }
 
     func delete(_ project: SessionProject) {
-        ask("Delete \u{201C}\(project.name)\u{201D}?", OrganiseRules.deleteDetail(project, in: index), action: "Delete project") { [self] in
+        ask("Delete project \u{201C}\(project.name)\u{201D}?", OrganiseRules.deleteDetail(project, in: index), action: "Delete project") { [self] in
             run { try await $0.removeProject(project.id) }
         }
     }

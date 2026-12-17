@@ -171,7 +171,7 @@ function macShotBases() {
   let tag = '';
   for (const line of script('shots.mjs').split('\n')) {
     tag = /tag: '([^']+)'|appOn\(stub, bundle, appearance, '([^']+)'\)/.exec(line)?.slice(1).find(Boolean) ?? tag;
-    for (const [, both, settings] of line.matchAll(/\.both\('([^']+)'\)|settingsShot\(app, '([^']+)'\)/g)) bases.add(`${tag}-${both ?? settings}`);
+    for (const [, both, settings] of line.matchAll(/\.(?:both|railShots)\('([^']+)'[,)]|settingsShot\(app, '([^']+)'\)/g)) bases.add(`${tag}-${both ?? settings}`);
     for (const [, literal, template] of line.matchAll(/\.shot\((?:'([^']+)'|`([^`]+)`)\)/g)) {
       const base = (literal ?? template).replace('${app.tag}', tag).split('-${')[0];
       if (!base.includes('${')) bases.add(base);

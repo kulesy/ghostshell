@@ -126,6 +126,11 @@
   {"mac": "8-terminal-error", "page": "8-terminal-error"},
   {"mac": "5-search-none", "page": "5-search-none"},
   {"mac": "5-project-view", "page": "5-project-view"},
+  {"mac": "14-rail-closed", "page": "14-rail-closed"},
+  {"mac": "14-rail-open", "page": "14-rail-open"},
+  {"mac": "14-rail-new-project", "page": "14-rail-new-project"},
+  {"mac": "14-rail-rename", "page": "14-rail-rename"},
+  {"mac": "14-rail-delete-ask", "page": "14-rail-delete-ask"},
   {"mac": "8-new-group-sheet", "page": "8-new-group-sheet"},
   {"mac": "8-multi-selection", "page": "8-multi-selection"},
   {"mac": "11-chip-error", "page": "11-chip-error"}
