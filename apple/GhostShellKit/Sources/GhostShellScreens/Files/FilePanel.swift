@@ -1,16 +1,23 @@
 import GhostShellKit
+import QuickLook
 import SwiftUI
 #if os(macOS)
 import AppKit
 #else
-import QuickLook
 import UIKit
 #endif
+
+/// The page's `1rem`: 15pt for a pointer, 16pt for a finger.
+let fileRem = GhostMetrics.current.rem
 
 /// The file over the chat: one file, no history.
 struct FilePanel: View {
     let chat: ChatContext
     @Bindable var store: FilesStore
+    #if os(macOS)
+    @Environment(AppModel.self) private var app
+    @FocusState private var focused: Bool
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,15 +32,30 @@ struct FilePanel: View {
                 FileNotes(store: store, file: file)
                 #endif
                 FileBody(store: store, file: file)
-                    // A new file or line starts a fresh view, so the text scrolls to its own line.
-                    .id("\(file.path)\u{0}\(file.line ?? 0)")
+                    // A new file or line starts a fresh view, so the text scrolls to its own line. Clips share one, so their list stays where it was.
+                    .id(file.preview?.kind == .audio ? "audio" : "\(file.path)\u{0}\(file.line ?? 0)")
                     .clipped()
                 FileFooter(file: file)
             } else {
-                Text("No file open.").font(.geist(14, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("No file open.").font(.geist(0.875 * fileRem, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Color.ghost.background.ignoresSafeArea())
+        #if os(macOS)
+        // Esc acts only with focus inside the panel, as on the page. A window-wide shortcut would also take Esc typed in the composer.
+        .focusable()
+        .focusEffectDisabled()
+        .focused($focused)
+        .onTapGesture { if store.edit == nil { focused = true } } // A click in the editor leaves the keys with its text view.
+        .onAppear { focused = true }
+        .onDisappear { store.closeQuickLook() }
+        .onChange(of: store.edit != nil) { _, editing in if !editing { focused = true } }
+        .onKeyPress(.escape) {
+            guard store.escape() else { return .ignored }
+            ComposerModel.of(chat) { [app] in await app.refreshIndex() }.requestFocus()
+            return .handled
+        }
+        #endif
         // The chat sets this on the layout, and the inspector is part of it. Set again so a link in a rendered file can only reach the chat's own path.
         .environment(\.openURL, OpenURLAction { url in
             #if os(iOS)
@@ -62,8 +84,8 @@ struct FilePanel: View {
                       document: store.export.map { BytesDocument($0.data) }, contentType: .data, defaultFilename: store.export?.name) { result in
             if case .failure(let error) = result { store.alert = .init(title: "Cannot save this file", message: error.localizedDescription) }
         }
-        .quickLookPreview(Binding(get: { store.quickLook }, set: { if $0 == nil { store.closeQuickLook() } }))
         #endif
+        .quickLookPreview(Binding(get: { store.quickLook }, set: { if $0 == nil { store.closeQuickLook() } }))
     }
 }
 
@@ -117,31 +139,34 @@ private struct PanelTabs: View {
     let store: FilesStore
 
     #if os(iOS)
-    private static let tabHeight: CGFloat = 44
-    private static let minHeight: CGFloat = 54
+    private static let tabHeight = 2.75 * fileRem
     // The close button draws 32pt inside its 44pt touch area, so 2pt of padding puts its edge 8pt from the screen's, as the page's is.
     private static let trailing: CGFloat = 2
     #else
-    private static let tabHeight: CGFloat = 32
-    private static let minHeight: CGFloat = 52
-    private static let trailing: CGFloat = 8
+    private static let tabHeight = 2 * fileRem
+    private static let trailing = 0.5 * fileRem
     #endif
 
     var body: some View {
         HStack(spacing: 4) {
-            Label("File", systemImage: "doc").font(.geist(14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
-                .padding(.horizontal, 10).frame(height: Self.tabHeight).background(Color.ghost.muted, in: GhostShape(GhostRadius.md))
+            HStack(spacing: 0.375 * fileRem) {
+                PageIcon(.file, size: fileRem)
+                Text("File")
+            }
+                .font(.geist(0.875 * fileRem, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
+                .padding(.horizontal, 0.625 * fileRem).frame(height: Self.tabHeight).background(Color.ghost.muted, in: GhostShape(GhostRadius.md))
             Spacer(minLength: 4)
             #if os(macOS)
-            Button { store.close() } label: { Label("Close", systemImage: "xmark").labelStyle(.iconOnly).font(.system(size: 14, weight: .medium)) }
-                .buttonStyle(.ghost(.ghost, size: .icon)).help("Close")
+            Button { store.close() } label: { PageIcon(.x, size: fileRem) }
+                .buttonStyle(.ghost(.ghost, size: .icon)).help("Close panel").accessibilityLabel("Close panel")
             #else
-            Button { dismissKeyboard(); chat.filePanelOpen = false } label: { Label("Close panel", systemImage: "xmark").labelStyle(.iconOnly).font(.system(size: 14, weight: .medium)) }
-                .buttonStyle(.ghost(.ghost, size: .icon))
+            Button { dismissKeyboard(); chat.filePanelOpen = false } label: { PageIcon(.x, size: fileRem) }
+                .buttonStyle(.ghost(.ghost, size: .icon)).accessibilityLabel("Close panel")
             #endif
         }
-        .padding(.leading, 12).padding(.trailing, Self.trailing).padding(.vertical, 4)
-        .frame(minHeight: Self.minHeight)
+        .padding(.leading, 0.75 * fileRem).padding(.trailing, Self.trailing).padding(.vertical, 0.25 * fileRem)
+        // The page's height holds its border, which the Rule under this draws.
+        .frame(minHeight: 3.375 * fileRem - 1)
     }
 }
 
@@ -156,13 +181,12 @@ private struct FileHeader: View {
             Spacer(minLength: 0)
             phoneActions
         }
-        .padding(.leading, 12).padding(.vertical, 4)
-        .frame(minHeight: 56)
+        .padding(.leading, 0.75 * fileRem).padding(.vertical, 0.25 * fileRem)
+        .frame(minHeight: 3.5 * fileRem - 1)
         #else
-        let preview = file.preview
-        HStack(spacing: 4) {
+        HStack(spacing: 0.25 * fileRem) {
             title
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
             if store.edit != nil {
                 Button("Cancel") { dismissKeyboard(); store.cancelEdit() }
                     .buttonStyle(.ghost(.outline, size: .compact)).disabled(store.edit?.saving == true)
@@ -171,18 +195,11 @@ private struct FileHeader: View {
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(store.edit.map { $0.saving || !($0.changed || $0.conflict) } ?? true)
             } else {
-                if store.canEdit { iconButton("Edit", "pencil") { store.startEdit() } }
-                if preview?.kind == .markdown {
-                    iconButton(store.showSource ? "Show rendered" : "Show source", store.showSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right") {
-                        store.showSource.toggle()
-                    }
-                }
-                if let preview, !preview.tooLarge { iconButton("Download", "arrow.down.circle") { store.download() } }
-                iconButton("Close", "xmark") { store.close() }
+                actions
             }
         }
-        .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 4)
-        .frame(minHeight: 56)
+        .padding(.leading, 0.75 * fileRem).padding(.trailing, 0.5 * fileRem).padding(.vertical, 0.25 * fileRem)
+        .frame(minHeight: 3.5 * fileRem - 1)
         #endif
     }
 
@@ -190,27 +207,46 @@ private struct FileHeader: View {
         let preview = file.preview
         return VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: ChatFiles.displayName(preview?.name.isEmpty == false ? preview!.name : (file.path as NSString).lastPathComponent))
-                .font(.geist(14, weight: .semibold, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
-                .lineLimit(1).truncationMode(.middle)
-                .help(file.path)
-            HStack(spacing: 12) {
-                Text(verbatim: file.path).font(.geistMono(12, relativeTo: .caption)).lineLimit(1).truncationMode(.head)
-                if let preview { Text(verbatim: ChatFiles.fileSize(preview.size)).font(.geist(12, relativeTo: .caption)).fixedSize() }
+                .font(.geist(0.875 * fileRem, weight: .semibold, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
+                .lineLimit(1).truncationMode(.tail)
+            HStack(spacing: 0.75 * fileRem) {
+                Text(verbatim: file.path).font(.geistMono(0.75 * fileRem, relativeTo: .caption)).lineLimit(1).truncationMode(.head)
+                    .help(file.path)
+                if let preview { Text(verbatim: ChatFiles.fileSize(preview.size)).font(.geist(0.75 * fileRem, relativeTo: .caption)).fixedSize() }
             }
             .foregroundStyle(Color.ghost.mutedForeground)
         }
     }
 
-    private func iconButton(_ name: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Label(name, systemImage: symbol).labelStyle(.iconOnly).font(.system(size: 14, weight: .medium)) }
-            .buttonStyle(.ghost(.outline, size: .icon)).help(name)
+    private func iconButton(_ name: String, _ icon: PageIconShape, action: @escaping () -> Void) -> some View {
+        Button(action: action) { PageIcon(icon, size: fileRem) }
+            .buttonStyle(.ghost(.outline, size: .icon)).help(name).accessibilityLabel(name)
+    }
+
+    /// The page's buttons (public/ui/file-view.js:170), in its order. A file the panel cannot show has Close file alone.
+    @ViewBuilder private var actions: some View {
+        let preview = file.preview
+        if store.canEdit { iconButton("Edit file", .pencil) { store.startEdit() } }
+        if store.openable, preview?.kind == .markdown {
+            iconButton(store.showSource ? "Show rendered" : "Show source", store.showSource ? .page : .code) {
+                store.showSource.toggle()
+            }
+        }
+        if store.openable, preview?.kind != .audio { iconButton("Open in new tab", .newTab) { store.openInNewTab() } }
+        if store.openable {
+            iconButton("Download", .download) {
+                #if os(iOS)
+                store.saveToFiles()
+                #else
+                store.download()
+                #endif
+            }
+        }
+        iconButton("Close file", .x) { store.close() }
     }
 
     #if os(iOS)
-    /// The page's buttons (public/ui/file-view.js:170), in its order. A file the panel cannot show has Close file alone.
     @ViewBuilder private var phoneActions: some View {
-        let preview = file.preview
-        let openable = preview.map { !$0.tooLarge && $0.kind.isShown } ?? false
         if let edit = store.edit {
             HStack(spacing: 4) {
                 Button("Cancel") { dismissKeyboard(); store.cancelEdit() }
@@ -223,34 +259,30 @@ private struct FileHeader: View {
             .padding(.leading, 8).padding(.trailing, 8)
         } else {
             // Each button draws 32pt inside a 44pt touch area, so the 8pt overlap puts the drawn ones 4pt apart as the page's are.
-            HStack(spacing: -8) {
-                if store.canEdit { iconButton("Edit file", "pencil") { store.startEdit() } }
-                if openable, preview?.kind == .markdown {
-                    iconButton(store.showSource ? "Show rendered" : "Show source", store.showSource ? "doc.richtext" : "chevron.left.forwardslash.chevron.right") {
-                        store.showSource.toggle()
-                    }
-                }
-                if openable, preview?.kind != .audio { iconButton("Open in new tab", "arrow.up.forward.square") { store.openInNewTab() } }
-                if openable { iconButton("Download", "arrow.down.to.line") { store.saveToFiles() } }
-                iconButton("Close file", "xmark") { store.close() }
-            }
-            .padding(.leading, 2).padding(.trailing, 2)
+            HStack(spacing: -8) { actions }
+                .padding(.leading, 2).padding(.trailing, 2)
         }
     }
     #endif
 }
 
-#if os(iOS)
-extension FileKind {
-    /// The kinds the panel shows, which the page also offers Open in new tab and Download for.
-    fileprivate var isShown: Bool {
-        switch self {
-        case .markdown, .text, .pdf, .audio: true
-        case .image, .binary, .other: false
+/// The words over a draft the panel brought back.
+private let restoredWords = "These are your unsaved edits from earlier. Nothing is saved yet."
+
+/// The page's `.file-hint` and `.file-readonly`: plain words on a grey band, with no icon.
+private struct FileHint: View {
+    let words: String
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(verbatim: words).font(.geist(0.8125 * fileRem, relativeTo: .subheadline)).lineSpacing(0.1875 * fileRem).foregroundStyle(Color.ghost.mutedForeground)
+                .frame(maxWidth: .infinity, minHeight: 1.25 * fileRem, alignment: .leading)
+                .padding(.horizontal, fileRem).padding(.vertical, 0.5 * fileRem)
+                .background(Color.ghost.muted)
+            Rule()
         }
     }
 }
-#endif
 
 #if os(macOS)
 /// The small lines between the header and the file: why it cannot be edited, what a draft is, a conflict, a save.
@@ -259,31 +291,30 @@ private struct FileNotes: View {
     let file: FilesStore.Opened
 
     // Editing with nothing to say shows no band at all, because an empty one is a stray grey block.
-    private var shown: Bool {
+    private var banded: Bool {
         if store.saved != nil { return true }
-        if let edit = store.edit { return edit.conflict || edit.restored }
+        if let edit = store.edit { return edit.conflict }
         return file.preview?.readOnly != nil
     }
 
     var body: some View {
-        if shown {
-            VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 6) {
-                    // The page's read-only band is plain words, 13px, with no lock.
-                    if store.edit == nil, let why = file.preview?.readOnly { note(why, nil) }
-                    if let edit = store.edit {
-                        if edit.conflict {
+        VStack(spacing: 0) {
+            if banded {
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        // The page's read-only band is plain words, 13px, with no lock.
+                        if store.edit == nil, let why = file.preview?.readOnly { note(why, nil) }
+                        if store.edit?.conflict == true {
                             note("This file changed on disk after you opened it, so nothing was saved. Your text is still here.", "exclamationmark.triangle")
-                        } else if edit.restored {
-                            note("These are your unsaved edits from earlier. Nothing is saved yet.", "clock.arrow.circlepath")
                         }
+                        if let saved = store.saved { note(saved, "checkmark.circle") }
                     }
-                    if let saved = store.saved { note(saved, "checkmark.circle") }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(Color.ghost.muted)
+                    Rule()
                 }
-                .padding(.horizontal, 12).padding(.vertical, 10)
-                .background(Color.ghost.muted)
-                Rule()
             }
+            if store.edit?.restored == true { FileHint(words: restoredWords) }
         }
     }
 
@@ -304,20 +335,9 @@ private struct PhoneNotes: View {
         if let edit = store.edit {
             if edit.conflict { conflict }
             if let error = edit.error { alert { Text(verbatim: error) } }
-            if edit.restored { hint("These are your unsaved edits from earlier. Nothing is saved yet.") }
+            if edit.restored { FileHint(words: restoredWords) }
         } else if let why = file.preview?.readOnly {
-            hint(why)
-        }
-    }
-
-    /// The page's `.file-hint` and `.file-readonly`: plain words on a grey band, with no icon.
-    private func hint(_ words: String) -> some View {
-        VStack(spacing: 0) {
-            Text(verbatim: words).font(.geist(13, relativeTo: .subheadline)).lineSpacing(3).foregroundStyle(Color.ghost.mutedForeground)
-                .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .background(Color.ghost.muted)
-            Rule()
+            FileHint(words: why)
         }
     }
 
@@ -408,37 +428,36 @@ private struct FileBody: View {
                 }
             }
         } else if let error = file.error {
-            problem(error)
+            // A clip that cannot be opened keeps the way to the chat's other clips, as on the page.
+            if ChatFiles.isClip(file.path) { AudioPane(store: store, path: file.path, error: error) } else { problem(error) }
         } else {
             loading
         }
     }
 
-    #if os(iOS)
-    // The page's `.file-doc` pads a rendered file 1.5rem and 1rem.
-    private static let documentPadding = EdgeInsets(top: 24, leading: 16, bottom: 24, trailing: 16)
-    #else
-    private static let documentPadding = EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14)
-    #endif
+    // The page's `.file-doc`.
+    private static let documentPadding = EdgeInsets(top: 1.5 * fileRem, leading: fileRem, bottom: 1.5 * fileRem, trailing: fileRem)
 
-    #if os(iOS)
     /// The page's file note says the word and nothing else.
     private var loading: some View {
-        Text("Loading").font(.geist(14, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
-            .padding(.horizontal, 16).padding(.vertical, 32)
+        Text("Loading").font(.geist(0.875 * fileRem, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
+            .padding(.horizontal, fileRem).padding(.vertical, 2 * fileRem)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
-    #else
-    private var loading: some View {
-        ProgressView("Loading").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-    #endif
 
-    /// The page's inline file note, in the destructive colour because a problem is announced as an alert.
     private func problem(_ words: String) -> some View {
-        Text(verbatim: words).font(.geist(14, relativeTo: .subheadline)).foregroundStyle(Color.ghost.destructive)
-            .multilineTextAlignment(.center).padding(32)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        FileProblem(words: words).frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// The page's inline file note, in the destructive colour because a problem is announced as an alert.
+struct FileProblem: View {
+    let words: String
+
+    var body: some View {
+        Text(verbatim: words).font(.geist(0.875 * fileRem, relativeTo: .subheadline)).foregroundStyle(Color.ghost.destructive)
+            .multilineTextAlignment(.center).padding(.horizontal, fileRem).padding(.vertical, 2 * fileRem)
+            .frame(maxWidth: .infinity)
     }
 }
 
@@ -448,18 +467,21 @@ private struct FileCard: View {
     let preview: FilePreview
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text(verbatim: ChatFiles.kindName(preview.name)).font(.geist(ghostBodySize, relativeTo: .body)).foregroundStyle(Color.ghost.foreground)
-            Text(verbatim: ChatFiles.fileSize(preview.size)).font(.geist(ghostBodySize - 2, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
-            if preview.tooLarge {
-                Text("This file is too large to open here.").font(.geist(14, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground)
-            }
+        VStack(spacing: 0.25 * fileRem) {
+            Text(verbatim: ChatFiles.kindName(preview.name)).font(.geist(fileRem, weight: .medium, relativeTo: .body)).foregroundStyle(Color.ghost.foreground)
+                .frame(minHeight: 1.5 * fileRem)
+            Text(verbatim: ChatFiles.fileSize(preview.size) + (preview.tooLarge ? ". This file is too large to open here." : ""))
+                .font(.geist(0.875 * fileRem, relativeTo: .subheadline)).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
+                .frame(minHeight: 1.25 * fileRem)
             if !preview.tooLarge {
-                Button { download() } label: { Label("Download", systemImage: "arrow.down.to.line") }
-                    .buttonStyle(.ghost(.outline)).padding(.top, 4)
+                Button { download() } label: {
+                    // The page's button with an icon pads its sides 0.75rem, where the style gives 1rem.
+                    HStack(spacing: 0.5 * fileRem) { PageIcon(.download, size: fileRem); Text("Download") }.padding(.horizontal, -0.25 * fileRem)
+                }
+                    .buttonStyle(.ghost(.outline)).padding(.top, 0.75 * fileRem)
             }
         }
-        .padding(.top, 32).padding(.horizontal, 20)
+        .padding(.top, 2.5 * fileRem).padding(.horizontal, 1.5 * fileRem)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
@@ -621,6 +643,11 @@ private struct CodeTextView: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
             parent.text = view.string
+        }
+
+        // The page's editor swallows Esc (public/ui/file-edit.js), so it neither leaves the panel nor beeps.
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            selector == #selector(NSResponder.cancelOperation(_:))
         }
     }
 }
