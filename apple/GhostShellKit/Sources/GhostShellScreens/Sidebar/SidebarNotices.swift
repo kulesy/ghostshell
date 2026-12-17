@@ -99,3 +99,17 @@ struct EmptyList: View {
         .accessibilityElement(children: action == nil ? .combine : .contain)
     }
 }
+
+/// The content's own height or `least`, whichever is more. A frame with a `minHeight` can't do this, because it lets taller content spill out of both ends.
+struct FillHeight: Layout {
+    let least: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let own = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: own.width, height: max(own.height, least))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}

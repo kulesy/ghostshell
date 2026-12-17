@@ -46,8 +46,8 @@ struct SidebarList: View {
                         SidebarSections(sections: sections, top: noGroups ? { sectionsTop = $0 } : nil)
                         // The page's block takes the rest of the list under the sections, and keeps out of a new group's field.
                         if noGroups, !sections.isEmpty, !namingGroup {
-                            EmptyNotice(noGroups: true, inRow: true)
-                                .frame(minHeight: fill, idealHeight: fill)
+                            // Never shorter than its own words, so a low window scrolls to the rest.
+                            FillHeight(least: fill) { EmptyNotice(noGroups: true, inRow: true) }
                                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { blockTop = $0 }
                                 .sidebarListRow().selectionDisabled()
                         }
