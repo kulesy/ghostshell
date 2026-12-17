@@ -255,6 +255,8 @@ private struct AgentCard: View {
                     }
                     .background(Color.ghost.background, in: rounded(Self.replyRadius))
                     .overlay(rounded(Self.replyRadius).strokeBorder(ChatStyle.border))
+                    // The container takes the label, because a label on selectable text loops on macOS 27. See https://github.com/kulesy/ghostshell/issues/133.
+                    .accessibilityElement(children: .contain)
                     .accessibilityLabel("Reply of \(heard.agent.description.isEmpty ? heard.agent.type : heard.agent.description)")
                 }
                 if !problem.isEmpty { note("Could not refresh: \(problem)", bad: true) }
