@@ -679,6 +679,21 @@ const SCREENS = {
     })],
   ],
   termstates: [
+    // First, because the panel one of them opens stays open for the screens after it.
+    ['8-bash-cut', chatScreen('bashlong', 'earlier lines are not shown', async () => { await sleep(800); })],
+    ['8-bash-live', chatScreen('bashlive', 'I have asked for it to start.', async page => {
+      await page.getByRole('button', { name: 'Stop command' }).waitFor({ timeout: 15_000 });
+      await sleep(800);
+    })],
+    ['8-bash-cards', chatScreen('bash', 'I ran both. The lint passed and one test failed.', async page => {
+      await page.getByRole('button', { name: 'Open in terminal' }).first().waitFor({ timeout: 15_000 });
+      await sleep(800);
+    })],
+    ['8-bash-terminal', async page => {
+      await page.getByRole('button', { name: 'Open in terminal' }).first().click();
+      await page.locator('#term-input').waitFor({ timeout: 15_000 });
+      await sleep(1200);
+    }],
     ['8-terminal-empty', terminalScreen('termempty', 'Commands start in')],
     ['8-terminal-connecting', terminalScreen('termconnecting', 'Connecting to the terminal')],
     ['8-terminal-error', terminalScreen('termempty', 'Commands start in', async page => {

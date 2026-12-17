@@ -183,6 +183,19 @@ function termRuns() {
   ];
 }
 
+// The commands run with `!` in the bash chats. A run starts no later than the transcript's item for it, and the live one has no item yet.
+const lintOut = '\x1b[1m> example@1.0.0 lint\x1b[0m\n\x1b[32m\u2713\x1b[0m 42 files checked\n\x1b[33mwarning:\x1b[0m 2 unused variables in src/upload.js\n';
+const testOut = '\x1b[1mRunning 14 tests\x1b[0m\n\x1b[32m\u2713\x1b[0m uploads a file \x1b[90m(41 ms)\x1b[0m\n\x1b[31m\u2717 clears the temp folder\x1b[0m\n';
+const testErr = "Error: ENOTEMPTY: directory not empty, rmdir 'tmp/run-1'\n";
+const buildOut = Array.from({ length: 260 }, (_, i) => `build step ${i + 1}: compiled module-${i + 1}.js in ${(i * 7) % 90 + 10} ms\n`).join('');
+const devOut = '> example@1.0.0 dev\n> vite\n\n  \u001b[32m\u001b[1mVITE\u001b[0m v5.4.0  \u001b[2mready in\u001b[0m \u001b[1m312 ms\u001b[0m\n\n  \u001b[32m\u279c\u001b[0m  \u001b[1mLocal\u001b[0m:   \u001b[36mhttp://localhost:5173/\u001b[0m\n';
+const bash = (command, stdout, stderr, at) => ({ kind: 'bash', command, stdout, stderr, at: iso(at) });
+const bang = (id, command, minutesAgo, took, exitCode, output) => ({ id, command, cwd: '/work/example', source: 'bang', signal: null, stopped: false, truncated: false, delivered: null,
+  startedAt: NOW - minutesAgo * 60_000, endedAt: took === null ? null : NOW - minutesAgo * 60_000 + took, exitCode, running: took === null, output });
+
+// The runs the terminal of a chat holds: its own when it has some, the panel's three otherwise.
+const runsOf = chat => (chat.runs ? chat.runs() : termRuns());
+
 function chats() {
   const rich = richItems();
   const long = longItems();
@@ -361,7 +374,7 @@ const send = (res, name, data) => res.write(`event: ${name}\ndata: ${JSON.string
 function stream(chat, res, timers) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   // The page reads the terminal's runs from the stream; the Mac app asks the terminal route.
-  if (chat.terminal && !chat.noTerminal) send(res, 'terminal', { type: 'state', cwd: '/work/example', home: '/Users/example', runs: chat.noRuns ? [] : termRuns() });
+  if (chat.terminal && !chat.noTerminal) send(res, 'terminal', { type: 'state', cwd: '/work/example', home: '/Users/example', runs: chat.noRuns ? [] : runsOf(chat) });
   // A chat that never gets its status leaves the pickers off, as one does before the server has answered.
   if (chat.noStatus) return;
   const effort = chat.effort ?? 'high';
@@ -427,6 +440,22 @@ function moreChats() {
     ] },
     termempty: { title: 'A terminal with no commands yet', items: [user('Open the terminal for me.', 3), reply('te1', 'It is open and waiting for a command.', 2)], terminal: true, noRuns: true },
     termconnecting: { title: 'A terminal still connecting', items: [user('Open the terminal for me.', 3), reply('tc1', 'It is open and waiting for a command.', 2)], terminal: true, noTerminal: true },
+    // Commands run with `!`: one that passed, one that failed and one whose runs the panel no longer holds, then a long output, then a run the transcript does not hold yet.
+    bash: { title: 'Lint and run the tests', items: [
+      user('Lint it and run the tests.', 8),
+      reply('bc1', 'I ran both. The lint passed and one test failed.', 7),
+      bash('npm run lint', lintOut, '', 6),
+      bash('npm test', testOut, testErr, 5),
+      bash('ls docs\u200b', 'README.md\nnotes.md\n', '', 4),
+    ], terminal: true, runs: () => [bang('b1', 'npm run lint', 6, 1800, 0, [{ stream: 'out', text: lintOut }]),
+      bang('b2', 'npm test', 5, 2200, 1, [{ stream: 'out', text: testOut }, { stream: 'err', text: testErr }])] },
+    bashlong: { title: 'Build with the full log', items: [
+      user('Build it and show the whole log.', 8),
+      reply('bl1', 'The build ran. Here is what it printed.', 7),
+      bash('npm run build -- --verbose', buildOut, '', 6),
+    ], terminal: true, runs: () => [bang('b3', 'npm run build -- --verbose', 6, 8000, 0, [{ stream: 'out', text: buildOut }])] },
+    bashlive: { title: 'Start the dev server', items: [user('Start the dev server.', 8), reply('bv1', 'I have asked for it to start.', 7)], terminal: true,
+      runs: () => [bang('b4', 'npm run dev', 1.5, null, null, [{ stream: 'out', text: devOut }])] },
     ...moreApprovals(),
     ...moreWidgets(),
   };
@@ -470,10 +499,10 @@ function moreWidgets() {
 function terminalRoute(route, body, res, requests, chat) {
   // The snapshot of a chat that is still connecting never arrives, so the Mac's panel stays on Connecting as the page's does without its stream event.
   if (!route && chat.noTerminal) return;
-  if (!route) return void json(res, 200, { cwd: '/work/example', home: '/Users/example', runs: chat.noRuns ? [] : termRuns() });
+  if (!route) return void json(res, 200, { cwd: '/work/example', home: '/Users/example', runs: chat.noRuns ? [] : runsOf(chat) });
   requests.push({ route, body });
   if (route === 'stop') {
-    const run = termRuns().find(r => r.id === body.run) ?? termRuns()[2];
+    const run = runsOf(chat).find(r => r.id === body.run) ?? runsOf(chat).at(-1);
     return void json(res, 200, { run: { ...run, running: false, stopped: true, endedAt: Date.now(), exitCode: null, signal: 'SIGTERM' } });
   }
   if (route !== 'run') return void json(res, 200, route === 'clear' ? { cwd: '/work/example', runs: [] } : { ok: true });

@@ -12,6 +12,8 @@ final class TerminalStore {
     private(set) var state = TerminalState()
     /// The panel's height, kept here so closing the panel and opening it again does not reset a drag.
     var height: CGFloat = 260
+    /// The run the panel scrolls to when it shows, which a bash card's Open in terminal asks for.
+    private(set) var goTo: GoToRun?
     /// A line the panel shows for two seconds, as the page's toast does.
     private(set) var toast: String?
     @ObservationIgnored private var toastTask: Task<Void, Never>?
@@ -96,6 +98,14 @@ final class TerminalStore {
             }
         }
     }
+
+    struct GoToRun: Equatable {
+        let key: String
+        let asked = UUID()
+    }
+
+    func show(_ key: String) { goTo = GoToRun(key: key) }
+    func shown() { goTo = nil }
 
     // MARK: Commands
 

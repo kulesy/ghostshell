@@ -19,14 +19,16 @@ enum ChatLinks {
         #endif
     }
 
-    /// Puts text on the clipboard, for the Copy buttons.
+    /// Puts text on the clipboard, for the Copy buttons, and says whether it got there.
     @MainActor
-    static func copy(_ text: String) {
+    @discardableResult
+    static func copy(_ text: String) -> Bool {
         #if os(macOS)
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        return NSPasteboard.general.setString(text, forType: .string)
         #else
         UIPasteboard.general.string = text
+        return true
         #endif
     }
 }

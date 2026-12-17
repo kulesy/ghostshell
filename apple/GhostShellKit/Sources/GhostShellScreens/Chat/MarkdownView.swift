@@ -52,7 +52,6 @@ enum ChatStyle {
     static let bubble = AnyShapeStyle(Color.ghost.secondary)
     static let codeBlock = AnyShapeStyle(Color.ghost.secondary)
     static let well = AnyShapeStyle(Color.ghost.secondary)
-    static let bashRun = AnyShapeStyle(Color.ghost.card)
     static let inlineCode = Color.ghost.secondary
     static let chip = AnyShapeStyle(Color.ghost.secondary)
     static let link = Color.ghost.primary

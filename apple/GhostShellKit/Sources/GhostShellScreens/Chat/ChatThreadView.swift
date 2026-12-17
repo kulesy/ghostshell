@@ -88,6 +88,7 @@ struct ChatThreadView: View {
                             .equatable()
                             .threadRow()
                     }
+                    BashLiveCards().threadRow()
                     ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRow() }
                     LiveArea().padding(.top, 20).threadRow()
                 }

@@ -103,6 +103,14 @@ public enum ChatRow: Hashable, Sendable, Identifiable {
         }
     }
 
+    /// The items this row draws.
+    public var items: [ChatItem] {
+        switch self {
+        case .item(let item): [item]
+        case .group(let group): group.rows
+        }
+    }
+
     /// The keys of the items this row draws. A group's id follows its first item, so older items joining it change the id and not these.
     public var itemKeys: [String] {
         switch self {

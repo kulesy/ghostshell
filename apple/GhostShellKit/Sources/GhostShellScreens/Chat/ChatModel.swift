@@ -130,6 +130,8 @@ final class ChatModel {
             if let info = page.session { chat.session = info }
             chat.fileLinks = page.fileLinks
             chat.terminalAvailable = page.terminal
+            // The terminal holds the runs the thread's bash cards are built from, so it reads them before its panel is opened.
+            if page.terminal { chat.terminal.start() }
             thread = ChatThread()
             thread.absorb(page.items)
             (start, end, hasEarlier) = (page.start, page.end, page.hasEarlier)

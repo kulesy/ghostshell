@@ -74,9 +74,11 @@ struct TerminalPanel: View {
                     TerminalRunBlock(run: run, home: state.home, store: store).equatable()
                 }
             }
+            .scrollTargetLayout()
             .padding(0.75 * GhostMetrics.current.rem)
         }
         .scrollPosition($position)
+        .task(id: store.goTo) { await goToRun() }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, content: geometry.contentSize.height,
                           container: geometry.containerSize.height)
@@ -96,6 +98,21 @@ struct TerminalPanel: View {
             }
         }
         .accessibilityLabel("Terminal output")
+    }
+
+    /// Scrolls to the run a bash card asked for, once the panel has it. A panel that was only just opened is still reading its runs.
+    private func goToRun() async {
+        guard let goTo = store.goTo else { return }
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            if state.runs.contains(where: { $0.key == goTo.key }) {
+                pinned = false
+                position.scrollTo(id: goTo.key, anchor: .top)
+                break
+            }
+        }
+        store.shown()
     }
 
     private var errorLine: some View {

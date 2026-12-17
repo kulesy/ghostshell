@@ -178,7 +178,7 @@ The web page is how the app looks and works. An iPhone difference is `translated
 | P6.14 | System notice row | direct | `public/ui/rows.js:45` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatRows.swift:44` | 11-chat-notice-divider | - | - |
 | P6.15 | Divider rows (model set, routine, scheduled) | direct | `public/ui/rows.js:205` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatRows.swift:46` | 11-chat-notice-divider | - | - |
 | P6.16 | Chapter row | direct | `public/ui/rows.js:195` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatRows.swift:322` | - | - | Phone gives the chapter a header accessibility trait. |
-| P6.17 | Bash command run row | direct | `public/ui/rows.js:5` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatRows.swift:45` | - | - | - |
+| P6.17 | Bash command run row | direct | `public/ui/rows.js:5` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/BashCard.swift:8` | - | - | The card is shared with the Mac and gives its tools 44 point cells. From code, no iPhone shot |
 | P6.18 | Pictures and files on a message | direct | `public/ui/rows.js:143` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatSlots.swift:32` | files-1-chat | - | File and picture rows are another agent's area; recorded here only as the thread element. |
 | P6.19 | Quoted block in a message | direct | `public/ui/rows.js:154` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatRows.swift:86` | composer-3-quote | - | - |
 | P6.20 | Working line while Claude runs | direct | `public/ui/transcript.js:37` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatLive.swift:20` | - | - | - |

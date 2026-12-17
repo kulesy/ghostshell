@@ -48,13 +48,20 @@ struct TerminalRunButton: View {
     // The block and the terminal are checked again at the tap, as the page does, and a command holding characters the owner cannot see is refused here as well.
     private func run() {
         guard chat.terminalAvailable, let runnable = TerminalRules.runnableBlock(language: block.language, text: block.text) else { return }
-        let terminal = chat.terminal
-        terminal.start()
-        chat.terminalOpen = true
-        if runnable.hidden {
-            terminal.report("That command holds characters you cannot see, so it was not run.")
+        chat.runBlock(runnable.command, hidden: runnable.hidden)
+    }
+}
+
+extension ChatContext {
+    /// What a code block's Run and a bash card's Run again both do: show the terminal, then run the command as a block run, unless it holds characters the owner cannot see.
+    func runBlock(_ command: String, hidden: Bool) {
+        let store = terminal
+        store.start()
+        terminalOpen = true
+        if hidden {
+            store.report("That command holds characters you cannot see, so it was not run.")
             return
         }
-        Task { if let problem = await terminal.run(runnable.command, source: .block) { terminal.report(problem) } }
+        Task { if let problem = await store.run(command, source: .block) { store.report(problem) } }
     }
 }

@@ -2311,6 +2311,43 @@ async function terminalStatesFlow(bundle, appearance) {
   }
 }
 
+// The cards of commands run with `!`, which the page's `termstates` set stages too: a long output cut to its last lines, a run still going with its Stop button,
+// and a passed, a failed and a hidden-character command, whose Open in terminal button takes the panel to its run.
+async function bashCardsFlow(bundle, appearance) {
+  const stub = await startChatStub({ more: true });
+  console.log(`\n== ${appearance}: bash cards`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '8' });
+  const open = async (id, reply) => {
+    app.chooseRow(rowOf(stub, id));
+    check(await until(id, () => app.hasText(reply) && app.hasButton('Copy command'), 20), `the ${id} chat shows its command cards`);
+    await sleep(800);
+  };
+  try {
+    await signInToChatStub(app, stub);
+    await open('bashlong', 'The build ran. Here is what it printed.');
+    await app.both('bash-cut');
+    await open('bashlive', 'I have asked for it to start.');
+    check(await until('stop', () => app.hasButton('Stop command'), 10), 'a run the transcript does not hold has a Stop button');
+    await app.both('bash-live');
+    await open('bash', 'I ran both. The lint passed and one test failed.');
+    check(app.hasButton('Run again, unavailable because the command holds hidden characters'), 'a command with a hidden character has a Run again button that is off');
+    await app.both('bash-cards');
+    check(app.press('Open in terminal'), 'the first card has an Open in terminal button');
+    check(await until('panel', () => app.hasButton('Close panel'), 10), 'Open in terminal opens the panel');
+    await sleep(1200);
+    await app.both('bash-terminal');
+    check(app.press('Close panel'), 'the panel closes');
+    check(await until('panel closed', () => !app.hasButton('Close panel'), 10), 'the panel is gone');
+    check(app.press('Run again'), 'the first card has a Run again button');
+    check(await until('run asked', () => stub.requests.some(r => r.route === 'run' && r.body.command === 'npm run lint' && r.body.source === 'block'), 10), 'Run again asks the server to run the command as a block');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // The suggested-task card: where and on what it starts, for a card naming a model and an effort, a model alone, neither, and one from Desktop in a folder long enough to wrap.
 async function chipsFlow(bundle, appearance) {
   const stub = await startChipStub();
@@ -2529,6 +2566,7 @@ try {
     if (flows.includes('groups')) await groupsFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalStatesFlow(bundle, appearance);
+    if (flows.includes('terminal')) await bashCardsFlow(bundle, appearance);
     if (flows.includes('composer')) await composerFlow(bundle, appearance);
     if (flows.includes('composer')) await composerStatesFlow(bundle, appearance);
     if (flows.includes('chips')) await chipsFlow(bundle, appearance);

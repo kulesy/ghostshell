@@ -42,7 +42,7 @@ private struct ItemView: View {
         case .tool(let call): ToolItemView(item: item, call: call, opened: opened, connectors: connectors)
         case .result, .other: EmptyView()
         case .system(let notice): SystemNoticeView(key: item.key, notice: notice, open: opened.contains(item.key))
-        case .bash(let run): BashRunView(run: run)
+        case .bash(let run): BashItemView(item: item, bash: run)
         case .divider(let text): DividerLine(text: text)
         case .model(let name): DividerLine(text: "Model set to \(ChatText.modelLabel(name))")
         case .routine(let name): DividerLine(text: "Started by the \(name) routine")
@@ -471,27 +471,6 @@ private struct SystemNoticeView: View {
         .padding(ChatStyle.noticePadding)
         .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
         .overlay(GhostCorner(ChatStyle.radiusNotice).strokeBorder(ChatStyle.border))
-    }
-}
-
-/// A command run with `!`, with what it printed.
-private struct BashRunView: View {
-    let run: BashRun
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("!").font(ChatStyle.monoSmall).fontWeight(.bold).foregroundStyle(ChatStyle.muted)
-                Text(verbatim: run.command).font(ChatStyle.monoSmall).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                Button("Copy command", systemImage: "doc.on.doc") { ChatLinks.copy(run.command) }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(ChatStyle.muted).help("Copy command")
-            }
-            if !run.stdout.isEmpty { ToolIO(text: ChatText.clip(run.stdout, lines: 200, characters: 50_000)) }
-            if !run.stderr.isEmpty { ToolIO(text: ChatText.clip(run.stderr, lines: 200, characters: 50_000)).foregroundStyle(ChatStyle.removed) }
-        }
-        .padding(10)
-        .background(ChatStyle.bashRun, in: GhostCorner(ChatStyle.radiusBlock))
-        .overlay(GhostCorner(ChatStyle.radiusBlock).strokeBorder(ChatStyle.border))
     }
 }
 
