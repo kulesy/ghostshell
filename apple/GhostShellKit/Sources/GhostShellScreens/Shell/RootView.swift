@@ -41,6 +41,7 @@ public struct RootView: View {
     private var split: some View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             SidebarScreen()
+                .environment(\.narrowWindow, windowWidth < 768)
                 #if os(macOS)
                 .overlay { if model.navigator.overlay != nil { Color.black.opacity(model.navigator.overlayDim).ignoresSafeArea() } }
                 .toolbar(removing: .sidebarToggle)
@@ -71,7 +72,7 @@ public struct RootView: View {
         }
         #endif
         .modifier(CompactColumnFollowsNavigator(column: $compactColumn))
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0; model.rail.fit(width: $0) }
         #if DEBUG && os(macOS)
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("GSDebugSidebar"))) { note in
             debugSidebar = (note.object as? String).flatMap(Double.init).map { CGFloat($0) }
@@ -85,18 +86,28 @@ public struct RootView: View {
         // NOTE: [18 Nov 2026] EK - A chat pane asks for more than 640pt less the sidebar, and the split then runs wider than the window and off both its edges.
         NoMinimumWidth { pane }
             .overlay { if let layer = model.navigator.overlay { layer } }
+            // The page's sheet overlay, 50% black. The sheet is in the sidebar column, so this covers the pane beside it.
+            .overlay {
+                if model.rail.sheet && !model.rail.wide {
+                    Color.black.opacity(0.5).contentShape(Rectangle()).onTapGesture { model.organise?.saveRailName(); model.rail.closeSheet() }.accessibilityHidden(true)
+                }
+            }
         #else
         pane
         #endif
     }
 
     /// The page's `--list-width`, 25.5rem, from 56rem up. Narrower, the page's drawer is 18rem, which the Mac keeps beside the detail pane.
+    /// A docked rail adds its own 14rem, and the sheet takes the column over for as long as it is open.
     private var sidebarWidth: CGFloat {
         #if os(macOS)
+        let rem = GhostMetrics.current.rem
+        if model.rail.sheet && !model.rail.wide { return ProjectsRail.sheetWidth(window: windowWidth, rem: rem) }
+        let dock = model.rail.wide && model.rail.docked ? ProjectsRail.dockWidth(rem: rem) : 0
         #if DEBUG
-        if let debugSidebar { return debugSidebar }
+        if let debugSidebar { return debugSidebar + dock }
         #endif
-        return windowWidth < 840 ? 270 : 382
+        return (ProjectsRail.isWide(windowWidth) ? 382 : 270) + dock
         #else
         260
         #endif

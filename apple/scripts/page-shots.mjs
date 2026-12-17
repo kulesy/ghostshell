@@ -237,6 +237,8 @@ const SETS = {
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
   marksempty: () => SETS.marks({ pinned: false }),
+  // The projects rail's own data, with a project add, rename and remove that stick. The Mac rail flow draws the same.
+  rail: () => SETS.marks({ variant: 'rail' }),
   // The marks index with one change each, for the organise menus and their refusals.
   markorg: () => SETS.marks({}),
   markorgfail: () => SETS.marks({ variant: 'layoutfail' }),
@@ -457,6 +459,14 @@ const groupPanel = (text, after = async () => {}) => async (page, ctx) => {
 // A group's stub pane, which draws no chat: what it says is the check.
 // The rail stays open between screens in a set, so it is opened only when Website is not in it yet.
 const openProjects = async page => { if (!(await page.locator('button.more[aria-label="Actions for Website"]').count())) await page.locator('button.projects-toggle').click(); };
+// Opens or shuts the rail by its toggle, whichever way it is now. The header's toggle comes first on the page, and the sheet's own head button is the one that shows while the sheet is open.
+const setRail = async (page, open) => {
+  const toggle = page.locator('button.projects-toggle').last();
+  await toggle.waitFor({ timeout: 15_000 });
+  if ((await toggle.getAttribute('aria-expanded')) !== String(open)) await toggle.click();
+  await page.waitForSelector(`button.projects-toggle[aria-expanded="${open}"]`);
+  await sleep(300);
+};
 const groupStub = (hash, text) => async (page, ctx) => { await ctx.go(hash); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
 
 const SCREENS = {
@@ -902,6 +912,41 @@ const SCREENS = {
       // Release is in no project, so its fold leaves the list once the view is Website.
       await page.locator('button[aria-label="Sessions in Release"]').waitFor({ state: 'detached' });
       await page.getByText('Redo the landing page').first().waitFor();
+    }],
+  ],
+  // Named after the Mac rail flow's shots (tag 14). The rail's open state is stored, so each screen sets it: docked at 960 and a sheet, which starts shut, at 640.
+  rail: [
+    ['14-rail-closed', async (page, ctx) => {
+      await ctx.go('#/');
+      await setRail(page, false);
+      await page.locator('button.projects-toggle .dot').waitFor({ timeout: 15_000 });
+    }],
+    ['14-rail-open', async (page, ctx) => {
+      await ctx.go('#/');
+      await setRail(page, true);
+      await page.locator('button.scope', { hasText: 'Website' }).click();
+      await page.getByText('Redo the landing page').first().waitFor();
+      await setRail(page, true);
+    }],
+    ['14-rail-new-project', async (page, ctx) => {
+      await ctx.go('#/');
+      await setRail(page, true);
+      await page.locator('button.new-project').click();
+      await page.locator('form input:focus').waitFor({ timeout: 15_000 });
+    }],
+    ['14-rail-rename', async (page, ctx) => {
+      await ctx.go('#/');
+      await setRail(page, true);
+      await page.locator('button.more[aria-label="Actions for Website"]').click();
+      await page.getByRole('menuitem', { name: /^Rename/ }).click();
+      await page.locator('form input:focus').waitFor({ timeout: 15_000 });
+    }],
+    ['14-rail-delete-ask', async (page, ctx) => {
+      await ctx.go('#/');
+      await setRail(page, true);
+      await page.locator('button.more[aria-label="Actions for Empty"]').click();
+      await page.getByRole('menuitem', { name: /^Delete project/ }).click();
+      await page.getByText('It has no groups.').first().waitFor({ timeout: 15_000 });
     }],
   ],
   // Named after the Mac organise flow's shots (tag 8), which can't run on CI, so each is page only.

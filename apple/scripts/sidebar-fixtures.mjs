@@ -23,10 +23,23 @@ export function marksData(now = Date.now()) {
   return { index, archived, rows };
 }
 
+// The marks index with four projects for the projects rail: Website (idle chat), Docs (a chat waiting on you), Build (a chat working) and Empty (no groups).
+// Home keeps its own rows, so a chat in another view needs you whenever Home or Website is on screen.
+export function railData(now = Date.now()) {
+  const data = marksData(now);
+  const row = (id, title, extra = {}) => ({ id, title, state: 'idle', cwd: '/Users/me/Projects/site', branch: 'main', lastActivityAt: now - 600_000, sortAt: now - 600_000, ...extra });
+  data.index.projects.push({ id: 'p3', name: 'Docs' }, { id: 'p4', name: 'Build' });
+  data.index.groups.push(
+    { id: 'g3', name: 'Handbook', project: 'p3', sessions: [row('doc-1', 'Review the handbook', { state: 'waiting', dot: 'awaiting' })] },
+    { id: 'g4', name: 'Pipeline', project: 'p4', sessions: [row('build-1', 'Speed up the build', { state: 'working', dot: 'running', turnMs: 60_000 })] },
+  );
+  return data;
+}
+
 // The page's marks set reads the same data from this server. It accepts an archive and nothing else, and records it.
-// `variant` changes one thing so the default shots keep their data: layoutfail (every layout change but an archive is refused) and projectroutine (a routine sits in a project) and routinemenu (the routines list answers, so a routine's row menu has its own items).
-export async function startSidebarStub({ pinned = true, variant = '' } = {}) {
-  const { index, archived } = marksData();
+// `variant` changes one thing so the default shots keep their data: rail (the projects rail's data, with a project add, rename and remove that stick) and layoutfail (every layout change but an archive is refused) and projectroutine (a routine sits in a project) and routinemenu (the routines list answers, so a routine's row menu has its own items).
+export async function startSidebarStub({ pinned = true, variant = '', anyIndex = false } = {}) {
+  const { index, archived } = variant === 'rail' ? railData() : marksData();
   if (!pinned) index.pinned = [];
   if (variant === 'projectroutine') index.routineProjects = { nightly: 'p1' };
   const calls = [];
@@ -46,8 +59,27 @@ export async function startSidebarStub({ pinned = true, variant = '' } = {}) {
       }
       if (pathname === '/api/archived') return json(res, { archived });
       if (pathname === '/api/layout/archive') return json(res, { id: JSON.parse(body || '{}').id, archived: true, stopped: false });
+      // The rail variant keeps what a project change does, so a new name shows in the next list.
+      if (variant === 'rail' && pathname === '/api/layout/project/add') {
+        const made = { id: `p${index.projects.length + 10}`, name: JSON.parse(body || '{}').name };
+        index.projects.push(made);
+        return json(res, made);
+      }
+      if (variant === 'rail' && pathname === '/api/layout/project/rename') {
+        const { id, name } = JSON.parse(body || '{}');
+        const project = index.projects.find(p => p.id === id);
+        if (project) project.name = name;
+        return json(res, {});
+      }
+      if (variant === 'rail' && pathname === '/api/layout/project/remove') {
+        const { id } = JSON.parse(body || '{}');
+        index.projects = index.projects.filter(p => p.id !== id);
+        index.groups.forEach(g => { if (g.project === id) g.project = null; });
+        return json(res, {});
+      }
       if (variant === 'layoutfail' && pathname.startsWith('/api/layout/')) return json(res, { error: 'That change could not be saved.' }, 500);
-      return json(res, {}, 404);
+      // The Mac app asks for more than the page does, and the marks flow answers all of it with the list.
+      return anyIndex ? json(res, index) : json(res, {}, 404);
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));

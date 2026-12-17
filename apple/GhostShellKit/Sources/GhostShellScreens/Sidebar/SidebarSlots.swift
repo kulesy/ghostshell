@@ -16,15 +16,6 @@ struct SidebarHeading: Hashable, Sendable, Identifiable {
     var group: SessionGroup?
 }
 
-/// Items at the end of the view picker's menu, under Home and the projects.
-struct ViewMenuSlot: View {
-    let project: String?
-
-    var body: some View {
-        ProjectMenuItems(project: project)
-    }
-}
-
 /// The right-click menu on a session row. The row may be a routine's latest run (`row.routine` is set) or a nested session (`row.parent` is set).
 struct SessionRowMenuSlot: View {
     let row: SessionRow
