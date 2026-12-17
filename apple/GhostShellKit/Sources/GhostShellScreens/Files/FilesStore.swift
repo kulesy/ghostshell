@@ -77,6 +77,11 @@ final class FilesStore {
     private weak var chat: ChatContext?
     @ObservationIgnored private var serial = 0
     @ObservationIgnored private var galleryToken = 0
+    /// The thumbnail the viewer opened from and the ones on screen, so closing can hand focus back as the page does.
+    @ObservationIgnored private var opener: String?
+    @ObservationIgnored private var thumbs: [String] = []
+    private(set) var focusBack: String?
+    private(set) var focusTurn = 0
     @ObservationIgnored private var savedTask: Task<Void, Never>?
 
     init(chat: ChatContext) {
@@ -430,6 +435,7 @@ final class FilesStore {
     func show(_ own: [ChatPicture], at index: Int, widen ref: String?) {
         guard own.indices.contains(index) else { return }
         viewer = Viewer(pictures: own, index: index)
+        opener = own[index].id
         galleryToken += 1
         widening = ref != nil
         guard let ref else { return }
@@ -457,7 +463,19 @@ final class FilesStore {
         viewer = current
     }
 
+    func thumbShown(_ id: String) { thumbs.append(id) }
+
+    func thumbGone(_ id: String) { if let at = thumbs.firstIndex(of: id) { thumbs.remove(at: at) } }
+
     func closeViewer() {
+        if let viewer, let opener {
+            let saved = chat?.savedRefs ?? [:]
+            let keys = viewer.pictures.map { saved[$0.id] ?? $0.id }
+            let opened = saved[opener] ?? opener
+            let at = ViewerRules.nearestThumb(shown: thumbs, keys: keys, start: keys.firstIndex(of: opened) ?? 0, opened: opened)
+            focusBack = at.map { thumbs[$0] }
+            focusTurn += 1
+        }
         galleryToken += 1
         widening = false
         viewer = nil

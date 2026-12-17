@@ -190,6 +190,7 @@ const SETS = {
   composercommandsfail: () => SETS.composer('commandsfail'),
   composerlimits: () => SETS.composer('limits'),
   composerupload: () => SETS.composer('uploadheld'),
+  composersending: () => SETS.composer('sendheld'),
   async banners() {
     const stub = await startChatStub();
     const fixtures = accountsFixture();
@@ -673,9 +674,23 @@ const SCREENS = {
   ],
   composerupload: [
     ['4-upload-held', chatScreen('composer', COMPOSER_WAIT, async page => {
-      await page.locator('input[type=file]').setInputFiles([fileOf('release-notes.txt', 40)]);
+      await page.locator('input[type=file]').setInputFiles([fileOf('release-notes.txt', 22)]);
       await page.getByRole('button', { name: 'Remove release-notes.txt' }).waitFor({ timeout: 15_000 });
       await sleep(600);
+    })],
+  ],
+  // The message the person just sent, with a picture and a file, while the server has not answered.
+  composersending: [
+    ['4-composer-sending', chatScreen('composer', COMPOSER_WAIT, async page => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-page-composer-'));
+      makePng(path.join(dir, 'screenshot.png'));
+      fs.writeFileSync(path.join(dir, 'release-notes.txt'), 'Release notes for 4.2\n');
+      await page.locator('input[type=file]').setInputFiles([path.join(dir, 'screenshot.png'), path.join(dir, 'release-notes.txt')]);
+      await page.getByRole('button', { name: 'Remove release-notes.txt' }).waitFor({ timeout: 15_000 });
+      await page.locator('#text').fill('Rename it in the docs too');
+      await page.locator('#send').click();
+      await page.locator('.msg.user.sending').waitFor({ timeout: 15_000 });
+      await sleep(800);
     })],
   ],
   termstates: [
@@ -1140,6 +1155,19 @@ const SCREENS = {
       await sleep(1200);
       await page.locator('.shots .thumb:visible').first().click();
       await page.getByText('3 of 7').first().waitFor();
+    }],
+    ['10-viewer-zoomed', async (page, ctx) => {
+      await ctx.go('#/s/files');
+      await page.getByText('All five match the notes.').first().waitFor({ timeout: 15_000 });
+      await sleep(1200);
+      await page.locator('.shots .thumb:visible').first().click();
+      await page.getByText('3 of 7').first().waitFor();
+      await sleep(600);
+      await page.getByRole('button', { name: 'Actual size' }).click();
+      await sleep(400);
+      await page.keyboard.press('End');
+      await page.keyboard.press('ArrowRight');
+      await sleep(600);
     }],
     ['10-viewer-next', async (page, ctx) => {
       await ctx.go('#/s/files');

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The keys a layer over the window listens for. The window hands them over in one place, and each layer says what they do.
-public enum LayerKey: Sendable { case escape, left, right }
+public enum LayerKey: Sendable { case escape, left, right, up, down, pageUp, pageDown, home, end, tab, backTab, activate }
 
 /// Holds what the detail pane shows. A screen puts itself there with `navigator.show { MyScreen() }`, so adding a screen
 /// never edits a central list of destinations.

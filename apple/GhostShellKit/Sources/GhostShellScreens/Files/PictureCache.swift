@@ -54,6 +54,12 @@ final class PictureCache {
 
     func cached(_ id: String) -> PlatformImage? { held.object(forKey: id as NSString) }
 
+    /// A picture still sending has no ref on the server yet, so its tile reads the bytes the composer holds.
+    func keep(_ id: String, base64: String) {
+        guard let data = Data(base64Encoded: base64), let image = PlatformImage(data: data) else { return }
+        held.setObject(image, forKey: id as NSString, cost: data.count)
+    }
+
     /// The picture's own bytes, for handing to the system. The cache keeps only the decoded picture.
     func data(_ picture: ChatPicture) async -> Data? {
         switch picture.source {

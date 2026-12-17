@@ -126,16 +126,23 @@ private struct BubbleWidth: Layout {
 /// A message the composer has sent and the transcript does not hold yet.
 struct SendingBubble: View {
     let message: SendingMessage
+    @Environment(ChatModel.self) private var model
 
     var body: some View {
+        let (quotes, text) = ChatText.splitQuotes(message.text)
+        let body = ChatText.lf(text)
         VStack(alignment: .trailing, spacing: 8) {
-            if message.imageCount + message.fileCount > 0 {
-                Label("\(ChatText.plural(message.imageCount + message.fileCount, "attachment"))", systemImage: "paperclip")
-                    .font(ChatStyle.caption).foregroundStyle(ChatStyle.muted)
+            if !message.files.isEmpty || !message.images.isEmpty {
+                let refs = message.images.indices.map { ChatImageRef(ref: message.ref($0), type: message.images[$0].mediaType) }
+                ChatSlots.attachments(ChatAttachments(files: message.files, images: refs, source: .user), model.chat)
             }
-            if !message.text.isEmpty {
+            ForEach(Array(quotes.enumerated()), id: \.offset) { n, quote in
+                let key = "sending\(message.id)q\(n)"
+                QuotedView(quote: quote, open: model.opened.contains(key), key: key)
+            }
+            if !body.isEmpty {
                 BubbleWidth() {
-                    Text(verbatim: ChatText.lf(message.text))
+                    Text(verbatim: body)
                         .font(ChatStyle.body).lineSpacing(ChatStyle.lineSpacing)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(ChatStyle.bubblePadding)
@@ -146,6 +153,8 @@ struct SendingBubble: View {
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .opacity(0.6)
+        // A label on the stack alone would replace the message's own text for VoiceOver.
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Sending")
     }
 }

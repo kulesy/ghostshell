@@ -184,6 +184,8 @@ struct MarkdownPicture: View {
     @Environment(\.narrowWindow) private var narrow
     @State private var image: PlatformImage?
     @State private var hovering = false
+    @State private var opened = false
+    @FocusState private var focused: Bool
     let alt: String
     let path: String
 
@@ -195,7 +197,15 @@ struct MarkdownPicture: View {
         Button(action: open) { content }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
+            .focused($focused)
+            .focusEffectDisabled()
             .accessibilityLabel(alt)
+            .onChange(of: model.map { FilesSlot.store($0.chat).focusTurn }) {
+                guard opened else { return }
+                opened = false
+                // The viewer's layer hands focus back to the window as it goes, so this waits for that.
+                Task { try? await Task.sleep(for: .milliseconds(100)); focused = true }
+            }
             .task(id: picture.id) {
                 guard let model else { return refuse(path) }
                 let pictures = FilesSlot.store(model.chat).pictures
@@ -219,12 +229,16 @@ struct MarkdownPicture: View {
         }
         .background(Color.ghost.muted)
         .clipShape(Self.shape)
+        // The page's see-through border sits on the muted box, not on the picture.
+        .overlay(Self.shape.strokeBorder(Color.ghost.muted))
         .overlay(Self.shape.strokeBorder(hovering ? Color.ghost.ring : Color.ghost.border))
+        .overlay { if focused { PictureRing(shape: Self.shape) } }
         .contentShape(Self.shape)
     }
 
     private func open() {
         guard let model else { return }
+        opened = true
         FilesSlot.store(model.chat).show(gallery, at: gallery.firstIndex { $0.id == picture.id } ?? 0, widen: nil)
     }
 }

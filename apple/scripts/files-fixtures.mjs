@@ -37,6 +37,28 @@ function png(width, height, n) {
   header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header.set([8, 2, 0, 0, 0], 8);
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
+// A picture larger than the viewer's stage, with a 200px grid and TL, TR, BL and BR in its corners, so a zoomed pan shows where it stopped.
+function gridPng(width, height) {
+  const glyph = { T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'], L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'], R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'], B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'] };
+  const scale = 12;
+  const labels = { TL: [20, 20], TR: [width - 20 - 2 * 6 * scale, 20], BL: [20, height - 20 - 7 * scale], BR: [width - 20 - 2 * 6 * scale, height - 20 - 7 * scale] };
+  const inLabel = (x, y) => Object.entries(labels).some(([name, [lx, ly]]) => [...name].some((ch, i) => {
+    const gx = Math.floor((x - lx - i * 6 * scale) / scale), gy = Math.floor((y - ly) / scale);
+    return gx >= 0 && gx < 5 && gy >= 0 && gy < 7 && glyph[ch][gy][gx] === '1';
+  }));
+  const rows = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    const row = y * (width * 3 + 1);
+    for (let x = 0; x < width; x++) {
+      const line = x % 200 < 3 || y % 200 < 3;
+      const [r, g, b] = inLabel(x, y) ? [255, 255, 255] : line ? [250, 220, 90] : [30 + Math.round(120 * x / width), 70 + Math.round(100 * y / height), 150];
+      rows.set([r, g, b], row + 1 + x * 3);
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
 function wav(seconds, hertz) {
   const rate = 8000;
   const samples = rate * seconds;
@@ -183,7 +205,7 @@ export async function startFilesStub() {
     { id: 'notes', title: 'What the build left behind', dot: null, state: 'idle', sortAt: Date.now() - 2000 },
   ];
   const chats = { files: chat, pictures: picturesItems(), notes: notesItems() };
-  const pictures = new Map([...REFS.user, ...REFS.tool].map((ref, i) => [ref, png(i % 2 ? 1600 : 900, i % 2 ? 1000 : 560, i + 1)]));
+  const pictures = new Map([...REFS.user, ...REFS.tool].map((ref, i) => [ref, ref === REFS.tool[0] ? gridPng(2400, 1600) : png(i % 2 ? 1600 : 900, i % 2 ? 1000 : 560, i + 1)]));
   const touch = target => {
     const file = files[target];
     file.text += '\nChanged on disk by another program.\n';

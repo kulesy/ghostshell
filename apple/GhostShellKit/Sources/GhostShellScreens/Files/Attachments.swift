@@ -9,21 +9,18 @@ struct AttachmentsView: View {
     var body: some View {
         switch attachments.source {
         case .user:
-            VStack(alignment: .trailing, spacing: 6) {
-                if !attachments.images.isEmpty {
-                    let pictures = attachments.images.map { ChatPicture.ref($0.ref, alt: "Attached image") }
-                    FlowLayout(spacing: 6, alignment: .trailing) {
-                        ForEach(pictures.indices, id: \.self) { index in
-                            PictureTile(store: store, picture: pictures[index], size: CGSize(width: 120, height: 88), radius: GhostRadius.xl,
-                                        label: pictures.count > 1 ? "View attached image \(index + 1) of \(pictures.count)" : "View attached image") {
-                                store.show(pictures, at: index, widen: pictures[index].id)
-                            }
+            // The page's `.thumbs`: the files first, then the pictures, in one wrapping row with a 0.5rem gap.
+            let pictures = attachments.images.map { ChatPicture.ref($0.ref, alt: "Attached image") }
+            let rem = GhostMetrics.current.rem
+            ThumbsLayout {
+                ForEach(ViewerRules.slots(files: attachments.files.count, pictures: pictures.count), id: \.self) { slot in
+                    switch slot {
+                    case .file(let index): FileCardView(file: attachments.files[index])
+                    case .picture(let index):
+                        PictureTile(store: store, picture: pictures[index], size: CGSize(width: 7.5 * rem, height: 5.5 * rem), radius: GhostRadius.xl,
+                                    inset: 0.375 * rem + 1, label: pictures.count > 1 ? "View attached image \(index + 1) of \(pictures.count)" : "View attached image") {
+                            store.show(pictures, at: index, widen: pictures[index].id)
                         }
-                    }
-                }
-                if !attachments.files.isEmpty {
-                    FlowLayout(spacing: 6, alignment: .trailing) {
-                        ForEach(attachments.files.indices, id: \.self) { index in FileCardView(file: attachments.files[index]) }
                     }
                 }
             }
@@ -58,6 +55,18 @@ struct AttachmentsView: View {
     }
 }
 
+/// The app's focus ring on a picture, as the composer draws it.
+struct PictureRing<S: InsettableShape>: View {
+    let shape: S
+
+    var body: some View {
+        ZStack {
+            shape.strokeBorder(Color.ghost.ring)
+            shape.inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3)
+        }
+    }
+}
+
 /// A picture as a small rounded tile that opens the viewer. `more` covers it with a count, for the last tile when there are more pictures than tiles.
 /// A tile with no `size` takes the size its row gives it.
 private struct PictureTile: View {
@@ -66,30 +75,47 @@ private struct PictureTile: View {
     var size: CGSize?
     var radius = GhostRadius.lg
     var more: String?
+    /// The page's `.thumbs .thumb` padding, which sits the picture inside a card.
+    var inset: CGFloat = 0
     let label: String
     let open: () -> Void
     private let rem = GhostMetrics.current.rem
 
     @State private var image: PlatformImage?
     @State private var failed = false
+    @FocusState private var focused: Bool
 
-    private var shape: GhostShape { GhostShape(radius) }
+    private var outer: GhostShape { GhostShape(radius) }
+    /// Inside a padded card the picture keeps the page's `md` corner.
+    private var shape: GhostShape { inset > 0 ? GhostShape(GhostRadius.md) : outer }
 
     var body: some View {
         Button(action: open) {
             backdrop
-                .frame(width: size?.width, height: size?.height)
+                .frame(width: size.map { $0.width - 2 * inset }, height: size.map { $0.height - 2 * inset })
                 .overlay {
                     // The page fades the picture under the count to 35 percent of itself (`.thumb.more img`).
                     if let image { Image(platform: image).resizable().scaledToFill().opacity(more == nil ? 1 : 0.35) } else { placeholder }
                 }
                 .overlay { counter }
                 .clipShape(shape)
-                .overlay(shape.strokeBorder(Color.ghost.muted)).overlay(shape.strokeBorder(Color.ghost.border))
-                .contentShape(shape)
+                .padding(inset)
+                .background(inset > 0 ? Color.ghost.card : .clear, in: outer)
+                .overlay { if inset == 0 { outer.strokeBorder(Color.ghost.muted) } }.overlay(outer.strokeBorder(Color.ghost.border))
+                .overlay { if focused { PictureRing(shape: outer) } }
+                .contentShape(outer)
         }
         .buttonStyle(.plain)
+        .focused($focused)
+        .focusEffectDisabled()
         .accessibilityLabel(label)
+        .onAppear { store.thumbShown(picture.id) }
+        .onDisappear { store.thumbGone(picture.id) }
+        .onChange(of: store.focusTurn) {
+            guard store.focusBack == picture.id else { return }
+            // The viewer's layer hands focus back to the window as it goes, so this waits for that.
+            Task { try? await Task.sleep(for: .milliseconds(100)); focused = true }
+        }
         .task(id: picture.id) {
             image = store.pictures.cached(picture.id)
             guard image == nil else { return }
@@ -134,6 +160,41 @@ private struct ShotsLayout: Layout {
     }
 }
 
+/// The page's `.thumbs`: rows to the trailing edge with a 0.5rem gap, cards up to 14rem, each card as tall as its row.
+private struct ThumbsLayout: Layout {
+    private static let gap = 0.5 * GhostMetrics.current.rem
+
+    private struct Placed { var width: CGFloat; var rows: [(height: CGFloat, items: [(index: Int, size: CGSize)])] }
+
+    private func placed(in limit: CGFloat?, _ subviews: Subviews) -> Placed {
+        // A picture tile has a fixed size, so it answers with that whatever it is offered.
+        func size(_ index: Int, _ width: CGFloat) -> CGSize { subviews[index].sizeThatFits(ProposedViewSize(width: min(14 * GhostMetrics.current.rem, width), height: nil)) }
+        let box = ViewerRules.thumbs(natural: subviews.map { $0.sizeThatFits(.unspecified).width }, gap: Self.gap, limit: limit ?? .infinity) { size($0, $1).width }
+        return Placed(width: box.width, rows: box.rows.map { row in
+            let items = row.map { (index: $0, size: size($0, box.width)) }
+            return (height: items.map(\.size.height).max() ?? 0, items: items)
+        })
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let placed = placed(in: proposal.width, subviews)
+        return CGSize(width: placed.width, height: placed.rows.reduce(0) { $0 + $1.height } + Self.gap * CGFloat(max(0, placed.rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in placed(in: proposal.width, subviews).rows {
+            var x = bounds.maxX
+            for item in row.items.reversed() {
+                x -= item.size.width
+                subviews[item.index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: item.size.width, height: row.height))
+                x -= Self.gap
+            }
+            y += row.height + Self.gap
+        }
+    }
+}
+
 /// The inside of a file card: a square showing the extension, then the name with the kind and size under it. The composer's chips draw the same card.
 struct FileFace: View {
     let name: String
@@ -169,8 +230,9 @@ private struct FileCardView: View {
 
     var body: some View {
         FileFace(name: file.name, line: ChatFiles.cardLine(file))
-            .padding(EdgeInsets(top: 0.5 * rem, leading: 0.5 * rem, bottom: 0.5 * rem, trailing: 0.75 * rem))
-            .frame(width: 14 * rem, alignment: .leading)
+            // The page's padding sits inside its 1px border.
+            .padding(EdgeInsets(top: 0.5 * rem + 1, leading: 0.5 * rem + 1, bottom: 0.5 * rem + 1, trailing: 0.75 * rem + 1))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(Color.ghost.card, in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(Color.ghost.border))
             .help(file.path)

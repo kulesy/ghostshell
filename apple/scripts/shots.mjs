@@ -653,13 +653,15 @@ class App {
     return true;
   }
   // The same state at the default size and at the smallest size the window allows.
-  async both(state) {
+  // `restage` runs once the window is small, for a state the page's shot reaches at that size.
+  async both(state, restage) {
     const base = `${this.tag}-${state}-${this.appearance}`;
     this.resize(DEFAULT_SIZE);
     await sleep(700);
     await this.shot(`${base}-default`);
     this.resize(MIN_SIZE);
     await sleep(700);
+    await restage?.();
     await this.shot(`${base}-min`);
     this.resize(DEFAULT_SIZE);
     await sleep(400);
@@ -1122,7 +1124,9 @@ async function composerStatesFlow(bundle, appearance) {
   console.log(`\n== ${appearance}: composer states, max effort, no status, uploads`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-composer-states-'));
   fs.writeFileSync(path.join(dir, 'server.log'), Buffer.alloc(1_300_000, 'a'));
-  for (const name of ['one.txt', 'two.txt', 'three.txt', 'release-notes.txt']) fs.writeFileSync(path.join(dir, name), `${name}\n`);
+  for (const name of ['one.txt', 'two.txt', 'three.txt']) fs.writeFileSync(path.join(dir, name), `${name}\n`);
+  fs.writeFileSync(path.join(dir, 'release-notes.txt'), 'Release notes for 4.2\n');
+  makePng(path.join(dir, 'screenshot.png'));
   const withStub = async (variant, work) => {
     const stub = await startChatStub({ more: true, composer: variant });
     const app = new App(bundle, { address: stub.address, appearance, tag: '4' });
@@ -1149,6 +1153,17 @@ async function composerStatesFlow(bundle, appearance) {
     check(await until('chip', () => app.hasButtonLike('Remove release-notes.txt'), 10), 'a file that is still uploading shows its chip');
     await sleep(600);
     await app.both('upload-held');
+  });
+  await withStub('sendheld', async app => {
+    app.attachFile(path.join(dir, 'screenshot.png'));
+    check(await until('picture chip', () => app.hasButtonLike('Remove screenshot.png'), 10), 'a picture is attached before the send');
+    app.attachFile(path.join(dir, 'release-notes.txt'));
+    check(await until('file chip', () => app.hasButtonLike('Remove release-notes.txt'), 10), 'a file is attached before the send');
+    app.setComposer('Rename it in the docs too');
+    check(app.press('Send'), 'Send is pressed while the server holds the answer');
+    check(await until('sending', () => app.hasText('Rename it in the docs too') && !app.hasButtonLike('Remove screenshot.png'), 10), 'the message shows as sending');
+    await sleep(800);
+    await app.both('composer-sending');
   });
   await withStub('limits', async app => {
     app.attachFile(path.join(dir, 'server.log'));
@@ -2024,6 +2039,20 @@ async function filesFlow(bundle, appearance) {
     check(await until('viewer', () => app.hasText('3 of 7'), 15), 'a tool tile opens the viewer on the whole chat\'s pictures');
     await sleep(800);
     await app.both('viewer-tool');
+    const pan = async () => {
+      check(app.press('Actual size'), 'the viewer has an Actual size button');
+      await sleep(400);
+      await app.keys('end', 'right');
+      await sleep(600);
+    };
+    await pan();
+    await app.both('viewer-zoomed', async () => {
+      check(app.press('Fit to screen'), 'the small viewer has a Fit to screen button');
+      await sleep(400);
+      await pan();
+    });
+    check(app.press('Fit to screen'), 'the zoomed viewer has a Fit to screen button');
+    await sleep(400);
     check(app.press('Next image'), 'the viewer has a Next image button');
     check(await until('next', () => app.hasText('4 of 7'), 10), 'the viewer steps to the next picture');
     await sleep(600);

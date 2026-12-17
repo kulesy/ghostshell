@@ -324,6 +324,21 @@ final class FilesStoreTests: XCTestCase {
         XCTAssertNil(other.edit)
     }
 
+    func testFocusGoesToTheSavedPictureWhenItWasOpenedWhileSending() async throws {
+        let store = await store(session: "sent")
+        let chat = try XCTUnwrap(chats.last)
+        let sent = SendingMessage(text: "", images: [OutgoingImage(mediaType: "image/png", data: "")])
+        chat.beginSending(sent)
+        store.thumbShown("old")
+        store.thumbShown(sent.ref(0))
+        store.show([.ref(sent.ref(0), alt: "")], at: 0, widen: nil)
+        chat.endSending(sent.id, savedAs: ["saved"])
+        store.thumbGone(sent.ref(0))
+        store.thumbShown("saved")
+        store.closeViewer()
+        XCTAssertEqual(store.focusBack, "saved")
+    }
+
     func testAnUnchangedEditLeavesNoDraft() async {
         let body = preview()
         Stub.reset { _ in (200, [:], body, nil) }

@@ -126,6 +126,14 @@ private extension LayerKey {
         case 53: self = .escape
         case 123: self = .left
         case 124: self = .right
+        case 126: self = .up
+        case 125: self = .down
+        case 116: self = .pageUp
+        case 121: self = .pageDown
+        case 115: self = .home
+        case 119: self = .end
+        case 48: self = event.modifierFlags.contains(.shift) ? .backTab : .tab
+        case 36, 76, 49: self = .activate
         default: return nil
         }
     }

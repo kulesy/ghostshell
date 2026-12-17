@@ -5,9 +5,21 @@ import ImageIO
 import QuickLook
 import UniformTypeIdentifiers
 
+/// The viewer's buttons in the page's Tab order.
+enum ViewerControl: Hashable { case fit, open, close, previous, next }
+
 /// What the zoomable canvas tells the viewer's buttons, and what they ask of it.
 @Observable @MainActor
 final class ZoomController {
+    /// The button last clicked or reached by Tab, which Return and Space press.
+    var focus: ViewerControl?
+    /// The ring waits for a key, as the browser's `:focus-visible` does.
+    var keyed = false
+    /// True once the picture is drawn, which the fit and open buttons wait for.
+    @ObservationIgnored var shown = false
+    @ObservationIgnored var panHandler: ((LayerKey) -> Void)?
+    @ObservationIgnored var openHandler: (() -> Void)?
+
     private(set) var atFit = true
     /// False when the picture is already shown at its own size, so there is nothing to toggle to.
     private(set) var canToggle = false
@@ -19,6 +31,8 @@ final class ZoomController {
     }
 
     func toggle() { toggleHandler?() }
+
+    func pan(_ key: LayerKey) { panHandler?(key) }
 }
 
 /// Drawn over the whole chat while the store holds a viewer. The picture sits on a dark backdrop, and a click outside it, Esc or Close puts it away.
@@ -94,19 +108,52 @@ private struct ViewerContent: View {
             if new == nil { removeCopy(old) }
         }
         #if os(macOS)
-        // The layer hands every key to this one place. The arrows step only while the picture is fitted, because a zoomed one will pan with them.
+        // The layer hands every key to this one place. The arrows step while the picture is fitted and pan it once zoomed, as the page does.
         .onAppear {
+            zoom.openHandler = { openInQuickLook() }
             store.viewerKeys = { [weak store, zoom] key in
+                guard let store else { return true }
+                zoom.keyed = true
                 switch key {
-                case .escape: store?.closeViewer()
-                case .left: if zoom.atFit { store?.step(-1) }
-                case .right: if zoom.atFit { store?.step(1) }
+                case .escape: store.closeViewer()
+                case .left, .right: if zoom.atFit { store.step(key == .left ? -1 : 1) } else { zoom.pan(key) }
+                case .up, .down, .pageUp, .pageDown, .home, .end: zoom.pan(key)
+                case .tab, .backTab:
+                    let list = Self.controls(store, zoom)
+                    let next = ViewerRules.tabTarget(count: list.count, at: zoom.focus.flatMap { list.firstIndex(of: $0) } ?? -1, back: key == .backTab)
+                    zoom.focus = list.indices.contains(next) ? list[next] : nil
+                case .activate: Self.press(zoom.focus, store, zoom)
                 }
                 return true
             }
         }
-        .onDisappear { removeCopy(preview) }
+        .onDisappear {
+            removeCopy(preview)
+            zoom.openHandler = nil
+        }
         #endif
+    }
+
+    /// The buttons Tab can reach now, in the page's order.
+    private static func controls(_ store: FilesStore, _ zoom: ZoomController) -> [ViewerControl] {
+        guard let viewer = store.viewer else { return [] }
+        var list: [ViewerControl] = []
+        if zoom.shown { list += (zoom.canToggle ? [.fit] : []) + [.open] }
+        list.append(.close)
+        if viewer.index > 0 { list.append(.previous) }
+        if viewer.index < viewer.pictures.count - 1 { list.append(.next) }
+        return list
+    }
+
+    private static func press(_ control: ViewerControl?, _ store: FilesStore, _ zoom: ZoomController) {
+        guard let control, controls(store, zoom).contains(control) else { return }
+        switch control {
+        case .fit: zoom.toggle()
+        case .open: zoom.openHandler?()
+        case .close: store.closeViewer()
+        case .previous: store.step(-1)
+        case .next: store.step(1)
+        }
     }
 
     /// The page's `.viewer`: black at 80%, and at 90% from its 40rem media query down. A media query's rem is always 16px, so that is 640 at any text size.
@@ -121,10 +168,10 @@ private struct ViewerContent: View {
         let fit = zoom.atFit ? "Actual size" : "Fit to screen"
         return HStack(spacing: max(0, 0.5 * rem - 2 * pad)) {
             Spacer()
-            tool(fit, zoom.atFit ? "plus.magnifyingglass" : "minus.magnifyingglass", tip: stuck ? "Already at actual size" : fit) { zoom.toggle() }
+            tool(fit, zoom.atFit ? "plus.magnifyingglass" : "minus.magnifyingglass", tip: stuck ? "Already at actual size" : fit, control: .fit) { zoom.toggle() }
                 .disabled(!zoom.canToggle || loaded == nil)
-            tool("Open in new tab") { openInQuickLook() } icon: { NewTabIcon(size: rem) }.disabled(loaded == nil)
-            tool("Close", "xmark", key: "Esc") { store.closeViewer() }
+            tool("Open in new tab", control: .open) { openInQuickLook() } icon: { NewTabIcon(size: rem) }.disabled(loaded == nil)
+            tool("Close", "xmark", key: "Esc", control: .close) { store.closeViewer() }
                 #if os(iOS)
                 .keyboardShortcut(.escape, modifiers: [])
                 #endif
@@ -134,11 +181,11 @@ private struct ViewerContent: View {
 
     private func pager(total: Int, waiting: Bool) -> some View {
         HStack(spacing: 0.5 * rem - pad) {
-            tool("Previous image", "chevron.left", tip: "Previous", key: "\u{2190}") { store.step(-1) }.disabled(viewer.index == 0)
+            tool("Previous image", "chevron.left", tip: "Previous", key: "\u{2190}", control: .previous) { store.step(-1) }.disabled(viewer.index == 0)
             Text(verbatim: waiting ? "" : "\(viewer.index + 1) of \(total)")
                 .font(.geist(0.875 * rem, relativeTo: .subheadline).monospacedDigit()).foregroundStyle(ViewerInk.muted)
                 .frame(minWidth: 4.5 * rem)
-            tool("Next image", "chevron.right", tip: "Next", key: "\u{2192}") { store.step(1) }.disabled(viewer.index == total - 1)
+            tool("Next image", "chevron.right", tip: "Next", key: "\u{2192}", control: .next) { store.step(1) }.disabled(viewer.index == total - 1)
         }
         .padding(.horizontal, rem - pad).padding(.vertical, 0.75 * rem - pad)
     }
@@ -168,20 +215,22 @@ private struct ViewerContent: View {
     }
 
     /// The page's outline icon button: 2.25rem square, the card colour, a hairline and the page's corner. The tooltip is the Mac's hover text with the page's key hint.
-    private func tool(_ name: String, _ symbol: String, tip: String? = nil, key: String? = nil, action: @escaping () -> Void) -> some View {
-        tool(name, tip: tip, key: key, action: action) { Image(systemName: symbol).font(.system(size: 0.75 * rem, weight: .medium)) }
+    private func tool(_ name: String, _ symbol: String, tip: String? = nil, key: String? = nil, control: ViewerControl, action: @escaping () -> Void) -> some View {
+        tool(name, tip: tip, key: key, control: control, action: action) { Image(systemName: symbol).font(.system(size: 0.75 * rem, weight: .medium)) }
     }
 
-    private func tool(_ name: String, tip: String? = nil, key: String? = nil, action: @escaping () -> Void, @ViewBuilder icon: () -> some View) -> some View {
-        Button(action: action, label: icon)
-            .buttonStyle(ViewerToolStyle(size: 2.25 * rem, pad: pad)).accessibilityLabel(name)
+    private func tool(_ name: String, tip: String? = nil, key: String? = nil, control: ViewerControl, action: @escaping () -> Void, @ViewBuilder icon: () -> some View) -> some View {
+        Button {
+            (zoom.focus, zoom.keyed) = (control, false)
+            action()
+        } label: { icon() }
+            .buttonStyle(ViewerToolStyle(size: 2.25 * rem, pad: pad, ringed: zoom.keyed && zoom.focus == control)).accessibilityLabel(name)
             .help(key.map { "\(tip ?? name) (\($0))" } ?? tip ?? name)
     }
 
     /// Quick Look shows the picture's own bytes, which is what the page's new tab does. It needs the signed-in server, so the app fetches them.
     private func openInQuickLook() {
-        let picture = viewer.current
-        guard !opening else { return }
+        guard !opening, let picture = store.viewer?.current else { return }
         opening = true
         Task {
             defer { opening = false }
@@ -212,12 +261,14 @@ private struct ViewerContent: View {
     private func load() async {
         let picture = viewer.current
         failed = false
+        zoom.shown = false
         if let hit = store.pictures.cached(picture.id) {
             decoded = (picture.id, hit)
+            zoom.shown = true
         } else {
             let image = await store.pictures.image(picture)
             guard !Task.isCancelled else { return }
-            if let image { decoded = (picture.id, image) } else { failed = true }
+            if let image { decoded = (picture.id, image); zoom.shown = true } else { failed = true }
         }
         // The neighbours decode while this one is looked at, so stepping is quick.
         for neighbour in [viewer.index - 1, viewer.index + 1] where viewer.pictures.indices.contains(neighbour) {
@@ -233,6 +284,7 @@ private enum ViewerInk {
     static let muted = OKLCH(0.708).color
     static let card = OKLCH(0.205).color
     static let input = OKLCH(1, alpha: 0.15).color
+    static let ring = OKLCH(0.556).color
     static let destructive = OKLCH(0.704, 0.191, 22.216).color
 }
 
@@ -276,20 +328,24 @@ private struct LoadingNote: View {
 private struct ViewerToolStyle: ButtonStyle {
     let size: CGFloat
     let pad: CGFloat
+    var ringed = false
     @Environment(\.isEnabled) private var enabled
 
-    init(size: CGFloat, pad: CGFloat) {
+    init(size: CGFloat, pad: CGFloat, ringed: Bool = false) {
         self.size = size
         self.pad = pad
+        self.ringed = ringed
     }
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = GhostShape(GhostRadius.md)
+        let ringed = self.ringed && enabled
         configuration.label
             .foregroundStyle(ViewerInk.foreground)
             .frame(width: size, height: size)
             .background(ViewerInk.card, in: shape)
-            .overlay(shape.strokeBorder(ViewerInk.input, lineWidth: 1))
+            .overlay(shape.strokeBorder(ringed ? ViewerInk.ring : ViewerInk.input, lineWidth: 1))
+            .overlay { if ringed { shape.inset(by: -1.5).stroke(ViewerInk.ring, lineWidth: 3) } }
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
             .padding(pad)
             .contentShape(Rectangle())

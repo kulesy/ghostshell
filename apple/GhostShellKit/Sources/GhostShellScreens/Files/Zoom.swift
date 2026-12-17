@@ -15,6 +15,7 @@ struct ZoomCanvas: NSViewRepresentable {
         view.onBackdrop = onBackdrop
         view.onChange = { [weak controller] atFit, canToggle in controller?.update(atFit: atFit, canToggle: canToggle) }
         controller.toggleHandler = { [weak view] in view?.toggle(at: nil) }
+        controller.panHandler = { [weak view] key in view?.pan(key) }
         return view
     }
 
@@ -30,6 +31,8 @@ final class ZoomScrollView: NSScrollView {
     private var fit: CGFloat = 1
     private var placed = false
     private var last: (atFit: Bool, canToggle: Bool)?
+    private var press: (start: NSPoint, last: NSPoint, backdrop: Bool, travelled: CGFloat)?
+    private var settling: Task<Void, Never>?
 
     init(image: NSImage, alt: String) {
         imageSize = NSSize(width: max(image.size.width, 1), height: max(image.size.height, 1))
@@ -75,8 +78,58 @@ final class ZoomScrollView: NSScrollView {
 
     override func smartMagnify(with event: NSEvent) { toggle(at: canvas.convert(event.locationInWindow, from: nil)) }
 
-    /// A click on the dark area around the picture.
-    override func mouseDown(with event: NSEvent) { onBackdrop?() }
+    /// A press starts a click or a drag. Only a click that began on the dark area and did not move closes the viewer, as the page's does.
+    override func mouseDown(with event: NSEvent) {
+        let at = event.locationInWindow
+        press = (at, at, !canvas.bounds.contains(canvas.convert(at, from: nil)), 0)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard var current = press else { return }
+        let at = event.locationInWindow
+        current.travelled = max(current.travelled, hypot(at.x - current.start.x, at.y - current.start.y))
+        if !atFit, current.travelled > ViewerRules.dragPx { shift(-(at.x - current.last.x) / magnification, (at.y - current.last.y) / magnification) }
+        current.last = at
+        press = current
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let current = press else { return }
+        press = nil
+        if ViewerRules.closesOnClick(startedOnBackdrop: current.backdrop, travelled: current.travelled) { onBackdrop?() }
+    }
+
+    /// Ctrl and the wheel zoom around the pointer as the page's does. The wheel alone pans a zoomed picture.
+    override func scrollWheel(with event: NSEvent) {
+        guard event.modifierFlags.contains(.control) else { super.scrollWheel(with: event); return }
+        let px = -event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 16)
+        let under = canvas.convert(event.locationInWindow, from: nil)
+        magnification = min(max(magnification * ViewerRules.wheelZoom(px), minMagnification), maxMagnification)
+        let now = canvas.convert(event.locationInWindow, from: nil)
+        shift(under.x - now.x, under.y - now.y)
+        report()
+        settling?.cancel()
+        settling = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, let self else { return }
+            magnification = ViewerRules.settled(magnification, fit: fit)
+            report()
+        }
+    }
+
+    /// Moves the picture by a key's step, which only a zoomed picture does.
+    func pan(_ key: LayerKey) {
+        guard !atFit, let step = ViewerRules.pan(key, stage: bounds.size) else { return }
+        shift(-step.width / magnification, -step.height / magnification)
+    }
+
+    /// Moves the visible part of the picture by `dx` and `dy` in its own units, to the edge at most.
+    private func shift(_ dx: CGFloat, _ dy: CGFloat) {
+        let clip = contentView
+        let proposed = NSRect(origin: NSPoint(x: clip.bounds.origin.x + dx, y: clip.bounds.origin.y + dy), size: clip.bounds.size)
+        clip.scroll(to: clip.constrainBoundsRect(proposed).origin)
+        reflectScrolledClipView(clip)
+    }
 
     func toggle(at point: NSPoint?) {
         guard canToggle || !atFit else { return }
@@ -146,7 +199,7 @@ private final class CanvasView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if event.clickCount == 2 { onDoubleClick?(convert(event.locationInWindow, from: nil)) }
+        if event.clickCount == 2 { onDoubleClick?(convert(event.locationInWindow, from: nil)) } else { super.mouseDown(with: event) }
     }
 }
 #else

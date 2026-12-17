@@ -6,8 +6,11 @@ import SwiftUI
 struct SendingMessage: Identifiable, Equatable {
     let id = UUID()
     var text: String
-    var imageCount = 0
-    var fileCount = 0
+    var images: [OutgoingImage] = []
+    var files: [ChatFile] = []
+
+    /// The ref a sending picture's tile asks the picture cache for.
+    func ref(_ n: Int) -> String { "sending-\(id.uuidString)-\(n)" }
 }
 
 /// What a feature that plugs into the chat can see of it. One per open chat. A slot in `ChatSlots` gets this and keeps its own state in `store`,
@@ -29,6 +32,8 @@ final class ChatContext {
     /// The panel under the thread, which draws `ChatSlots.terminal`.
     var terminalOpen = false
     private(set) var sending: [SendingMessage] = []
+    /// The transcript's ref for each picture that was sending, so a viewer opened on the sending tile can give focus to the saved one.
+    @ObservationIgnored private(set) var savedRefs: [String: String] = [:]
     /// Counts up each time the thread should jump to its end, such as after a send.
     private(set) var scrollRequests = 0
 
@@ -75,7 +80,12 @@ final class ChatContext {
         return message.id
     }
 
-    func endSending(_ id: UUID) { sending.removeAll { $0.id == id } }
+    func endSending(_ id: UUID, savedAs refs: [String] = []) {
+        if let sent = sending.first(where: { $0.id == id }) {
+            for (n, ref) in refs.enumerated() { savedRefs[sent.ref(n)] = ref }
+        }
+        sending.removeAll { $0.id == id }
+    }
 
     func scrollToEnd() { scrollRequests += 1 }
 

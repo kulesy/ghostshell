@@ -215,12 +215,13 @@ final class ChatModel {
     private func settleSending(by items: [ChatItem]) {
         guard !chat.sending.isEmpty else { return }
         for sent in chat.sending {
-            let match = items.contains { item in
-                guard case .user(let message) = item.body else { return false }
-                return message.text.trimmingCharacters(in: .whitespacesAndNewlines) == sent.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    && message.images.count == sent.imageCount && (sent.fileCount == 0 || message.files.count == sent.fileCount)
+            for item in items {
+                guard case .user(let message) = item.body,
+                      message.text.trimmingCharacters(in: .whitespacesAndNewlines) == sent.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                      message.images.count == sent.images.count, sent.files.isEmpty || message.files.count == sent.files.count else { continue }
+                chat.endSending(sent.id, savedAs: message.images.map(\.ref))
+                break
             }
-            if match { chat.endSending(sent.id) }
         }
     }
 

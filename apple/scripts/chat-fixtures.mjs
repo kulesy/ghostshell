@@ -580,6 +580,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
       if (m[2] === 'send') {
         const sent = body();
         calls.send.push({ id: m[1], ...sent });
+        if (composer === 'sendheld') return held(res);
         if (/reject/.test(sent.text || '')) return json(res, 400, { error: 'That message is too long for this session.' });
         // As the server does: a form is claimed once, a second claim is a 409 that carries the settled record, and the send answers with the record.
         const record = sent.form && chat.forms?.find(f => f.toolUseId === sent.form.id);
