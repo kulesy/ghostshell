@@ -381,6 +381,37 @@ final class FilesStoreTests: XCTestCase {
         }
     }
 
+    func testEscHidesThePanelUnlessTheEditorOrTheViewerHoldsTheKey() async {
+        let body = preview()
+        Stub.reset { _ in (200, [:], body, nil) }
+        let store = await store(session: "esc")
+        store.open(path: path, line: nil)
+        await wait("the file opens") { store.file?.preview != nil }
+        XCTAssertEqual(chats.last?.filePanelOpen, true)
+        store.startEdit()
+        XCTAssertFalse(store.escape())
+        XCTAssertEqual(chats.last?.filePanelOpen, true)
+        store.discardEdit()
+        await wait("the file reopens") { store.file?.preview != nil }
+        store.show([ChatPicture.ref("/work/a.png", alt: "a")], at: 0, widen: nil)
+        XCTAssertFalse(store.escape())
+        store.closeViewer()
+        XCTAssertTrue(store.escape())
+        XCTAssertEqual(chats.last?.filePanelOpen, false)
+    }
+
+    func testOnlyAFileThePanelShowsWholeIsOpenableElsewhere() async {
+        let kinds = [("markdown", false, true), ("audio", false, true), ("binary", false, false), ("image", true, false), ("markdown", true, false)]
+        for (n, (kind, tooLarge, openable)) in kinds.enumerated() {
+            let body = #"{"name":"f","path":"/work/f","size":5,"kind":"\#(kind)","tooLarge":\#(tooLarge)}"#
+            Stub.reset { _ in (200, [:], body, nil) }
+            let store = await store(session: "openable-\(n)")
+            store.open(path: "/work/f", line: nil)
+            await wait("the file opens") { store.file?.preview != nil }
+            XCTAssertEqual(store.openable, openable, "\(kind) too large \(tooLarge)")
+        }
+    }
+
     func testADisplayNameLosesBidiAndControlCharactersAndLeadingDots() {
         XCTAssertEqual(ChatFiles.displayName("notes\u{202E}gpj.exe"), "notesgpj.exe")
         XCTAssertEqual(ChatFiles.displayName("  ..\n.hidden\u{0007}.txt "), "hidden.txt")
