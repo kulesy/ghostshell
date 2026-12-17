@@ -110,7 +110,8 @@ public enum SidebarOutline {
     /// What the view lists, in order. Home has Routines, Pinned, its groups, Started here, Ungrouped and Terminal and other.
     /// A project has Routines, Pinned and its groups. Only groups show when empty.
     /// `idleRoutines` are routines with no runs, which sit in Routines beside the ones that have run.
-    public static func sections(_ index: SessionIndex, view chosen: String?, idleRoutines: [IdleRoutine] = []) -> [OutlineSection] {
+    /// While sessions are carried (`dropping`), the loose lists show empty too, as the page shows every section that takes a drop.
+    public static func sections(_ index: SessionIndex, view chosen: String?, idleRoutines: [IdleRoutine] = [], dropping: Bool = false) -> [OutlineSection] {
         let shown = view(chosen, in: index)
         let groups = index.groups.filter { view($0.project, in: index) == shown }.map { group in
             let rows = titleOrder(group.sessions)
@@ -118,7 +119,7 @@ public enum SidebarOutline {
         }
         func loose(_ id: String, _ title: String, _ kind: OutlineSection.Kind, _ list: [SessionRow]) -> [OutlineSection] {
             let rows = titleOrder(list)
-            return rows.isEmpty ? [] : [OutlineSection(id: id, title: title, kind: kind, rows: rows, count: withKids(rows).count)]
+            return rows.isEmpty && !dropping ? [] : [OutlineSection(id: id, title: title, kind: kind, rows: rows, count: withKids(rows).count)]
         }
         let pinned = loose("pinned", "Pinned", .pinned, index.pinned)
         let routines = routines(index, view: shown, idle: idleRoutines)

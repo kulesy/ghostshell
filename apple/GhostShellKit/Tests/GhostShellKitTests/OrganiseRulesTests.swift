@@ -182,11 +182,6 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertNil(OrganiseRules.accountValue(list, nil), "an unpinned item has no value")
     }
 
-    func testARowsMoveToLeavesOutPinnedAndItsOwnGroup() {
-        let index = index
-        XCTAssertEqual(OrganiseRules.rowPlaces(index, OrganiseRules.find(index, "u")!).map(\.id), ["project:Website", "g1"])
-    }
-
     func testADraftRunsOnItsPickThenItsGroupsPinThenItsProjectThenTheActiveAccount() throws {
         let list = try accountList(#"{"accounts":[{"id":"work","name":"Work"},{"id":"home","name":"Home","active":true},{"id":"lab","name":"Lab"}]}"#)
         let on = SessionFeatures(accountPins: true)
@@ -285,5 +280,134 @@ final class OrganiseRulesTests: XCTestCase {
         let places = OrganiseRules.parentPlaces(index, ["a1", "a", "p", "u"])
         XCTAssertEqual(places.map(\.label), ["Release", "Pinned", "Started here"])
         XCTAssertEqual(places[1].place, ParentPlace(group: nil, pinned: true))
+    }
+
+    // The page's FAM in test/tree.test.mjs: Pinned holds p1 with pk, Work holds g1 with k1 and k2 and g2, Home is empty, and two loose desktop sessions.
+    private func family() -> SessionIndex {
+        let kids = [row("k1", group: "cg-a", parent: "g1"), row("k2", group: "cg-a", parent: "g1")]
+        return SessionIndex(
+            pinned: [row("p1", pinned: true, children: [row("pk", parent: "p1", pinned: true)])],
+            groups: [SessionGroup(id: "cg-a", name: "Work", sessions: [row("g1", group: "cg-a", children: kids), row("g2", group: "cg-a")]), SessionGroup(id: "cg-b", name: "Home")],
+            routines: [RoutineRuns(name: "nightly", latest: row("r1", routine: "nightly"))],
+            ungrouped: [row("u1"), row("u2")])
+    }
+
+    func testADropInsideItsOwnFamilyKeepsASessionNested() {
+        let index = family()
+        func at(_ carrying: [String], _ id: String, middle: Bool, lifted: Set<String> = []) -> String? {
+            OrganiseRules.nestAt(index, carrying, on: OrganiseRules.find(index, id)!, middle: middle, lifted: lifted)
+        }
+        XCTAssertEqual(at(["k1"], "k1", middle: true, lifted: ["k1"]), "g1")
+        XCTAssertEqual(at(["k1"], "k2", middle: false, lifted: ["k1"]), "g1")
+        XCTAssertEqual(at(["k1", "u1"], "k2", middle: false), "g1")
+        XCTAssertEqual(at(["k1"], "k2", middle: true, lifted: ["k1"]), "k2")
+        XCTAssertNil(at(["k1"], "g1", middle: false, lifted: ["k1"]))
+        XCTAssertNil(at(["u1"], "k2", middle: false, lifted: ["u1"]))
+        XCTAssertNil(at(["g1"], "k1", middle: true, lifted: ["g1", "k1", "k2"]))
+    }
+
+    // Each list as ids, with the children of a row after it in brackets.
+    private func shape(_ list: [SessionRow]) -> [String] { list.map { $0.children.isEmpty ? $0.id : "\($0.id)[\($0.children.map(\.id).joined(separator: ","))]" } }
+    private func work(_ index: SessionIndex) -> [String] { shape(index.groups[0].sessions) }
+
+    func testAGuessTakesASessionOutAndFreesItsChildrenIntoItsList() {
+        let index = family()
+        XCTAssertEqual(work(OrganiseRules.withoutRow(index, "g1")), ["g2", "k1", "k2"])
+        XCTAssertEqual(work(OrganiseRules.withoutRow(index, "g1", withChildren: true)), ["g2"])
+        XCTAssertEqual(shape(OrganiseRules.withoutRow(index, "p1").pinned), ["pk"])
+        XCTAssertEqual(work(OrganiseRules.withoutRow(index, "k1")), ["g1[k2]", "g2"])
+        XCTAssertEqual(OrganiseRules.withoutRow(OrganiseRules.withoutRow(index, "k1"), "k2").groups[0].sessions[0].children, [])
+        XCTAssertEqual(OrganiseRules.withoutRow(index, "nobody"), index)
+    }
+
+    func testAGuessGivesARoutineItsNextRunAndDropsOneWithNoneLeft() {
+        let runs = RoutineRuns(name: "nightly", latest: row("r3", routine: "nightly"), earlier: [row("r2", routine: "nightly"), row("r1", routine: "nightly")])
+        let index = SessionIndex(routines: [runs, RoutineRuns(name: "weekly", latest: row("w1", routine: "weekly"))])
+        let next = OrganiseRules.withoutRow(index, "r3").routines
+        XCTAssertEqual([next[0].latest?.id, next[0].earlier.first?.id], ["r2", "r1"])
+        XCTAssertEqual(OrganiseRules.withoutRow(index, "r1").routines[0].earlier.map(\.id), ["r2"])
+        XCTAssertEqual(OrganiseRules.withoutRow(index, "w1").routines.map(\.name), ["nightly"])
+    }
+
+    func testAGuessMovesAParentWithItsChildrenAndLeavesOneInPlaceAlone() {
+        let index = family()
+        let home = OrganiseRules.placeRow(index, "g1", section: "cg-b")
+        XCTAssertEqual(work(home), ["g2"])
+        XCTAssertEqual(shape(home.groups[1].sessions), ["g1[k1,k2]"])
+        XCTAssertEqual(home.groups[1].sessions[0].children.map { [$0.group ?? "", String($0.pinned), $0.parent ?? ""] }, [["cg-b", "false", "g1"], ["cg-b", "false", "g1"]])
+        XCTAssertEqual(shape(OrganiseRules.placeRow(index, "g1", section: "pinned").pinned), ["p1[pk]", "g1[k1,k2]"])
+        for (id, section) in [("g2", "cg-a"), ("p1", "pinned"), ("u1", "ungrouped"), ("nobody", "pinned")] {
+            XCTAssertEqual(OrganiseRules.placeRow(index, id, section: section), index, "\(id) on \(section)")
+        }
+        for (id, section) in [("k1", "cg-a"), ("pk", "pinned")] {
+            XCTAssertNotEqual(OrganiseRules.placeRow(index, id, section: section), index, "\(id) on \(section)")
+        }
+    }
+
+    func testAGuessLeavesANestedSessionOutOfItsParentAndSendsALooseDropHome() {
+        let index = family()
+        let elsewhere = OrganiseRules.placeRow(index, "k1", section: "cg-b")
+        XCTAssertEqual(work(elsewhere), ["g1[k2]", "g2"])
+        XCTAssertEqual([elsewhere.groups[1].sessions[0].parent, elsewhere.groups[1].sessions[0].group], [nil, "cg-b"])
+        XCTAssertEqual(shape(OrganiseRules.placeRow(index, "k1", section: "other").ungrouped), ["u1", "u2", "k1"], "a loose list sends it to the one of its own app")
+    }
+
+    func testAGuessNestsAFamilyUnderTheRootAndChangesNothingForTheDropsThePageIgnores() {
+        let index = family()
+        let nested = OrganiseRules.nestRow(index, "u1", under: "g1")
+        XCTAssertEqual(work(nested), ["g1[k1,k2,u1]", "g2"])
+        XCTAssertEqual(shape(nested.ungrouped), ["u2"])
+        let joined = nested.groups[0].sessions[0].children.last
+        XCTAssertEqual([joined?.parent, joined?.group], ["g1", "cg-a"])
+        XCTAssertEqual(work(OrganiseRules.nestRow(index, "g1", under: "g2")), ["g2[g1,k1,k2]"])
+        XCTAssertEqual(work(OrganiseRules.nestRow(index, "u1", under: "k1")), ["g1[k1,k2,u1]", "g2"], "a drop on a nested session nests under its parent")
+        XCTAssertEqual(work(OrganiseRules.nestRow(index, "k1", under: "g2")), ["g1[k2]", "g2[k1]"])
+        for (id, parent) in [("k1", "g1"), ("k1", "k2"), ("g1", "g1"), ("g1", "k1"), ("nobody", "g1"), ("u1", "nobody")] {
+            XCTAssertEqual(OrganiseRules.nestRow(index, id, under: parent), index, "\(id) under \(parent)")
+        }
+    }
+
+    func testAGuessTakesANestedSessionOutToItsParentsListOrTheLooseListOfItsApp() {
+        let index = family()
+        XCTAssertEqual(work(OrganiseRules.unnestRow(index, "k1")), ["g1[k2]", "g2", "k1"])
+        XCTAssertEqual(shape(OrganiseRules.unnestRow(index, "pk").pinned), ["p1", "pk"])
+        XCTAssertEqual(OrganiseRules.unnestRow(index, "g2"), index)
+        let apps = SessionIndex(ungrouped: [row("lp", children: [row("ld", parent: "lp"), row("lc", parent: "lp", source: "capcom"), row("lr", parent: "lp", routine: "nightly")])])
+        let out = OrganiseRules.unnestRow(apps, "lc")
+        XCTAssertEqual([shape(out.started), shape(out.ungrouped)], [["lc"], ["lp[ld,lr]"]])
+        XCTAssertNil(OrganiseRules.find(OrganiseRules.unnestRow(apps, "lr"), "lr"), "a routine run shows in no list until the server's arrives")
+    }
+
+    func testAnArchiveGuessTakesAFamilyOutWithEveryoneNestedUnderIt() {
+        let index = family()
+        let archived = OrganiseRules.withoutFamily(index, "g1")
+        XCTAssertEqual(work(archived), ["g2"])
+        XCTAssertNil(OrganiseRules.find(archived, "k1"))
+        XCTAssertEqual(OrganiseRules.withoutFamily(index, "p1").pinned, [])
+        XCTAssertEqual(work(OrganiseRules.withoutFamily(index, "k1")), ["g1[k2]", "g2"])
+        XCTAssertEqual(OrganiseRules.withoutFamily(index, "nobody"), index)
+        let several = ["g1", "u1"].reduce(index) { OrganiseRules.withoutFamily($0, $1) }
+        XCTAssertEqual([work(several), shape(several.ungrouped)], [["g2"], ["u2"]])
+    }
+
+    func testAGuessForSeveralPlacesEachCarriedSessionAndLeavesTheOnesTravellingWithAParent() {
+        let index = family()
+        let home = OrganiseRules.guessMany(index, ["g1", "k1", "u1"], to: .group("cg-b"))
+        XCTAssertEqual([work(home), shape(home.groups[1].sessions), shape(home.ungrouped)], [["g2"], ["g1[k1,k2]", "u1"], ["u2"]])
+        XCTAssertEqual(shape(OrganiseRules.guessMany(index, ["u1", "u2"], to: .pinned).pinned), ["p1[pk]", "u1", "u2"])
+        let loose = OrganiseRules.guessMany(index, ["g2"], to: .group(nil))
+        XCTAssertEqual([work(loose), shape(loose.ungrouped)], [["g1[k1,k2]"], ["u1", "u2", "g2"]], "no group sends each to the loose list of its own app")
+        XCTAssertEqual(OrganiseRules.guessMany(index, ["g2"], to: .group("cg-a")), index)
+    }
+
+    func testAGuessForSeveralNestsAndTakesOutTogetherAndLeavesTheListWhenANestIsRefused() {
+        let index = family()
+        let nested = OrganiseRules.guessMany(index, ["u1", "u2"], to: .parent("g2"))
+        XCTAssertEqual([work(nested), shape(nested.ungrouped)], [["g1[k1,k2]", "g2[u1,u2]"], []])
+        XCTAssertEqual(work(OrganiseRules.guessMany(index, ["k1", "k2"], to: .parent(nil))), ["g1", "g2", "k1", "k2"])
+        XCTAssertEqual(OrganiseRules.guessMany(index, ["u1"], to: .parent(nil)), index)
+        for (ids, parent) in [(["g1", "u1"], "g1"), (["g1"], "k1"), (["u1", "g2"], "g2")] {
+            XCTAssertEqual(OrganiseRules.guessMany(index, ids, to: .parent(parent)), index, "\(ids) under \(parent)")
+        }
     }
 }

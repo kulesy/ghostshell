@@ -112,4 +112,17 @@ final class FeedTests: XCTestCase {
         let seen = await collect(feed, count: 2)
         XCTAssertEqual(seen, [.connection(.live), .index(index("new"))])
     }
+
+    func testTheTimedLooksWaitWhileHeldAndARefreshStillLooks() async throws {
+        let script = Script([.success(index("a"))])
+        let feed = SessionIndexFeed(interval: .milliseconds(5)) { try await script.next() }
+        await feed.hold { true }
+        await feed.resume()
+        try await Task.sleep(for: .milliseconds(60))
+        let held = await script.calls
+        await feed.refresh()
+        let refreshed = await script.calls
+        await feed.stop()
+        XCTAssertEqual([held, refreshed], [0, 1])
+    }
 }

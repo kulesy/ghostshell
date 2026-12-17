@@ -26,6 +26,7 @@ public actor SessionIndexFeed {
     private var answered = 0
     private var connection = FeedConnection.connecting
     private var stopped = false
+    private var holding: (@Sendable @MainActor () -> Bool)?
 
     public init(fetch: @escaping @Sendable () async throws -> SessionIndex) {
         self.init(interval: .seconds(3), fetch: fetch)
@@ -49,6 +50,9 @@ public actor SessionIndexFeed {
         await poll()
     }
 
+    /// Skips the timed looks while `held` says so, as the page skips its poll while a write is out. `refresh` still looks.
+    public func hold(while held: @escaping @Sendable @MainActor () -> Bool) { holding = held }
+
     /// Stops looking while the app is hidden.
     public func pause() {
         task?.cancel()
@@ -64,7 +68,8 @@ public actor SessionIndexFeed {
 
     private func run() async {
         while !Task.isCancelled {
-            await poll()
+            let held = await holding?() ?? false
+            if !held { await poll() }
             try? await Task.sleep(for: interval)
         }
     }

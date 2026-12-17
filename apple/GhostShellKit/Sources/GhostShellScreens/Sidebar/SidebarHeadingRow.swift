@@ -62,7 +62,7 @@ struct HeadingRow: View {
         .accessibilityLabel(heading.title)
         .accessibilityAddTraits(.isHeader)
         .contextMenu { HeadingMenuSlot(heading: heading) }
-        .modifier(HeadingSlot(heading: heading))
+        .modifier(HeadingSlot(heading: heading, count: count))
         .sidebarListRow()
         .selectionDisabled()
     }

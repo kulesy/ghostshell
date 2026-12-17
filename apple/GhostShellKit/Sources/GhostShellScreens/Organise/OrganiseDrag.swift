@@ -16,13 +16,25 @@ struct DraggedSessions: Codable, Transferable, Sendable {
     static var transferRepresentation: some TransferRepresentation { CodableRepresentation(contentType: .json) }
 }
 
-/// What a drop under the pointer would do, which the place under it draws: a row's "Nest here", a heading's ring, a line where a group or project would land,
-/// or a ring on the view a group would move to (nil is Home). Zones inside a row would be more cases here.
+/// What a drop under the pointer would do, which the place under it draws: a row's "Nest here", a section's ring, a line where a group or project would land,
+/// or a ring on the view a group would move to (nil is Home).
 enum DragOver: Equatable, Sendable {
     case nest(String)
     case section(String)
     case slot(DragSlot)
     case view(String?)
+}
+
+/// The section a strip of the list belongs to, so each strip draws its part of the page's ring and a drop on a row's edge lands in the section.
+/// `last` is the strip that ends the section: a row's id, `hintID`, or nil when the heading does.
+struct DropSection: Equatable {
+    static let hintID = "drop-hint"
+    var id: String?
+    var last: String?
+}
+
+extension EnvironmentValues {
+    @Entry var dropSection = DropSection()
 }
 
 #if os(macOS)
@@ -62,6 +74,103 @@ extension View {
         background { if on { GhostShape(GhostRadius.md).fill(Color.ghost.sidebarAccent) } }
             .overlay { if on { GhostShape(GhostRadius.md).strokeBorder(tint, lineWidth: 2).allowsHitTesting(false) } }
     }
+
+    /// The page's ring round a whole section, drawn in pieces: each strip fills with the accent and draws its sides, and the first and last round their corners.
+    func sectionRing(_ on: Bool, top: Bool = false, bottom: Bool = false) -> some View {
+        background { if on { RingPiece(top: top, bottom: bottom, stroked: false) } }
+            .overlay { if on { RingPiece(top: top, bottom: bottom, stroked: true) } }
+    }
+}
+
+/// One strip's part of the section ring. The page's rounded box is drawn taller than the strip and clipped to it, so only the first and last strip show a corner.
+private struct RingPiece: View {
+    let top: Bool
+    let bottom: Bool
+    let stroked: Bool
+
+    var body: some View {
+        let shape = GhostShape(GhostRadius.md)
+        let reach: CGFloat = 24
+        Color.clear
+            .overlay {
+                Group { if stroked { shape.strokeBorder(Color.ghost.ring, lineWidth: 2) } else { shape.fill(Color.ghost.sidebarAccent) } }
+                    .padding(.top, top ? 0 : -reach).padding(.bottom, bottom ? 0 : -reach)
+            }
+            .clipped()
+            .allowsHitTesting(false)
+    }
+}
+
+/// The page's `.drop-hint`: a dashed line of words in a section with nothing in it, while sessions are carried.
+struct DropHint: View {
+    @Environment(OrganiseModel.self) private var organise
+    let section: String
+
+    var body: some View {
+        let metrics = GhostMetrics.current
+        Text("Drop here")
+            .font(.geist(0.875 * metrics.rem, relativeTo: .body))
+            .foregroundStyle(Color.ghost.mutedForeground)
+            .frame(maxWidth: .infinity, minHeight: metrics.row)
+            .overlay { GhostShape(GhostRadius.md).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+            .contentShape(Rectangle())
+            .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "hint:\(section)") { _ in organise.carrying.isEmpty ? nil : .section(section) })
+            .sectionRing(organise.ringed == section, bottom: true)
+            .sidebarListRow()
+            .selectionDisabled()
+    }
+}
+
+/// What follows the pointer, in the page's lifted look: the accent, a 2pt ring and a shadow, with a count and a second card behind when several are carried.
+/// It is built from plain values, because a drag preview does not inherit the environment.
+/// A group's heading lifts as the heading it is, in bold capitals with its `sessions` count after the name, and not as a row.
+struct DragPreview: View {
+    let title: String
+    let width: CGFloat
+    let count: Int
+    var sessions: Int?
+
+    var body: some View {
+        let metrics = GhostMetrics.current
+        let shape = GhostShape(GhostRadius.md)
+        let stack = 0.3125 * metrics.rem
+        let lift = 0.4375 * metrics.rem
+        let card = label(metrics)
+            .padding(.leading, sessions == nil ? 8 : 6).padding(.trailing, 8)
+            .frame(width: width, height: sessions == nil ? metrics.row : metrics.heading, alignment: .leading)
+            .background(shape.fill(Color.ghost.sidebarAccent))
+            .overlay(shape.strokeBorder(Color.ghost.ring, lineWidth: 2))
+        ZStack(alignment: .topLeading) {
+            if count > 1 { shape.fill(Color.ghost.sidebarAccent).overlay(shape.strokeBorder(Color.ghost.ring, lineWidth: 2)).frame(width: width, height: metrics.row).offset(x: stack, y: stack) }
+            card.shadow(color: .black.opacity(0.1), radius: 8, x: 0, y: 5)
+        }
+        .opacity(0.96)
+        .overlay(alignment: .topLeading) {
+            if count > 1 {
+                Text("\(count)")
+                    .font(.geist(0.6875 * metrics.rem, weight: .semibold, relativeTo: .caption2))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.ghost.primaryForeground)
+                    .padding(.horizontal, 0.3125 * metrics.rem)
+                    .frame(minWidth: 1.125 * metrics.rem, minHeight: 1.125 * metrics.rem)
+                    .background(Capsule().fill(Color.ghost.primary))
+                    .offset(x: -lift, y: -lift)
+            }
+        }
+        .padding(.leading, lift + 4).padding(.top, lift + 4).padding(.trailing, stack + 12).padding(.bottom, stack + 12)
+    }
+
+    @ViewBuilder private func label(_ metrics: GhostMetrics) -> some View {
+        if let sessions {
+            HStack(spacing: 6) {
+                Text(title).font(.geist(metrics.headingFont, weight: .semibold, relativeTo: .caption)).textCase(.uppercase).tracking(0.96)
+                    .foregroundStyle(Color.ghost.sidebarForeground).lineLimit(1)
+                Text("\(sessions)").font(.geist(metrics.countFont, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
+            }
+        } else {
+            Text(title).font(.geist(metrics.rowFont, relativeTo: .body)).foregroundStyle(Color.ghost.sidebarForeground).lineLimit(1)
+        }
+    }
 }
 
 /// The page's line where a carried group or project would land.
@@ -79,6 +188,9 @@ struct RowDragDrop: ViewModifier {
     let row: SessionRow
     #if os(iOS)
     @State private var targeted = false
+    #else
+    @Environment(\.dropSection) private var section
+    @State private var size = CGSize.zero
     #endif
 
     func body(content: Content) -> some View {
@@ -99,11 +211,16 @@ struct RowDragDrop: ViewModifier {
             #else
             let nesting = organise.over == .nest(row.id)
             let refused = nesting && organise.refusesNest(on: row)
+            // The preview is built from these, as it inherits no environment.
+            let (title, width, count) = (row.title, self.size.width, carried.count)
+            let (height, zone) = (self.size.height, section)
             content
-                .onDrag { organise.begin(sessions: carried) }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { self.size = $0 }
+                .onDrag { organise.begin(sessions: carried) } preview: { DragPreview(title: title, width: width, count: count) }
                 .opacity(lifted ? 0.4 : 1)
-                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { _ in organise.dropOver(on: row) })
+                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { organise.dropOver(on: row, y: $0.y, height: height, section: zone.id) })
                 .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring)
+                .sectionRing(zone.id != nil && organise.ringed == zone.id, bottom: zone.last == row.id)
                 .overlay { if nesting { NestHint(refused: refused) } }
                 .overlay(alignment: .bottom) { if lineBelow { DropLine() } }
             #endif
@@ -125,7 +242,7 @@ struct RowDragDrop: ViewModifier {
     /// The line under the last row drawn of a group that would land after it.
     private var lineBelow: Bool {
         guard case let .slot(slot)? = organise.over, slot.side == .after, let group = organise.group(holding: row.id), group.id == slot.beside else { return false }
-        return organise.lastShown(of: group, unfolded: state.isUnfolded) == row.id
+        return organise.lastShown(of: group.sessions, unfolded: state.isUnfolded) == row.id
     }
     #endif
 }
@@ -136,8 +253,12 @@ struct HeadingDrop: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
     @Environment(SidebarState.self) private var state
     let heading: SidebarHeading
+    let count: Int
     @State private var targeted = false
     @State private var height: CGFloat = 0
+    #if os(macOS)
+    @Environment(\.dropSection) private var section
+    #endif
 
     private var droppable: Bool {
         switch heading.kind {
@@ -151,7 +272,7 @@ struct HeadingDrop: ViewModifier {
             #if os(iOS)
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                .modifier(GroupHandle(heading: heading))
+                .modifier(GroupHandle(heading: heading, count: count))
                 .dropDestination(for: DraggedSessions.self) { items, location in
                     organise.endDrag()
                     if let carried = items.compactMap(\.group).first {
@@ -165,13 +286,13 @@ struct HeadingDrop: ViewModifier {
                 } isTargeted: { targeted = $0 }
                 .background { if targeted { DropRing(corner: 4) } }
             #else
-            let height = height
+            let (height, zone) = (self.height, section)
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { self.height = $0 }
-                .modifier(GroupHandle(heading: heading))
+                .modifier(GroupHandle(heading: heading, count: count))
                 .opacity(heading.kind == .group && organise.carryingGroup == heading.id ? 0.4 : 1)
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.dropOver(on: heading, below: $0.y > height / 2) })
-                .dragRing(organise.over == .section(heading.id))
+                .sectionRing(organise.ringed == heading.id, top: true, bottom: zone.last == nil)
                 .overlay(alignment: .top) { if line(.before) { DropLine() } }
                 .overlay(alignment: .bottom) { if line(.after) { DropLine() } }
             #endif
@@ -193,13 +314,20 @@ struct HeadingDrop: ViewModifier {
 private struct GroupHandle: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
     let heading: SidebarHeading
+    let count: Int
+    #if os(macOS)
+    @State private var width: CGFloat = 0
+    #endif
 
     func body(content: Content) -> some View {
         if heading.kind == .group, let group = heading.group, organise.canGrab(group), organise.naming?.target != .group(group.id) {
             #if os(iOS)
             content.draggable(organise.liftedGroup(group.id))
             #else
-            content.onDrag { organise.begin(group: group.id) }
+            let (name, width, sessions) = (group.name, self.width, count)
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { self.width = $0 }
+                .onDrag { organise.begin(group: group.id) } preview: { DragPreview(title: name, width: width, count: 1, sessions: sessions) }
             #endif
         } else {
             content
@@ -487,9 +615,9 @@ extension OrganiseModel {
         return SidebarOutline.view(group.project, in: index)
     }
 
-    /// The last row a group draws: its last session, or the last one nested under it while that family is unfolded.
-    func lastShown(of group: SessionGroup, unfolded: (String) -> Bool) -> String? {
-        guard let last = group.sessions.last else { return nil }
+    /// The last row a list of sessions draws: the last one, or the last one nested under it while that family is unfolded.
+    func lastShown(of rows: [SessionRow], unfolded: (String) -> Bool) -> String? {
+        guard let last = rows.last else { return nil }
         return unfolded(last.id) ? (last.children.last?.id ?? last.id) : last.id
     }
 
@@ -502,15 +630,24 @@ extension OrganiseModel {
     }
 
     /// What a drop on a session row would do. While a group is carried, rows take no sessions, and the group lands after the one the row is in.
-    func dropOver(on row: SessionRow) -> DragOver? {
+    /// Sessions nest in the middle half of a row, as on the page, and its edges drop into the row's `section`, which a routine's rows do not have.
+    func dropOver(on row: SessionRow, y: CGFloat, height: CGFloat, section: String?) -> DragOver? {
         if carryingGroup != nil {
             guard let holder = group(holding: row.id) else { return nil }
             return slotOver(holder.id, below: true)
         }
-        guard carryingProject == nil, row.routine == nil, hintsNest(on: row) else { return nil }
-        // One carried session and the ones under it take no drop. A selection keeps them as targets, so a drop on one says it can't nest.
-        if carrying.count == 1, liftedRows.contains(row.id) { return nil }
-        return .nest(row.id)
+        guard carryingProject == nil, dragging else { return nil }
+        // One carried session and the ones under it take no nest. A selection keeps them as targets, so a drop on one says it can't nest.
+        let middle = abs(y - height / 2) <= height / 4
+        if let parent = OrganiseRules.nestAt(index, carrying, on: row, middle: middle, lifted: carrying.count == 1 ? liftedRows : []) { return .nest(parent) }
+        return section.map(DragOver.section)
+    }
+
+    /// The section the page rings: the one under the pointer, or for one carried session over a loose list, the list that session would go back to.
+    var ringed: String? {
+        guard case let .section(id)? = over else { return nil }
+        guard carrying.count == 1, OrganiseRules.loose.contains(id), let row = OrganiseRules.find(index, carrying[0]) else { return id }
+        return OrganiseRules.looseHome(row) ?? id
     }
 
     /// What a drop on a heading would do: a carried group takes the page's slot, and sessions go into the section.
@@ -557,6 +694,8 @@ extension OrganiseModel {
         case "group-slot": carryingGroup = "g1"; over = .slot(DragSlot(side: .after, beside: "g5"))
         case "group-rail": carryingGroup = "g1"; over = .view("p3")
         case "project-slot": carryingProject = "p3"; over = .slot(DragSlot(side: .before, beside: "p1"))
+        case "section": carrying = ["rel-2"]; over = .section("g5")
+        case "drop-here": carrying = ["rel-2"]; over = .section("started")
         case "nest": carrying = ["rel-2"]; over = .nest("pin-1")
         case "cant-nest": carrying = ["pin-1", "rel-2"]; over = .nest("rel-2")
         default: break

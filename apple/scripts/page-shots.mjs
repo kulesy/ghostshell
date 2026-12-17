@@ -973,7 +973,8 @@ const SCREENS = {
     }],
   ],
   // Named after the Mac drag flow's shots (tag 16). Each holds a pointer drag: a group over the slot after Support with the Move strip over the header, a group over the
-  // Docs row of the rail (the rail covers the list at 640, so only the wide size), a project over the slot before Website, a row under Nest here and a selection under Can't nest.
+  // Docs row of the rail (the rail covers the list at 640, so only the wide size), a project over the slot before Website, a row under Nest here, a selection under Can't nest,
+  // a row over the edge of Support with the ring round the whole section, and a row over the empty Started here with its Drop here line.
   drag: [
     ['16-drag-group-slot', async (page, ctx) => {
       await letGo(page);
@@ -1012,6 +1013,30 @@ const SCREENS = {
       await page.locator('a.row[data-id="rel-2"]').click();
       await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'));
       await page.locator('a.row[data-refused][data-over]').waitFor({ timeout: 15_000 });
+    }, 'mac'],
+    ['16-drag-section-ring', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, false);
+      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="sup-1"]'), 0.08);
+      await page.locator('section[data-section="g5"][data-over]').waitFor({ timeout: 15_000 });
+    }, 'mac'],
+    ['16-drag-drop-here', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, false);
+      // The empty list's line exists only once the drag has lifted, so the pointer goes to it after.
+      const from = await page.locator('a.row[data-id="rel-2"]').boundingBox();
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+      const hint = page.locator('section[data-section="started"] .drop-hint');
+      await hint.waitFor({ timeout: 15_000 });
+      await hint.scrollIntoViewIfNeeded();
+      const to = await hint.boundingBox();
+      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+      await sleep(400);
+      await page.locator('section[data-section="started"][data-over]').waitFor({ timeout: 15_000 });
     }, 'mac'],
   ],
   // Named after the Mac find flow's shots (tag 15): a row's Move to and Nest under lists, open, with a query that finds something, with one that finds nothing, and for sessions.

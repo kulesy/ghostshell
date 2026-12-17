@@ -197,9 +197,9 @@ class App {
   }
   find(test) { return this.tree().find(test); }
   findAll(test) { return this.tree().filter(test); }
-  // Actions and attribute writes go to the app by pid. `node` is a tree node, or 'focused' for the focused element.
-  act(node, action = 'AXPress') { return this.run('act', node === 'focused' ? 'focused' : JSON.stringify(node.path), action).ok === true; }
-  set(node, attribute, value) { return this.run('set', node === 'focused' ? 'focused' : JSON.stringify(node.path), attribute, JSON.stringify(value)).ok === true; }
+  // Actions and attribute writes go to the app by pid. `node` is a tree node, or 'focused' for the focused element. A node that was not found answers false, so one miss does not end the flows after it.
+  act(node, action = 'AXPress') { return !!node && this.run('act', node === 'focused' ? 'focused' : JSON.stringify(node.path), action).ok === true; }
+  set(node, attribute, value) { return !!node && this.run('set', node === 'focused' ? 'focused' : JSON.stringify(node.path), attribute, JSON.stringify(value)).ok === true; }
 
   // The app is never brought to the front, except inside keys().
   front() {}
@@ -867,8 +867,17 @@ async function chatsMoreFlow(bundle, appearance) {
     check(await until('quotes', () => app.hasText('It ends with the same timeout, three times in a row.'), 20), 'a chat with sent quotes shows its last reply');
     await sleep(800);
     await app.both('chat-quotes');
-    app.chooseRow(rowOf(stub, 'dividers'));
-    check(await until('dividers', () => app.hasText('Starting on the release notes now.'), 20), 'a chat with dividers shows its last reply');
+    const last = rowOf(stub, 'dividers');
+    const chosen = app.chooseRow(last);
+    if (!check(await until('dividers', () => app.hasText('Starting on the release notes now.'), 20), 'a chat with dividers shows its last reply')) {
+      const said = () => JSON.stringify(app.sessionRowNodes().map((node, i) => ({ i, name: node.kid(0, 0)?.desc, selected: node.selected, pos: node.pos })).filter(({ i, selected }) => selected || i >= last - 1));
+      console.log(`     the choice of row ${last} of ${app.rows()} answered ${chosen}: ${said()}`);
+      const end = app.scrollSidebar(1);
+      await sleep(400);
+      const again = app.chooseRow(last);
+      const shows = await until('dividers', () => app.hasText('Starting on the release notes now.'), 10);
+      console.log(`     with the list at its end (${end}) the choice answered ${again}, and the chat ${shows ? 'opened' : 'did not open'}: ${said()}`);
+    }
     await sleep(800);
     await app.both('chat-dividers');
     app.chooseRow(rowOf(stub, 'broken'));
@@ -2556,7 +2565,8 @@ async function findFlow(bundle, appearance) {
 }
 
 // A group, a project and a row in the middle of a drag, which the Debug build puts the sidebar into (drag.txt): a group over the slot after Support with the Move strip
-// over the header, a group over the Docs row of the rail, a project over the slot before Website, a row under Nest here and a selection under Can't nest.
+// over the header, a group over the Docs row of the rail, a project over the slot before Website, a row under Nest here and a selection under Can't nest,
+// a row over the edge of Support with the ring round the whole section, and a row over the empty Started here with its Drop here line.
 // The page's `drag` set (apple/scripts/page-shots.mjs) holds a real pointer drag over the same data.
 async function dragFlow(bundle, appearance) {
   console.log(`\n== ${appearance}: drags in the sidebar`);
@@ -2582,6 +2592,15 @@ async function dragFlow(bundle, appearance) {
     await app.both('drag-cant-nest');
     await app.setDrag('none');
     check(await until('cleared', () => !app.hasText('Nest here') && !app.hasText('Can\u2019t nest')), 'ending the drag clears the hint');
+
+    await app.setDrag('section');
+    check(await until('hint', () => app.hasText('Drop here')), 'a carried row shows Drop here in the lists with nothing in them');
+    await app.both('drag-section-ring');
+    await app.setDrag('drop-here');
+    check(await until('hint', () => app.hasText('Drop here')), 'a carried row over an empty list keeps its Drop here line');
+    await app.both('drag-drop-here');
+    await app.setDrag('none');
+    check(await until('hint gone', () => !app.hasText('Drop here')), 'ending the drag takes the Drop here lines away');
 
     check(app.openRail(), 'the rail opens');
     await app.setDrag('group-rail');

@@ -119,11 +119,6 @@ public enum OrganiseRules {
         return entries
     }
 
-    /// What a single row's Move to lists: its targets less Pinned, which the row menu's own Pin item covers.
-    public static func rowPlaces(_ index: SessionIndex, _ row: SessionRow) -> [PlaceEntry] {
-        sessionTargets(index, row).filter { $0 != .place(PlaceTarget(label: "Pinned", section: "pinned")) }
-    }
-
     /// The groups of each project, then the groups of Home, as the Move to menu draws them. A group for which `skip` is true is left out.
     private static func groupEntries(_ index: SessionIndex, leaving skip: (String) -> Bool) -> [PlaceEntry] {
         func groups(_ list: [SessionGroup]) -> [PlaceTarget] { list.filter { !skip($0.id) }.map { PlaceTarget(label: $0.name, section: $0.id) } }
@@ -152,6 +147,14 @@ public enum OrganiseRules {
     public static func nestsNothing(_ index: SessionIndex, _ row: SessionRow, under parent: String) -> Bool {
         guard let top = root(index, parent) else { return true }
         return top.id == row.id || row.parent == top.id
+    }
+
+    /// The session a drop on `row` nests under, or nil when the point belongs to the section around it. The middle half of a row takes the nest,
+    /// except on the `lifted` rows. Anywhere else on a nested row, a carried session from the same family stays in it, as the page's family list does.
+    public static func nestAt(_ index: SessionIndex, _ carrying: [String], on row: SessionRow, middle: Bool, lifted: Set<String>) -> String? {
+        if middle, row.routine == nil, !lifted.contains(row.id) { return row.id }
+        guard row.parent != nil, let top = root(index, row.id), top.id != row.id else { return nil }
+        return carrying.contains { find(index, $0)?.parent == top.id } ? top.id : nil
     }
 
     // MARK: Several sessions

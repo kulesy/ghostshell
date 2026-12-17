@@ -59,9 +59,10 @@ struct HeadingMenuSlot: View {
 /// Modifiers on every section and group heading, such as a drop target.
 struct HeadingSlot: ViewModifier {
     let heading: SidebarHeading
+    let count: Int
 
     func body(content: Content) -> some View {
-        content.modifier(HeadingDrop(heading: heading))
+        content.modifier(HeadingDrop(heading: heading, count: count))
     }
 }
 

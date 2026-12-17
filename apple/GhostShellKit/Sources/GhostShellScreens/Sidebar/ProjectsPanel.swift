@@ -302,6 +302,7 @@ private struct RailRowDrag: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
     let id: String?
     let height: CGFloat
+    @State private var width: CGFloat = 0
 
     private var orders: Bool { organise.features.projectOrder && organise.index.projects.count > 1 }
 
@@ -322,7 +323,15 @@ private struct RailRowDrag: ViewModifier {
     }
 
     @ViewBuilder private func source(_ content: Content) -> some View {
-        if let id, orders { content.onDrag { organise.begin(project: id) } } else { content }
+        if let id, orders {
+            // The preview inherits no environment, so it is built from the name and width read here.
+            let (name, width) = (organise.index.projects.first { $0.id == id }?.name ?? "", self.width)
+            content
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { self.width = $0 }
+                .onDrag { organise.begin(project: id) } preview: { DragPreview(title: name, width: width, count: 1) }
+        } else {
+            content
+        }
     }
 
     private func line(_ side: OrderSide) -> Bool {

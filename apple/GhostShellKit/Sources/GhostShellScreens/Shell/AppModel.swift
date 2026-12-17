@@ -10,6 +10,10 @@ public final class AppModel {
     public private(set) var phase = Phase.starting
     /// The whole index the feed last reported, for screens that need more than the rows.
     public private(set) var index: SessionIndex?
+    /// Counts the lists put on screen, which the page calls `shown`.
+    @ObservationIgnored private var drawn = 0
+    /// Counts the writes out, which the page calls `writing`. The feed's timed looks wait while one is, so a guess is not drawn over.
+    @ObservationIgnored private(set) var writes = 0
     public var rows: [SessionRow] { index?.rows ?? [] }
     /// The accounts the Account menus and the composer's label name. Nil until the first read, and a failed read keeps the last list.
     public private(set) var accounts: [Account]?
@@ -155,6 +159,27 @@ public final class AppModel {
     /// Looks at the server's list now. A screen calls it after a change so the list does not wait for the next look.
     public func refreshIndex() async { await feed?.refresh() }
 
+    /// Shows `guess` until the server's list replaces it. The mark it returns lets `restore` tell whether anything newer has been drawn since.
+    func show(guess: SessionIndex) -> Int {
+        drawn += 1
+        index = guess
+        return drawn
+    }
+
+    /// Runs a write with the timed looks held. The count comes back down on a throw or a cancel too, and overlapping writes each hold it.
+    func writing<T: Sendable>(_ work: () async throws -> T) async rethrows -> T {
+        writes += 1
+        defer { writes -= 1 }
+        return try await work()
+    }
+
+    /// Puts `list` in place of a guess after the server refused it, as the page does, unless a newer list has been drawn since. The feed says nothing when the server's list never changed.
+    func restore(_ list: SessionIndex?, ifStill mark: Int) {
+        guard drawn == mark else { return }
+        drawn += 1
+        index = list
+    }
+
     /// The network came back or changed, or the app returned from the background. The open chat opens its stream again, and the list looks now.
     public func reconnect() async {
         reconnects.nudge()
@@ -199,14 +224,17 @@ public final class AppModel {
                 for await update in list.updates {
                     guard let self else { return }
                     switch update {
-                    case .index(let latest): index = latest; hasLoaded = true
+                    case .index(let latest): drawn += 1; index = latest; hasLoaded = true
                     case .connection(let state): connection = state
                     case .loadFailed(let words): loadError = words
                     }
                 }
             },
         ]
-        if visible || keepsPolling { Task { await list.resume() } }
+        Task {
+            await list.hold { [weak self] in (self?.writes ?? 0) > 0 }
+            if visible || keepsPolling { await list.resume() }
+        }
     }
 
     // Reached by sign-out and by any 401, which the client reports through authChanges.

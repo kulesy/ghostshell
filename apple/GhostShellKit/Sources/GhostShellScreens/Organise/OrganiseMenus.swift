@@ -48,8 +48,7 @@ private struct SingleRowMenu: View {
         let index = organise.index
         let parent = OrganiseRules.find(index, row.parent)
         let under = OrganiseRules.nestTargets(index, row)
-        // Pinned has its own item below, so Move to leaves it out.
-        let places = OrganiseRules.rowPlaces(index, row)
+        let places = OrganiseRules.sessionTargets(index, row)
         let running = OrganiseRules.isRunning(row)
         let below = OrganiseRules.subsRunning(OrganiseRules.every(index), row.id) > 0
         let picked = state.isPicked(row.id)
@@ -61,12 +60,6 @@ private struct SingleRowMenu: View {
         if let parent { Button("Move out of \u{201C}\(parent.title.isEmpty ? "Untitled" : parent.title)\u{201D}", systemImage: "decrease.indent") { organise.nest(row, under: nil) } }
         if !under.isEmpty { FindMenuItem(kind: .nest, subject: .one(row.id)) { NestMenu(rows: under) { organise.nest(row, under: $0) } } }
         if !places.isEmpty { FindMenuItem(kind: .places, subject: .one(row.id)) { PlaceMenu(entries: places) { organise.place(row, section: $0) } } }
-        if row.pinned {
-            // A nested row carries its family's pinned flag, and a move to loose would unlink it instead.
-            if row.parent == nil { Button("Unpin", systemImage: "pin.slash") { organise.place(row, section: "ungrouped") } }
-        } else {
-            Button("Pin", systemImage: "pin") { organise.pin(row) }
-        }
         if OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: row.accountPin), let accounts = organise.accounts {
             AccountMenu(accounts: accounts, row: row)
         }
@@ -86,7 +79,8 @@ private struct AccountMenu: View {
 
     var body: some View {
         Menu {
-            AccountChoices(accounts: accounts, pin: row.accountPin, follows: OrganiseRules.accountFollows(accounts, row), pick: { organise.pinAccount(row, to: $0) })
+            AccountChoices(accounts: accounts, pin: row.accountPin, follows: OrganiseRules.accountFollows(accounts, row), overflow: row.accountOverflow,
+                           pick: { organise.pinAccount(row, to: $0) }, pickOverflow: { organise.pinAccount(.session, id: row.id, to: row.accountPin, overflow: .some($0)) })
         } label: { AccountMenuLabel(accounts: accounts, pin: row.accountPin) }
     }
 }
