@@ -150,9 +150,16 @@ struct ProjectsPanel: View {
             .frame(minHeight: rowHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         #if os(macOS)
+        .buttonStyle(ClickPress())
         .focusable(true, interactions: .activate)
+        .onKeyPress(.space) { pick(id); return .handled }
+        // A button style of our own gives VoiceOver no promise of a button, so the row says it is one.
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { pick(id) }
+        #else
+        .buttonStyle(.plain)
         #endif
         .focused($focus, equals: id.map { Stop.project($0) } ?? Stop.home)
         .accessibilityLabel(name)
@@ -185,6 +192,7 @@ struct ProjectsPanel: View {
             .onHover { inside in
                 if inside { hovered = key } else if hovered == key { hovered = nil }
             }
+            .modifier(RailRowDrag(id: id, height: rowHeight))
             .contextMenu {
                 if let project { ProjectActionsMenu(project: project) { rail.closeSheet() } }
             }
@@ -281,3 +289,45 @@ struct ProjectsPanel: View {
     }
     #endif
 }
+
+#if os(macOS)
+/// A button that fires on a whole click, so a press that turns into a drag lifts the row. The plain style takes the press for itself.
+private struct ClickPress: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.onTapGesture { configuration.trigger() } }
+}
+
+/// A rail row's drag and drop. A project's row drags to be ordered among the others when the server takes it, and a row takes a carried group, which moves
+/// there, or a carried project, which lands beside it. Home never moves and takes no project.
+private struct RailRowDrag: ViewModifier {
+    @Environment(OrganiseModel.self) private var organise
+    let id: String?
+    let height: CGFloat
+
+    private var orders: Bool { organise.features.projectOrder && organise.index.projects.count > 1 }
+
+    func body(content: Content) -> some View {
+        let height = height
+        let id = id
+        let gap = 0.125 * GhostMetrics.current.rem
+        source(content)
+            // Each row takes half the gap on either side, so a project let go between two rows still lands.
+            .padding(.vertical, gap)
+            .contentShape(Rectangle())
+            .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "rail:\(id ?? "home")") { organise.dropOver(rail: id, below: $0.y > gap + height / 2) })
+            .padding(.vertical, -gap)
+            .opacity(id != nil && organise.carryingProject == id ? 0.4 : 1)
+            .dragRing(organise.over == .view(id))
+            .overlay(alignment: .top) { if line(.before) { DropLine().offset(y: -gap) } }
+            .overlay(alignment: .bottom) { if line(.after) { DropLine().offset(y: gap) } }
+    }
+
+    @ViewBuilder private func source(_ content: Content) -> some View {
+        if let id, orders { content.onDrag { organise.begin(project: id) } } else { content }
+    }
+
+    private func line(_ side: OrderSide) -> Bool {
+        guard let id, case let .slot(slot)? = organise.over else { return false }
+        return slot.side == side && slot.beside == id
+    }
+}
+#endif

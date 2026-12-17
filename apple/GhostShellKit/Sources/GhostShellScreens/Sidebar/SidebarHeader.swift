@@ -63,6 +63,9 @@ struct SidebarHeader: View {
         .background(Color.ghost.sidebar)
         #if os(iOS)
         .overlay(alignment: .top) { MoveStrip() }
+        #else
+        // The page shows the strip only while the rail is shut. With the rail open its rows take a group's drop.
+        .overlay(alignment: .top) { if !model.rail.open { MacMoveStrip() } }
         #endif
     }
 }
