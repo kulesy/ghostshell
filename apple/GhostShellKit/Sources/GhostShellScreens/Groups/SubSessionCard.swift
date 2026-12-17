@@ -234,15 +234,6 @@ extension CardType {
 }
 
 extension View {
-    /// The page's line height, in `rem`, over a font size in `rem`. A phone keeps the system's.
-    func cardLine(_ size: CGFloat, _ height: CGFloat) -> some View {
-        #if os(macOS)
-        ghostLeading(size * CardType.rem, height / size)
-        #else
-        self
-        #endif
-    }
-
     /// The page's `:focus-visible` ring: 2px outside a rounded box, in the ring colour. The Mac only, where the system's own ring is switched off.
     func focusRing(_ shown: Bool, radius: CGFloat = GhostMetrics.current.sm) -> some View {
         overlay { if shown { RoundedRectangle(cornerRadius: radius + 2).strokeBorder(Color.ghost.ring, lineWidth: 2).padding(-2) } }
@@ -319,7 +310,7 @@ private enum CardIcon {
         switch self {
         case .reply: .messageSquare
         case .archive: .archive
-        case .details: .chevronRight
+        case .details: .chevron
         }
     }
 }
@@ -448,7 +439,8 @@ private struct DetailsView: View {
         // The page's `.sub-reply`: a bordered box on the page's background, 18rem at most, that scrolls.
         let shape = CardType.round(GhostMetrics.current.md)
         HuggingScroll(maxHeight: 18 * CardType.rem) {
-            markdown.padding(.horizontal, 0.75 * CardType.rem).padding(.vertical, 0.5 * CardType.rem)
+            // The page's 1.5 line height over Geist's own 1.3.
+            markdown.environment(\.markdownLeading, 0.2 * 0.8125 * CardType.rem).padding(.horizontal, 0.75 * CardType.rem).padding(.vertical, 0.5 * CardType.rem)
         }
         .background(Color.ghost.background, in: shape)
         .overlay(shape.strokeBorder(Color.ghost.border))

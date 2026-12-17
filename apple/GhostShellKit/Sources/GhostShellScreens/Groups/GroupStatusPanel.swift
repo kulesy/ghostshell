@@ -75,7 +75,7 @@ private struct Fold: View {
             HStack(spacing: 0.5 * rem) {
                 Text(verbatim: label).font(font).lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
-                PageIcon(.chevronRight, size: rem).rotationEffect(.degrees(open ? 90 : 0)).animation(.easeInOut(duration: 0.2), value: open)
+                PageIcon(.chevron, size: rem).rotationEffect(.degrees(open ? 90 : 0)).animation(.easeInOut(duration: 0.2), value: open)
             }
             .padding(.horizontal, 0.5 * rem).padding(.vertical, 0.25 * rem)
             .frame(maxWidth: .infinity, alignment: .leading)
