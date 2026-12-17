@@ -2599,7 +2599,7 @@ button.thumb {
 
 .shots .thumb img { position: absolute; inset: 0; }
 
-.thumb.more img { opacity: 0.35; }
+.thumb-more img { opacity: 0.35; }
 
 .more-count {
   position: absolute;

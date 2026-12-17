@@ -29,7 +29,7 @@ function ToolPictures({ shots, url, onOpen }) {
     const key = imageKey(img);
     const last = more > 0 && n === TILES - 1;
     // NOTE: [17 Oct 2026] EK - Keep loading before src. Preact sets props in template order and WebKit fetches the moment src is set.
-    return html`<button class=${last ? 'thumb more' : 'thumb'} type="button" key=${key} data-image=${key} aria-haspopup="dialog" aria-label=${tileLabel(n, shots.length, source)} onClick=${e => onOpen(key, e.currentTarget)}>
+    return html`<button class=${last ? 'thumb thumb-more' : 'thumb'} type="button" key=${key} data-image=${key} aria-haspopup="dialog" aria-label=${tileLabel(n, shots.length, source)} onClick=${e => onOpen(key, e.currentTarget)}>
       <img loading="lazy" src=${url(img.ref)} alt=${fromTool(source)} />${last ? html`<span class="more-count" aria-hidden="true">+${more}</span>` : null}</button>`;
   })}</div>`;
 }
