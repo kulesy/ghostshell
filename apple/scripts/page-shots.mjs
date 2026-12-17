@@ -1228,8 +1228,18 @@ const SCREENS = {
       await ctx.go('#/s/files');
       await page.getByText('All five match the notes.').first().waitFor({ timeout: 15_000 });
       await sleep(1200);
-      await page.locator('.tool-images img, .result-images img, .thumb').last().click();
-      await page.getByText(/\d of 7/).first().waitFor();
+      await page.locator('.shots .thumb:visible').first().click();
+      await page.getByText('3 of 7').first().waitFor();
+    }],
+    ['10-viewer-next', async (page, ctx) => {
+      await ctx.go('#/s/files');
+      await page.getByText('All five match the notes.').first().waitFor({ timeout: 15_000 });
+      await sleep(1200);
+      await page.locator('.shots .thumb:visible').first().click();
+      await page.getByText('3 of 7').first().waitFor();
+      await page.getByRole('button', { name: 'Next image' }).click();
+      await page.getByText('4 of 7').first().waitFor();
+      await sleep(600);
     }],
     // The message the person sent, with two pictures and a file.
     ['10-attachments', async (page, ctx) => {

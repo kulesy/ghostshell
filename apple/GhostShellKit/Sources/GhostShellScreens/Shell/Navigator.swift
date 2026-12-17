@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// The keys a layer over the window listens for. The window hands them over in one place, and each layer says what they do.
+public enum LayerKey: Sendable { case escape, left, right }
+
 /// Holds what the detail pane shows. A screen puts itself there with `navigator.show { MyScreen() }`, so adding a screen
 /// never edits a central list of destinations.
 @Observable @MainActor
@@ -8,10 +11,12 @@ public final class Navigator {
     public private(set) var selectedSessionID: String?
     /// Which sidebar entry the screen belongs to ("routines", "scheduled" or "routine:<id>"), so the sidebar marks it as the page does. Nil for the rest.
     public private(set) var page: String?
-    /// A layer over the detail pane that the image viewer and the force-restart question use. Each draws and removes only its own, through `raise` and `lower`.
+    /// A layer over the whole window that the image viewer and the force-restart question use. Each draws and removes only its own, through `raise` and `lower`.
     public private(set) var overlay: AnyView?
-    /// How dark the sidebar goes while a layer is up, because the sidebar's list is drawn above anything in the window's own layer.
-    public private(set) var overlayDim = 0.5
+    /// Whether the layer blurs the window behind it, as the page's viewer does.
+    public private(set) var overlayBlur = false
+    /// What the layer does with a key. It is read when a key arrives, so it is not observed.
+    @ObservationIgnored public private(set) var overlayKeys: ((LayerKey) -> Bool)?
     private var overlayOwner: String?
 
     public init() {}
@@ -30,9 +35,11 @@ public final class Navigator {
         selectedSessionID = id
     }
 
-    public func raise(_ owner: String, dim: Double = 0.5, _ layer: AnyView) {
+    /// The owner hands over `keys` here and nowhere else, because a resize can lower and raise the layer in one update, and its views then never appear again.
+    public func raise(_ owner: String, blur: Bool = false, keys: ((LayerKey) -> Bool)? = nil, _ layer: AnyView) {
         overlay = layer
-        overlayDim = dim
+        overlayBlur = blur
+        overlayKeys = keys
         overlayOwner = owner
     }
 
@@ -40,12 +47,14 @@ public final class Navigator {
     public func lower(_ owner: String) {
         guard overlayOwner == owner else { return }
         overlay = nil
+        overlayKeys = nil
         overlayOwner = nil
     }
 
     /// Back to the empty pane.
     public func clear() {
         overlay = nil
+        overlayKeys = nil
         overlayOwner = nil
         detail = nil
         selectedSessionID = nil
