@@ -153,6 +153,8 @@ private struct PanelTabs: View {
                 PageIcon(.file, size: fileRem)
                 Text("File")
             }
+                // One element, like main's Label: a lone Canvas shows up as an Alert to the iOS 27 UI tests.
+                .accessibilityElement(children: .combine)
                 .font(.geist(0.875 * fileRem, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
                 .padding(.horizontal, 0.625 * fileRem).frame(height: Self.tabHeight).background(Color.ghost.muted, in: GhostShape(GhostRadius.md))
             Spacer(minLength: 4)
