@@ -147,7 +147,7 @@ struct PermissionCard: View {
         let id = prompt.requestID
         CardFrame(title: parts.title, state: state, uncapped: !parts.notes.isEmpty, startsWithPath: parts.path?.isEmpty == false) {
             if let path = parts.path, !path.isEmpty {
-                Text(verbatim: Approvals.breakable(path)).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled)
+                Text(verbatim: Approvals.breakable(path)).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted)
                     .accessibilityLabel(Text(verbatim: path)).padding(.leading, ChatStyle.pathMargin.leading)
             }
             if !parts.notes.isEmpty {
