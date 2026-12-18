@@ -1582,7 +1582,8 @@ async function accountsFlow(bundle, appearance) {
       if (pathname === '/api/banners/force-restart') return send(res, { ...banners, update: { ...update, stage: 'restarting', busy: 3, jobs: ['Write the release notes'] } });
       if (pathname === '/api/passkeys') return send(res, passkeys);
       if (pathname === '/api/settings') return settings.handle(req, Buffer.concat(chunks).toString(), res);
-      const mcp = mcpAnswer(pathname, Buffer.concat(chunks), ['acct-1']);
+      // Only the first chat has a process, since the sidebar's order decides which chat the second row is.
+      const mcp = mcpAnswer(pathname, Buffer.concat(chunks), ['acct-1', 'acct-2']);
       if (mcp) return sendMcp(res, mcp);
       if (pathname.endsWith('/context')) return send(res, context(JSON.parse(Buffer.concat(chunks).toString() || '{}').detail));
       if (pathname.endsWith('/plan')) return send(res, { limits });
@@ -1704,9 +1705,8 @@ async function accountsFlow(bundle, appearance) {
       check(await until('refused reload', () => sees('Could not reload calendar.'), 10), `a refused reload says why under its server at the ${name} size`);
       await app.shot(`${app.tag}-mcp-failed-${appearance}-${name}`);
       check(app.press('Reload notes'), `the notes server's Reload button presses at the ${name} size`);
-      // The held reload answers after HOLD_MS, so the state is read and shot straight away, and a button's own words count.
-      const reloadingShown = () => !!app.find(node => [node.value, node.desc, node.title, node.help].some(text => String(text ?? '').includes('Reloading')));
-      check(await until('reloading', reloadingShown, 4), `a server being reloaded says so at the ${name} size`);
+      // The held reload answers after HOLD_MS, so the state is read and shot straight away.
+      check(await until('reloading', () => app.hasButtonLike('Reloading notes'), 4), `a server being reloaded says so at the ${name} size`);
       await app.shot(`${app.tag}-mcp-reloading-${appearance}-${name}`);
       // AXCancel leaves this popover open, so the real Escape key closes it.
       await app.keysQuiet('escape');

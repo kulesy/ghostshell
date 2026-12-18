@@ -45,8 +45,7 @@ struct McpSection: View {
                     }
                     .buttonStyle(.ghost(.outline, size: .xs))
                     .disabled(reloading != nil)
-                    .accessibilityLabel("Reload \(row.name)")
-                    .accessibilityValue(busy ? "Reloading" : "")
+                    .accessibilityLabel(busy ? "Reloading \(row.name)" : "Reload \(row.name)")
                 }
             }
             if let error {
