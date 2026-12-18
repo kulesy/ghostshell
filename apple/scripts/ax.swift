@@ -169,19 +169,12 @@ case "drag":
     AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
     Thread.sleep(forTimeInterval: 0.4)
-    // An event posted to a pid carries no window, and AppKit drops a mouse event it can't route, so the window under the press is named.
-    let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-    let window = windows.first { info in
-        guard info[kCGWindowOwnerPID as String] as? Int32 == pid, info[kCGWindowLayer as String] as? Int == 0,
-              let bounds = info[kCGWindowBounds as String] as? NSDictionary, let rect = CGRect(dictionaryRepresentation: bounds) else { return false }
-        return rect.contains(CGPoint(x: x1, y: y1))
-    }?[kCGWindowNumber as String] as? Int64 ?? 0
+    // A mouse event posted to a pid never reaches the view under it, so the drag goes through the system while the app is in front.
+    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
     func mouse(_ type: CGEventType, _ x: Double, _ y: Double) {
         let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)!
         event.setIntegerValueField(.mouseEventClickState, value: 1)
-        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: window)
-        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: window)
-        event.postToPid(pid)
+        event.post(tap: .cghidEventTap)
         Thread.sleep(forTimeInterval: 0.04)
     }
     mouse(.leftMouseDown, x1, y1)
@@ -189,7 +182,7 @@ case "drag":
     mouse(.leftMouseUp, x2, y2)
     Thread.sleep(forTimeInterval: 0.3)
     if let was, was.processIdentifier != pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(was.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
-    out(["ok": window != 0])
+    out(["ok": front])
 case "quit":
     out(NSRunningApplication(processIdentifier: pid)?.terminate() ?? false)
 default:
