@@ -1704,9 +1704,13 @@ async function accountsFlow(bundle, appearance) {
       check(await until('refused reload', () => sees('Could not reload calendar.'), 10), `a refused reload says why under its server at the ${name} size`);
       await app.shot(`${app.tag}-mcp-failed-${appearance}-${name}`);
       check(app.press('Reload notes'), `the notes server's Reload button presses at the ${name} size`);
-      check(await until('reloading', () => app.hasButton('Reload notes', 'Reloading') || sees('Reloading'), 10), `a server being reloaded says so at the ${name} size`);
+      // The held reload answers after HOLD_MS, so the state is read and shot straight away, and a button's own words count.
+      const reloadingShown = () => !!app.find(node => [node.value, node.desc, node.title, node.help].some(text => String(text ?? '').includes('Reloading')));
+      check(await until('reloading', reloadingShown, 4), `a server being reloaded says so at the ${name} size`);
       await app.shot(`${app.tag}-mcp-reloading-${appearance}-${name}`);
-      app.escape();
+      // AXCancel leaves this popover open, so the real Escape key closes it.
+      await app.keysQuiet('escape');
+      check(await until('popover closed', () => !sees('MCP servers'), 5), `Escape closes the popover at the ${name} size`);
       // The held reload answers on its own, so the next size starts with every button free.
       await sleep(HOLD_MS + 1000);
     }
@@ -1717,7 +1721,7 @@ async function accountsFlow(bundle, appearance) {
     app.press('Context:', { prefix: true });
     check(await until('not running', () => sees('This chat is not running. Its servers load fresh when it next starts.'), 10), 'a chat with no process says its servers load when it next starts');
     await app.shot(`${app.tag}-mcp-not-running-${appearance}-default`);
-    app.escape();
+    await app.keysQuiet('escape');
     await sleep(500);
 
     // The same two screens with nothing on them. Passkeys is opened first so the Accounts screen is built afresh.
