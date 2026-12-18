@@ -122,6 +122,11 @@ enum WidgetBridge {
           handler.postMessage(JSON.stringify({ kind: m.capcom, ...pick[m.capcom](m) }));
         } catch (err) {}
       });
+      // A load event does not bubble, so this listens on the way down. Only the host's own frame counts, as the page's onLoad does.
+      document.addEventListener('load', e => {
+        if (e.target !== frame()) return;
+        try { handler.postMessage(JSON.stringify({ kind: 'loaded' })); } catch (err) {}
+      }, true);
       window.ghostshellTell = (kind, fields) => {
         const f = frame();
         if (!f || !f.contentWindow) return;

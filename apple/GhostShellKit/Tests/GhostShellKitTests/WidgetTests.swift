@@ -218,12 +218,20 @@ final class WidgetTests: XCTestCase {
 
     // MARK: Navigation
 
-    func testNavigationAllowsTheHostThenTheWidgetFrameOnce() {
+    func testNavigationAllowsTheHostOnceAndAboutFramesInsideIt() {
         var nav = WidgetNavigation()
         XCTAssertEqual(nav.decide(url: URL(string: "about:blank"), mainFrame: true, inNewWindow: false), .allow)
         XCTAssertEqual(nav.decide(url: URL(string: "about:srcdoc"), mainFrame: false, inNewWindow: false), .allow)
         XCTAssertEqual(nav.decide(url: URL(string: "about:blank"), mainFrame: false, inNewWindow: false), .allow)
-        XCTAssertEqual(nav.decide(url: URL(string: "about:srcdoc"), mainFrame: false, inNewWindow: false), .close)
+        XCTAssertEqual(nav.decide(url: URL(string: "about:srcdoc"), mainFrame: false, inNewWindow: false), .allow, "a frame the widget makes for itself is not the widget's own load")
+        XCTAssertEqual(nav.decide(url: URL(string: "about:blank"), mainFrame: true, inNewWindow: false), .close)
+    }
+
+    func testTheWidgetsOwnFrameLoadingASecondTimeClosesIt() {
+        var nav = WidgetNavigation()
+        XCTAssertEqual(nav.frameLoaded(), .allow)
+        XCTAssertEqual(nav.frameLoaded(), .close, "the frame went to about:blank, or anywhere else")
+        XCTAssertEqual(nav.frameLoaded(), .close)
     }
 
     func testNavigationClosesOnAnyOtherLoadAndCancelsAWindow() {

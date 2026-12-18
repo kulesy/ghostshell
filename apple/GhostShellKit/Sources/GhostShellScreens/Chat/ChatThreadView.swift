@@ -57,7 +57,7 @@ struct ChatThreadView: View {
                         pinned = true
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) }
                     }
-                    .labelStyle(.iconOnly).buttonStyle(.ghost(.outline, size: .icon))
+                    .labelStyle(.iconOnly).buttonStyle(.ghost(.floating, size: .icon))
                     // The icon button is 32 wide and 44 tall to touch, so the 16 gap is measured from the drawn square.
                     .padding(.bottom, 16 - 6)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 16)))
@@ -158,7 +158,8 @@ struct ChatThreadView: View {
         case .group: true
         case .item(let item):
             switch item.body {
-            case .thinking, .tool: true
+            case .thinking: true
+            case .tool(let call): ChatFold.drawsAsToolRow(call)
             default: false
             }
         }

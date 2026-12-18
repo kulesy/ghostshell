@@ -62,20 +62,22 @@ struct ComposerView: View {
 
     #if os(iOS)
     private var content: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            notice
-            ComposerChips(model: model)
-            field
-            ViewThatFits(in: .horizontal) {
-                footer(compact: false)
-                footer(compact: true)
+        VStack(alignment: .leading, spacing: 0) {
+            notice.padding(.bottom, 0.5 * GhostMetrics.current.rem)
+            VStack(alignment: .leading, spacing: 8) {
+                ComposerChips(model: model)
+                field
+                ViewThatFits(in: .horizontal) {
+                    footer(compact: false)
+                    footer(compact: true)
+                }
             }
-        }
-        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
-        .background(.background, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator), lineWidth: targeted ? 2 : 1))
-        .overlay(alignment: .topLeading) {
-            if model.menuOpen { SlashMenu(model: model).offset(y: -(SlashMenu.height(for: model.matches.count) + 6)) }
+            .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
+            .background(.background, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator), lineWidth: targeted ? 2 : 1))
+            .overlay(alignment: .topLeading) {
+                if model.menuOpen { SlashMenu(model: model).offset(y: -(SlashMenu.height(for: model.matches.count) + 6)) }
+            }
         }
     }
     #else
@@ -85,7 +87,7 @@ struct ComposerView: View {
     /// The page's box: the attachments over one row of attach button, field and Send, with the pickers under it.
     private var content: some View {
         VStack(alignment: .leading, spacing: 0) {
-            notice.padding(.bottom, macOr(0.5, 0.375) * rem)
+            notice.padding(.bottom, 0.5 * rem)
             VStack(alignment: .leading, spacing: 0) {
                 ComposerChips(model: model)
                 HStack(alignment: .bottom, spacing: 0) {
@@ -124,12 +126,8 @@ struct ComposerView: View {
 
     @ViewBuilder private var notice: some View {
         if !model.notice.isEmpty {
-            #if os(macOS)
-            // The minimum width stops the window's minimum height being measured at a width of 0, where fixedSize gives each letter a line.
+            // The minimum width stops the Mac window's minimum height being measured at a width of 0, where fixedSize gives each letter a line.
             DockNotice(text: model.notice).frame(minWidth: 200).fixedSize(horizontal: false, vertical: true)
-            #else
-            ErrorLine(text: model.notice) { model.notice = "" }
-            #endif
         }
     }
 
@@ -229,24 +227,6 @@ private struct SendButton: View {
         .accessibilityLabel(label)
     }
 }
-
-#if os(iOS)
-private struct ErrorLine: View {
-    let text: String
-    let dismiss: () -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            Text(verbatim: text).textSelection(.enabled).frame(minWidth: 200, maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-            Button("Dismiss", systemImage: "xmark", action: dismiss).labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-        }
-        .font(ChatStyle.small)
-        .accessibilityElement(children: .contain)
-    }
-}
-#endif
 
 /// The slot's body: the chat's composer, made on first use and kept for the visit.
 struct ComposerHost: View {

@@ -4,6 +4,7 @@ import SwiftUI
 /// The prompts waiting on this chat, oldest first, above the composer. The stack grows to the chat's height and scrolls past it, as the page's dock does.
 struct ApprovalPrompts: View {
     let chat: ChatContext
+    @Environment(AppModel.self) private var app
     @Environment(\.chatHeight) private var chatHeight
     @Environment(\.threadHeight) private var threadHeight
     @State private var dockHeight: CGFloat = 0
@@ -18,7 +19,7 @@ struct ApprovalPrompts: View {
     #endif
 
     var body: some View {
-        let model = chat.store(ApprovalsModel.self) { ApprovalsModel() }
+        let model = chat.store(ApprovalsModel.self) { ApprovalsModel(refreshIndex: { [app] in await app.refreshIndex() }) }
         let pending = chat.status?.pending ?? []
         let cap = max(chatHeight, 120)
         #if os(macOS)
@@ -39,7 +40,7 @@ struct ApprovalPrompts: View {
                     .frame(maxWidth: ChatStyle.column)
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16).padding(.top, Self.topPadding).padding(.bottom, Self.bottomPadding)
-                    // The dock and the thread share one room, so a short room caps each card's body and its buttons stay in view. CardFrame takes an error line off it.
+                    // The dock and the thread share one room, so a short room caps each card's body and its buttons stay in view.
                     .environment(\.approvalBodyCap, keepsCards ? .infinity : max(threadHeight + dockHeight - Self.topPadding - Self.bottomPadding - ChatStyle.cardChrome, 60))
                 }
             }

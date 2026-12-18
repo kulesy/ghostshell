@@ -447,10 +447,14 @@ function moreApprovals() {
       ask('req-send', 'mcp__capcom__send_session', { session: 'plan-retry', message: 'Use five attempts, not three.' }, { summary: 'Plan the retry change' }),
       ask('req-chrome', 'mcp__claude-in-chrome__navigate', { url: 'https://example.com/report', tabId: 42 }),
     ]),
+    // The fields are written out of alphabetical order, which both apps list as the tool sent them.
+    'ask-order': chat('Ask to read a page', [
+      ask('req-order', 'mcp__claude-in-chrome__read_page', { tabId: 42, filter: 'interactive', depth: 3 }),
+    ]),
   };
 }
 
-// Widgets that ask the owner before they send or open anything, one that fails, one that leaves its page, and one that is still being drawn.
+// Widgets that ask the owner before they send or open anything, one that fails, two that leave their page, and one that is still being drawn.
 const WIDGET_TEXT = 'Rename every file in the build folder to lower case, rebuild the site, deploy it to the staging server, then tell me the address so I can check it by hand. Keep the old build folder as a backup in case anything goes wrong during the deploy. Tell me when it is done.';
 const onItsOwn = call => `<div style="padding:16px"><h3 style="margin:0;font-size:16px">A widget that asks first</h3></div>\n<script>setTimeout(() => ${call}, 900);</script>`;
 function moreWidgets() {
@@ -461,6 +465,7 @@ function moreWidgets() {
     'widget-link': widget('A widget that opens a link', 'wk1', 'opens a link', onItsOwn("openLink('https://example.com/report')")),
     'widget-fail': widget('A widget whose send fails', 'wf1', 'sends a message that fails', onItsOwn("sendPrompt('Please reject this one')")),
     'widget-closed': widget('A widget that leaves its page', 'wc1', 'goes to another page', '<div style="padding:16px">Leaving now.</div>\n<script>setTimeout(() => { location.href = "data:text/html,gone"; }, 500);</script>'),
+    'widget-blank': widget('A widget that blanks its page', 'wb1', 'goes to a blank page', '<div style="padding:16px">Leaving now.</div>\n<script>setTimeout(() => { location.href = "about:blank"; }, 500);</script>'),
     'widget-icon': widget('A widget with an icon', 'wi1', 'shows an icon', '<div style="padding:16px;font-size:18px"><i class="ti ti-chart-bar"></i> Revenue is up</div>'),
     'widget-drawing': { title: 'A widget still being drawn', items: [user('Draw me a chart of Q4 revenue.', 1)], streaming: true, workTools: [drawing] },
   };

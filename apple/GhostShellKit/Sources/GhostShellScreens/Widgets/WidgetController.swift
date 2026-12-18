@@ -95,6 +95,8 @@ final class WidgetController {
         switch kind {
         case "height":
             if let h = message["h"] as? NSNumber, !isBoolean(h), let px = WidgetRules.clampHeight(h.doubleValue), px != height { height = px }
+        case "loaded":
+            if navigation.frameLoaded() == .close { close() }
         case "tabbable":
             if let yes = message["yes"] as? NSNumber, isBoolean(yes) { tabbable = yes.boolValue; webView.tabbable = yes.boolValue }
         case "prompt":

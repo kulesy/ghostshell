@@ -143,6 +143,11 @@ public enum ChatFold {
         }
     }
 
+    /// A lone call drawn as a tool row, which the page sets close to its neighbours. Widgets, forms, chips and chapters draw as blocks with the full gap.
+    public static func drawsAsToolRow(_ call: ToolCall) -> Bool {
+        call.name == "AskUserQuestion" || groupable(ChatItem(body: .tool(call)))
+    }
+
     /// A run holding a tool call folds into one group, with the thinking between the calls inside it. Thinking with no call beside it stays a row.
     public static func display(_ items: [ChatItem]) -> [ChatRow] {
         var out: [ChatRow] = []

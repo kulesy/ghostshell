@@ -30,10 +30,11 @@ private struct WidgetBody: View {
             if widget.closed {
                 Text("This widget tried to open another page, so GhostShell closed it.")
                     .font(ChatStyle.body).foregroundStyle(ChatStyle.muted)
-                    .padding(16)
+                    .padding(1.5 * GhostMetrics.current.rem)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(ChatStyle.card, in: GhostCorner(Self.radius))
                     .overlay(GhostCorner(Self.radius).strokeBorder(ChatStyle.border))
+                    .modifier(CardShadow())
             } else {
                 frame
                 if let request = widget.request {
@@ -90,13 +91,9 @@ private struct PendingRatio: ViewModifier {
     }
 }
 
-/// The page's widget card has no shadow at phone width, so only the pointer layout draws one.
-private struct CardShadow: ViewModifier {
+/// The page's `--shadow-sm`, which its widget cards draw at every width.
+struct CardShadow: ViewModifier {
     func body(content: Content) -> some View {
-        #if os(iOS)
-        content
-        #else
         content.shadow(color: .black.opacity(0.1), radius: 1.5, y: 1)
-        #endif
     }
 }

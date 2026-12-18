@@ -12,7 +12,10 @@ public struct SSEEvent: Equatable, Sendable {
 
     /// The data read as JSON.
     public func decode<T: Decodable>(_ type: T.Type = T.self) throws -> T {
-        try JSONDecoder().decode(type, from: Data(data.utf8))
+        let bytes = Data(data.utf8)
+        let decoder = JSONDecoder()
+        decoder.userInfo[.rawJSON] = RawJSON(bytes)
+        return try decoder.decode(type, from: bytes)
     }
 }
 

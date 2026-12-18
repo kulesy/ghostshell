@@ -307,7 +307,7 @@ public struct ChatWork: Hashable, Sendable, Decodable {
             id = (try? c.decode(String.self, forKey: .id)) ?? ""
             name = (try? c.decode(String.self, forKey: .name)) ?? ""
             summary = (try? c.decode(String.self, forKey: .summary)) ?? ""
-            loading = (try? c.decode([String].self, forKey: .loading)) ?? []
+            loading = ((try? c.decode([LossyItem<String>].self, forKey: .loading)) ?? []).compactMap(\.value).filter { !$0.isEmpty }
         }
         public init(id: String = "", name: String, summary: String = "", loading: [String] = []) { (self.id, self.name, self.summary, self.loading) = (id, name, summary, loading) }
     }
@@ -355,7 +355,8 @@ public struct PendingApproval: Hashable, Sendable, Decodable, Identifiable {
         requestID = try c.decode(String.self, forKey: .requestId)
         tool = (try? c.decode(String.self, forKey: .tool)) ?? ""
         label = try? c.decode(String.self, forKey: .label)
-        input = (try? c.decode(JSONValue.self, forKey: .input)) ?? .null
+        // The page lists a card's fields in the order Claude sent them, which the decoded dictionary has lost, so the input is read again from the raw bytes when there are any.
+        input = (decoder.userInfo[.rawJSON] as? RawJSON)?.value(at: decoder.codingPath + [Key.input]) ?? (try? c.decode(JSONValue.self, forKey: .input)) ?? .null
         summary = try? c.decode(String.self, forKey: .summary)
         description = try? c.decode(String.self, forKey: .description)
         suggestions = try? c.decode(JSONValue.self, forKey: .suggestions)
