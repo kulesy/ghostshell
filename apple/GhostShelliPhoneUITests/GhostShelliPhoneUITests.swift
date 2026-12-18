@@ -1136,7 +1136,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         tapLink(app, line: "An old log: gone.txt")
         XCTAssertTrue(app.staticTexts["There is no file at that path."].firstMatch.waitForExistence(timeout: 10), "A missing file says so\n\(app.debugDescription)")
         sleep(1)
-        XCTAssertEqual(app.alerts.count, 0, "A missing file is a note in the panel, not an alert")
+        XCTAssertEqual(app.alerts.count, 0, "A missing file is a note in the panel, not an alert\n\(app.debugDescription)")
         shot("files-7-missing")
     }
 
