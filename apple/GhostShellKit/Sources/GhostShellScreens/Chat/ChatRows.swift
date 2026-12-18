@@ -38,7 +38,7 @@ private struct ItemView: View {
         switch item.body {
         case .user(let message): UserMessageView(item: item, message: message, opened: opened)
         case .assistant(_, let text): AssistantMessageView(item: item, text: text)
-        case .thinking(_, let text): ThinkRow(item: item, text: text, open: opened.contains(item.key))
+        case .thinking(_, let text): ThinkRow(key: item.key, text: text, open: opened.contains(item.key))
         case .tool(let call): ToolItemView(item: item, call: call, opened: opened, connectors: connectors)
         case .result, .other: EmptyView()
         case .system(let notice): SystemNoticeView(key: item.key, notice: notice, open: opened.contains(item.key))
@@ -229,21 +229,24 @@ private struct DisclosureLine<Lead: View, Trail: View>: View {
     }
 }
 
+/// A Thought in the thread, and the live one while it is being written, which stays open until it ends.
 struct ThinkRow: View {
     @Environment(ChatModel.self) private var model
-    let item: ChatItem
+    let key: String
+    var name = "Thought"
     let text: String
     let open: Bool
+    var toggles = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            DisclosureLine(open: open, chevron: false, toggle: { model.toggle(item.key) }) {
-                Text("Thought").fontWeight(.medium)
+            DisclosureLine(open: open, chevron: false, toggle: { if toggles { model.toggle(key) } }) {
+                Text(name).fontWeight(.medium)
             } trail: {
                 Text(verbatim: ChatText.preview(text)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             }
             if open {
-                MarkdownView(blocks: model.blocks(key: item.key, text: text), face: ChatStyle.bodyFace)
+                MarkdownView(blocks: model.blocks(key: key, text: text), face: ChatStyle.bodyFace)
                     .foregroundStyle(ChatStyle.muted).selectable()
                     .railed(padding: 12)
                     .padding(.leading, ChatStyle.thinkIndent).padding(.trailing, 8).padding(.bottom, ChatStyle.thinkBottom)
@@ -414,7 +417,7 @@ struct ToolGroupView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(group.rows) { item in
                         switch item.body {
-                        case .thinking(_, let text): ThinkRow(item: item, text: text, open: opened.contains(item.key))
+                        case .thinking(_, let text): ThinkRow(key: item.key, text: text, open: opened.contains(item.key))
                         case .tool(let call): ToolRowView(call: call, open: opened.contains(call.id), connectors: connectors)
                         default: EmptyView()
                         }

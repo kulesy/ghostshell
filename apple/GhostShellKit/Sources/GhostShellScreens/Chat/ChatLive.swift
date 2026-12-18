@@ -8,7 +8,11 @@ struct LiveArea: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            if let think = model.think { LiveThink(think: think, open: think.done ? model.opened.contains("live-think") : true) }
+            if let think = model.think {
+                ThinkRow(key: "live-think", name: think.done ? "Thought" : "Thinking", text: think.text, open: think.done ? model.opened.contains("live-think") : true, toggles: think.done)
+                    // The page's margin-inline of -0.5rem puts the words flush with the thread.
+                    .padding(.horizontal, -8 * GhostMetrics.current.scale)
+            }
             if !model.live.isEmpty {
                 MarkdownView(blocks: ChatMarkdown.parse(model.live, fileLinks: model.chat.fileLinks))
                     .selectableMarkdown()
@@ -79,34 +83,6 @@ private struct Sheen: View {
     }
 }
 
-private struct LiveThink: View {
-    @Environment(ChatModel.self) private var model
-    let think: ChatThink
-    let open: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button { if think.done { model.toggle("live-think") } } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
-                    Text(think.done ? "Thought" : "Thinking").fontWeight(.medium)
-                    Text(verbatim: ChatText.preview(think.text)).lineLimit(1).truncationMode(.tail)
-                }
-                .font(ChatStyle.small).foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if open {
-                MarkdownView(blocks: ChatMarkdown.parse(think.text, fileLinks: model.chat.fileLinks), face: ChatStyle.smallFace)
-                    .foregroundStyle(.secondary).selectable()
-                    .padding(.leading, 26).padding(.trailing, 8)
-            }
-        }
-    }
-}
-
 /// "12s · 1.2k tokens · Reading a file", counted from when the turn began.
 private struct WorkingLine: View {
     @Environment(ChatModel.self) private var model
@@ -116,7 +92,7 @@ private struct WorkingLine: View {
         let work = outside ? model.outside : model.work
         let since = outside ? model.outsideStart : model.turnStart
         HStack(spacing: 8) {
-            Spinner()
+            ShellSpin(size: GhostMetrics.current.rem).foregroundStyle(Color.ghost.foreground)
             EverySecond { now in
                 Text(Self.text(work: work, since: since, now: now, connectors: model.chat.session.connectors))
             }
