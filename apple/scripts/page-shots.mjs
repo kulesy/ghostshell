@@ -479,14 +479,27 @@ const setRail = async (page, open) => {
 };
 // A real pointer drag, left held for the shot: press on `grip`, move past the slop and on to `target` (`at` is how far down it, from 0 to 1). `letGo` ends it
 // with Escape, as a person cancels one, before the next screen.
-const holdDrag = async (page, grip, target, at = 0.5) => {
-  await target.scrollIntoViewIfNeeded();
+// The page scrolls its list while the pointer is within 56px of an edge, so each end is first centred in its scroller. The target is centred again after the lift, because at 640 the two don't fit in one view.
+const centre = el => el.evaluate(node => {
+  let box = node.parentElement;
+  while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+  if (!box) return;
+  const at = node.getBoundingClientRect();
+  const view = box.getBoundingClientRect();
+  box.scrollTop += at.top + at.height / 2 - (view.top + view.height / 2);
+});
+// `aside` presses the grip near its left end and aims at the target's right end, so the lifted copy sits off to the right and the target's own lit state stays in view.
+const holdDrag = async (page, grip, target, at = 0.5, aside = false) => {
+  await grip.scrollIntoViewIfNeeded();
+  await centre(grip);
   const from = await grip.boundingBox();
-  const to = await target.boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  const pressX = from.x + from.width * (aside ? 0.1 : 0.5);
+  await page.mouse.move(pressX, from.y + from.height / 2);
   await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height * at, { steps: 12 });
+  await page.mouse.move(pressX + 12, from.y + from.height / 2 + 12, { steps: 4 });
+  await centre(target);
+  const to = await target.boundingBox();
+  await page.mouse.move(to.x + to.width * (aside ? 0.9 : 0.5), to.y + to.height * at, { steps: 12 });
   await sleep(400);
 };
 const letGo = async page => { await page.keyboard.press('Escape'); await page.mouse.up().catch(() => {}); await sleep(200); };
@@ -1001,7 +1014,7 @@ const SCREENS = {
       await letGo(page);
       await ctx.go('#/');
       await setRail(page, false);
-      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="pin-1"]'));
+      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="pin-1"]'), 0.5, true);
       await page.locator('a.row[data-over]').waitFor({ timeout: 15_000 });
     }, 'mac'],
     ['16-drag-cant-nest', async (page, ctx) => {
@@ -1010,8 +1023,9 @@ const SCREENS = {
       await setRail(page, false);
       await page.locator('button.more[aria-label="Actions for Pinned checklist"]').click();
       await page.getByRole('menuitem', { name: /^Select/ }).first().click();
-      await page.locator('a.row[data-id="rel-2"]').click();
-      await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'));
+      // A plain click would open the row and end the selection, so it is a Cmd or Ctrl click, which picks it too.
+      await page.locator('a.row[data-id="rel-2"]').click({ modifiers: ['ControlOrMeta'] });
+      await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'), 0.5, true);
       await page.locator('a.row[data-refused][data-over]').waitFor({ timeout: 15_000 });
     }, 'mac'],
     ['16-drag-section-ring', async (page, ctx) => {
@@ -1026,15 +1040,18 @@ const SCREENS = {
       await ctx.go('#/');
       await setRail(page, false);
       // The empty list's line exists only once the drag has lifted, so the pointer goes to it after.
-      const from = await page.locator('a.row[data-id="rel-2"]').boundingBox();
-      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      const grip = page.locator('a.row[data-id="rel-2"]');
+      await grip.scrollIntoViewIfNeeded();
+      await centre(grip);
+      const from = await grip.boundingBox();
+      await page.mouse.move(from.x + from.width * 0.1, from.y + from.height / 2);
       await page.mouse.down();
-      await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+      await page.mouse.move(from.x + from.width * 0.1 + 12, from.y + from.height / 2 + 12, { steps: 4 });
       const hint = page.locator('section[data-section="started"] .drop-hint');
       await hint.waitFor({ timeout: 15_000 });
-      await hint.scrollIntoViewIfNeeded();
+      await centre(hint);
       const to = await hint.boundingBox();
-      await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 });
+      await page.mouse.move(to.x + to.width * 0.9, to.y + to.height / 2, { steps: 12 });
       await sleep(400);
       await page.locator('section[data-section="started"][data-over]').waitFor({ timeout: 15_000 });
     }, 'mac'],
