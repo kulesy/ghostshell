@@ -127,6 +127,11 @@ public enum OrganiseRules {
         return entries
     }
 
+    /// What a single row's Move to lists: its targets less Pinned, which the row menu's own Pin item covers.
+    public static func rowPlaces(_ index: SessionIndex, _ row: SessionRow) -> [PlaceEntry] {
+        sessionTargets(index, row).filter { $0 != .place(PlaceTarget(label: "Pinned", section: "pinned")) }
+    }
+
     /// The groups of each project, then the groups of Home, as the Move to menu draws them. A group for which `skip` is true is left out.
     private static func groupEntries(_ index: SessionIndex, leaving skip: (String) -> Bool) -> [PlaceEntry] {
         func groups(_ list: [SessionGroup]) -> [PlaceTarget] { list.filter { !skip($0.id) }.map { PlaceTarget(label: $0.name, section: $0.id) } }
@@ -137,11 +142,11 @@ public enum OrganiseRules {
         return projects + groups(index.groups.filter { $0.project == nil }).map { .place($0) }
     }
 
-    /// The other top level sessions in the list a row shows in, with no routine run and not the parent it has already.
+    /// The other top level sessions in the list a row shows in, A to Z, with no routine run and not the parent it has already.
     public static func nestTargets(_ index: SessionIndex, _ row: SessionRow) -> [SessionRow] {
         let home = row.parent ?? row.id
         let list = topLists(index).first { $0.contains { $0.id == home } } ?? []
-        return list.filter { $0.id != row.id && $0.id != row.parent && $0.routine == nil }
+        return SidebarOutline.titleOrder(list.filter { $0.id != row.id && $0.id != row.parent && $0.routine == nil })
     }
 
     public static func staysPut(_ index: SessionIndex, _ row: SessionRow, section: String) -> Bool {
@@ -218,7 +223,7 @@ public enum OrganiseRules {
     }
 
     public static func manyNestTargets(_ index: SessionIndex, _ ids: [String]) -> [SessionRow] {
-        topLists(index).flatMap { $0 }.filter { !ids.contains($0.id) && $0.routine == nil }
+        topLists(index).flatMap { list in SidebarOutline.titleOrder(list.filter { !ids.contains($0.id) && $0.routine == nil }) }
     }
 
     public static func target(_ index: SessionIndex, section: String) -> ManyTarget {
@@ -410,6 +415,11 @@ public enum OrganiseRules {
     }
 
     public static func accountName(_ accounts: [Account], _ id: String?) -> String { accounts.first { $0.id == id }?.name ?? "" }
+
+    /// The muted value on an Account menu item: the pinned account's name, "Removed" for one that is gone, and nothing when nothing is pinned.
+    public static func accountValue(_ accounts: [Account], _ pin: String?) -> String? {
+        pin.map { id in accountName(accounts, id).isEmpty ? "Removed" : accountName(accounts, id) }
+    }
 
     public static func chromeOnName(_ accounts: [Account], _ a: Account) -> String { a.chromeOn.map { accountName(accounts, $0) } ?? "" }
 
