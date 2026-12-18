@@ -102,7 +102,7 @@ public actor GhostShellClient {
 
     // MARK: Calls
 
-    /// `keepsWords` makes any refused status carry the server's own words. Without it a 500 is `.server(status: 500)`.
+    /// `keepsWords` makes any refused status carry the server's own words. Without it a 401 or 429 is `.server(status:)`.
     public func get<T: Decodable & Sendable>(_ path: String, query: [URLQueryItem] = [], keepsWords: Bool = false) async throws -> T {
         try decode(try await call("GET", path, query: query, keepsWords: keepsWords))
     }
@@ -181,7 +181,7 @@ public actor GhostShellClient {
             }
         }
         let reply = try? JSONDecoder().decode(Words.self, from: body.prefix(20_000))
-        guard keepsWords || [400, 403, 404, 409, 413, 415, 507].contains(status), let raw = reply?.error,
+        guard keepsWords || status >= 500 || [400, 403, 404, 409, 413, 415].contains(status), let raw = reply?.error,
               !(status == 404 && raw == "Not found") else { return .server(status: status) }
         let clean = String(String.UnicodeScalarView(raw.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0) }))
         let words = String(clean.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))

@@ -47,6 +47,7 @@ public enum TerminalFailure {
         switch error as? GhostShellError {
         case .unreachable: true
         case .server(let status): status >= 500
+        case .refused(let status, _, _, _): status >= 500
         default: false
         }
     }
