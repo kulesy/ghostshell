@@ -166,8 +166,12 @@ public struct ChipRecord: Hashable, Sendable, Decodable {
     public var account: String?
     /// Present on an open chip when the server lists more than one account.
     public var accountCard: ChipAccountCard?
+    /// Only in the list of every session's chips: when the chip was made, and the chat that made it (or that the chat is gone).
+    public var at: Date?
+    public var makerTitle: String?
+    public var makerGone: Bool
 
-    private enum Key: String, CodingKey { case toolUseId, sessionId, title, tldr, status, startedId, opensIn, group, cwd, model, effort, prompt, account, accountCard }
+    private enum Key: String, CodingKey { case toolUseId, sessionId, title, tldr, status, startedId, opensIn, group, cwd, model, effort, prompt, account, accountCard, at, makerTitle, makerGone }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         toolUseId = try c.decode(String.self, forKey: .toolUseId)
@@ -184,10 +188,14 @@ public struct ChipRecord: Hashable, Sendable, Decodable {
         prompt = c.value(.prompt) ?? ""
         account = c.value(.account)
         accountCard = c.value(.accountCard)
+        at = c.millis(.at)
+        makerTitle = c.value(.makerTitle)
+        makerGone = c.value(.makerGone) ?? false
     }
     public init(toolUseId: String, sessionId: String = "", title: String = "", tldr: String = "", status: ChipStatus = .open, startedId: String? = nil, opensIn: String? = nil,
-                group: String? = nil, cwd: String? = nil, model: String? = nil, effort: String? = nil, prompt: String = "", account: String? = nil, accountCard: ChipAccountCard? = nil) {
-        (self.account, self.accountCard) = (account, accountCard)
+                group: String? = nil, cwd: String? = nil, model: String? = nil, effort: String? = nil, prompt: String = "", account: String? = nil, accountCard: ChipAccountCard? = nil,
+                at: Date? = nil, makerTitle: String? = nil, makerGone: Bool = false) {
+        (self.account, self.accountCard, self.at, self.makerTitle, self.makerGone) = (account, accountCard, at, makerTitle, makerGone)
         (self.toolUseId, self.sessionId, self.title, self.tldr, self.status, self.startedId) = (toolUseId, sessionId, title, tldr, status, startedId)
         (self.opensIn, self.group, self.cwd, self.model, self.effort, self.prompt) = (opensIn, group, cwd, model, effort, prompt)
     }
@@ -316,6 +324,12 @@ extension GhostShellClient {
     }
 
     public func chips(sessionID: String) async throws -> [ChipRecord] { try await chipList(sessionID: sessionID).chips }
+
+    /// Every session's open chips, newest first, from `GET /api/chips`.
+    public func waitingChips() async throws -> [ChipRecord] {
+        let reply: ChipsReply = try await get("api/chips")
+        return reply.chips
+    }
 
     public func chipList(sessionID: String) async throws -> ChipList {
         let reply: ChipsReply = try await get("api/sessions/\(try pathID(sessionID))/chips")
