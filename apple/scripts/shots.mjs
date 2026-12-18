@@ -1241,7 +1241,7 @@ async function composerStatesFlow(bundle, appearance) {
     const app = new App(bundle, { address: stub.address, appearance, tag: '4' });
     try {
       await signInToChatStub(app, stub);
-      app.chooseRow(rowOf(stub, 'composer'));
+      await app.chooseRowNamed(titleOf(stub, 'composer'));
       check(await until('composer chat', () => app.hasText('renamed it in 4 files'), 20), `the composer chat opens (${variant})`);
       await sleep(800);
       await work(app);
