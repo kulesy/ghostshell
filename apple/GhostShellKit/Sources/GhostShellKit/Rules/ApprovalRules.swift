@@ -143,6 +143,12 @@ public enum Approvals {
         "mcp__capcom__unnest_session": "Claude wants to take a session out from under another",
     ]
 
+    /// The `place` for a chat whose group kind is "Section" or "Group", as `chat.js:202` passes it.
+    public static func place(groupKind: String?) -> String { groupKind == "Section" ? "section" : "group" }
+
+    /// Lets a line break between any two characters, as the page's `word-break: break-all` does. Display only: copy and speech use the original.
+    public static func breakable(_ text: String) -> String { text.map(String.init).joined(separator: "\u{200B}") }
+
     /// `place` is what the chat's session belongs to, "group" or "section", for the card that starts a session in it.
     public static func parts(of p: PendingApproval, connectors: [String: String] = [:], place: String = "group") -> ApprovalParts {
         let i = p.input

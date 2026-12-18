@@ -20,6 +20,8 @@ final class ChatContext {
     var session: ChatSessionInfo
     /// The last status the stream or a send reported, including `pending` prompts. Nil until the first frame.
     var status: ChatStatus?
+    /// "Group" or "Section" when this chat is a group's or section's own, else nil.
+    var groupKind: String?
     /// The server serves linked files for this chat. Until it says so, a path in a reply stays text.
     var fileLinks = false
     /// The server has a terminal for this chat.
