@@ -140,5 +140,6 @@ struct SidebarTopBar: View {
         }
         .padding(.horizontal, 4)
         .padding(.vertical, GhostMetrics.current.touch ? 0 : 8)
+        .frame(minHeight: GhostMetrics.current.touch ? nil : 3.25 * GhostMetrics.current.rem)
     }
 }

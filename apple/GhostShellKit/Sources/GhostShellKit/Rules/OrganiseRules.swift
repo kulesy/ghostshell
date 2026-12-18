@@ -255,6 +255,17 @@ public enum OrganiseRules {
         return index.groups.filter { SidebarOutline.view($0.project, in: index) == shown }
     }
 
+    /// The question that asks before a group is deleted: `Delete group “Release”?`.
+    public static func deleteGroupQuestion(_ group: SessionGroup) -> String { "Delete group \u{201C}\(group.name)\u{201D}?" }
+
+    /// The detail pane's page tag while a group's own screen is up.
+    public static func groupPage(_ id: String) -> String { "group:\(id)" }
+
+    /// Whether the group's screen or its chat is on show, which a delete must leave for the empty pane, as the page's does.
+    public static func isOnScreen(_ group: SessionGroup, page: String?, selected: String?) -> Bool {
+        page == groupPage(group.id) || (group.session.map { $0.id == selected } ?? false)
+    }
+
     /// What the question before a group is deleted says: where its sessions go, what happens to its chat, and that nothing is deleted.
     public static func deleteDetail(_ group: SessionGroup) -> String {
         let count = group.sessions.reduce(0) { $0 + 1 + $1.children.count }

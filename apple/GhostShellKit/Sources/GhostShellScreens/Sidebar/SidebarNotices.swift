@@ -6,6 +6,8 @@ struct EmptyNotice: View {
     @Environment(OrganiseModel.self) private var organise
     let noGroups: Bool
     var searching = false
+    /// True under a project's sections, where the list already insets the row.
+    var inRow = false
 
     #if os(macOS)
     private static let newKey = "\u{2318}"
@@ -18,7 +20,7 @@ struct EmptyNotice: View {
         EmptyList(title: noGroups ? "No groups yet" : "No sessions found", icon: noGroups ? .folderPlus : .messageSquarePlus,
                   text: noGroups ? "Make one with New group, or move one here from a group's menu in Home."
                       : searching ? "Nothing matches that search." : (touch ? "Tap + to start one." : "Press \(Self.newKey)N to start one."),
-                  actionTitle: noGroups ? "New group" : nil, action: noGroups ? { organise.newGroup() } : nil)
+                  actionTitle: noGroups ? "New group" : nil, action: noGroups ? { organise.newGroup() } : nil, inRow: inRow)
     }
 }
 
@@ -67,6 +69,7 @@ struct EmptyList: View {
     let text: String
     var actionTitle: String?
     var action: (() -> Void)?
+    var inRow = false
 
     /// What the page's `rem` sizes come to, as read at 16pt.
     private let k = GhostMetrics.current.scale
@@ -85,11 +88,28 @@ struct EmptyList: View {
                 Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, 8 * k)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(24 * k + 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(GhostCorner(GhostMetrics.current.lg).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-        .padding(8 * k)
+        .padding(.vertical, 8 * k)
+        .padding(.leading, inRow ? 0 : 8 * k)
+        .padding(.trailing, inRow && !GhostMetrics.current.touch ? 0 : 8 * k)
         .background(Color.ghost.sidebar)
         .accessibilityElement(children: action == nil ? .combine : .contain)
+    }
+}
+
+/// The content's own height or `least`, whichever is more. A frame with a `minHeight` can't do this, because it lets taller content spill out of both ends.
+struct FillHeight: Layout {
+    let least: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let own = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: own.width, height: max(own.height, least))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }

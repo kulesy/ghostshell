@@ -79,7 +79,7 @@ struct SidebarNameField: View {
             }
         }
         .padding(.vertical, verticalPadding)
-        .padding(.trailing, 8)
+        .padding(.trailing, metrics.touch ? 8 : heading ? 6 : 0)
         .frame(minHeight: metrics.field)
         .onAppear {
             focused = true
