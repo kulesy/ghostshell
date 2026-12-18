@@ -7,7 +7,7 @@ struct NoteBar: View {
     var onSidebar = false
 
     private var current: RoutineNote? { onSidebar ? model.routines.sidebarNote : model.routines.note }
-    private func clear() { if onSidebar { model.routines.sidebarNote = nil } else { model.routines.note = nil } }
+    private func clear() { if onSidebar { model.routines.dismissSidebarNote() } else { model.routines.dismissNote() } }
 
     var body: some View {
         if let note = current {
@@ -36,10 +36,6 @@ struct NoteBar: View {
             .gesture(DragGesture(minimumDistance: 10).onEnded { drag in
                 if drag.translation.width > 45 || drag.translation.height > 45 { clear() }
             })
-            .task(id: note.id) {
-                try? await Task.sleep(for: .seconds(note.open == nil ? 6 : 10))
-                if !Task.isCancelled, current?.id == note.id { clear() }
-            }
             .accessibilityElement(children: .contain)
             .accessibilityAction(named: "Dismiss") { clear() }
         }
@@ -47,8 +43,18 @@ struct NoteBar: View {
 }
 
 extension View {
-    /// Puts the note bar over the foot of a screen.
-    func noteBar(onSidebar: Bool = false) -> some View { overlay(alignment: macOr(.bottomTrailing, .bottom)) { NoteBar(onSidebar: onSidebar) } }
+    /// Puts the note bar over the foot of a screen. A form passes `belowContent` so the bar takes room under the form and never covers its Save.
+    @ViewBuilder
+    func noteBar(onSidebar: Bool = false, belowContent: Bool = false) -> some View {
+        if belowContent {
+            VStack(spacing: 0) {
+                self
+                NoteBar(onSidebar: onSidebar).frame(maxWidth: .infinity, alignment: macOr(.trailing, .center))
+            }
+        } else {
+            overlay(alignment: macOr(.bottomTrailing, .bottom)) { NoteBar(onSidebar: onSidebar) }
+        }
+    }
 }
 
 struct LoadingLine: View {

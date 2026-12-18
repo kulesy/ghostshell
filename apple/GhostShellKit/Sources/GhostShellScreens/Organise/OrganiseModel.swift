@@ -171,7 +171,7 @@ final class OrganiseModel {
             if let failure = await attempt({ try await $0.moveRoutine(id, project: place.project) }) {
                 say(failure, problem: true)
             } else {
-                app?.routines.sidebarNote = RoutineNote(text: "Moved \u{201C}\(title)\u{201D} to \(place.label).")
+                app?.routines.sayOnSidebar(RoutineNote(text: "Moved \u{201C}\(title)\u{201D} to \(place.label)."))
             }
         }
     }

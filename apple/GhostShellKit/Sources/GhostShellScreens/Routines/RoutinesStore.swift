@@ -8,6 +8,15 @@ struct RoutineNote: Equatable, Identifiable {
     var text: String
     var isProblem = false
     var open: String?
+    /// How long it stays. A note with an Open button lasts longer, as on the page (`public/ui/toast.js:19`).
+    var life: Duration
+
+    init(text: String, isProblem: Bool = false, open: String? = nil) {
+        self.text = text
+        self.isProblem = isProblem
+        self.open = open
+        life = .seconds(open == nil ? 6 : 10)
+    }
 }
 
 /// The routines and scheduled sessions, kept fresh while the window is visible. Screens read it from `AppModel.routines` and call `wrote()` after a write.
@@ -25,13 +34,15 @@ public final class RoutinesStore {
     public private(set) var scheduledProblem: String?
     /// Why the first load failed. A later failed poll keeps the list it has.
     public private(set) var failure: String?
-    var note: RoutineNote?
-    var sidebarNote: RoutineNote?
+    private(set) var note: RoutineNote?
+    private(set) var sidebarNote: RoutineNote?
     /// Set by AppModel, so a write also loads the session list at once and a new run shows in the sidebar.
     var afterWrite: (@MainActor () async -> Void)?
 
     private var client: GhostShellClient?
     private var polling: Task<Void, Never>?
+    private var noteTask: Task<Void, Never>?
+    private var sidebarNoteTask: Task<Void, Never>?
     private static let interval = Duration.seconds(5)
 
     public init() {}
@@ -54,9 +65,34 @@ public final class RoutinesStore {
         problem = nil
         scheduledProblem = nil
         failure = nil
-        note = nil
-        sidebarNote = nil
+        dismissNote()
+        dismissSidebarNote()
     }
+
+    // MARK: Notes. The store times them, so a change of screen does not start the wait again, as on the page.
+
+    /// Shows `fresh` on the routine screens, replacing any note there.
+    func say(_ fresh: RoutineNote) {
+        note = fresh
+        noteTask?.cancel()
+        noteTask = Task { [weak self] in
+            try? await Task.sleep(for: fresh.life)
+            if !Task.isCancelled, self?.note?.id == fresh.id { self?.note = nil }
+        }
+    }
+
+    /// Shows `fresh` over the sidebar, which keeps its own note so a move made there does not show again beside it.
+    func sayOnSidebar(_ fresh: RoutineNote) {
+        sidebarNote = fresh
+        sidebarNoteTask?.cancel()
+        sidebarNoteTask = Task { [weak self] in
+            try? await Task.sleep(for: fresh.life)
+            if !Task.isCancelled, self?.sidebarNote?.id == fresh.id { self?.sidebarNote = nil }
+        }
+    }
+
+    func dismissNote() { noteTask?.cancel(); noteTask = nil; note = nil }
+    func dismissSidebarNote() { sidebarNoteTask?.cancel(); sidebarNoteTask = nil; sidebarNote = nil }
 
     func setVisible(_ shown: Bool) {
         guard client != nil else { return }
@@ -163,8 +199,11 @@ public final class RoutinesStore {
     private func attempt(_ write: (GhostShellClient) async throws -> RoutineNote) async -> Bool {
         guard let client else { return false }
         var done = true
-        do { note = try await write(client) } catch {
-            note = RoutineNote(text: error.localizedDescription, isProblem: true)
+        do {
+            let made = try await write(client)
+            say(made)
+        } catch {
+            say(RoutineNote(text: error.localizedDescription, isProblem: true))
             done = false
         }
         await wrote()
