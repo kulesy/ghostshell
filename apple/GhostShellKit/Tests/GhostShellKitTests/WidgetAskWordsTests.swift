@@ -9,4 +9,9 @@ final class WidgetAskWordsTests: XCTestCase {
     func testALinkRequestIsAnnouncedWithTheWordsOnThePage() {
         XCTAssertEqual(WidgetAskWords.note(link: true), "A widget wants to open a link. Choose Open link or Cancel.")
     }
+
+    func testAnErrorIsAnnouncedInPlaceOfTheRequest() {
+        XCTAssertEqual(WidgetAskWords.shown(link: false, error: "The message did not send."), "The message did not send.")
+        XCTAssertEqual(WidgetAskWords.shown(link: true, error: ""), WidgetAskWords.note(link: true))
+    }
 }

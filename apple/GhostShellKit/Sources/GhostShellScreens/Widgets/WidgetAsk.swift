@@ -74,7 +74,7 @@ struct WidgetAsk: View {
         .overlay(GhostCorner(ChatStyle.radiusCard).strokeBorder(ChatStyle.border))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Request from the widget")
-        .onAppear { announce(request.error.isEmpty ? note : request.error) }
+        .onAppear { announce(WidgetAskWords.shown(link: isLink, error: request.error)) }
         .onChange(of: note) { _, next in announce(next) }
         .onChange(of: request.error) { _, next in announce(next) }
         .task(id: request.error) {
