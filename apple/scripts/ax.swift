@@ -179,15 +179,18 @@ case "drag":
     mouse(.leftMouseDown, x1, y1)
     for step in 1...10 { mouse(.leftMouseDragged, x1 + (x2 - x1) * Double(step) / 10, y1 + (y2 - y1) * Double(step) / 10) }
     mouse(.leftMouseUp, x2, y2)
-    // A real press activates the app a beat later, so for three seconds the front goes back to the app that had it whenever the app takes it.
-    if let was, was.processIdentifier != pid {
+    // A real press makes the app active, and AXFrontmost alone hands that back only until the window server next orders windows, so the app hands it over itself.
+    var gaveBack = 0
+    if let was, was.processIdentifier != pid, let me = NSRunningApplication(processIdentifier: pid) {
         for _ in 0..<10 {
             Thread.sleep(forTimeInterval: 0.3)
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { continue }
+            gaveBack += 1
+            was.activate(from: me, options: [])
             AXUIElementSetAttributeValue(AXUIElementCreateApplication(was.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         }
     }
-    out(["ok": true])
+    out(["ok": true, "was": was?.bundleIdentifier ?? "none", "gaveBack": gaveBack, "front": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"])
 case "quit":
     out(NSRunningApplication(processIdentifier: pid)?.terminate() ?? false)
 default:
