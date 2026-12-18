@@ -64,6 +64,10 @@ final class FilesStore {
     var confirmDiscard = false
     private(set) var saved: String?
     private(set) var viewer: Viewer?
+    /// What the open viewer does with a key. The viewer sets it, because only it knows whether the picture is fitted.
+    @ObservationIgnored var viewerKeys: ((LayerKey) -> Bool)?
+    /// True while the viewer waits for the chat's other pictures, so it can draw the pager with an empty count as the page does.
+    private(set) var widening = false
 
     let player = ClipPlayer()
     let sessionID: String
@@ -298,15 +302,19 @@ final class FilesStore {
             do {
                 let data = try await client.fileBytes(sessionID: sessionID, path: path, download: true)
                 try data.write(to: target, options: .atomic)
-                // A volume with no extended attributes cannot be marked, and the file is still saved.
-                var marked = target
-                var values = URLResourceValues()
-                values.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
-                try? marked.setResourceValues(values)
+                Self.quarantine(target)
             } catch {
                 alert = Alert(title: "Cannot save this file", message: error.localizedDescription)
             }
         }
+    }
+
+    /// Marks a chat's file as downloaded, so macOS checks it before anything runs it. A volume with no extended attributes cannot be marked, and the file is still saved.
+    static func quarantine(_ target: URL) {
+        var marked = target
+        var values = URLResourceValues()
+        values.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
+        try? marked.setResourceValues(values)
     }
     #endif
 
@@ -423,9 +431,11 @@ final class FilesStore {
         guard own.indices.contains(index) else { return }
         viewer = Viewer(pictures: own, index: index)
         galleryToken += 1
+        widening = ref != nil
         guard let ref else { return }
         let token = galleryToken
         Task {
+            defer { if token == galleryToken { widening = false } }
             guard let items = try? await client.chatImages(sessionID: sessionID), token == galleryToken, let current = viewer?.current.id else { return }
             let all = ChatFiles.pictures(in: items)
             guard ChatFiles.start(of: ref, in: all) != nil else { return }
@@ -449,6 +459,7 @@ final class FilesStore {
 
     func closeViewer() {
         galleryToken += 1
+        widening = false
         viewer = nil
     }
 }

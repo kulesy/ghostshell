@@ -42,7 +42,6 @@ public struct RootView: View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             SidebarScreen()
                 #if os(macOS)
-                .overlay { if model.navigator.overlay != nil { Color.black.opacity(model.navigator.overlayDim).ignoresSafeArea() } }
                 .toolbar(removing: .sidebarToggle)
                 #endif
                 // NOTE: [18 Nov 2026] EK - on macOS 27.0 a toolbar modifier after this one drops the width, and the column falls to about 145pt.
@@ -63,6 +62,7 @@ public struct RootView: View {
         }
         .animation(.easeOut(duration: 0.2), value: model.organise?.note?.id)
         #else
+        .background { windowLayer }
         // NOTE: [25 Nov 2026] EK - A title bar with no items is 20pt shorter, so a chat would jump each time a file or a page put one there.
         .toolbar {
             if model.navigator.selectedSessionID != nil {
@@ -79,12 +79,20 @@ public struct RootView: View {
         #endif
     }
 
+    #if os(macOS)
+    /// The viewer and the force-restart question cover the whole window, so they are laid over it from AppKit with what the old pane overlay inherited.
+    private var windowLayer: some View {
+        let layer = model.navigator.overlay.map { AnyView($0.environment(model).environment(\.narrowWindow, windowWidth < 768)) }
+        let navigator = model.navigator
+        return WindowLayerInstaller(layer: layer, blur: navigator.overlayBlur) { navigator.overlayKeys?($0) ?? false }
+    }
+    #endif
+
     @ViewBuilder private var detailPane: some View {
         let pane = Group { if let detail = model.navigator.detail { detail } else { EmptyDetail() } }
         #if os(macOS)
         // NOTE: [18 Nov 2026] EK - A chat pane asks for more than 640pt less the sidebar, and the split then runs wider than the window and off both its edges.
         NoMinimumWidth { pane }
-            .overlay { if let layer = model.navigator.overlay { layer } }
         #else
         pane
         #endif
