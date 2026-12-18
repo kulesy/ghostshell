@@ -1,7 +1,7 @@
 import GhostShellKit
 import SwiftUI
 
-/// The button that opens and closes the terminal panel. The Mac chat's head shows it only in a chat that has a terminal, as a bare `>_` like the page's.
+/// The button that opens and closes the terminal panel. The Mac chat's head shows it only in a chat that has a terminal, filled while the panel is open, as on the page.
 /// A phone's toolbar always has it and turns it off for a chat whose server has no terminal, because UIKit does not take a toolbar item added to a window that is showing.
 struct TerminalToggle: View {
     let chat: ChatContext
@@ -10,9 +10,10 @@ struct TerminalToggle: View {
         #if os(macOS)
         if chat.terminalAvailable {
             Button { chat.terminalOpen.toggle() } label: {
-                Text(verbatim: ">_").font(.geistMono(GhostMetrics.current.rem, weight: .medium))
+                PageIcon(.terminal, size: GhostMetrics.current.rem)
             }
             .buttonStyle(.ghost(.ghost, size: .icon))
+            .background(chat.terminalOpen ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
             .help(chat.terminalOpen ? "Close the terminal" : "Open the terminal")
             .accessibilityLabel("Terminal")
             .accessibilityValue(chat.terminalOpen ? "Open" : "Closed")
@@ -37,6 +38,7 @@ struct TerminalRunButton: View {
         if chat.terminalAvailable, let runnable = TerminalRules.runnableBlock(language: block.language, text: block.text) {
             Button("Run") { run() }
                 .buttonStyle(.borderless).font(ChatStyle.codeAction).foregroundStyle(ChatStyle.text)
+                .padding(.horizontal, ChatStyle.codeActionPadding)
                 .opacity(runnable.hidden ? 0.5 : 1)
                 .phoneIconTouch()
                 .disabled(runnable.hidden)

@@ -152,7 +152,7 @@ private struct ChatLayout: View {
                     .overlay(alignment: .leading) { Rectangle().fill(Color.ghost.border).frame(width: 1) }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0; chat.terminalBeside = $0 >= Self.sideFrom }
     }
     #endif
 

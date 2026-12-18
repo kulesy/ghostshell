@@ -35,7 +35,9 @@ final class TerminalPanelViewTests: XCTestCase {
         let chat = ChatContext(sessionID: "s1", client: GhostShellClient(address: address, store: tokens, protocols: [TerminalStub.self]))
         chat.terminalAvailable = true
         chat.terminalOpen = true
-        let host = NSHostingView(rootView: TerminalPanel(chat: chat).frame(width: 700, height: 470))
+        // The input line reads the app from the environment, as it does in the chat screen.
+        let app = AppModel(store: tokens, defaults: UserDefaults(suiteName: "TerminalPanelViewTests")!)
+        let host = NSHostingView(rootView: TerminalPanel(chat: chat).environment(app).frame(width: 700, height: 470))
         let window = NSWindow(contentRect: NSRect(x: -3000, y: -3000, width: 700, height: 470), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = host
         window.orderFront(nil)
@@ -56,6 +58,57 @@ final class TerminalPanelViewTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(colours.count, 4, "the band where the last run's block belongs is blank")
+    }
+
+    private struct Covered: View {
+        let chat: ChatContext
+        var body: some View {
+            VStack { Color.clear; ComposerHost(chat: chat) }
+                .overlay { if chat.terminalOpen { TerminalPanel(chat: chat).accessibilityAddTraits(.isModal) } }
+        }
+    }
+
+    /// The app's own nesting. Without the split view and the stack the message box gives the focus up either way.
+    private struct CoveredChat: View {
+        let chat: ChatContext
+        var body: some View {
+            NavigationSplitView { Text("Sidebar") } detail: { NavigationStack { Covered(chat: chat) } }
+                .frame(width: 960, height: 600)
+        }
+    }
+
+    /// Accessibility is on for VoiceOver and for the shots, and the message box then kept the focus as the panel opened over it. The window is never shown.
+    func testTheCommandBoxTakesTheFocusFromTheMessageBoxWithAccessibilityOn() async throws {
+        TerminalStub.reset { _ in (200, #"{"cwd":"/work/example","home":"/Users/example","runs":[]}"#) }
+        let tokens = MemoryTokenStore()
+        await tokens.save(String(repeating: "ab12", count: 16), for: address)
+        let chat = ChatContext(sessionID: "s1", client: GhostShellClient(address: address, store: tokens, protocols: [TerminalStub.self]))
+        chat.terminalAvailable = true
+        let app = AppModel(store: tokens, defaults: UserDefaults(suiteName: "TerminalPanelViewTests")!)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = NSHostingView(rootView: CoveredChat(chat: chat).environment(app))
+        func settle() async throws {
+            for _ in 0..<12 { window.layoutIfNeeded(); window.contentView?.displayIfNeeded(); try await Task.sleep(for: .milliseconds(60)) }
+        }
+        func walk(_ element: NSObject) {
+            // SwiftUI's own nodes answer the selector and don't conform to the protocol.
+            let read = Selector(("accessibilityChildren"))
+            var children = element.responds(to: read) ? element.perform(read)?.takeUnretainedValue() as? [Any] ?? [] : []
+            if children.isEmpty { children = (element as? NSView)?.subviews ?? [] }
+            for case let child as NSObject in children { walk(child) }
+        }
+        try await settle()
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        walk(try XCTUnwrap(window.contentView))
+        try await settle()
+        XCTAssertTrue(window.firstResponder is ComposerNSTextView, "the message box starts with the focus")
+        chat.terminalOpen = true
+        try await settle()
+        chat.close()
+        let editor = try XCTUnwrap(window.firstResponder as? NSTextView, "nothing that takes text has the focus")
+        XCTAssertFalse(editor is ComposerNSTextView, "the message box kept the focus")
     }
 }
 #endif
