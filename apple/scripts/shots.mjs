@@ -1706,7 +1706,11 @@ async function accountsFlow(bundle, appearance) {
       await app.shot(`${app.tag}-mcp-failed-${appearance}-${name}`);
       check(app.press('Reload notes'), `the notes server's Reload button presses at the ${name} size`);
       // The held reload answers after HOLD_MS, so the state is read and shot straight away.
-      check(await until('reloading', () => app.hasButtonLike('Reloading notes'), 4), `a server being reloaded says so at the ${name} size`);
+      // The busy button holds a spinner, and the runner did not list it as a button named Reloading notes, so any node that says Reloading counts.
+      const reloading = () => app.findAll(node => [node.desc, node.title, node.value, node.help].some(text => String(text ?? '').includes('Reloading')));
+      const saysReloading = await until('reloading', () => reloading().length > 0, 4);
+      if (!saysReloading) console.log(app.findAll(node => [node.desc, node.title, node.value, node.help].some(text => /reload|notes/i.test(String(text ?? '')))).map(node => `${node.role} | ${node.desc ?? ''} | ${node.title ?? ''} | ${node.value ?? ''} | ${node.enabled}`).join('\n'));
+      check(saysReloading, `a server being reloaded says so at the ${name} size`);
       await app.shot(`${app.tag}-mcp-reloading-${appearance}-${name}`);
       // AXCancel leaves this popover open, so the real Escape key closes it.
       await app.keysQuiet('escape');
