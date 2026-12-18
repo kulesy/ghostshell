@@ -59,8 +59,8 @@ The `Swift app` workflow (`.github/workflows/swift.yml`) runs the Swift builds, 
 | `mac-shots` | `apple:shot -- --no-chat` for the `main`, `widgets`, `approvals`, `routines`, `files`, `accounts`, `chips`, `chats`, `composer` and `terminal` flows, then the `journeys` flow in light in a step of its own | `mac-screenshots` |
 | `parity`, after `mac-shots`, whether or not it passed | The web page at the Mac window sizes and its journeys, paired with the Mac shots (see Pair run below) | `parity-pairs`, `web-screenshots` |
 | `watch-shots`, only when started by hand with `-f watch=true` | `apple:watch-shot`: the record screens, each state faked by the Debug hooks, at the smallest watch and one near 46mm | `watch-screenshots` |
-| `iphone-parity`, after `iphone-shots`, whether or not it passed, only when `iphone-shots` runs | The web page at the iPhone sizes (375 and 402 wide) in WebKit, paired with the iPhone shots (see iPhone pair run below) | `iphone-parity-pairs`, `iphone-web-screenshots` |
-| `iphone-shots`, four jobs, one per device and appearance, only when started by hand with `-f iphone=true` | `apple:ios-shot` on iOS 27.2 | `iphone-screenshots-<device>-<appearance>`, plus `iphone-test-logs-<device>-<appearance>` when one fails |
+| `iphone-parity`, after `iphone-shots`, whether or not it passed, only when `iphone-shots` runs the full set of tests | The web page at the iPhone sizes (375 and 402 wide) in WebKit, paired with the iPhone shots (see iPhone pair run below) | `iphone-parity-pairs`, `iphone-web-screenshots` |
+| `iphone-shots`, four jobs, one per device and appearance, or fewer with `-f device=` or `-f appearance=`, only when started by hand with `-f iphone=true` | `apple:ios-shot` on iOS 27.2 | `iphone-screenshots-<device>-<appearance>`, plus `iphone-test-logs-<device>-<appearance>` when one fails |
 
 A run differs from one on the Mac in these ways:
 
@@ -77,9 +77,29 @@ gh run view "$run" --log-failed
 gh run download "$run" --name mac-screenshots --dir <folder>
 ```
 
-The filter leaves out the run a same-repo pull request starts, whose jobs all skip. A push that touches none of those paths starts no run, so when the list comes back empty, start one with `gh workflow run swift.yml --ref <branch>` and look again. `gh workflow run swift.yml --ref <branch> -f iphone=true` also runs the iPhone jobs, and adding `-f tests=<name>,<name>` runs only those iPhone UI tests, to rerun a failure without the full run of about 30 minutes. The iPhone screenshots come down with `gh run download "$run" --pattern 'iphone-screenshots-*' --dir <folder>`. The screenshots then go into the PR body the usual way.
+The filter leaves out the run a same-repo pull request starts, whose jobs all skip. A push that touches none of those paths starts no run, so when the list comes back empty, start one with `gh workflow run swift.yml --ref <branch>` and look again. The iPhone jobs run as set out under iPhone tests below. The iPhone screenshots come down with `gh run download "$run" --pattern 'iphone-screenshots-*' --dir <folder>`. The screenshots then go into the PR body the usual way.
 
 The workflow's token can only read, and no step reads a secret, so a run from a fork cannot write to the repo. Anyone can download the artifacts of a public repo, so the fixtures hold no real names, paths or addresses.
+
+### iPhone tests
+
+While a PR is still changing, run only the iPhone UI tests the change affects, on one device in one appearance. That is one iPhone job and no iPhone pair run:
+
+```
+gh workflow run swift.yml --ref <branch> -f iphone=true -f tests=<name>,<name> -f device=16pro -f appearance=light
+```
+
+`device` is `se`, `16pro` or `all`, and `appearance` is `light`, `dark` or `all`. Both default to `all`, so a run of named tests without them still takes four jobs. Choose `se` for a layout that could run out of room, and `dark` for a colour change. The test names are the `func test...` names in `GhostShelliPhoneUITests/GhostShelliPhoneUITests.swift`.
+
+Run the full set once, when the review loop is done, the branch is rebased on main and nothing else is open:
+
+```
+gh workflow run swift.yml --ref <branch> -f iphone=true
+```
+
+It runs every test on both devices in both appearances, then the iPhone pair run, and takes about five runner hours. A PR that changes the iPhone app needs this run to pass on its last pushed commit before it merges. The Shipping section of `CLAUDE.md` names the one known failure that is excused. A run with `tests`, `device` or `appearance` set never counts for that. When a test fails at random in it, `gh run rerun "$run" --failed` runs the failed job again in the same run, so the jobs that passed stay passed.
+
+A branch holds one Swift run at a time. Starting either run cancels the one a push started, and runs that run's jobs again itself. A new push or another run started by hand cancels the full run, so do neither until it ends.
 
 ### Pair run
 
