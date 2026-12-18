@@ -803,6 +803,34 @@ async function chatsMoreFlow(bundle, appearance) {
   }
 }
 
+// The four states above the prompt box: out of usage with its switch, a blocked pin with its sign in, the overflow account and the held message cards.
+async function chatNoticesFlow(bundle, appearance) {
+  const stub = await startChatStub();
+  console.log(`\n== ${appearance}: notices above the prompt box`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
+  const open = async (id, state, ready) => {
+    app.chooseRow(rowOf(stub, id));
+    check(await until(state, ready, 20), `the ${state} notice is drawn`);
+    await sleep(800);
+  };
+  try {
+    await signInToChatStub(app, stub);
+    await open('usage', 'usage', () => app.hasText('You have hit your usage limit') && app.hasButtonLike('Switch to Personal and continue'));
+    await app.both('chat-notice-usage');
+    await open('blocked', 'blocked', () => app.hasText('which is signed out') && app.hasButtonLike('Sign in to Personal'));
+    await app.both('chat-notice-blocked');
+    await open('spill', 'spill', () => app.hasText('Work is out of usage, so this session runs on Personal'));
+    await app.both('chat-notice-spill');
+    await open('holds', 'holds', () => app.hasText('2 messages from Release notes are held') && app.hasText('Message from Build agent was not delivered'));
+    await app.both('chat-notice-holds');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // Chats that stop on a prompt. The stub holds each chat's `pending` list, so the cards can be drawn without a model.
 async function approvalsFlow(bundle, appearance) {
   const stub = await startChatStub();
@@ -2536,6 +2564,7 @@ try {
     if (flows.includes('marks')) await marks(bundle, appearance);
     if (flows.includes('chats')) await chatFlow(bundle, appearance);
     if (flows.includes('chats')) await chatsMoreFlow(bundle, appearance);
+    if (flows.includes('chats')) await chatNoticesFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetsMoreFlow(bundle, appearance);
     if (flows.includes('accounts')) await accountsFlow(bundle, appearance);

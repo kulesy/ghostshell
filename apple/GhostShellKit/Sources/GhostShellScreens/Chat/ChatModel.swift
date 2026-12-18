@@ -9,6 +9,14 @@ struct EndedHold: Hashable, Identifiable {
     let outcome: String
 }
 
+/// The holds that ended undelivered, by chat id, for the app's run. The page keeps them in `endedByChat` so a chat opened again still shows them.
+@MainActor
+enum EndedHolds {
+    static var byChat: [String: [EndedHold]] = [:]
+    /// The CLI holds at most 100 messages at once, so keeping that many counts a burst that ended together in full.
+    static let kept = 100
+}
+
 /// Everything one open chat shows: the loaded thread, the reply as it is written and the line under it. It owns the chat's event stream, so the stream
 /// is open only while this chat is on screen.
 @Observable @MainActor
@@ -33,7 +41,7 @@ final class ChatModel {
     private(set) var notice = ""
     /// The notice is a turn that ran out of usage, which is when the switch-and-continue button can show under it.
     private(set) var usageOut = false
-    /// Held messages that ended undelivered, oldest first, kept for this visit to the chat.
+    /// Held messages that ended undelivered, oldest first, kept in `EndedHolds` across visits to the chat.
     private(set) var endedHolds: [EndedHold] = []
     /// Counts up each time older items are put in front, so the thread can put the reader back where they were.
     private(set) var earlierCount = 0
@@ -65,6 +73,7 @@ final class ChatModel {
 
     init(chat: ChatContext) {
         self.chat = chat
+        endedHolds = EndedHolds.byChat[chat.sessionID] ?? []
         chat.refreshHandler = { [weak self] in self?.fetchNew() }
         chat.sendHandler = { [weak self] in self?.say("") }
     }
@@ -107,7 +116,12 @@ final class ChatModel {
     }
 
     /// The page's dismissHold: only this app's own list changes, and nothing is sent to the server.
-    func dismissHolds(_ ids: [String]) { endedHolds.removeAll { ids.contains($0.id) } }
+    func dismissHolds(_ ids: [String]) { keepEnded(endedHolds.filter { !ids.contains($0.id) }) }
+
+    private func keepEnded(_ list: [EndedHold]) {
+        endedHolds = list
+        EndedHolds.byChat[chat.sessionID] = list
+    }
 
     func toggle(_ key: String) {
         if opened.contains(key) { opened.remove(key) } else { opened.insert(key) }
@@ -240,7 +254,7 @@ final class ChatModel {
 
     private static func began(_ work: ChatWork?) -> Date? { work.map { Date().addingTimeInterval(-Double($0.turnMs) / 1000) } }
 
-    private func handle(_ event: ChatEvent) {
+    func handle(_ event: ChatEvent) {
         var status = chat.status ?? ChatStatus()
         if status.apply(event) { chat.apply(status: status) }
         switch event {
@@ -291,7 +305,7 @@ final class ChatModel {
             if failed { say(message ?? "The last turn ended with an error.", usageOut: usageOut) }
             fetchNew()
         case .holdEnded(let id, let from, let state, let outcome):
-            if state == "dropped" { endedHolds = Array((endedHolds.filter { $0.id != id } + [EndedHold(id: id, from: from, outcome: outcome)]).suffix(100)) }
+            if state == "dropped" { keepEnded(Array((endedHolds.filter { $0.id != id } + [EndedHold(id: id, from: from, outcome: outcome)]).suffix(EndedHolds.kept))) }
         case .error(let message):
             say(message)
         case .exit:
