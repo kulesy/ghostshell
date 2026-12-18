@@ -239,6 +239,8 @@ const SETS = {
   marksempty: () => SETS.marks({ pinned: false }),
   // The projects rail's own data, with a project add, rename and remove that stick. The Mac rail flow draws the same.
   rail: () => SETS.marks({ variant: 'rail' }),
+  // The Mac find flow's data: the row menu's Move to and Nest under lists with their search box.
+  find: () => SETS.marks({ variant: 'rail' }),
   // The marks index with one change each, for the organise menus and their refusals.
   markorg: () => SETS.marks({}),
   markorgfail: () => SETS.marks({ variant: 'layoutfail' }),
@@ -459,6 +461,12 @@ const groupPanel = (text, after = async () => {}) => async (page, ctx) => {
 // A group's stub pane, which draws no chat: what it says is the check.
 // The rail stays open between screens in a set, so it is opened only when Website is not in it yet.
 const openProjects = async page => { if (!(await page.locator('button.more[aria-label="Actions for Website"]').count())) await page.locator('button.projects-toggle').click(); };
+const openFind = async (page, ctx, item) => {
+  await ctx.go('#/');
+  await page.locator('button.more[aria-label="Actions for Still working"]').click();
+  await page.getByRole('menuitem', { name: item }).click();
+  await page.locator('.menu-search-input').waitFor({ timeout: 15_000 });
+};
 // Opens or shuts the rail by its toggle, whichever way it is now. The header's toggle comes first on the page, and the sheet's own head button is the one that shows while the sheet is open.
 const setRail = async (page, open) => {
   const toggle = page.locator('button.projects-toggle').last();
@@ -948,6 +956,13 @@ const SCREENS = {
       await page.getByRole('menuitem', { name: /^Delete project/ }).click();
       await page.getByText('It has no groups.').first().waitFor({ timeout: 15_000 });
     }],
+  ],
+  // Named after the Mac find flow's shots (tag 15): a row's Move to and Nest under lists, open, with a query that finds something, with one that finds nothing, and for sessions.
+  find: [
+    ['15-find-places', (page, ctx) => openFind(page, ctx, /^Move to/)],
+    ['15-find-places-query', async (page, ctx) => { await openFind(page, ctx, /^Move to/); await page.locator('.menu-search-input').fill('doc'); await sleep(400); }],
+    ['15-find-places-none', async (page, ctx) => { await openFind(page, ctx, /^Move to/); await page.locator('.menu-search-input').fill('zzzz'); await page.getByText('Nothing matches.').first().waitFor({ timeout: 15_000 }); }],
+    ['15-find-sessions', (page, ctx) => openFind(page, ctx, /^Nest under/)],
   ],
   // Named after the Mac organise flow's shots (tag 8), which can't run on CI, so each is page only.
   markorg: [

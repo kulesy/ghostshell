@@ -100,6 +100,10 @@ struct SidebarSelectBar: View {
                 // A menu opening upward from the bar is reversed by default, which would put Nest under above Move to.
                 .menuOrder(.fixed)
                 .disabled(ids.isEmpty)
+                .environment(\.findAnchor, .bar)
+                #if os(macOS)
+                .findPopover(.bar, organise)
+                #endif
             } else if organise.makesParent(ids) {
                 Button { organise.startParent(ids) } label: {
                     HStack(spacing: 6) { PageIcon(.indentIncrease); Text("New parent") }
