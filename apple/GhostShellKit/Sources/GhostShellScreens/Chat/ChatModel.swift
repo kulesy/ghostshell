@@ -35,8 +35,9 @@ final class ChatModel {
     private(set) var notice = ""
     /// The notice is a turn that ran out of usage, which is when the switch-and-continue button can show under it.
     private(set) var usageOut = false
-    /// Held messages that ended undelivered, oldest first, kept for this visit to the chat.
+    /// Held messages that ended undelivered, oldest first, kept per session so they outlast a visit, as the page's `endedByChat` does.
     private(set) var endedHolds: [EndedHold] = []
+    private static var endedBySession: [String: [EndedHold]] = [:]
     /// Counts up each time older items are put in front, so the thread can put the reader back where they were.
     private(set) var earlierCount = 0
     /// Changes at each local midnight, which is when the words of a message time can change.
@@ -68,6 +69,7 @@ final class ChatModel {
 
     init(chat: ChatContext) {
         self.chat = chat
+        endedHolds = Self.endedBySession[chat.sessionID] ?? []
         chat.refreshHandler = { [weak self] in self?.fetchNew() }
         chat.sendHandler = { [weak self] in self?.say("") }
     }
@@ -111,7 +113,12 @@ final class ChatModel {
     }
 
     /// The page's dismissHold: only this app's own list changes, and nothing is sent to the server.
-    func dismissHolds(_ ids: [String]) { endedHolds.removeAll { ids.contains($0.id) } }
+    func dismissHolds(_ ids: [String]) { keepEnded(endedHolds.filter { !ids.contains($0.id) }) }
+
+    private func keepEnded(_ list: [EndedHold]) {
+        endedHolds = list
+        Self.endedBySession[chat.sessionID] = list
+    }
 
     func toggle(_ key: String) {
         if opened.contains(key) { opened.remove(key) } else { opened.insert(key) }
@@ -262,7 +269,7 @@ final class ChatModel {
 
     private static func began(_ work: ChatWork?) -> Date? { work.map { Date().addingTimeInterval(-Double($0.turnMs) / 1000) } }
 
-    private func handle(_ event: ChatEvent) {
+    func handle(_ event: ChatEvent) {
         defer { refreshHold() }
         var status = chat.status ?? ChatStatus()
         if status.apply(event) { chat.apply(status: status) }
@@ -314,7 +321,7 @@ final class ChatModel {
             if failed { say(message ?? "The last turn ended with an error.", usageOut: usageOut) }
             fetchNew()
         case .holdEnded(let id, let from, let state, let outcome):
-            if state == "dropped" { endedHolds = Array((endedHolds.filter { $0.id != id } + [EndedHold(id: id, from: from, outcome: outcome)]).suffix(100)) }
+            if state == "dropped" { keepEnded(Array((endedHolds.filter { $0.id != id } + [EndedHold(id: id, from: from, outcome: outcome)]).suffix(100))) }
         case .error(let message):
             say(message)
         case .exit:

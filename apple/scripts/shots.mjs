@@ -783,6 +783,24 @@ async function chatFlow(bundle, appearance) {
     app.chooseRow(rowOf(stub, 'empty'));
     check(await until('empty', () => !app.texts().includes('Question 600: what does step 600 of the migration do?'), 20), 'an empty chat opens blank, as the page does');
     await app.both('chat-empty');
+
+    // The notices above the prompt box, paired with the page's `chat-notice-*` shots. Nothing is dismissed or switched.
+    app.chooseRow(rowOf(stub, 'usage'));
+    check(await until('usage', () => app.hasText('You have hit your usage limit. It resets at 5:00 pm.') && app.hasButtonLike('Switch to Personal and continue'), 20), 'a chat that ran out of usage offers the switch');
+    await sleep(800);
+    await app.both('chat-notice-usage');
+    app.chooseRow(rowOf(stub, 'blocked'));
+    check(await until('blocked', () => app.hasText('This session is pinned to Personal, which is signed out. Sign it in first.') && app.hasButtonLike('Sign in to Personal'), 20), 'a blocked chat says why and offers the sign in');
+    await sleep(800);
+    await app.both('chat-notice-blocked');
+    app.chooseRow(rowOf(stub, 'spill'));
+    check(await until('spill', () => app.hasText('Work is out of usage, so this session runs on Personal until Work resets.'), 20), 'a chat on its overflow account says so');
+    await sleep(800);
+    await app.both('chat-notice-spill');
+    app.chooseRow(rowOf(stub, 'holds'));
+    check(await until('holds', () => app.hasText('2 messages from Release notes are held') && app.hasText('Message from Build agent was not delivered'), 20), 'held messages show their cards and the undelivered one');
+    await sleep(800);
+    await app.both('chat-notice-holds');
     app.signOutFromMenu();
     check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
   } finally {
