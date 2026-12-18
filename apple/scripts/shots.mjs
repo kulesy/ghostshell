@@ -250,6 +250,17 @@ class App {
     return !!row && this.set(row, 'AXSelected', true);
   }
   chooseFirstRow() { return this.chooseRow(0); }
+  // Chooses the session row named `title`. A long list is exposed lazily, so only the rows near the viewport are in the tree and an index can land outside them.
+  // The sidebar is scrolled from the top in steps until the row is exposed, and the choice answers false when the end has no such row.
+  async chooseRowNamed(title) {
+    const named = () => this.sessionRowNodes().find(row => row.kid(0, 0)?.desc === title);
+    for (let at = -1; at <= 5; at++) {
+      if (at >= 0) { this.scrollSidebar(at / 5); await sleep(300); }
+      const row = named();
+      if (row) return this.set(row, 'AXSelected', true);
+    }
+    return false;
+  }
   // The chat is the last vertical scroll bar in the window, after the sidebar's. 0 is the top and 1 the end.
   scrollChat(to) {
     const bar = this.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1);
@@ -776,6 +787,8 @@ async function signInDirect(server) {
 // The sidebar lists the stub's chats A to Z by title, so a chat's row comes from its title.
 const rowOf = (stub, id) => stub.rows.map((r) => r.title).sort((a, b) => a.localeCompare(b)).indexOf(stub.rows.find((r) => r.id === id).title);
 
+const titleOf = (stub, id) => stub.rows.find((r) => r.id === id).title;
+
 // Launches the app, signs in to a chat stub and waits for its chats to be listed.
 async function signInToChatStub(app, stub) {
   await app.launch();
@@ -868,10 +881,10 @@ async function chatsMoreFlow(bundle, appearance) {
     await sleep(800);
     await app.both('chat-quotes');
     const last = rowOf(stub, 'dividers');
-    const chosen = app.chooseRow(last);
+    const chosen = await app.chooseRowNamed(titleOf(stub, 'dividers'));
     if (!check(await until('dividers', () => app.hasText('Starting on the release notes now.'), 20), 'a chat with dividers shows its last reply')) {
       const said = () => JSON.stringify(app.sessionRowNodes().map((node, i) => ({ i, name: node.kid(0, 0)?.desc, selected: node.selected, pos: node.pos })).filter(({ i, selected }) => selected || i >= last - 1));
-      console.log(`     the choice of row ${last} of ${app.rows()} answered ${chosen}: ${said()}`);
+      console.log(`     the choice of row ${last} of ${app.rows()} (${app.findAll(node => node.role === 'AXRow').length} AXRow nodes) answered ${chosen}: ${said()}`);
       const end = app.scrollSidebar(1);
       await sleep(400);
       const again = app.chooseRow(last);
@@ -880,7 +893,7 @@ async function chatsMoreFlow(bundle, appearance) {
     }
     await sleep(800);
     await app.both('chat-dividers');
-    app.chooseRow(rowOf(stub, 'broken'));
+    await app.chooseRowNamed(titleOf(stub, 'broken'));
     check(await until('failed', () => app.tree().some(node => [node.value, node.desc, node.title].some(text => String(text ?? '').includes('Could not open this chat'))), 20), 'a thread that fails to load says so');
     await sleep(800);
     await app.both('chat-failed');
