@@ -149,6 +149,16 @@ test('a chip made or settled elsewhere shows when the page looks again, without 
   assert.deepEqual((await groupsOf(page)).map(g => g.title), ['Live maker', 'Chat no longer on this Mac']);
 });
 
+test('a press on a chip already settled elsewhere takes the row away at once, without waiting for the next look', { skip, timeout }, async t => {
+  const c = await open(FEW);
+  const page = await openPage(t, c, '#/chips');
+  await page.until(`document.querySelectorAll('.chip-row').length === 4`, 15_000);
+  assert.equal((await post(c, '/api/chips/dismiss', { sessionId: 'other', toolUseId: 'toolu_1', title: 'From Another' })).status, 200);
+  await page.click('.chip-row[data-chip-row=toolu_1] [data-chip=dismiss]');
+  await page.until(`document.querySelectorAll('.chip-row').length === 3 && document.querySelector('.chips-count').textContent === '3'`, 5_000);
+  assert.deepEqual(await rowsOf(page), ['Newest of Live', 'Older of Live', 'From a gone chat']);
+});
+
 test('with no chips waiting the page says so, and the tab is out of the way until the page is open', { skip, timeout }, async t => {
   const c = await open(() => []);
   const page = await openPage(t, c);

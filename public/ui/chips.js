@@ -16,7 +16,7 @@ function ChipRow({ chip, refresh }) {
   const folder = chip.cwd || '';
   const run = async (action, at, account) => {
     const done = await postChip(action, chip, at, account, {
-      keep: (saved, conflict) => { if (!conflict) say(action === 'start' ? `Started “${chip.title}”.` : `Dismissed “${chip.title}”.`, saved?.startedId ? { action: { label: 'Open', onClick: () => { location.hash = `#/s/${encodeURIComponent(saved.startedId)}`; } } } : undefined); },
+      keep: (saved, conflict) => { if (conflict) return refresh(); say(action === 'start' ? `Started “${chip.title}”.` : `Dismissed “${chip.title}”.`, saved?.startedId ? { action: { label: 'Open', onClick: () => { location.hash = `#/s/${encodeURIComponent(saved.startedId)}`; } } } : undefined); },
       refresh,
       notice: text => say(text, { problem: true }),
     });
