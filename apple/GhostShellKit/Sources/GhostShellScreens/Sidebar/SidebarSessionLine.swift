@@ -13,6 +13,8 @@ struct SessionLine: View {
     var last = false
     /// A parent's row has a button that starts a session under it, as the page's has.
     var startsUnder = false
+    /// Names this line, so Move to opened from it is drawn here and not on another line that shows the same session.
+    @State private var line = UUID()
 
     var body: some View {
         let shown = title ?? row.title
@@ -26,6 +28,10 @@ struct SessionLine: View {
                 .modifier(SessionRowSlot(row: row))
                 .modifier(ArchiveSwipe(row: row))
                 .sidebarListRow(picked: state.isPicked(row.id) || state.menuRow == row.id)
+                .environment(\.findAnchor, .line(line))
+                #if os(macOS)
+                .findPopover(.line(line), organise)
+                #endif
         }
     }
 }

@@ -68,6 +68,13 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertNil(OrganiseRules.refuseNest(index, ["u"], under: "a"))
     }
 
+    func testNestUnderListsEachListAToZ() {
+        let pins = [row("p2", pinned: true), row("p1", pinned: true)]
+        let index = SessionIndex(projects: [], pinned: pins, groups: [], started: [], ungrouped: [row("c"), row("u"), row("b"), row("a")], features: nil)
+        XCTAssertEqual(OrganiseRules.nestTargets(index, OrganiseRules.find(index, "u")!).map(\.id), ["a", "b", "c"], "the server sends the latest first")
+        XCTAssertEqual(OrganiseRules.manyNestTargets(index, ["u"]).map(\.id), ["p1", "p2", "a", "b", "c"], "each list keeps its place")
+    }
+
     func testSeveralSessionsArchiveTheTopmostAndMoveTheCarried() {
         let index = index
         XCTAssertEqual(OrganiseRules.topmost(index, ["a", "a1", "u"]).map(\.id), ["a", "u"])
@@ -166,6 +173,18 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertEqual(OrganiseRules.accountLabel(nil, "work"), "")
         XCTAssertEqual(OrganiseRules.accountLabel(two, nil), "")
         XCTAssertEqual(OrganiseRules.accountLabel(two, "gone"), "")
+    }
+
+    func testTheAccountItemShowsThePinnedNameAndRemovedForAGoneOne() throws {
+        let list = try accountList(#"{"accounts":[{"id":"work","name":"Work"},{"id":"home","name":"Home"}]}"#)
+        XCTAssertEqual(OrganiseRules.accountValue(list, "home"), "Home")
+        XCTAssertEqual(OrganiseRules.accountValue(list, "gone"), "Removed")
+        XCTAssertNil(OrganiseRules.accountValue(list, nil), "an unpinned item has no value")
+    }
+
+    func testARowsMoveToLeavesOutPinnedAndItsOwnGroup() {
+        let index = index
+        XCTAssertEqual(OrganiseRules.rowPlaces(index, OrganiseRules.find(index, "u")!).map(\.id), ["project:Website", "g1"])
     }
 
     func testADraftRunsOnItsPickThenItsGroupsPinThenItsProjectThenTheActiveAccount() throws {
