@@ -76,8 +76,8 @@ struct ShellPlates: Shape {
         return all.applying(CGAffineTransform(scaleX: unit, y: unit)).applying(CGAffineTransform(translationX: origin.x, y: origin.y))
     }
 
-    private static let tall = plate(top: 0.5, shoulder: (16.66, 6.56), left: (7.34, 6.56), tipControlRight: (14, 3.88), tipControlLeft: (10, 3.88))
-    private static let wide = plate(top: 0, shoulder: (16.67, 6.55), left: (7.33, 6.55), tipControlRight: (13.95, 3.65), tipControlLeft: (10.05, 3.65))
+    static let tall = plate(top: 0.5, shoulder: (16.66, 6.56), left: (7.34, 6.56), tipControlRight: (14, 3.88), tipControlLeft: (10, 3.88))
+    static let wide = plate(top: 0, shoulder: (16.67, 6.55), left: (7.33, 6.55), tipControlRight: (13.95, 3.65), tipControlLeft: (10.05, 3.65))
 
     private static func plate(top: CGFloat, shoulder: (CGFloat, CGFloat), left: (CGFloat, CGFloat),
                               tipControlRight: (CGFloat, CGFloat), tipControlLeft: (CGFloat, CGFloat)) -> Path {

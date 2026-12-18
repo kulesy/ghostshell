@@ -552,7 +552,7 @@ export function meterRoutes(pathname, body) {
 // With `decisions`, an approve call is accepted: the prompt leaves the chat's `pending` and the open streams hear `approval-resolved`, as the real server sends it.
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
-// `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB) and `uploadheld` (an upload that never answers).
+// `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
 export async function startChatStub({ decisions = false, more = false, composer = '', archive = false, nested = false } = {}) {
   const all = { ...(more ? { ...chats(), ...moreChats() } : chats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
   for (const chat of Object.values(all)) {
@@ -649,6 +649,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
       if (url.pathname === '/api/defaults') return json(res, 200, { mode: 'manual', model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high' });
       if (url.pathname === '/api/folders') return json(res, 200, { folders: ['/Users/example', '/work/example', '/work/example/site', '/work/other'] });
       if (url.pathname === '/api/new') {
+        if (composer === 'newheld') return held(res);
         const sent = body();
         calls.created.push(sent);
         const id = `started-${calls.created.length}`;
