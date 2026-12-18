@@ -42,6 +42,7 @@ enum DebugHooks {
         }
         let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"))
         model.ignoresOcclusion = shotDir != nil
+        ShotWatcher.listCovered = { [weak model] in model?.projectsSheetOpen == true }
         return model
     }
 }
@@ -78,6 +79,8 @@ final class AlertLogPoster: AlertPoster {
 enum ShotWatcher {
     private static var handled = ""
     private static var timer: Timer?
+    /// The projects sheet hides the list, so its rows must not be laid over the picture.
+    static var listCovered: () -> Bool = { false }
 
     static func start(folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -155,7 +158,7 @@ enum ShotWatcher {
         // The list's background is clear, so the picture shows the window's white behind a short list. The sidebar's colour goes between its header and footer, and the rows are clipped to it.
         // A list with no rows is left alone, because its empty notice is an overlay the plain picture already has.
         var listPictures: [(area: NSRect, colour: NSColor, rows: [(NSImage, NSRect)])] = []
-        for scroll in lists(in: view) where scroll.window != nil {
+        for scroll in listCovered() ? [] : lists(in: view) where scroll.window != nil {
             let shown = rows(in: scroll).filter { $0.window != nil && $0.bounds.height > 1 }
             if shown.isEmpty { continue }
             var colour = NSColor.clear

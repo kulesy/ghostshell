@@ -32,8 +32,8 @@ private struct SidebarHost: View {
             .safeAreaInset(edge: .top, spacing: 0) { SidebarHeader() }
             .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
             .background(Color.ghost.sidebar.ignoresSafeArea())
+            .modifier(ProjectsRailHost())
             #if os(iOS)
-            .modifier(ProjectsSheet())
             .toolbar(.hidden, for: .navigationBar)
             #endif
             .modifier(SidebarWatchSlot())
