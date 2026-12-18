@@ -23,4 +23,23 @@ import XCTest
         clip.toggle(); clip.toggle()
         XCTAssertEqual(clip.player?.isPlaying, false)
     }
+
+    func testMuteAndSpeedHoldFromOneClipToTheNext() {
+        ClipSound.silent = true
+        defer { ClipSound.silent = false }
+        let clip = ClipPlayer()
+        clip.load(silentWav(), autoplay: false)
+        clip.toggleMute()
+        clip.setRate(1.5)
+        XCTAssertEqual(clip.player?.volume, 0)
+        XCTAssertEqual(clip.player?.rate, 1.5)
+        clip.load(silentWav(), autoplay: false)
+        XCTAssertTrue(clip.muted)
+        XCTAssertEqual(clip.player?.volume, 0)
+        XCTAssertEqual(clip.player?.rate, 1.5)
+        clip.setVolume(0.5)
+        XCTAssertFalse(clip.muted)
+        clip.load(silentWav(), autoplay: false)
+        XCTAssertEqual(clip.player?.volume, 0.5)
+    }
 }
