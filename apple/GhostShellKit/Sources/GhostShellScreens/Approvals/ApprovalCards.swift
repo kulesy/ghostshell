@@ -143,11 +143,12 @@ struct PermissionCard: View {
     let state: ApprovalCardState
 
     var body: some View {
-        let parts = Approvals.parts(of: prompt, connectors: chat.session.connectors)
+        let parts = Approvals.parts(of: prompt, connectors: chat.session.connectors, place: Approvals.place(groupKind: chat.groupKind))
         let id = prompt.requestID
         CardFrame(title: parts.title, state: state, uncapped: !parts.notes.isEmpty, startsWithPath: parts.path?.isEmpty == false) {
             if let path = parts.path, !path.isEmpty {
-                Text(verbatim: path).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled).padding(.leading, ChatStyle.pathMargin.leading)
+                Text(verbatim: Approvals.breakable(path)).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).textSelection(.enabled)
+                    .accessibilityLabel(Text(verbatim: path)).padding(.leading, ChatStyle.pathMargin.leading)
             }
             if !parts.notes.isEmpty {
                 // The page's 0.25rem between notes.

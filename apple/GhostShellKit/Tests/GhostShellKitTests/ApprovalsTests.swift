@@ -208,6 +208,20 @@ final class ApprovalsTests: XCTestCase {
         XCTAssertEqual(Approvals.parts(of: try prompt("Glob", "{}")).title, "Glob wants to run", "no label falls back to the tool name")
     }
 
+    func testASectionChatSaysSectionAndAnyOtherChatSaysGroup() throws {
+        let start = try prompt("mcp__capcom__start_group_session", "{}")
+        XCTAssertEqual(Approvals.parts(of: start, place: Approvals.place(groupKind: "Section")).title, "Claude wants to start a session in this section")
+        XCTAssertEqual(Approvals.parts(of: start, place: Approvals.place(groupKind: "Group")).title, "Claude wants to start a session in this group")
+        XCTAssertEqual(Approvals.place(groupKind: nil), "group")
+    }
+
+    func testAPathBreaksBetweenAnyTwoCharactersAndKeepsItsText() {
+        let broken = Approvals.breakable("/a/b")
+        XCTAssertEqual(broken, "/\u{200B}a\u{200B}/\u{200B}b")
+        XCTAssertEqual(broken.replacingOccurrences(of: "\u{200B}", with: ""), "/a/b")
+        XCTAssertEqual(Approvals.breakable(""), "")
+    }
+
     func testTheCapcomToolsAndSubagents() throws {
         XCTAssertEqual(Approvals.parts(of: try prompt("mcp__capcom__start_group_session", "{\"cwd\":\"/w\",\"title\":\"T\",\"prompt\":\"go\"}")).title,
                        "Claude wants to start a session in this group")
