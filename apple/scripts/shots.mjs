@@ -601,8 +601,9 @@ class App {
       this.keying = true;
       try {
         const r = this.run('drag', String(first.pos[0] + 1), String(first.pos[1] + 8), String(last.pos[0] + last.size[0] - 1), String(last.pos[1] + last.size[1] - 6));
-        console.log(`     drag: front was ${r.was}, handed back ${r.gaveBack} times, now ${r.front}`);
         await sleep(800);
+        const frontNow = Number(spawnSync(AX, ['front'], { encoding: 'utf8', timeout: 10_000 }).stdout.trim());
+        console.log(`     drag: front was ${r.was}, handed back ${r.gaveBack} times, then ${r.front}, and ${frontNow === this.pid ? 'the app' : 'another app'} after a pause`);
         return r.ok === true;
       } finally {
         this.keying = false;

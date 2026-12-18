@@ -66,6 +66,12 @@ func target(_ app: AXUIElement, _ spec: String) -> AXUIElement {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
+// NSWorkspace learns of a new front app only when the main run loop turns, which a tool that sleeps never does.
+func freshFront(after seconds: Double) -> NSRunningApplication? {
+    Thread.sleep(forTimeInterval: seconds)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    return NSWorkspace.shared.frontmostApplication
+}
 if args.first == "front" { out(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0); exit(0) }
 guard args.count >= 2, let pid = pid_t(args[1]) else { fail("usage: ax <command> <pid> ...") }
 let app = AXUIElementCreateApplication(pid)
@@ -183,14 +189,13 @@ case "drag":
     var gaveBack = 0
     if let was, was.processIdentifier != pid, let me = NSRunningApplication(processIdentifier: pid) {
         for _ in 0..<10 {
-            Thread.sleep(forTimeInterval: 0.3)
-            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { continue }
+            guard freshFront(after: 0.3)?.processIdentifier == pid else { continue }
             gaveBack += 1
             was.activate(from: me, options: [])
             AXUIElementSetAttributeValue(AXUIElementCreateApplication(was.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
         }
     }
-    out(["ok": true, "was": was?.bundleIdentifier ?? "none", "gaveBack": gaveBack, "front": NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"])
+    out(["ok": true, "was": was?.bundleIdentifier ?? "none", "gaveBack": gaveBack, "front": freshFront(after: 0.3)?.bundleIdentifier ?? "none"])
 case "quit":
     out(NSRunningApplication(processIdentifier: pid)?.terminate() ?? false)
 default:
