@@ -190,6 +190,7 @@ const SETS = {
   composercommandsfail: () => SETS.composer('commandsfail'),
   composerlimits: () => SETS.composer('limits'),
   composerupload: () => SETS.composer('uploadheld'),
+  composernewheld: () => SETS.composer('newheld'),
   async banners() {
     const stub = await startChatStub();
     const fixtures = accountsFixture();
@@ -716,6 +717,15 @@ const SCREENS = {
       await sleep(600);
     })],
   ],
+  composernewheld: [
+    ['4-starting', async (page, ctx) => {
+      await ctx.go('#/new');
+      await page.locator('#text').fill('Add a dark mode toggle');
+      await page.locator('#send').click();
+      await page.locator('#send[data-act=starting]').waitFor({ timeout: 15_000 });
+      await sleep(600);
+    }],
+  ],
   termstates: [
     ['8-terminal-empty', terminalScreen('termempty', 'Commands start in')],
     ['8-terminal-connecting', terminalScreen('termconnecting', 'Connecting to the terminal')],
@@ -1073,6 +1083,8 @@ const SCREENS = {
   chatmore: [
     ['6-chat-quotes', chatScreen('quotes', 'The second read is left over from the old retry loop', async page => { await page.getByText('What does the rest of this log say?').scrollIntoViewIfNeeded(); })],
     ['6-chat-dividers', chatScreen('dividers', 'Starting on the release notes now.')],
+    ['6-chat-rename-pencil', chatScreen('dividers', 'Starting on the release notes now.', async page => { await page.locator('.chat-name').hover(); await sleep(400); })],
+    ['6-chat-rename-field', chatScreen('dividers', 'Starting on the release notes now.', async page => { await page.locator('button.chat-rename').click(); await page.locator('.chat-name input').waitFor({ timeout: 15_000 }); await sleep(400); })],
     ['6-chat-failed', async (page, ctx) => { await ctx.go('#/s/broken'); await page.getByText('Could not open this chat.').waitFor({ timeout: 15_000 }); }],
     ['7-approval-capcom', chatScreen('ask-capcom', 'Claude wants to start a session in this group')],
     ['7-approval-tools', chatScreen('ask-tools', 'Read wants to open')],

@@ -189,14 +189,17 @@ final class ComposerModel {
         let (words, kept) = QuoteRules.messageFor(heldQuotes, text: typed, here: chat?.sessionID)
         let pictures = held.compactMap(\.image)
         let message = OutgoingMessage(text: words, mode: mode, images: pictures.map(\.outgoing), files: files.map(\.id))
-        text = ""
-        _ = store.takeAttachments(from: draftID)
-        store.setQuotes(kept)
+        let draft = draftID
+        let clear = { [self] in text = ""; _ = store.takeAttachments(from: draft); store.setQuotes(kept) }
+        // The page keeps a new chat's first message in the box until its session exists.
+        let fresh = chat == nil
+        if !fresh { clear() }
         notice = ""
         sending = true
         let sent = await deliver(message)
         sending = false
-        guard !sent else { return }
+        if sent && fresh { clear() }
+        guard !sent, !fresh else { return }
         text = text.isEmpty ? typed : typed + "\n" + text
         store.restore(held, to: draftID)
         store.setQuotes(heldQuotes + store.quotes.filter { q in !heldQuotes.contains { $0.key == q.key } })

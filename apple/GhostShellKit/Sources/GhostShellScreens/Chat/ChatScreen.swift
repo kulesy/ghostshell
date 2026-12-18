@@ -8,8 +8,17 @@ struct ChatScreen: View {
     var title: String?
     /// "Group" or "Section" for a group's own chat. A phone then draws the kind and the model under the title.
     var groupKind: String?
+    /// The group whose own chat this is, which the head renames by.
+    var groupID: String?
 
-    var body: some View { ChatHost(sessionID: sessionID, named: title, groupKind: groupKind).id(sessionID) }
+    var body: some View { ChatHost(sessionID: sessionID, named: title, groupKind: groupKind, groupID: groupID).id(sessionID) }
+}
+
+/// How the chat's head renames the chat: the page's label and limit, and a save that returns the server's words when it refuses.
+struct ChatRenamer {
+    let label: String
+    let limit: Int
+    let save: @MainActor (String) async -> String?
 }
 
 private struct ChatHost: View {
@@ -17,12 +26,13 @@ private struct ChatHost: View {
     let sessionID: String
     var named: String?
     var groupKind: String?
+    var groupID: String?
     @State private var model: ChatModel?
 
     var body: some View {
         let title = named ?? app.rows.first { $0.id == sessionID }?.title ?? ""
         Group {
-            if let model { ChatLayout(model: model, title: title, archivable: groupKind == nil && named == nil).environment(model) } else { Color.clear }
+            if let model { ChatLayout(model: model, title: title, archivable: groupKind == nil && named == nil, kind: groupKind, renamer: renamer).environment(model) } else { Color.clear }
         }
         .navigationTitle(title.isEmpty ? "Untitled" : title)
         #if os(macOS)
@@ -45,6 +55,32 @@ private struct ChatHost: View {
             await fresh.run(reconnects: app.reconnects)
             fresh.close()
         }
+    }
+}
+
+extension ChatHost {
+    /// What the head renames this chat with, as the page's `renamerFor`: a session by its id, a group by the group's, and a built-in section not at all.
+    private var renamer: ChatRenamer? {
+        #if os(macOS)
+        if let groupKind {
+            guard groupKind == "Group", let groupID, app.index?.features?.groupRename == true else { return nil }
+            return ChatRenamer(label: "Rename group", limit: OrganiseRules.nameMax) { text in await write { try await $0.renameGroup(groupID, name: OrganiseRules.clean(text)) } }
+        }
+        guard named == nil else { return nil }
+        let id = sessionID
+        return ChatRenamer(label: "Rename session", limit: OrganiseRules.titleMax) { text in await write { try await $0.renameSession(id, title: OrganiseRules.clean(text)) } }
+        #else
+        return nil
+        #endif
+    }
+
+    /// Runs the write, reads the list again so the new name shows, and returns the server's words when it refused.
+    private func write(_ work: (GhostShellClient) async throws -> Void) async -> String? {
+        guard let client = app.client else { return GhostShellError.signedOut.localizedDescription }
+        var failure: String?
+        do { try await work(client) } catch { failure = error.localizedDescription }
+        await app.refreshIndex()
+        return failure
     }
 }
 
@@ -82,6 +118,8 @@ private struct ChatLayout: View {
     let model: ChatModel
     let title: String
     let archivable: Bool
+    var kind: String?
+    var renamer: ChatRenamer?
     @State private var height = EnvironmentValues().chatHeight
     @State private var toast: ChatToast?
     @State private var windowHeight = EnvironmentValues().windowHeight
@@ -124,7 +162,7 @@ private struct ChatLayout: View {
     private func stack(_ chat: ChatContext) -> some View {
         VStack(spacing: 0) {
             #if os(macOS)
-            ChatHeader(title: title, archivable: archivable)
+            ChatHeader(title: title, archivable: archivable, kind: kind, renamer: renamer)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             #endif
             ChatThreadView()
