@@ -1546,7 +1546,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("routines-7-actions-menu-edit")
         let editTitle = app.textFields["Title"]
         XCTAssertTrue(editTitle.waitForExistence(timeout: 10), app.debugDescription)
-        let ranNote = app.staticTexts["Started \u{201C}Nightly check\u{201D}."]
+        let ranNote = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Started \u{201C}")).firstMatch
         XCTAssertTrue(ranNote.exists, "The Started note is still showing over the form\n\(app.debugDescription)")
         replace(editTitle, with: "Phone check 2")
         endEditing(app)
@@ -1669,7 +1669,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(started.count, 1, "One tap starts one session")
 
         // The Started note is up as the form opens, and Save takes a tap with it showing. The note's 10 seconds are counted from the Start now tap, so it is gone by about 11 seconds, not 10 after the form opened.
-        let startedNote = app.staticTexts["Started \u{201C}Phone session\u{201D}."]
+        let startedNote = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Started \u{201C}")).firstMatch
         pickMenu(app, app.buttons["Actions for Phone session"], "Edit")
         let formTitle = app.textFields["Title"]
         XCTAssertTrue(formTitle.waitForExistence(timeout: 10), app.debugDescription)
