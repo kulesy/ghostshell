@@ -155,6 +155,18 @@ test('an item that names several pull requests is a sweep and leaves no main one
   assert.deepEqual([pulls.urlsFor('sweep'), pulls.urlsFor('sweep-typed')], [[], []]);
 });
 
+test('the watched pull request is the newest one named alone, whatever sweeps came after it', () => {
+  transcript('watch-sweep', [said(`Opened ${pr(1)}.`), said(`Pushed to ${pr(2)}.`), said(`${pr(2)} now sits beside ${pr(3)}.`), prompt(`And ${pr(4)} or ${pr(5)}?`)]);
+  transcript('watch-one', [said(`Compared ${pr(2)} and ${pr(3)}.`), said(`Now ${pr(5)}.`)]);
+  transcript('watch-sweeps-only', [said(`Compared ${pr(2)} and ${pr(3)}.`)]);
+  transcript('watch-none', [said('Hello.')]);
+  const pulls = makePulls({ transcriptFor });
+  assert.deepEqual(pulls.watchedFor('watch-sweep'), [pr(2)]);
+  assert.deepEqual(pulls.urlsFor('watch-sweep'), [], 'its card still shows none');
+  assert.deepEqual(pulls.watchedFor('watch-sweep'), [pr(2)], 'a kept answer is the same');
+  assert.deepEqual(['watch-one', 'watch-sweeps-only', 'watch-none'].map(id => pulls.watchedFor(id)), [[pr(5)], [], []]);
+});
+
 test('an address repeated in one item, in another letter case or not, is one pull request', () => {
   const upper = pr(2).replace('example-org/example-repo', 'Example-Org/Example-Repo');
   transcript('twice', [said(`${pr(1)} then ${pr(3)}`), said(`${pr(2)} then ${upper} then ${pr(2)}`)]);
