@@ -26,6 +26,8 @@ final class ChipStore {
     @ObservationIgnored private let refreshIndex: @MainActor () async -> Void
     @ObservationIgnored private var checked: Set<String> = []
     @ObservationIgnored private var inflight: Task<Void, Never>?
+    /// Where a reload reads the chips from. A chat's store reads its own chat's, and the Chips page's reads everyone's.
+    @ObservationIgnored var read: (@MainActor () async -> ChipList?)?
 
     init(client: GhostShellClient, sessionID: String, refreshIndex: @escaping @MainActor () async -> Void) { (self.client, self.sessionID, self.refreshIndex) = (client, sessionID, refreshIndex) }
 
@@ -49,8 +51,9 @@ final class ChipStore {
     }
 
     private func reload() async {
-        let task = Task { [client, sessionID] in
-            if let list = try? await client.chipList(sessionID: sessionID) {
+        let task = Task { [client, sessionID, read] in
+            let found = if let read { await read() } else { try? await client.chipList(sessionID: sessionID) }
+            if let list = found {
                 for chip in list.chips { chips[chip.toolUseId] = chip }
                 accountDefault = list.accountDefault
             }
@@ -94,30 +97,64 @@ final class ChipStore {
     }
 
     /// `line` is the account line the card showed. Start posts what it holds, and is refused here when the card disabled it.
-    func press(start: Bool, _ call: ToolCall, folder: String, line: ChipAccountLine? = nil) async {
-        if start, let line, !line.ok { return }
-        guard busy.insert(call.id).inserted else { return }
-        defer { busy.remove(call.id) }
-        problems[call.id] = nil
+    @discardableResult
+    func press(start: Bool, _ call: ToolCall, folder: String, line: ChipAccountLine? = nil) async -> Bool {
         let input = call.input
         func text(_ key: String) -> String? { input[key]?.string.flatMap { $0.isEmpty ? nil : $0 } }
         let request = ChipRequest(sessionID: sessionID, toolUseID: call.id, title: text("title") ?? "", tldr: text("tldr") ?? "", prompt: text("prompt") ?? "", cwd: text("cwd"),
                                   folder: folder, model: text("model"), effort: text("effort"), account: start ? line?.post : nil)
+        return await send(start: start, request, line: line)
+    }
+
+    /// The same press for a row of the Chips page, which holds the whole chip and so needs no tool call.
+    @discardableResult
+    func press(start: Bool, _ chip: ChipRecord, folder: String, line: ChipAccountLine? = nil) async -> Bool {
+        let request = ChipRequest(sessionID: chip.sessionId, toolUseID: chip.toolUseId, title: chip.title, tldr: chip.tldr, prompt: chip.prompt, cwd: chip.cwd.flatMap { $0.isEmpty ? nil : $0 },
+                                  folder: folder, model: chip.model.flatMap { $0.isEmpty ? nil : $0 }, effort: chip.effort.flatMap { $0.isEmpty ? nil : $0 }, account: start ? line?.post : nil)
+        return await send(start: start, request, line: line)
+    }
+
+    /// True when the server took the press, false when it was refused or never sent.
+    private func send(start: Bool, _ request: ChipRequest, line: ChipAccountLine?) async -> Bool {
+        if start, let line, !line.ok { return false }
+        let id = request.toolUseID
+        guard busy.insert(id).inserted else { return false }
+        defer { busy.remove(id) }
+        problems[id] = nil
         do {
             let result = start ? try await client.startChip(request) : try await client.dismissChip(request)
-            chips[call.id] = result.chip ?? ChipRecord(toolUseId: call.id, sessionId: sessionID, status: start ? .started : .dismissed, startedId: result.id)
+            chips[id] = result.chip ?? ChipRecord(toolUseId: id, sessionId: request.sessionID, status: start ? .started : .dismissed, startedId: result.id)
             await refreshIndex()
+            return true
         } catch GhostShellError.refused(let status, let message, _, _) where status == 409 || (status == 400 && start && line != nil) {
             // Another screen settled it first, or the account the card showed is not the one it would start on. The refusal's body is not kept, so the list says how.
             // The card and the accounts are read again and nothing is posted a second time.
-            checked.insert(call.id)
+            checked.insert(id)
             await reload()
             if line != nil { await loadAccounts(force: true) }
-            if chips[call.id]?.status == .open || chips[call.id] == nil { problems[call.id] = message }
+            if chips[id]?.status == .open || chips[id] == nil { problems[id] = message }
         } catch {
-            problems[call.id] = error.localizedDescription
+            problems[id] = error.localizedDescription
         }
+        return false
     }
+
+    /// What a card or a row says of the account, worked out from the chip the server stored (or, for a chip it has not stored, the default for the chat).
+    func state(_ id: String, record: ChipRecord?) -> ChipCardState {
+        // The card's account words are the server's: the chip's own, or for a chip it has not stored the default for this chat. The account is the chip's, never the tool input's.
+        let card = (record?.status ?? .open) == .open ? (record?.accountCard ?? (record == nil ? accountDefault : nil)) : nil
+        let line = chipAccount(card: card, accounts: accounts, named: record?.account, pick: picks[id])
+        let signing = line?.state == .signedOut ? accounts?.first { $0.id == line?.id } : nil
+        let failure = signing?.stage == .failed ? signing?.problem ?? "" : ""
+        return ChipCardState(card: card, line: line, signing: signing, problem: problems[id] ?? (failure.isEmpty ? nil : failure))
+    }
+}
+
+struct ChipCardState {
+    let card: ChipAccountCard?
+    let line: ChipAccountLine?
+    let signing: Account?
+    let problem: String?
 }
 
 /// Start session and Dismiss under a suggested task, and once it is settled what became of it. With more than one account listed an open card also says which account
@@ -130,14 +167,8 @@ struct ChipActions: View {
     var body: some View {
         let store = chat.store(ChipStore.self) { ChipStore(client: chat.client, sessionID: chat.sessionID, refreshIndex: { [app] in await app.refreshIndex() }) }
         let record = store.chips[call.id]
-        let busy = store.busy.contains(call.id)
         let folder = GroupRules.chipFolder(record: record?.cwd, input: call.input["cwd"]?.string, session: chat.session.cwd)
-        // The card's account words are the server's: the chip's own, or for a chip it has not stored the default for this chat. The account is the chip's, never the tool input's.
-        let card = (record?.status ?? .open) == .open ? (record?.accountCard ?? (record == nil ? store.accountDefault : nil)) : nil
-        let line = chipAccount(card: card, accounts: store.accounts, named: record?.account, pick: store.picks[call.id])
-        let signing = line?.state == .signedOut ? store.accounts?.first { $0.id == line?.id } : nil
-        let failure = signing?.stage == .failed ? signing?.problem ?? "" : ""
-        let problem = store.problems[call.id] ?? (failure.isEmpty ? nil : failure)
+        let state = store.state(call.id, record: record)
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: GroupRules.chipStartsIn(folder: folder, home: store.home, model: GroupRules.chipValue(record: record?.model, input: call.input["model"]?.string),
                                                    effort: GroupRules.chipValue(record: record?.effort, input: call.input["effort"]?.string)))
@@ -149,55 +180,88 @@ struct ChipActions: View {
             if let opens = record?.opensIn, !opens.isEmpty {
                 Text(verbatim: opens).font(ChatStyle.monoSmall).foregroundStyle(Color.secondary).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
-            switch record?.status {
-            case .started?:
-                if let id = record?.startedId, !id.isEmpty {
-                    Button("Open the session") { app.navigator.openSession(id) }.buttonStyle(.ghost(.outline, size: .compact))
-                }
-            case .dismissed?:
-                Text("Dismissed").font(CardType.line).foregroundStyle(.secondary)
-            default:
-                if let line { ChipAccountLineView(line: line) }
-                ChipFlow(spacing: 8) {
-                    Button("Start session") { Task { await store.press(start: true, call, folder: folder, line: line) } }
-                        .buttonStyle(.ghost(.primary, size: .compact))
-                        .disabled(busy || (line.map { !$0.ok } ?? false))
-                    if let line, let card, let accounts = store.accounts {
-                        if line.state == .signedOut, let id = line.id {
-                            let waiting = signing?.stage == .waiting
-                            Button(waiting ? "Waiting for the Mac" : "Sign in to \(line.name)") { Task { await store.signIn(call.id, account: id) } }
-                                .buttonStyle(.ghost(.outline, size: .compact))
-                                .disabled(waiting || store.signingIn.contains(call.id))
-                        }
-                        ChipAccountMenu(accounts: accounts, card: card, line: line) { store.pick($0, for: call.id) }
-                    }
-                    Button("Dismiss") { Task { await store.press(start: false, call, folder: folder) } }
-                        .buttonStyle(.ghost(.ghost, size: .compact))
-                        .disabled(busy)
-                    if busy { ProgressView().controlSize(.small) }
-                }
+            if let line = state.line { ChipAccountLineView(line: line) }
+            ChipButtons(store: store, id: call.id, record: record, state: state) { start in
+                Task { await store.press(start: start, call, folder: folder, line: start ? state.line : nil) }
             }
-            if let problem {
+            if let problem = state.problem {
                 Text(verbatim: problem).font(ChatStyle.small).foregroundStyle(GroupTint.color(.error)).accessibilityLabel("Not done: \(problem)")
             }
         }
         .padding(.top, 6)
         .task(id: call.id) { await store.load(call.id) }
-        .task { await store.loadHome() }
-        .task(id: card != nil) { if card != nil { await store.loadAccounts() } }
-        .task(id: line?.state == .signedOut ? (signing?.stage == .waiting ? 2 : 5) : 0) {
-            let seconds = line?.state == .signedOut ? (signing?.stage == .waiting ? 2 : 5) : 0
-            while seconds > 0, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(seconds))
-                if !Task.isCancelled { await store.loadAccounts(force: true) }
+        .chipCardTasks(store: store, state: state)
+    }
+}
+
+/// What a card and a row of the Chips page both keep fresh: the server's home, the accounts while a card names one, and the pins.
+extension View {
+    func chipCardTasks(store: ChipStore, state: ChipCardState) -> some View { modifier(ChipCardTasks(store: store, state: state)) }
+}
+
+private struct ChipCardTasks: ViewModifier {
+    @Environment(AppModel.self) private var app
+    let store: ChipStore
+    let state: ChipCardState
+
+    func body(content: Content) -> some View {
+        let seconds = state.line?.state == .signedOut ? (state.signing?.stage == .waiting ? 2 : 5) : 0
+        content
+            .task { await store.loadHome() }
+            .task(id: state.card != nil) { if state.card != nil { await store.loadAccounts() } }
+            .task(id: seconds) {
+                while seconds > 0, !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    if !Task.isCancelled { await store.loadAccounts(force: true) }
+                }
+            }
+            .task(id: pinsKey(app.index)) { await store.pins(pinsKey(app.index)) }
+    }
+}
+
+/// Start session, Sign in, Change account and Dismiss for an open chip, and Open the session or Dismissed once it is settled. `press(true)` is Start.
+struct ChipButtons: View {
+    @Environment(AppModel.self) private var app
+    let store: ChipStore
+    let id: String
+    let record: ChipRecord?
+    let state: ChipCardState
+    let press: (Bool) -> Void
+
+    var body: some View {
+        let busy = store.busy.contains(id)
+        switch record?.status {
+        case .started?:
+            if let started = record?.startedId, !started.isEmpty {
+                Button("Open the session") { app.navigator.openSession(started) }.buttonStyle(.ghost(.outline, size: .compact))
+            }
+        case .dismissed?:
+            Text("Dismissed").font(CardType.line).foregroundStyle(.secondary)
+        default:
+            ChipFlow(spacing: 8) {
+                Button("Start session") { press(true) }
+                    .buttonStyle(.ghost(.primary, size: .compact))
+                    .disabled(busy || (state.line.map { !$0.ok } ?? false))
+                if let line = state.line, let card = state.card, let accounts = store.accounts {
+                    if line.state == .signedOut, let account = line.id {
+                        let waiting = state.signing?.stage == .waiting
+                        Button(waiting ? "Waiting for the Mac" : "Sign in to \(line.name)") { Task { await store.signIn(id, account: account) } }
+                            .buttonStyle(.ghost(.outline, size: .compact))
+                            .disabled(waiting || store.signingIn.contains(id))
+                    }
+                    ChipAccountMenu(accounts: accounts, card: card, line: line) { store.pick($0, for: id) }
+                }
+                Button("Dismiss") { press(false) }
+                    .buttonStyle(.ghost(.ghost, size: .compact))
+                    .disabled(busy)
+                if busy { ProgressView().controlSize(.small) }
             }
         }
-        .task(id: pinsKey(app.index)) { await store.pins(pinsKey(app.index)) }
     }
 }
 
 /// The sentence under the folder that says which account Start uses and why, in red when Start is stopped, and the chip's note that it leaves its place's pin.
-private struct ChipAccountLineView: View {
+struct ChipAccountLineView: View {
     let line: ChipAccountLine
 
     var body: some View {
@@ -214,7 +278,7 @@ private struct ChipAccountLineView: View {
 }
 
 /// The Change account control: follow the pins, or one listed account. Its menu is the Account menu's, as `OrganiseMenus` draws it.
-private struct ChipAccountMenu: View {
+struct ChipAccountMenu: View {
     let accounts: [Account]
     let card: ChipAccountCard
     let line: ChipAccountLine
