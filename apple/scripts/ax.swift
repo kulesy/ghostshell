@@ -170,7 +170,6 @@ case "drag":
     for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
     Thread.sleep(forTimeInterval: 0.4)
     // A mouse event posted to a pid never reaches the view under it, so the drag goes through the system while the app is in front.
-    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
     func mouse(_ type: CGEventType, _ x: Double, _ y: Double) {
         let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)!
         event.setIntegerValueField(.mouseEventClickState, value: 1)
@@ -180,9 +179,15 @@ case "drag":
     mouse(.leftMouseDown, x1, y1)
     for step in 1...10 { mouse(.leftMouseDragged, x1 + (x2 - x1) * Double(step) / 10, y1 + (y2 - y1) * Double(step) / 10) }
     mouse(.leftMouseUp, x2, y2)
-    Thread.sleep(forTimeInterval: 0.3)
-    if let was, was.processIdentifier != pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(was.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
-    out(["ok": front])
+    // A real press activates the app a beat later, so for three seconds the front goes back to the app that had it whenever the app takes it.
+    if let was, was.processIdentifier != pid {
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.3)
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { continue }
+            AXUIElementSetAttributeValue(AXUIElementCreateApplication(was.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        }
+    }
+    out(["ok": true])
 case "quit":
     out(NSRunningApplication(processIdentifier: pid)?.terminate() ?? false)
 default:
