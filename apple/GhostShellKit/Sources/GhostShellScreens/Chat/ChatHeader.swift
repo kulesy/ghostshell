@@ -9,6 +9,9 @@ struct ChatHeader: View {
     let title: String
     /// A group's own chat is not a row, so it has nothing to archive.
     let archivable: Bool
+    /// "Group" or "Section" for a group's own chat, which the line under the name says in place of the folder.
+    var kind: String?
+    var renamer: ChatRenamer?
     @State private var asking = false
     @State private var failure: String?
 
@@ -18,11 +21,11 @@ struct ChatHeader: View {
         let chat = model.chat
         HStack(alignment: .center, spacing: 0.75 * Self.rem) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: title.isEmpty ? "Untitled" : title).font(.geist(Self.rem, weight: .bold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
+                ChatTitle(title: title.isEmpty ? "Untitled" : title, renamer: renamer)
                 Text(verbatim: subtitle(chat)).font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
             HStack(spacing: 0.5 * Self.rem) {
                 if archivable { archiveButton(chat) }
                 AgentsButton()
@@ -76,9 +79,10 @@ struct ChatHeader: View {
         let session = chat.session
         let modelLabel = (chat.status?.shownModel ?? chat.status?.model).map { ComposerOptions.modelName($0) }
         let settings = [modelLabel, chat.status?.effort.map { "\($0) effort" }].compactMap { $0 }.joined(separator: ", ")
-        return [session.cwd.isEmpty ? nil : SidebarOutline.folderName(session.cwd), session.branch.isEmpty ? nil : session.branch,
-                session.routine.map { "\($0) routine" }, settings.isEmpty ? nil : settings]
-            .compactMap { $0 }.joined(separator: "  ")
+        // A group's own chat names its kind in place of a folder and branch.
+        let place = kind.map { ["\($0) session"] } ?? [session.cwd.isEmpty ? nil : SidebarOutline.folderName(session.cwd), session.branch.isEmpty ? nil : session.branch,
+                                                     session.routine.map { "\($0) routine" }].compactMap { $0 }
+        return (place + [settings.isEmpty ? nil : settings].compactMap { $0 }).joined(separator: " ")
     }
 
     private func lampState(_ chat: ChatContext) -> String {
@@ -87,6 +91,114 @@ struct ChatHeader: View {
         case .waiting: "waiting"
         default: chat.status?.outside != nil ? "working" : "idle"
         }
+    }
+}
+
+/// The page's `.chat-name`: the title, which opens a field in place when it is clicked, and a pencil that shows on hover or keyboard focus.
+/// Return saves, Escape cancels, and leaving the field saves a changed name. A refusal comes back as a toast and leaves the field open.
+private struct ChatTitle: View {
+    let title: String
+    let renamer: ChatRenamer?
+    @Environment(\.chatToast) private var toast
+    @State private var renaming = false
+    @State private var hovering = false
+    @State private var saving = false
+    @State private var refocus = false
+    @State private var windowWidth: CGFloat = 1000
+    @State private var text = ""
+    @State private var selection: TextSelection?
+    @FocusState private var fieldFocused: Bool
+    @FocusState private var pencilFocused: Bool
+
+    private static let rem = GhostMetrics.current.rem
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if renaming, let renamer {
+                field(renamer)
+            } else {
+                Text(verbatim: title).font(.geist(Self.rem, weight: .bold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
+                    .onTapGesture { if renamer != nil { open() } }
+                if let renamer { pencil(renamer) }
+            }
+        }
+        .frame(minHeight: renamer == nil ? nil : 1.75 * Self.rem)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onHover { hovering = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { windowWidth = $0 }
+        .onChange(of: renamer == nil) { _, gone in if gone { renaming = false } }
+        .onChange(of: renaming) { _, now in
+            guard !now, refocus else { return }
+            refocus = false
+            Task { @MainActor in pencilFocused = true }
+        }
+    }
+
+    private func open() {
+        text = title
+        saving = false
+        renaming = true
+    }
+
+    /// The page shows the pencil on hover or focus from 48rem across, and always below that.
+    private func pencil(_ renamer: ChatRenamer) -> some View {
+        Button(action: open) {
+            PageIcon(.pencil, size: 0.75 * Self.rem).frame(width: 1.5 * Self.rem, height: 1.5 * Self.rem).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Clear rather than opacity 0, which SwiftUI drops from keyboard focus and accessibility.
+        .foregroundStyle(hovering || pencilFocused || windowWidth < 48 * Self.rem ? Color.ghost.foreground : Color.clear)
+        .focused($pencilFocused)
+        .padding(.leading, 0.25 * Self.rem)
+        .help(renamer.label)
+        .accessibilityLabel(renamer.label)
+    }
+
+    private func field(_ renamer: ChatRenamer) -> some View {
+        TextField(renamer.label, text: $text, selection: $selection)
+            .focused($fieldFocused)
+            .textFieldStyle(.plain)
+            .font(.geist(Self.rem))
+            .foregroundStyle(Color.ghost.foreground)
+            .padding(.horizontal, 0.375 * Self.rem)
+            .frame(height: 1.75 * Self.rem)
+            .background(Color.ghost.background, in: RoundedRectangle(cornerRadius: GhostRadius.md))
+            .overlay(RoundedRectangle(cornerRadius: GhostRadius.md).strokeBorder(Color.ghost.ring, lineWidth: 1))
+            .padding(.leading, -0.375 * Self.rem)
+            .onSubmit { finish(renamer, save: true, away: false) }
+            // The field editor turns Escape into a cancel that onExitCommand never hears, so the key is read here.
+            .onKeyPress(.escape) {
+                finish(renamer, save: false, away: false)
+                return .handled
+            }
+            .onChange(of: text) { _, new in if new.count > renamer.limit { text = String(new.prefix(renamer.limit)) } }
+            .onChange(of: fieldFocused) { _, now in if !now && renaming { finish(renamer, save: true, away: true) } }
+            .onAppear { fieldFocused = true }
+            .task {
+                // The selection is ignored until the field has taken focus, so it is set a beat later.
+                try? await Task.sleep(for: .milliseconds(200))
+                selection = TextSelection(range: text.startIndex..<text.endIndex)
+            }
+            .accessibilityLabel(renamer.label)
+    }
+
+    /// `away` says the focus left on its own, so it is not pulled back to the pencil. An empty or unchanged name closes without asking the server.
+    private func finish(_ renamer: ChatRenamer, save: Bool, away: Bool) {
+        guard renaming else { return }
+        let name = OrganiseRules.clean(text)
+        if !save || name.isEmpty || name == OrganiseRules.clean(title) { return close(away: away) }
+        guard !saving else { return }
+        saving = true
+        Task {
+            let problem = await renamer.save(text)
+            saving = false
+            if let problem { toast?(ChatToast(text: problem, problem: true)) } else { close(away: away) }
+        }
+    }
+
+    private func close(away: Bool) {
+        refocus = !away
+        renaming = false
     }
 }
 

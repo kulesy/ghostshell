@@ -76,7 +76,7 @@ final class ChatModel {
 
     /// Reads the history, then follows the stream until the caller's task is cancelled. A nudge from `reconnects` opens the stream again at once.
     func run(reconnects: ReconnectSignal? = nil) async {
-        await load()
+        await load(announce: true)
         guard !closed, !Task.isCancelled else { return }
         var nudges: (@Sendable () -> AsyncStream<Void>)?
         if let reconnects { nudges = { reconnects.nudges() } }
@@ -85,6 +85,8 @@ final class ChatModel {
             chat.publish(raw)
             handle(ChatEvent(raw))
         }
+        // The stream only ends for good when this Mac signs out or refuses the path, as the page's closed EventSource does.
+        if !closed, !Task.isCancelled { say("Lost contact with the Mac.") }
     }
 
     func close() {
@@ -97,10 +99,10 @@ final class ChatModel {
     }
 
     /// Re-reads the history after it failed. The stream is already open, and a reply that finished meanwhile is a row now.
-    func retry() async {
+    func retry(announce: Bool = true) async {
         guard case .failed = phase else { return }
         say("")
-        await load()
+        await load(announce: announce)
         if phase == .loaded { live = ""; think = nil; fetchNew() }
     }
 
@@ -127,7 +129,8 @@ final class ChatModel {
 
     // MARK: Reading the transcript
 
-    private func load() async {
+    /// A failed read shows the page's notice when the reader asked for it. The retry a status event starts stays quiet, as the event clears the notice.
+    private func load(announce: Bool) async {
         do {
             let page = try await chat.client.messages(sessionID: chat.sessionID)
             guard !closed, !Task.isCancelled else { return }
@@ -144,6 +147,7 @@ final class ChatModel {
         } catch {
             guard !closed, !Task.isCancelled else { return }
             phase = .failed(Self.words(error))
+            if announce { say("Could not open this session: \(Self.words(error))") }
         }
     }
 
@@ -277,7 +281,7 @@ final class ChatModel {
             outsideStart = Self.began(status.outside)
             say("")
             // A fresh stream after a failed read means the server is reachable again.
-            if case .failed = phase { Task { await retry() } } else { fetchNew() }
+            if case .failed = phase { Task { await retry(announce: false) } } else { fetchNew() }
         case .state(let state):
             if state == .idle { (work, turnStart) = (nil, nil) } else { (outside, outsideStart) = (nil, nil) }
         case .delta(let text):
