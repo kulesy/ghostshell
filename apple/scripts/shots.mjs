@@ -791,6 +791,19 @@ async function chatsMoreFlow(bundle, appearance) {
     check(await until('dividers', () => app.hasText('Starting on the release notes now.'), 20), 'a chat with dividers shows its last reply');
     await sleep(800);
     await app.both('chat-dividers');
+    // The pencil shows on hover or keyboard focus, so focus stands in for the hover the harness cannot make.
+    const pencil = app.buttonsLike('Rename session')[0];
+    check(!!pencil && app.set(pencil, 'AXFocused', true), 'the chat header has a Rename session pencil that takes focus');
+    await sleep(500);
+    await app.both('chat-rename-pencil');
+    check(app.press('Rename session'), 'the pencil opens the title field');
+    const titleField = () => app.find(node => node.role === 'AXTextField' && !!node.value);
+    check(await until('title field', () => !!titleField()), 'the header title turns into a field holding the title');
+    await sleep(500);
+    await app.both('chat-rename-field');
+    // The app sits behind the runner, so its window never gives the field the focus SwiftUI asks for, and the check hands it over.
+    check(app.set(titleField(), 'AXFocused', true) && await until('field focused', () => !!titleField()?.focused, 5), 'the title field takes the focus');
+    check((await app.keysQuiet('escape')).ok === true && await until('title closed', () => !titleField()), 'Escape closes the title field');
     app.chooseRow(rowOf(stub, 'broken'));
     check(await until('failed', () => app.tree().some(node => [node.value, node.desc, node.title].some(text => String(text ?? '').includes('Could not open this chat'))), 20), 'a thread that fails to load says so');
     await sleep(800);
@@ -1116,7 +1129,7 @@ async function composerFlow(bundle, appearance) {
     await sleep(1000);
     await app.both('new-session');
     app.setComposer('Add a dark mode toggle');
-    check(app.press('Start session'), 'Start session is pressed');
+    check(app.press('Send'), 'Send is pressed on the new session');
     check(await until('started', () => stub.calls.created.length === 1, 10), 'Start session starts the session');
     check(stub.calls.created[0].cwd.length > 0 && stub.calls.created[0].model === undefined, 'the new session sends a folder and no unchanged model');
     check(await until('opened', () => !app.hasText('Starts Claude Code in') || app.hasText('Add a dark mode toggle'), 10), 'the new session opens');
@@ -1160,6 +1173,16 @@ async function composerStatesFlow(bundle, appearance) {
     check(await until('chip', () => app.hasButtonLike('Remove release-notes.txt'), 10), 'a file that is still uploading shows its chip');
     await sleep(600);
     await app.both('upload-held');
+  });
+  await withStub('newheld', async app => {
+    check(app.menu('File', 'New Session') || app.press('New Session'), 'New Session is opened');
+    check(await until('new screen', () => app.hasText('Starts Claude Code in'), 10), 'New Session opens');
+    check(await until('hint', () => app.composerText() === '' && app.hasText('Say what Claude should do'), 10), 'the new session page shows its hint');
+    app.setComposer('Add a dark mode toggle');
+    check(app.press('Send'), 'Send is pressed on the new session');
+    check(await until('starting', () => app.hasButtonLike('Starting'), 10), 'the send button reads Starting while the session starts');
+    await sleep(600);
+    await app.both('starting');
   });
   await withStub('limits', async app => {
     app.attachFile(path.join(dir, 'server.log'));
