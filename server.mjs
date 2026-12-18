@@ -764,6 +764,9 @@ function placeStarted(id, home, { unlink = false } = {}) {
   }
 }
 
+// The chips still waiting for the owner, newest first. A chip stored before `at` was kept sorts last.
+const openChips = () => chips.list().filter(c => c.status === 'open').sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+
 // The head a session shows under in the live list. One under an archived root shows as a head itself, so it has none.
 const liveHeadOf = (row, rowOf = findRow) => (row?.parent && !rowOf(row.parent)?.archived ? row.parent : null);
 
@@ -2464,7 +2467,7 @@ async function api(req, res, u) {
       delete r.sortKey;
     }
     // Tells a page which of these a server knows, which an older one cannot say: group sessions, sessions for the built-in sections, deleting and ordering groups, adding, editing and deleting routines, routines that run a prompt file, the group a routine can be given for a heading in Home, one-off scheduled sessions, sub session summaries, the status of the pull requests a session works on, the status of the pull requests and issues a reply links to, and the ranked updates a group's chat gets, with the typing ping that holds them back, and the helpers a session started, and a new parent for several sessions, the banners for the sign-in and for updates, and moving or nesting several sessions in one write, and giving a routine a project.
-    return send(res, 200, { ...index, commit: await updates.commit(), features: { groupSessions: true, sectionSessions: true, groupEdits: true, projectOrder: true, groupRename: true, routineEdits: true, routineFiles: true, scheduled: true, subStatus: true, pullStatus: true, linkStatus: true, groupUpdates: true, subagents: true, newParent: true, banners: true, accounts: true, accountPins: true, many: true, routineHeadings: true, routineProjects: true, sendReach: true } });
+    return send(res, 200, { ...index, chipCount: openChips().length, commit: await updates.commit(), features: { chips: true, groupSessions: true, sectionSessions: true, groupEdits: true, projectOrder: true, groupRename: true, routineEdits: true, routineFiles: true, scheduled: true, subStatus: true, pullStatus: true, linkStatus: true, groupUpdates: true, subagents: true, newParent: true, banners: true, accounts: true, accountPins: true, many: true, routineHeadings: true, routineProjects: true, sendReach: true } });
   }
   if (req.method === 'GET' && u.pathname === '/api/summaries') return summariesApi(res, u);
   if (req.method === 'GET' && u.pathname === '/api/pulls') return pullsApi(res, u);
@@ -2546,6 +2549,40 @@ async function api(req, res, u) {
   if (req.method === 'POST' && u.pathname === '/api/layout/archive') return editLayout(req, res, (id, body) => CHANGES.archived(id, body.archived, body.stop));
   if (req.method === 'POST' && u.pathname === '/api/layout/account') return pinAccount(req, res);
   if (req.method === 'POST' && STRUCTURE.has(u.pathname)) return editStructure(req, res, STRUCTURE.get(u.pathname));
+  // Every open chip of every session, newest first, each as the per-session list draws it plus the session that made it. A maker with no row but a transcript
+  // (idle past otherDays) keeps its title from the transcript, and one with neither is flagged `makerGone`.
+  if (req.method === 'GET' && u.pathname === '/api/chips') {
+    const index = buildIndex({ archived: true });
+    const rowOf = rowId => index.rows.get(rowId) || index.groupSessions.get(rowId) || null;
+    const d = accountData(index);
+    let liveIndex;
+    const live = () => liveIndex ??= buildIndex();
+    // The title and folder of the session that made a chip: its row, else its transcript's head, else nothing, and then the maker is gone. Cached per request, as a maker has many chips.
+    const makers = new Map();
+    const makerOf = id => {
+      if (!makers.has(id)) makers.set(id, lookupMaker(id));
+      return makers.get(id);
+    };
+    const lookupMaker = id => {
+      const row = index.rows.get(id);
+      if (row) return { makerTitle: row.title, folder: row.cwd };
+      const group = index.groupSessions.get(id);
+      if (group) return { makerTitle: group.title };
+      const t = transcriptFor(id);
+      try {
+        const head = t && readHead(t, uploads.dir);
+        return head ? { makerTitle: head.title || UNTITLED, folder: head.cwd } : { makerGone: true };
+      } catch {
+        return { makerGone: true };
+      }
+    };
+    // A chip with no folder of its own starts in its maker's, so the row shows that folder and the page can confirm it.
+    const shaped = c => {
+      const { folder, ...maker } = makerOf(c.sessionId);
+      return { ...withAccountCard(withOpensIn(c, rowOf(c.sessionId), rowOf), rowOf, d, live), ...(!c.cwd && folder && { cwd: folder }), ...maker };
+    };
+    return send(res, 200, { chips: openChips().map(shaped) });
+  }
   if (req.method === 'POST' && (u.pathname === '/api/chips/start' || u.pathname === '/api/chips/dismiss')) {
     const body = JSON.parse(await readBody(req) || '{}');
     const { sessionId, toolUseId, title, tldr, prompt, cwd, confirmCwd, model: postedModel, effort: postedEffort } = body;
