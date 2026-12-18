@@ -55,9 +55,6 @@ public struct RootView: View {
         .toolbar(removing: .sidebarToggle)
         #endif
         #if os(iOS)
-        .toolbar {
-            if let id = model.navigator.selectedSessionID { ToolbarItem { ContextMeter(sessionID: id) } }
-        }
         .overlay(alignment: .bottom) {
             if let organise = model.organise, let note = organise.note { OrganiseToast(note: note) { organise.dismissNote() }.id(note.id) }
         }
