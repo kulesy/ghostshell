@@ -26,6 +26,7 @@ import { ProjectsPanel, ProjectsToggle } from './projects.js';
 import { byHeading, idleWords, isEarlierRun, retryTip, retryWords, routineFor, routineHash, routineMoveTargets, ROUTINES_HASH, supportsRoutineEdits, supportsRoutineProjects, titledRoutine, unrunRoutines } from './routine-rules.js';
 import { ManageRoutines, moveToProject, renameRoutine, routineItems } from './routines.js';
 import { ManageScheduled, scheduledItems } from './scheduled.js';
+import { chipCount, CHIPS_HASH, supportsChips } from './chips-rules.js';
 import { inSidebar, noteOf, ordered, scheduledHash, SCHEDULED_HASH, supportsScheduled } from './scheduled-rules.js';
 import { groupsIn, HOME_VIEW, routinesIn, routineView } from './scopes.js';
 import { findPlaces, findSessions } from './search-rules.js';
@@ -371,7 +372,7 @@ const problemNote = text => say(text, { problem: true });
 // refused because one was running and `stop` was false. `archiveAll(ids, archived, { stop })` does that for several, one after another,
 // and resolves with { done, stopped, failed }: the ids it took, how many were running chats it stopped, and { id, message, running } for
 // each it refused.
-export function SessionList({ ix, projects, error, current, place, nest, placeMany, edit, archive, archiveAll, onFind, passkeys, accountsOpen, settingsOpen, routines, routinesOpen, refreshRoutines, scheduled, scheduledOpen, refreshScheduled, banner }) {
+export function SessionList({ ix, projects, error, current, place, nest, placeMany, edit, archive, archiveAll, onFind, passkeys, accountsOpen, settingsOpen, routines, routinesOpen, refreshRoutines, scheduled, scheduledOpen, refreshScheduled, chipsOpen, banner }) {
   const [collapsed, setCollapsed] = useLocal('collapsed', {});
   const [folded, setFolded] = useLocal('folded', {});
   const { view } = projects;
@@ -1399,6 +1400,7 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
       </div>
       ${strip.length ? html`<${MoveStrip} targets=${strip} over=${groupDrag.over} />` : null}
     </header>
+    ${supportsChips(ix) && (chipCount(ix) || chipsOpen) ? html`<a class="btn chips-tab" data-variant="ghost" data-size="sm" href=${CHIPS_HASH} aria-current=${chipsOpen ? 'page' : null}>${draw(icons.inbox)}<span class="chips-tab-label">Chips</span><span class="chips-count" aria-label=${`${chipCount(ix)} waiting`}>${chipCount(ix)}</span></a>` : null}
     <p class="problem" id="problem" hidden=${!ix?.problem}>${ix?.problem ? `${ix.problem}.` : ''}</p>
     <div class="offers">${banner}</div>
     ${topForm}

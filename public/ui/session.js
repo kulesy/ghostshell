@@ -2,6 +2,7 @@
 // the components only draw what is in its store and call what it returns.
 import { accountList } from './account-store.js';
 import { api } from './api.js';
+import { postChip } from './chip-post.js';
 import { mergeContext } from './context-rules.js';
 import { pinsOnStart } from './group-rules.js';
 import { HOME } from './env.js';
@@ -390,24 +391,11 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
 
   // A 409 means the chip was settled somewhere else, and the error carries its current state for the card to show. Resolves true when the card has moved on,
   // false when the press failed, and the server's words when it refused the account the card posted, which the card shows itself.
-  async function chip(action, tool, folder, account) {
-    const keep = c => store.set(s => ({ chips: new Map(s.chips).set(tool.id, c) }));
-    try {
-      const r = await api(`api/chips/${action}`, {
-        sessionId: id, toolUseId: tool.id, title: tool.input?.title, tldr: tool.input?.tldr,
-        prompt: tool.input?.prompt, cwd: tool.input?.cwd, confirmCwd: folder, model: tool.input?.model, effort: tool.input?.effort,
-        ...account,
-      });
-      keep(r.chip);
-      refreshIndex();
-      return true;
-    } catch (err) {
-      if (err.data?.chip) { keep(err.data.chip); return err.data.chip.status === 'open' ? err.message : true; }
-      if (account) return err.message;
-      notice(err.message);
-      return false;
-    }
-  }
+  const chip = (action, tool, folder, account) => postChip(action, { ...tool.input, sessionId: id, toolUseId: tool.id }, folder, account, {
+    keep: c => store.set(s => ({ chips: new Map(s.chips).set(tool.id, c) })),
+    refresh: refreshIndex,
+    notice,
+  });
 
   // Pins `at` ({ kind, id }) to an account or clears it. The notice for a pin that blocked this chat goes, and a refusal throws for the caller to show.
   async function repin(at, account, overflow) {

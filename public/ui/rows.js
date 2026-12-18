@@ -6,12 +6,11 @@ import { BashItem } from './bash.js';
 import { HOME } from './env.js';
 import { clip, duration, lf, modelLabel, pre, preview, sentAt, serverLabel, tilde, toolLabel } from './format.js';
 import { FileCard } from './file-card.js';
-import { accountList, loadAccounts } from './account-list.js';
-import { chipAccount } from './account-rules.js';
-import { ChipAccountActions, ChipAccountLine } from './chip-account.js';
+import { ChipAccountLine } from './chip-account.js';
+import { ChipButtons, useChipCard } from './chip-card.js';
 import { fromTool, imageKey, overflow, TILES, tileLabel, toolShots } from './gallery.js';
-import { Fragment, html, memo, useEffect, useLayoutEffect, useReducer, useRef, useState } from './html.js';
-import { useClock, useStore } from './hooks.js';
+import { Fragment, html, memo, useLayoutEffect, useReducer, useRef, useState } from './html.js';
+import { useClock } from './hooks.js';
 import { draw, icons } from './menu.js';
 import { effortName, modelName } from './model-rules.js';
 import { splitQuotes } from './quote-rules.js';
@@ -99,44 +98,20 @@ const ToolGroup = memo(function ToolGroup({ rows, imageUrl, onImage, connectors,
 
 // A chip from Capcom's own tool or from Desktop's, so chips in resumed Desktop sessions can be started here too.
 function ChipCard({ t, chip, cwd, onChip, fallback }) {
-  const [busy, setBusy] = useState('');
-  const [pick, setPick] = useState(undefined);
-  const [problem, setProblem] = useState('');
-  const accounts = useStore(accountList, s => s.accounts);
   const i = t.input || {};
-  const status = chip?.status || 'open';
   const folder = chip?.cwd || i.cwd || cwd || '';
   const model = chip?.model || i.model;
   const effort = chip?.effort || i.effort;
-  // The card's account words come from the server: the chip's own, or for a card with no stored chip the default for this session. The account is the chip's, never the tool input's.
-  const card = status === 'open' ? chip?.accountCard || (chip ? null : fallback) : null;
-  const line = chipAccount({ card, accounts, named: chip?.account ?? null, pick });
-  useEffect(() => { if (card) loadAccounts(); }, [!!card]);
-  const signing = line?.state === 'signedOut' ? accounts?.find(a => a.id === line.id) : null;
-  const failure = signing?.stage === 'failed' ? signing.problem || '' : '';
-  const act = async action => {
-    setBusy(action);
-    setProblem('');
-    const done = await onChip(action, t, folder, action === 'start' ? line?.post : undefined);
-    if (done !== true) setBusy('');
-    if (typeof done === 'string') setProblem(done);
-  };
-  const actions = status === 'started'
-    ? html`<a class="btn" data-variant="outline" href=${`#/s/${encodeURIComponent(chip.startedId)}`}>Open the session</a>`
-    : status === 'dismissed'
-      ? html`<span class="quiet">Dismissed</span>`
-      : html`<button class="btn" type="button" data-chip="start" data-tool=${t.id} data-folder=${folder} disabled=${busy === 'start' || (line && !line.ok)} onClick=${() => act('start')}>Start session</button>
-         ${line ? html`<${ChipAccountActions} line=${line} card=${card} accounts=${accounts} tool=${t.id} onPick=${setPick} onProblem=${setProblem} />` : null}
-         <button class="btn" data-variant="ghost" type="button" data-chip="dismiss" data-tool=${t.id} disabled=${busy === 'dismiss'} onClick=${() => act('dismiss')}>Dismiss</button>`;
-  return html`<li class="chip-card" data-status=${status} data-model=${model || undefined} data-effort=${effort || undefined}>
+  const k = useChipCard({ chip, fallback, folder, run: (action, at, account) => onChip(action, t, at, account) });
+  return html`<li class="chip-card" data-status=${k.status} data-model=${model || undefined} data-effort=${effort || undefined}>
     <p class="chip-kind">Suggested task${t.name.startsWith('mcp__capcom__') ? '' : ' from Desktop'}</p>
     <h4>${i.title || 'Untitled task'}</h4>
     ${i.tldr ? html`<p>${i.tldr}</p>` : null}
     <pre class="tool-io chip-prompt">${pre(clip(i.prompt || '', 8))}</pre>
     <p class="chip-folder">Starts in ${tilde(folder, HOME) || 'the session folder'}${model ? ` on ${modelName(model)}` : ''}${effort ? ` at ${effortName(effort)} effort` : ''}</p>
     ${chip?.opensIn ? html`<p class="chip-folder chip-opens">${chip.opensIn}</p>` : null}
-    ${line ? html`<${ChipAccountLine} line=${line} problem=${problem || failure} />` : null}
-    <div class="chip-actions">${actions}</div></li>`;
+    ${k.line ? html`<${ChipAccountLine} line=${k.line} problem=${k.problem} />` : null}
+    <div class="chip-actions"><${ChipButtons} id=${t.id} chip=${chip} folder=${folder} k=${k} /></div></li>`;
 }
 
 // The files and pictures in a message. Each picture opens in the viewer. One from the transcript loads from its address, and one still being sent from the page's own copy.
