@@ -83,7 +83,7 @@ final class ApprovalsTests: XCTestCase {
         ApprovalStub.reset(status: 410)
         let outcome = try await client.decide(sessionID: "abc", requestID: "r1", .allow)
         XCTAssertEqual(outcome, .answeredElsewhere)
-        let expected: [Int: GhostShellError] = [409: .refused(status: 409, message: "Not now."), 400: .refused(status: 400, message: "Not now."), 500: .server(status: 500)]
+        let expected: [Int: GhostShellError] = [409: .refused(status: 409, message: "Not now."), 400: .refused(status: 400, message: "Not now."), 500: .refused(status: 500, message: "Not now.")]
         for (status, failure) in expected {
             ApprovalStub.reset(status: status)
             do { _ = try await client.decide(sessionID: "abc", requestID: "r1", .allow); XCTFail("no error for \(status)") } catch {
