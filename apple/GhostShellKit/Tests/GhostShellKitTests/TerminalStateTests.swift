@@ -222,6 +222,7 @@ final class TerminalStateTests: XCTestCase {
     func testOnlyAnUnreachableOrFailedServerIsAskedAgain() {
         XCTAssertTrue(TerminalFailure.isTemporary(GhostShellError.unreachable))
         XCTAssertTrue(TerminalFailure.isTemporary(GhostShellError.server(status: 503)))
+        XCTAssertTrue(TerminalFailure.isTemporary(GhostShellError.refused(status: 500, message: "EMFILE: too many open files")))
         for error in [GhostShellError.server(status: 0), .server(status: 403), .server(status: 415), .refused(status: 400, message: "no terminal"),
                       .refused(status: 404, message: "no session"), .signedOut, .wrongPassword] {
             XCTAssertFalse(TerminalFailure.isTemporary(error), "\(error)")
