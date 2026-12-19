@@ -52,16 +52,13 @@ private struct ChipGroups: View {
     var body: some View {
         ScrollView {
             // No space inside a group or between its rows, only between groups (`.chips-group + .chips-group` in public/app.css).
-            // NOTE: [19 Dec 2026] EK - A plain stack, not a LazyVStack with pinned headers. Pinned headers never reach the accessibility tree on macOS,
-            // so VoiceOver and the shots could not read a group's heading. The headings scroll away rather than stick, see 11.49b in docs/parity.md.
-            VStack(alignment: .leading, spacing: 0) {
+            // NOTE: [20 Dec 2026] EK - Plain stacks, not a Section or pinned headers. On macOS a section header's title never reached the accessibility
+            // tree, so VoiceOver and the shots could not read a group's heading. The headings scroll away rather than stick, see 11.49b in docs/parity.md.
+            VStack(alignment: .leading, spacing: 1.5 * k) {
                 ForEach(groups) { group in
-                    Section {
-                        ForEach(group.chips, id: \.toolUseId) { chip in ChipRow(chip: chip, cards: cards) }
-                    } header: {
+                    VStack(alignment: .leading, spacing: 0) {
                         ChipGroupHead(group: group)
-                    } footer: {
-                        if group.key != groups.last?.key { Color.clear.frame(height: 1.5 * k) }
+                        ForEach(group.chips, id: \.toolUseId) { chip in ChipRow(chip: chip, cards: cards) }
                     }
                 }
             }

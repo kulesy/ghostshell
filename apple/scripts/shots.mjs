@@ -2382,8 +2382,8 @@ async function chipsPageFlow(bundle, appearance) {
   const app = new App(bundle, { address: stub.address, appearance, tag: '13' });
   const posted = kind => stub.calls.filter(call => call.startsWith(`/api/chips/${kind}`)).map(call => JSON.parse(call.slice(call.indexOf('{'))));
   const settled = async (kind, n) => until(`${kind} ${n}`, () => posted(kind).length === n, 15);
-  // A group's heading is a button when it opens its chat and text when it does not.
-  const sees = text => app.hasText(text) || app.hasButton(text);
+  // A group's heading is a button when it opens its chat and text when it does not, and either may carry its words as a name rather than a value.
+  const sees = text => app.hasText(text) || !!app.find(node => node.desc === text || node.title === text);
   const toEnd = async () => { app.scrollChat(1); await sleep(700); };
   // The page's scroll bar is drawn a beat after its rows, so the scroll is asked again on each poll until the rows below the fold are there.
   const scrolledTo = (name, seen) => until(name, () => { app.scrollChat(1); return seen(); }, 15);
@@ -2403,7 +2403,7 @@ async function chipsPageFlow(bundle, appearance) {
     await app.both('chips-page');
 
     // The chats the Mac no longer has come last, under the fold of the window.
-    if (!check(await scrolledTo('gone', () => sees('Chat no longer on this Mac') && app.hasText('Remove the old upload script')), 'the chips of a gone chat sit together under their own heading')) console.log(app.texts());
+    if (!check(await scrolledTo('gone', () => sees('Chat no longer on this Mac') && app.hasText('Remove the old upload script')), 'the chips of a gone chat sit together under their own heading')) app.dump();
     app.settle = () => toEnd();
     await app.both('chips-gone');
     app.settle = null;
