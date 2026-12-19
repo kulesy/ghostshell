@@ -327,7 +327,7 @@ extension GhostShellClient {
 
     /// Every session's open chips, newest first, from `GET /api/chips`.
     public func waitingChips() async throws -> [ChipRecord] {
-        let reply: ChipsReply = try await get("api/chips")
+        let reply: ChipsReply = try await get("api/chips", keepsWords: true)
         return reply.chips
     }
 
