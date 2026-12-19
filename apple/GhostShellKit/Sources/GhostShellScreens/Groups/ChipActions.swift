@@ -226,6 +226,8 @@ struct ChipButtons: View {
     let id: String
     let record: ChipRecord?
     let state: ChipCardState
+    /// The chat card's buttons are compact. The Chips page's rows use the page's default size.
+    var size: GhostButtonStyle.Size = .compact
     let press: (Bool) -> Void
 
     var body: some View {
@@ -233,26 +235,26 @@ struct ChipButtons: View {
         switch record?.status {
         case .started?:
             if let started = record?.startedId, !started.isEmpty {
-                Button("Open the session") { app.navigator.openSession(started) }.buttonStyle(.ghost(.outline, size: .compact))
+                Button("Open the session") { app.navigator.openSession(started) }.buttonStyle(.ghost(.outline, size: size))
             }
         case .dismissed?:
             Text("Dismissed").font(CardType.line).foregroundStyle(.secondary)
         default:
             ChipFlow(spacing: 8) {
                 Button("Start session") { press(true) }
-                    .buttonStyle(.ghost(.primary, size: .compact))
+                    .buttonStyle(.ghost(.primary, size: size))
                     .disabled(busy || (state.line.map { !$0.ok } ?? false))
                 if let line = state.line, let card = state.card, let accounts = store.accounts {
                     if line.state == .signedOut, let account = line.id {
                         let waiting = state.signing?.stage == .waiting
                         Button(waiting ? "Waiting for the Mac" : "Sign in to \(line.name)") { Task { await store.signIn(id, account: account) } }
-                            .buttonStyle(.ghost(.outline, size: .compact))
+                            .buttonStyle(.ghost(.outline, size: size))
                             .disabled(waiting || store.signingIn.contains(id))
                     }
-                    ChipAccountMenu(accounts: accounts, card: card, line: line) { store.pick($0, for: id) }
+                    ChipAccountMenu(accounts: accounts, card: card, line: line, size: size) { store.pick($0, for: id) }
                 }
                 Button("Dismiss") { press(false) }
-                    .buttonStyle(.ghost(.ghost, size: .compact))
+                    .buttonStyle(.ghost(.ghost, size: size))
                     .disabled(busy)
                 if busy { ProgressView().controlSize(.small) }
             }
@@ -263,13 +265,15 @@ struct ChipButtons: View {
 /// The sentence under the folder that says which account Start uses and why, in red when Start is stopped, and the chip's note that it leaves its place's pin.
 struct ChipAccountLineView: View {
     let line: ChipAccountLine
+    /// The chat card draws the line in secondary grey. The Chips page draws it at full strength.
+    var tint: Color = .secondary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: line.line)
-                .foregroundStyle(line.ok ? Color.secondary : GroupTint.color(.error))
+                .foregroundStyle(line.ok ? tint : GroupTint.color(.error))
                 .accessibilityIdentifier("chip-account-line")
-            if !line.replaces.isEmpty { Text(verbatim: line.replaces).foregroundStyle(.secondary) }
+            if !line.replaces.isEmpty { Text(verbatim: line.replaces).foregroundStyle(tint) }
         }
         .font(ChatStyle.monoSmall)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -282,6 +286,7 @@ struct ChipAccountMenu: View {
     let accounts: [Account]
     let card: ChipAccountCard
     let line: ChipAccountLine
+    var size: GhostButtonStyle.Size = .compact
     let pick: (ChipPick) -> Void
 
     var body: some View {
@@ -295,7 +300,7 @@ struct ChipAccountMenu: View {
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(.ghost(.ghost, size: .compact))
+        .buttonStyle(.ghost(.ghost, size: size))
         .fixedSize()
         .accessibilityLabel("Change account")
     }

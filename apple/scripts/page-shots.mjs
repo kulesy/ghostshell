@@ -474,7 +474,12 @@ const chipsShot = text => async (page, ctx) => { await ctx.go('#/chips'); await 
 const SCREENS = {
   chipslist: [
     ['chips-tab', async (page, ctx) => { await ctx.go('#/'); await page.locator('a.chips-tab').waitFor({ timeout: 15_000 }); }, 'wide'],
-    ['chips-page', chipsShot('Remove the old upload script'), 'wide'],
+    ['chips-page', chipsShot('Add a retry to the upload step'), 'wide'],
+    // The chats the Mac no longer has come last, under the fold of the window, so this one is scrolled to the end as the Mac's is.
+    ['chips-gone', async (page, ctx) => {
+      await chipsShot('Remove the old upload script')(page, ctx);
+      await page.locator('.chips-body').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    }, 'wide'],
   ],
   chipserror: [
     ['chips-error', chipsShot('Could not load chips: The stub is down.'), 'wide'],

@@ -26,6 +26,14 @@ struct ChipsScreen: View {
         .noteBar()
         // The list follows the count the feed carries, so a chip made, started or dismissed elsewhere shows without a relaunch.
         .task(id: index?.chipCount ?? 0) { store.bind(model); await store.load() }
+        // The page also reads every 15 seconds while the window shows it, and when the window comes back, as public/app.js does.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                if !Task.isCancelled, model.visible { await store.load() }
+            }
+        }
+        .onChange(of: model.visible) { _, shown in if shown { Task { await store.load() } } }
     }
 
     private var empty: some View {
@@ -40,12 +48,15 @@ private struct ChipGroups: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 1.5 * k, pinnedViews: [.sectionHeaders]) {
+            // No space inside a group or between its rows, only between groups (`.chips-group + .chips-group` in public/app.css).
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.chips, id: \.toolUseId) { chip in ChipRow(chip: chip, cards: cards) }
                     } header: {
                         ChipGroupHead(group: group)
+                    } footer: {
+                        if group.key != groups.last?.key { Color.clear.frame(height: 1.5 * k) }
                     }
                 }
             }
@@ -101,7 +112,7 @@ private struct ChipRow: View {
         let state = cards.state(id, record: chip)
         ChipRowLayout(column: k, row: 0.5 * k, least: 14 * k) {
             info(state: state, folder: folder)
-            ChipButtons(store: cards, id: id, record: chip, state: state) { start in
+            ChipButtons(store: cards, id: id, record: chip, state: state, size: .regular) { start in
                 Task { await press(start: start, folder: folder, line: start ? state.line : nil) }
             }
         }
@@ -125,7 +136,7 @@ private struct ChipRow: View {
             meta(GroupRules.chipStartsIn(folder: folder, home: cards.home, model: GroupRules.chipValue(record: chip.model, input: nil), effort: GroupRules.chipValue(record: chip.effort, input: nil)))
                 .accessibilityIdentifier("chip-starts-in")
             if let opens = chip.opensIn, !opens.isEmpty { meta(chipOpensWords(opens)) }
-            if let line = state.line { ChipAccountLineView(line: line) }
+            if let line = state.line { ChipAccountLineView(line: line, tint: Color.ghost.foreground) }
             if let problem = state.problem, state.line != nil { meta(problem, tint: Color.ghost.destructive) }
             if !chip.prompt.isEmpty { prompt }
         }
@@ -171,8 +182,10 @@ private struct ChipRowLayout: Layout {
             let info = subviews[0].sizeThatFits(ProposedViewSize(width: width - controls.width - column, height: nil))
             return CGSize(width: width, height: max(info.height, controls.height))
         }
+        // Stacked, the buttons may wrap, so they are measured at the row's width.
         let info = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
-        return CGSize(width: width, height: info.height + row + controls.height)
+        let stacked = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: width, height: info.height + row + stacked.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

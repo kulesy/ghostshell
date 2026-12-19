@@ -652,14 +652,16 @@ class App {
     fs.renameSync(path.join(this.shotDir, `${name}.png`), path.join(OUT, `${name}.png`));
     return true;
   }
-  // The same state at the default size and at the smallest size the window allows.
+  // The same state at the default size and at the smallest size the window allows. A `settle` set on the app runs after each resize, to put a scroll position back.
   async both(state) {
     const base = `${this.tag}-${state}-${this.appearance}`;
     this.resize(DEFAULT_SIZE);
     await sleep(700);
+    await this.settle?.();
     await this.shot(`${base}-default`);
     this.resize(MIN_SIZE);
     await sleep(700);
+    await this.settle?.();
     await this.shot(`${base}-min`);
     this.resize(DEFAULT_SIZE);
     await sleep(400);
@@ -2380,6 +2382,9 @@ async function chipsPageFlow(bundle, appearance) {
   const app = new App(bundle, { address: stub.address, appearance, tag: '13' });
   const posted = kind => stub.calls.filter(call => call.startsWith(`/api/chips/${kind}`)).map(call => JSON.parse(call.slice(call.indexOf('{'))));
   const settled = async (kind, n) => until(`${kind} ${n}`, () => posted(kind).length === n, 15);
+  // A group's heading is a button when it opens its chat and text when it does not, and the rows of a LazyVStack below the window are drawn only once scrolled to.
+  const sees = text => app.hasText(text) || app.hasButton(text);
+  const toEnd = async () => { app.scrollChat(1); await sleep(700); };
   try {
     await app.launch();
     app.type('whatever');
@@ -2389,11 +2394,18 @@ async function chipsPageFlow(bundle, appearance) {
     await app.both('chips-tab');
 
     check(app.press('Chips'), 'the Chips tab opens the page');
-    if (!check(await until('page', () => app.hasText('Remove the old upload script'), 15), 'the page lists the chips of every chat')) console.log(app.texts());
+    if (!check(await until('page', () => app.hasText('Add a retry to the upload step'), 15), 'the page lists the chips of every chat')) console.log(app.texts());
     const lines = app.texts().split('\n');
-    check(['5 chips waiting', 'Chat no longer on this Mac', 'Suggest a task on a named account', 'Add a retry to the upload step', 'Starts in ~/Projects/site on Opus 5.5 at High effort'].every(line => lines.includes(line)), 'the page counts its chips, names each maker and says where each starts');
+    check(['5 chips waiting', 'Add a retry to the upload step', 'Starts in ~/Projects/site on Opus 5.5 at High effort'].every(line => lines.includes(line)) && sees('Suggest a task on a named account'), 'the page counts its chips, names the maker and says where a chip starts');
     await sleep(800);
     await app.both('chips-page');
+
+    // The chats the Mac no longer has come last, under the fold of the window.
+    await toEnd();
+    if (!check(await until('gone', () => sees('Chat no longer on this Mac') && app.hasText('Remove the old upload script'), 15), 'the chips of a gone chat sit together under their own heading')) console.log(app.texts());
+    app.settle = () => toEnd();
+    await app.both('chips-gone');
+    app.settle = null;
 
     stub.setMode('error');
     app.chooseRow(0);
@@ -2404,21 +2416,26 @@ async function chipsPageFlow(bundle, appearance) {
     await sleep(600);
     await app.both('chips-error');
     stub.setMode('list');
-    check(app.press('Try again') && await until('retry', () => app.hasText('Remove the old upload script'), 15), 'Try again lists the chips');
+    check(app.press('Try again') && await until('retry', () => app.hasText('Add a retry to the upload step'), 15), 'Try again lists the chips');
+    await toEnd();
+    check(await until('retry gone', () => app.hasText('Remove the old upload script'), 15), 'the gone chat chips are listed again');
 
     // The last Start session and Dismiss are on the chat-less chips, which have no home folder, so the post must carry the folder they start in.
+    await toEnd();
     check(app.press('Start session', { last: true }) && await settled('start', 1), 'Start session on a chip of a gone chat posts');
     const start = posted('start')[0] ?? {};
     check(start.sessionId === 'chip-gone' && start.toolUseId === 'chip-gone-tool-2' && start.confirmCwd === '/Users/me/Projects/site', `the start names the gone chat's chip and the folder it starts in (${JSON.stringify(start)})`);
     check(await until('count 4', () => app.hasButton('Chips', '4 waiting'), 15), 'the tab count falls to 4 without a relaunch');
     check(await until('start gone', () => !app.hasText('Archive the upload logs'), 15), 'the started chip leaves the list');
+    await toEnd();
     check(app.press('Dismiss', { last: true }) && await settled('dismiss', 1), 'Dismiss on a chip of a gone chat posts');
     const dismiss = posted('dismiss')[0] ?? {};
     check(dismiss.sessionId === 'chip-gone' && dismiss.toolUseId === 'chip-gone-tool' && dismiss.confirmCwd === '/Users/me/Projects/site', `the dismissal names the gone chat's chip and its folder (${JSON.stringify(dismiss)})`);
     check(await until('count 3', () => app.hasButton('Chips', '3 waiting'), 15), 'the tab count falls to 3');
-    check(await until('no gone group', () => !app.hasText('Chat no longer on this Mac'), 15), 'a group with no chips left goes');
+    check(await until('no gone group', () => !sees('Chat no longer on this Mac'), 15), 'a group with no chips left goes');
 
     for (let n = 2; n <= 4; n += 1) {
+      await toEnd();
       check(app.press('Dismiss', { last: true }) && await settled('dismiss', n), `Dismiss posts for the ${n === 4 ? 'last' : 'next'} chip`);
     }
     check(await until('empty', () => app.hasText('No chips waiting.'), 15), 'with none left the page says so');

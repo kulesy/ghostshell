@@ -50,6 +50,7 @@
   {"mac": "13-chip-desktop", "page": "chip-desktop"},
   {"mac": "13-chips-tab", "page": "chips-tab"},
   {"mac": "13-chips-page", "page": "chips-page"},
+  {"mac": "13-chips-gone", "page": "chips-gone"},
   {"mac": "13-chips-error", "page": "chips-error"},
   {"mac": "13-chips-empty", "page": "chips-empty"},
   {"mac": "11-view", "page": "groups-2-group-chat"},

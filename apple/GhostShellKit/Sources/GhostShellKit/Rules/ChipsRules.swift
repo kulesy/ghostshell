@@ -31,15 +31,30 @@ public func groupChips(_ chips: [ChipRecord]) -> [ChipGroup] {
         groups[key]?.chips.append(chip)
     }
     func time(_ chip: ChipRecord) -> Double { chip.at?.timeIntervalSince1970 ?? 0 }
-    let sorted = order.compactMap { groups[$0] }.map { group -> ChipGroup in
-        var group = group
-        group.chips = group.chips.enumerated().sorted { time($0.element) != time($1.element) ? time($0.element) > time($1.element) : $0.offset < $1.offset }.map(\.element)
-        return group
+    // Stable by hand: a tie keeps the order the chips arrived in. Split into steps so each closure type-checks on its own.
+    func newestFirst(_ chips: [ChipRecord]) -> [ChipRecord] {
+        let numbered: [(offset: Int, chip: ChipRecord)] = chips.enumerated().map { (offset: $0.offset, chip: $0.element) }
+        let sorted = numbered.sorted { (a: (offset: Int, chip: ChipRecord), b: (offset: Int, chip: ChipRecord)) -> Bool in
+            let (ta, tb) = (time(a.chip), time(b.chip))
+            if ta != tb { return ta > tb }
+            return a.offset < b.offset
+        }
+        return sorted.map { $0.chip }
     }
-    return sorted.enumerated().sorted {
-        let (a, b) = ($0.element.chips.first.map(time) ?? 0, $1.element.chips.first.map(time) ?? 0)
-        return a != b ? a > b : $0.offset < $1.offset
-    }.map(\.element)
+    var ordered: [ChipGroup] = []
+    for key in order {
+        guard var group = groups[key] else { continue }
+        group.chips = newestFirst(group.chips)
+        ordered.append(group)
+    }
+    let numberedGroups: [(offset: Int, group: ChipGroup)] = ordered.enumerated().map { (offset: $0.offset, group: $0.element) }
+    let sortedGroups = numberedGroups.sorted { (a: (offset: Int, group: ChipGroup), b: (offset: Int, group: ChipGroup)) -> Bool in
+        let ta = a.group.chips.first.map(time) ?? 0
+        let tb = b.group.chips.first.map(time) ?? 0
+        if ta != tb { return ta > tb }
+        return a.offset < b.offset
+    }
+    return sortedGroups.map { $0.group }
 }
 
 /// How long ago a chip was made, in a few words: "just now", "12 min ago", "5 h ago", "55 days ago" and then months. A chip with no time says nothing.

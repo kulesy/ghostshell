@@ -1,8 +1,9 @@
 #if os(macOS)
+import Foundation
 import GhostShellKit
 import Observation
 
-/// Every session's waiting chips, read from `GET /api/chips` when the page opens and again when the count in the sidebar moves or a Start or Dismiss settles one.
+/// Every session's waiting chips, read from `GET /api/chips` when the page opens and again every 15 seconds while the window shows it, when the count in the sidebar moves or a Start or Dismiss settles one.
 /// The rows press through `cards`, which is the same `ChipStore` a chat's card uses, so the folder and account checks are the card's.
 @Observable @MainActor
 final class ChipsPageStore {
@@ -17,15 +18,15 @@ final class ChipsPageStore {
     func bind(_ app: AppModel) {
         guard cards == nil, let client = app.client else { return }
         self.client = client
-        let cards = ChipStore(client: client, sessionID: "", refreshIndex: { [weak self, weak app] in
+        let store = ChipStore(client: client, sessionID: "", refreshIndex: { [weak self, weak app] in
             await app?.refreshIndex()
             await self?.load()
         })
-        cards.read = { [weak self] in
+        store.read = { [weak self] in
             await self?.load()
             return ChipList(chips: self?.chips ?? [])
         }
-        self.cards = cards
+        cards = store
     }
 
     /// An older answer that arrives after a newer one is dropped, as the page does. A failure keeps the chips already drawn.
@@ -37,6 +38,8 @@ final class ChipsPageStore {
             let found = try await client.waitingChips()
             if mine > drawn { drawn = mine; chips = found; failure = nil }
         } catch {
+            // A request the page's own task cancelled (the page closed or the count moved) is not a failure.
+            if Task.isCancelled || error is CancellationError { return }
             failure = error.localizedDescription
         }
     }
