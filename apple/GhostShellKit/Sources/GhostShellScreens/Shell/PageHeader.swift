@@ -3,11 +3,11 @@ import SwiftUI
 extension View {
     /// The page's header over a screen. A Mac draws it in the window's toolbar band: an optional back link, the title in Geist semibold and the screen's one
     /// action, if it has one, as an ink button at the right. A phone keeps the navigation bar's title, its back button and its own plus.
-    func pageHeader(_ title: String, back: String? = nil, goBack: @escaping () -> Void = {}, button: String? = nil, perform: @escaping () -> Void = {}) -> some View {
+    func pageHeader(_ title: String, note: String? = nil, back: String? = nil, goBack: @escaping () -> Void = {}, button: String? = nil, perform: @escaping () -> Void = {}) -> some View {
         #if os(macOS)
         navigationTitle(title)
             .toolbar(removing: .title)
-            .toolbar { PageToolbar(title: title, back: back, goBack: goBack, button: button, perform: perform) }
+            .toolbar { PageToolbar(title: title, note: note, back: back, goBack: goBack, button: button, perform: perform) }
             .safeAreaInset(edge: .top, spacing: 0) { Rule() }
         #else
         navigationTitle(title)
@@ -19,6 +19,7 @@ extension View {
 /// The toolbar items of `pageHeader`. macOS 26 wraps each item in a glass capsule, which the page's header does not have.
 private struct PageToolbar: ToolbarContent {
     let title: String
+    let note: String?
     let back: String?
     let goBack: () -> Void
     let button: String?
@@ -31,6 +32,8 @@ private struct PageToolbar: ToolbarContent {
                 Button(action: goBack) { HStack(spacing: 4) { Image(systemName: "chevron.left"); Text(back) } }.buttonStyle(.ghost(.ghost, size: .compact)).accessibilityLabel(back)
             }
             Text(title).font(.geist(16, weight: .semibold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
+            // The page's `.chips-total`: a muted count beside the heading.
+            if let note { Text(note).font(.geist(13)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1) }
         }
         .padding(.leading, 8)
     }

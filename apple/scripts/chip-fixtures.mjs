@@ -1,6 +1,8 @@
 // A stub server for the suggested-task cards. Four chats each hold one: a card naming an account, a model and an effort, a card naming a signed out
 // account and a model, a card naming nothing, and a card Claude Desktop made, in a long folder. It serves the account list, the home folder,
 // the chips and the Start and Dismiss routes, and records every POST.
+// With `list`, it also serves what the Chips page reads: GET /api/chips, the chip count and the `chips` feature. Its chips come from four makers' chats,
+// one of them gone with two chips, and `mode` says whether the page finds them ('list'), none ('empty') or a failure ('error'). `setMode` changes it while the app runs.
 import http from 'node:http';
 
 const MAIN = { id: 'main', name: 'Main' };
@@ -8,7 +10,8 @@ const SECOND = { id: 'second', name: 'Second' };
 const THIRD = { id: 'third', name: 'Third' };
 const choices = Object.fromEntries([MAIN, SECOND, THIRD].map(a => [a.id, { account: a.id }]));
 
-export async function startChipStub() {
+export async function startChipStub({ list = false, mode: firstMode = 'list' } = {}) {
+  let mode = firstMode;
   const now = Date.now();
   const chatIds = ['chip-named', 'chip-out', 'chip-pins', 'chip-desktop'];
   const rows = [
@@ -36,6 +39,18 @@ export async function startChipStub() {
     'chip-out': { toolUseId: 'chip-out-tool', sessionId: 'chip-out', title: input.title, tldr: input.tldr, status: 'open', prompt: input.prompt, cwd: input.cwd, account: 'third', model: 'claude-sonnet-5-5',
       accountCard: { account: 'main', from: 'active', choices } },
   };
+  // The chips the Chips page lists, newest first by `at`, at ages that sit mid-way in their words so two runs minutes apart read the same.
+  const hours = n => now - n * 3_600_000;
+  const waiting = [
+    { ...chips['chip-named'], opensIn: 'Opens under this session', at: hours(2.5), makerTitle: rows[0].title },
+    { toolUseId: 'chip-named-tool-2', sessionId: 'chip-named', title: 'Cover the retry with a test', tldr: 'The retry has no test yet.', status: 'open', prompt: 'Add a test that fails the upload twice and then passes.', cwd: input.cwd,
+      opensIn: 'Opens in Release', accountCard: { account: 'main', from: 'active', choices }, at: hours(2.6), makerTitle: rows[0].title },
+    { ...chips['chip-out'], opensIn: 'Opens under this session', at: hours(5.5), makerTitle: rows[1].title },
+    { toolUseId: 'chip-gone-tool', sessionId: 'chip-gone', title: 'Remove the old upload script', tldr: 'Nothing calls it since the retry landed.', status: 'open', prompt: 'Delete scripts/upload-old.sh and its entry in the README.', cwd: input.cwd,
+      accountCard: { account: 'main', from: 'active', choices }, at: hours(84), makerGone: true },
+    { toolUseId: 'chip-gone-tool-2', sessionId: 'chip-gone', title: 'Archive the upload logs', tldr: 'They filled the disk twice this month.', status: 'open', prompt: 'Move logs/upload to the archive folder and rotate them weekly.', cwd: input.cwd,
+      accountCard: { account: 'main', from: 'active', choices }, at: hours(86), makerGone: true },
+  ];
   const pinsDefault = { account: 'second', from: 'group', fromName: 'Release', choices };
 
   const calls = [];
@@ -49,7 +64,8 @@ export async function startChipStub() {
       if (req.method === 'POST') calls.push(`${url.pathname} ${body}`);
       const { pathname } = url;
       if (pathname === '/login') return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
-      if (pathname === '/api/sessions') return json(res, { ungrouped: rows });
+      if (pathname === '/api/sessions') return json(res, list ? { ungrouped: rows, chipCount: mode === 'empty' ? 0 : waiting.length, features: { chips: true } } : { ungrouped: rows });
+      if (list && pathname === '/api/chips') return mode === 'error' ? json(res, { error: 'The stub is down.' }, 500) : json(res, { chips: mode === 'empty' ? [] : waiting });
       if (pathname === '/api/accounts') return json(res, { autoSwitch: false, waiting: false, accounts });
       if (pathname === '/api/folders') return json(res, { folders: ['/Users/me'] });
       const chat = /^\/api\/sessions\/([^/]+)\/(chips|messages|events)$/.exec(pathname);
@@ -67,6 +83,8 @@ export async function startChipStub() {
         const { toolUseId, sessionId } = JSON.parse(body || '{}');
         const started = pathname.endsWith('start');
         const chat = sessionId ?? toolUseId.replace(/-tool$/, '');
+        const waits = waiting.findIndex(c => c.toolUseId === toolUseId);
+        if (waits >= 0) waiting.splice(waits, 1);
         chips[chat] = { ...chips[chat], toolUseId, sessionId: chat, title: input.title, tldr: '', status: started ? 'started' : 'dismissed', startedId: started ? 'started-1' : undefined, opensIn: started ? 'Opened in Release' : undefined, prompt: '' };
         return json(res, { id: started ? 'started-1' : undefined, chip: chips[chat] });
       }
@@ -78,6 +96,7 @@ export async function startChipStub() {
     address: `http://localhost:${server.address().port}`,
     rows,
     calls,
+    setMode: next => { mode = next; },
     stop: () => { server.closeAllConnections(); server.close(); },
   };
 }

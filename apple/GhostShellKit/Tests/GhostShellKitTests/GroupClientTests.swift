@@ -109,6 +109,15 @@ final class GroupClientTests: XCTestCase {
         XCTAssertEqual(try sent().request.url?.path, "/api/sessions/s/chips")
     }
 
+    func testEverySessionsChipsDecodeWhoMadeThem() async throws {
+        Echo.reset { _ in (200, #"{"chips":[{"toolUseId":"t1","sessionId":"s","at":1700000000000,"makerTitle":"Billing"},{"toolUseId":"t2","sessionId":"x","makerGone":true}]}"#) }
+        let chips = try await client().waitingChips()
+        XCTAssertEqual(try sent().request.url?.path, "/api/chips")
+        XCTAssertEqual(chips.map(\.makerGone), [false, true])
+        XCTAssertEqual(chips.first?.makerTitle, "Billing")
+        XCTAssertEqual(chips.first?.at, Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
     func testChipStartAndDismissBodies() async throws {
         Echo.reset { _ in (200, #"{"id":"n1","chip":{"toolUseId":"t1","status":"started","startedId":"n1"}}"#) }
         let request = ChipRequest(sessionID: "s", toolUseID: "t1", title: "T", tldr: "x", prompt: "do it", cwd: nil, folder: "/work", model: "m", effort: nil)

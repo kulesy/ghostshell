@@ -258,6 +258,15 @@ const SETS = {
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
+  // The Chips page against the chip stub's list: with its chips, with none and with a failure. The stub's chip count and `chips` feature pass through the list patch.
+  async chipspage(mode) {
+    const stub = await startChipStub({ list: true, mode });
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList({ ...FEATURES, chips: true }) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
+  chipslist: () => SETS.chipspage('list'),
+  chipsempty: () => SETS.chipspage('empty'),
+  chipserror: () => SETS.chipspage('error'),
   async groups(variant = '') {
     const stub = await startGroupStub(variant);
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList() });
@@ -459,7 +468,25 @@ const groupPanel = (text, after = async () => {}) => async (page, ctx) => {
 const openProjects = async page => { if (!(await page.locator('button.more[aria-label="Actions for Website"]').count())) await page.locator('button.projects-toggle').click(); };
 const groupStub = (hash, text) => async (page, ctx) => { await ctx.go(hash); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
 
+// The Chips tab and page show on the Mac and the page at the wide sizes. The iPhone's own are https://github.com/kulesy/ghostshell/issues/346, so they are not shot at phone width.
+const chipsShot = text => async (page, ctx) => { await ctx.go('#/chips'); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
+
 const SCREENS = {
+  chipslist: [
+    ['chips-tab', async (page, ctx) => { await ctx.go('#/'); await page.locator('a.chips-tab').waitFor({ timeout: 15_000 }); }, 'wide'],
+    ['chips-page', chipsShot('Add a retry to the upload step'), 'wide'],
+    // The chats the Mac no longer has come last, under the fold of the window, so this one is scrolled to the end as the Mac's is.
+    ['chips-gone', async (page, ctx) => {
+      await chipsShot('Remove the old upload script')(page, ctx);
+      await page.locator('.chips-body').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    }, 'wide'],
+  ],
+  chipserror: [
+    ['chips-error', chipsShot('Could not load chips: The stub is down.'), 'wide'],
+  ],
+  chipsempty: [
+    ['chips-empty', chipsShot('No chips waiting.'), 'wide'],
+  ],
   chips: [
     ['chip-named', chatScreen('chip-named', 'on Opus 5.5 at High effort')],
     ['chip-out', chatScreen('chip-out', 'on Sonnet 5.5')],
@@ -1336,6 +1363,7 @@ async function runSet(browser, name, width, scheme) {
     for (const [screen, run, where] of SCREENS[name]) {
       if (only && !screen.startsWith(only)) continue;
       if (where === 'phone' && !PHONES.includes(width)) continue;
+      if (where === 'wide' && PHONES.includes(width)) continue;
       const ctx = {
         address: server.address,
         go: async hash => {
