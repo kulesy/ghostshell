@@ -56,8 +56,7 @@ async function hubPage(t, { phone = false } = {}) {
   }
   if ((await page.evaluate('location.hash')) !== '#/s/hub') await page.evaluate(`location.hash = '#/s/hub'`);
   if (phone) {
-    // The Terminal button comes in once the chat has loaded and takes the Sub sessions button's place, so a tap before then can open the terminal.
-    await page.until(`!!document.querySelector('#subsButton') && !!document.querySelector('#terminalButton')`);
+    await page.until(`!!document.querySelector('#subsButton')`);
     if (!(await page.evaluate(`!!document.querySelector('#pane-subs:not([hidden]) .subs')`))) await page.tap('#subsButton');
   }
   // The panel keeps a hidden tab's cards drawn, and a hidden tab never asks for their lines.
@@ -311,4 +310,19 @@ test('at phone width a tap opens the box, the text is big enough that Safari doe
   await toastSays(page, 'Sent to First');
   await until(() => told('From my phone'));
   assert.equal(await page.evaluate('location.hash'), '#/s/hub');
+});
+
+test('at phone width the Sub sessions button stays where it is while the chat loads, so a tap on it never opens the terminal', { skip, timeout }, async t => {
+  const page = await hubPage(t, { phone: true });
+  await page.evaluate(`location.hash = '#/'`);
+  await page.until(`!document.querySelector('#subsButton')`);
+  // The chat's first page comes back late, as it can on a phone's connection.
+  await page.evaluate(`(f => { window.fetch = (url, opts) => String(url).endsWith('/hub/messages') ? new Promise(done => setTimeout(done, 1500)).then(() => f(url, opts)) : f(url, opts); })(window.fetch)`);
+  await page.evaluate(`location.hash = '#/s/hub'`);
+  await page.until(`!!document.querySelector('#subsButton')`);
+  const x = `document.querySelector('#subsButton').getBoundingClientRect().x`;
+  const before = await page.evaluate(x);
+  assert.equal(await page.evaluate(`!!document.querySelector('#terminalButton')`), false, 'the chat has not loaded yet');
+  await page.until(`!!document.querySelector('#terminalButton')`, 10_000);
+  assert.equal(await page.evaluate(x), before);
 });
