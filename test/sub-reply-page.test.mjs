@@ -312,10 +312,19 @@ test('at phone width a tap opens the box, the text is big enough that Safari doe
   assert.equal(await page.evaluate('location.hash'), '#/s/hub');
 });
 
-test('at phone width the Sub sessions button stays where it is while the chat loads, so a tap on it never opens the terminal', { skip, timeout }, async t => {
+test('at phone width the Sub sessions button stays where it is while the chat loads, so a tap on it never opens another tab', { skip, timeout }, async t => {
   const page = await hubPage(t, { phone: true });
   await page.evaluate(`location.hash = '#/'`);
   await page.until(`!document.querySelector('#subsButton')`);
+  // A helper the hub ran brings the Subagents button in once the chat opens, as the Terminal button comes in once it loads.
+  const helpers = path.join(app.home, '.claude', 'projects', '-test-folder', 'hub', 'subagents');
+  fs.mkdirSync(helpers, { recursive: true });
+  const stamp = { timestamp: new Date(Date.now() - 60_000).toISOString(), cwd: '/test/folder', isSidechain: true };
+  fs.writeFileSync(path.join(helpers, 'agent-look.jsonl'), [
+    { type: 'user', message: { role: 'user', content: 'Look into it' }, ...stamp },
+    { type: 'assistant', message: { role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Found it.' }], stop_reason: 'end_turn' }, ...stamp },
+  ].map(e => `${JSON.stringify(e)}\n`).join(''));
+  fs.writeFileSync(path.join(helpers, 'agent-look.meta.json'), JSON.stringify({ agentType: 'Explore', description: 'Look into it', model: 'sonnet' }));
   // The chat's first page comes back late, as it can on a phone's connection.
   await page.evaluate(`(f => { window.fetch = (url, opts) => String(url).endsWith('/hub/messages') ? new Promise(done => setTimeout(done, 1500)).then(() => f(url, opts)) : f(url, opts); })(window.fetch)`);
   await page.evaluate(`location.hash = '#/s/hub'`);
@@ -323,6 +332,6 @@ test('at phone width the Sub sessions button stays where it is while the chat lo
   const x = `document.querySelector('#subsButton').getBoundingClientRect().x`;
   const before = await page.evaluate(x);
   assert.equal(await page.evaluate(`!!document.querySelector('#terminalButton')`), false, 'the chat has not loaded yet');
-  await page.until(`!!document.querySelector('#terminalButton')`, 10_000);
+  await page.until(`!!document.querySelector('#terminalButton') && !!document.querySelector('#agentsButton')`, 10_000);
   assert.equal(await page.evaluate(x), before);
 });
