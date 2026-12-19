@@ -1548,6 +1548,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(editTitle.waitForExistence(timeout: 10), app.debugDescription)
         let ranNote = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Started \u{201C}")).firstMatch
         XCTAssertTrue(ranNote.exists, "The Started note is still showing over the form\n\(app.debugDescription)")
+        shot("routines-7b-form-with-note")
         replace(editTitle, with: "Phone check 2")
         endEditing(app)
         let formSave = reveal(app, app.buttons["Save"])
@@ -1674,6 +1675,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let formTitle = app.textFields["Title"]
         XCTAssertTrue(formTitle.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(startedNote.exists, "The Started note is still showing over the form\n\(app.debugDescription)")
+        shot("scheduled-3b-form-with-note")
         let formSave = reveal(app, app.buttons["Save"])
         if startedNote.exists { XCTAssertLessThanOrEqual(formSave.frame.maxY, startedNote.frame.minY, "Save sits above the note, not under it") }
         formSave.tap()
