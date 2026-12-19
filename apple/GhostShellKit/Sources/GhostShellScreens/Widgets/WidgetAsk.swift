@@ -1,3 +1,4 @@
+import GhostShellKit
 import SwiftUI
 
 /// What a widget asked for without a click of the owner's. The button does nothing for the first moments after the bar appears, so a tap meant for
@@ -22,6 +23,16 @@ struct WidgetAsk: View {
         if !words.isEmpty { AccessibilityNotification.Announcement(words).post() }
     }
 
+    @ViewBuilder private var message: some View {
+        let text = Text(verbatim: request.text).font(.geist(0.9375 * rem)).lineSpacing(0.14 * rem).textSelection(.enabled).padding(.vertical, 0.07 * rem)
+        if wide {
+            // The page's `max-height: 16rem` with its own scroll.
+            HuggingScroll(maxHeight: 16 * rem) { text.frame(maxWidth: .infinity, alignment: .leading) }
+        } else {
+            text.lineLimit(4)
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0.6 * rem) {
             Text(isLink ? "A widget wants to open a link" : "A widget wants to send this to Claude")
@@ -30,13 +41,7 @@ struct WidgetAsk: View {
                 Text(verbatim: request.host).font(.geist(1.0625 * rem, weight: .semibold)).textSelection(.enabled)
                 Text(verbatim: request.text).font(ChatStyle.monoSmall).lineSpacing(0.11 * rem).foregroundStyle(ChatStyle.muted).textSelection(.enabled).padding(.vertical, 0.055 * rem)
             } else {
-                let text = Text(verbatim: request.text).font(.geist(0.9375 * rem)).lineSpacing(0.14 * rem).textSelection(.enabled).padding(.vertical, 0.07 * rem)
-                if wide {
-                    // The page's `max-height: 16rem` with its own scroll.
-                    HuggingScroll(maxHeight: 16 * rem) { text.frame(maxWidth: .infinity, alignment: .leading) }
-                } else {
-                    text.lineLimit(4)
-                }
+                message
             }
             if isLong {
                 Button(wide ? "Show less" : "Show all") { wide.toggle() }
