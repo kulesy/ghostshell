@@ -2382,7 +2382,7 @@ async function chipsPageFlow(bundle, appearance) {
   const app = new App(bundle, { address: stub.address, appearance, tag: '13' });
   const posted = kind => stub.calls.filter(call => call.startsWith(`/api/chips/${kind}`)).map(call => JSON.parse(call.slice(call.indexOf('{'))));
   const settled = async (kind, n) => until(`${kind} ${n}`, () => posted(kind).length === n, 15);
-  // A group's heading is a button when it opens its chat and text when it does not, and the rows of a LazyVStack below the window are drawn only once scrolled to.
+  // A group's heading is a button when it opens its chat and text when it does not.
   const sees = text => app.hasText(text) || app.hasButton(text);
   const toEnd = async () => { app.scrollChat(1); await sleep(700); };
   // The page's scroll bar is drawn a beat after its rows, so the scroll is asked again on each poll until the rows below the fold are there.

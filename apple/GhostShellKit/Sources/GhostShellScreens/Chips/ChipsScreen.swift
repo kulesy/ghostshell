@@ -52,7 +52,9 @@ private struct ChipGroups: View {
     var body: some View {
         ScrollView {
             // No space inside a group or between its rows, only between groups (`.chips-group + .chips-group` in public/app.css).
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+            // NOTE: [19 Dec 2026] EK - A plain stack, not a LazyVStack with pinned headers. Pinned headers never reach the accessibility tree on macOS,
+            // so VoiceOver and the shots could not read a group's heading. The headings scroll away rather than stick, see 11.49b in docs/parity.md.
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(groups) { group in
                     Section {
                         ForEach(group.chips, id: \.toolUseId) { chip in ChipRow(chip: chip, cards: cards) }
