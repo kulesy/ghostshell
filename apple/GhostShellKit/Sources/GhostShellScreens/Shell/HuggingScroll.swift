@@ -11,6 +11,7 @@ struct HuggingScroll<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var contentHeight: CGFloat = 0
     @State private var edges = Edges()
+    @State private var position = ScrollPosition()
 
     private struct Edges: Equatable {
         var above: CGFloat = 0
@@ -25,6 +26,9 @@ struct HuggingScroll<Content: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .defaultScrollAnchor(anchor)
+        .scrollPosition($position)
+        // The height is set after layout, so the default anchor alone leaves a capped scroll mid-way; the page scrolls to the foot when the content changes.
+        .onChange(of: [contentHeight, maxHeight]) { if anchor == .bottom { position.scrollTo(edge: .bottom) } }
         .frame(minHeight: min(contentHeight, minHeight, maxHeight), maxHeight: min(contentHeight, maxHeight))
         .frame(maxWidth: .infinity, alignment: .leading)
         if fades {
