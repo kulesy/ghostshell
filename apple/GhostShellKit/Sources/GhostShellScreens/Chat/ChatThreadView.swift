@@ -113,14 +113,16 @@ struct ChatThreadView: View {
             } action: { old, new in
                 overflows = new.content > new.container
                 let resized = new.content != old.content || new.container != old.container
+                let following = resized && pinned && overflows && new.gap > 0.5
                 if resized {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
-                    if pinned, overflows, new.gap > 0.5 { position.scrollTo(edge: .bottom) }
+                    if following { position.scrollTo(edge: .bottom) }
                 } else {
                     pinned = new.gap <= Self.near
                     away = new.gap > Self.near
                 }
-                let depth = Self.fadeDepth(gap: new.gap, height: new.container)
+                // A streamed line is about to be followed to the end, so it must not fade for the frame before the jump.
+                let depth = following ? 0 : Self.fadeDepth(gap: new.gap, height: new.container)
                 if fade.depth != depth { fade.depth = depth }
             }
             .onChange(of: model.chat.scrollRequests) {
