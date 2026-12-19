@@ -1541,14 +1541,18 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(ran.first?["pathname"] as? String, "/api/routines/nightly/run")
         shot("routines-6-after-run")
 
-        // Edit it.
+        // Edit it. A slow runner can open the form after the Started note's 10 seconds, so only check Save sits above it when it is up; testScheduledSessions checks it for certain.
         pickMenu(app, app.buttons["Actions for Phone check"], "Edit")
         shot("routines-7-actions-menu-edit")
         let editTitle = app.textFields["Title"]
         XCTAssertTrue(editTitle.waitForExistence(timeout: 10), app.debugDescription)
+        let ranNote = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Started \u{201C}")).firstMatch
+        if ranNote.exists { shot("routines-7b-form-with-note") }
         replace(editTitle, with: "Phone check 2")
         endEditing(app)
-        reveal(app, app.buttons["Save"]).tap()
+        let formSave = reveal(app, app.buttons["Save"])
+        if ranNote.exists { XCTAssertLessThanOrEqual(formSave.frame.maxY, ranNote.frame.minY, "Save sits above the note, not under it") }
+        formSave.tap()
         XCTAssertTrue(app.staticTexts["Phone check 2"].waitForExistence(timeout: 10), app.debugDescription)
         let edited = try await writes("PATCH", "/api/routines/made-").last
         XCTAssertEqual(Set(body(edited).keys), ["title"], "An edit sends only what changed")
@@ -1659,7 +1663,22 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // Start one now, on the stub only.
         reveal(app, app.buttons["Start now"].firstMatch).tap()
-        try await Task.sleep(for: .seconds(2))
+        let startedAt = Date()
+
+        // Save takes a tap while the Started note shows. The note's 10 seconds count from the Start now tap, so a slow runner can open the form after it has gone, and then only the tap is checked.
+        let startedNote = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Started \u{201C}")).firstMatch
+        pickMenu(app, app.buttons["Actions for Phone session"], "Edit")
+        let formTitle = app.textFields["Title"]
+        XCTAssertTrue(formTitle.waitForExistence(timeout: 10), app.debugDescription)
+        let formSave = reveal(app, app.buttons["Save"])
+        if startedNote.exists {
+            shot("scheduled-3b-form-with-note")
+            XCTAssertLessThanOrEqual(formSave.frame.maxY, startedNote.frame.minY, "Save sits above the note, not under it")
+        }
+        formSave.tap()
+        XCTAssertTrue(formTitle.waitForNonExistence(timeout: 5), "Save took the tap and left the form\n\(app.debugDescription)")
+        let noteLeft = 12 - Date().timeIntervalSince(startedAt)
+        XCTAssertTrue(startedNote.waitForNonExistence(timeout: max(noteLeft, 1)), "The Started note is gone about 11 seconds after Start now\n\(app.debugDescription)")
         let started = try await writes("POST", "/api/scheduled/").filter { ($0["pathname"] as? String)?.hasSuffix("/start") == true }
         XCTAssertEqual(started.count, 1, "One tap starts one session")
 
