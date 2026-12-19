@@ -1541,14 +1541,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(ran.first?["pathname"] as? String, "/api/routines/nightly/run")
         shot("routines-6-after-run")
 
-        // Edit it. The Started note from Run now is still up as the form opens, and Save sits above it.
+        // Edit it. A slow runner can open the form after the Started note's 10 seconds, so only check Save sits above it when it is up; testScheduledSessions checks it for certain.
         pickMenu(app, app.buttons["Actions for Phone check"], "Edit")
         shot("routines-7-actions-menu-edit")
         let editTitle = app.textFields["Title"]
         XCTAssertTrue(editTitle.waitForExistence(timeout: 10), app.debugDescription)
         let ranNote = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Started \u{201C}")).firstMatch
-        XCTAssertTrue(ranNote.exists, "The Started note is still showing over the form\n\(app.debugDescription)")
-        shot("routines-7b-form-with-note")
+        if ranNote.exists { shot("routines-7b-form-with-note") }
         replace(editTitle, with: "Phone check 2")
         endEditing(app)
         let formSave = reveal(app, app.buttons["Save"])
