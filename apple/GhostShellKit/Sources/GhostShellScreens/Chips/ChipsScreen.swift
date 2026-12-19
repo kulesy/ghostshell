@@ -23,6 +23,9 @@ struct ChipsScreen: View {
         }
         .pageHeader("Chips", note: store.chips.flatMap { $0.isEmpty ? nil : chipCountWords($0.count) })
         .ghostScreen()
+        // The header keeps the page's ground in every state, as ChatScreen's does, so the empty page does not show the window's white above its grey.
+        .toolbarBackground(Color.ghost.background, for: .windowToolbar)
+        .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         .noteBar()
         // The list follows the count the feed carries, so a chip made, started or dismissed elsewhere shows without a relaunch.
         .task(id: index?.chipCount ?? 0) { store.bind(model); await store.load() }
@@ -110,7 +113,7 @@ private struct ChipRow: View {
         let id = chip.toolUseId
         let folder = chip.cwd ?? ""
         let state = cards.state(id, record: chip)
-        ChipRowLayout(column: k, row: 0.5 * k, least: 14 * k) {
+        ChipRowLayout(column: k, row: 0.5 * k, least: 10 * k) {
             info(state: state, folder: folder)
             ChipButtons(store: cards, id: id, record: chip, state: state, size: .regular) { start in
                 Task { await press(start: start, folder: folder, line: start ? state.line : nil) }
@@ -143,7 +146,8 @@ private struct ChipRow: View {
     }
 
     private func meta(_ text: String, tint: Color = Color.ghost.mutedForeground) -> some View {
-        Text(verbatim: text).font(.geistMono(0.75 * k)).foregroundStyle(tint).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+        // `.chip-row-meta` has a 1.25rem line height over its 0.75rem text.
+        Text(verbatim: text).font(.geistMono(0.75 * k)).foregroundStyle(tint).ghostLeading(0.75 * k, 1.25 / 0.75).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var prompt: some View {

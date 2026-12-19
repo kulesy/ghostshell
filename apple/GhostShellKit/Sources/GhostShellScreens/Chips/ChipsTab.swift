@@ -16,7 +16,7 @@ struct ChipsTab: View {
             Button { model.navigator.show(page: chipsPage) { ChipsScreen() } } label: {
                 HStack(spacing: 0.5 * k) {
                     PageIcon(.inbox, size: k)
-                    Text("Chips").frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
+                    Text("Chips").font(.geist(0.875 * k, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
                     Text("\(count)")
                         .font(.geist(0.75 * k, weight: .semibold)).monospacedDigit()
                         .foregroundStyle(Color.ghost.primaryForeground)
@@ -25,7 +25,6 @@ struct ChipsTab: View {
                         .background(Color.ghost.primary, in: Capsule())
                         .accessibilityLabel("\(count) waiting")
                 }
-                .font(.geist(0.875 * k, weight: .medium))
                 .foregroundStyle(current ? Color.ghost.accentForeground : Color.ghost.sidebarForeground)
                 .padding(.horizontal, 0.625 * k)
                 .frame(height: 2 * k)
