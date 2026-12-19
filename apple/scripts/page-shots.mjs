@@ -1337,6 +1337,11 @@ const SCREENS = {
     }, 'phone'],
     ['routines-3-form-top', async (page, ctx) => { await newRoutine(page, ctx); await page.getByLabel('Title', { exact: true }).fill('Phone check'); }, 'phone'],
     ['routines-4-form-bottom', async (page, ctx) => { await newRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
+    ['routines-7b-form-with-note', async (page, ctx) => {
+      await editRoutine(page, ctx);
+      await page.evaluate(() => import('/ui/toast.js').then(m => m.say('Started “Nightly check”.', { action: { label: 'Open', onClick: () => {} } })));
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#routine-form')).paddingBottom !== '0px');
+    }, 'phone'],
     ['routines-8-form-delete', async (page, ctx) => { await editRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
     ['routines-9-delete-question', async (page, ctx) => {
       await editRoutine(page, ctx);

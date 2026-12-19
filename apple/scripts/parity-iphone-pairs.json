@@ -78,6 +78,7 @@
   {"iphone": "routines-2-list", "page": "routines-list"},
   {"iphone": "routines-3-form-top", "page": "routines-3-form-top", "note": "The phone also types a schedule and has no keyboard here"},
   {"iphone": "routines-4-form-bottom", "page": "routines-4-form-bottom"},
+  {"iphone": "routines-7b-form-with-note", "page": "routines-7b-form-with-note"},
   {"iphone": "routines-8-form-delete", "page": "routines-8-form-delete"},
   {"iphone": "routines-9-delete-question", "page": "routines-9-delete-question"},
   {"iphone": "scheduled-0-empty", "page": "scheduled-empty"},
