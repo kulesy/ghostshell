@@ -7,6 +7,12 @@ private struct ScrollMetrics: Equatable, Sendable {
     var container: CGFloat = 0
 }
 
+/// The depth of the thread's foot fade, kept out of the thread's own state so a scroll that changes it redraws only the mask.
+@Observable @MainActor
+private final class FootFade {
+    var depth: CGFloat = 0
+}
+
 /// The rows of a chat in a lazy stack, so a chat of thousands of items only builds what is in view. It follows the end while the reader is at the end,
 /// and loads older items, keeping the row the reader was on, when they press Load earlier.
 struct ChatThreadView: View {
@@ -23,6 +29,7 @@ struct ChatThreadView: View {
     /// The items of the row the reader was on, so the row can be found again by what it draws even if its id changed.
     @State private var anchorKeys: [String] = []
     @State private var restoring: Task<Void, Never>?
+    @State private var fade = FootFade()
 
     private static let near: CGFloat = 40
 
@@ -106,22 +113,35 @@ struct ChatThreadView: View {
             } action: { old, new in
                 overflows = new.content > new.container
                 let resized = new.content != old.content || new.container != old.container
+                let following = resized && pinned && overflows && new.gap > 0.5
                 if resized {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
-                    if pinned, overflows, new.gap > 0.5 { position.scrollTo(edge: .bottom) }
+                    if following { position.scrollTo(edge: .bottom) }
                 } else {
                     pinned = new.gap <= Self.near
                     away = new.gap > Self.near
                 }
+                // A streamed line is about to be followed to the end, so it must not fade for the frame before the jump.
+                let depth = following ? 0 : Self.fadeDepth(gap: new.gap, height: new.container)
+                if fade.depth != depth { fade.depth = depth }
             }
             .onChange(of: model.chat.scrollRequests) {
                 pinned = true
                 if overflows { position.scrollTo(edge: .bottom) }
             }
             .onChange(of: model.earlierCount) { restore() }
+            .mask { FootFadeMask(fade: fade) }
             .accessibilityLabel("Messages")
             .background(Color.ghost.background.ignoresSafeArea())
         }
+    }
+
+    /// The page's `.transcript` fade: 12% of the thread's height, at most 2.5rem, built up with ease-in-out over the first 6rem away from the end.
+    /// The page drops it while a suggested task's account menu is open, which a native menu needs no help with, as it draws above the thread.
+    static func fadeDepth(gap: CGFloat, height: CGFloat) -> CGFloat {
+        let rem = GhostMetrics.current.rem
+        let t = min(1, max(0, gap) / (6 * rem))
+        return (min(0.12 * height, 2.5 * rem) * t * t * (3 - 2 * t)).rounded()
     }
 
     /// Puts the reader back on the row they were on. Rows not yet measured are sized by estimate, so one jump lands short and a few more settle it.
@@ -170,5 +190,17 @@ private extension View {
     /// Each row spans the thread and carries the inset itself. With the inset outside the rows, a scroll to the end could line a row's edge up with the screen's and leave the chat 16pt left (issue 280).
     func threadRow() -> some View {
         frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, ChatStyle.threadInset)
+    }
+}
+
+private struct FootFadeMask: View {
+    let fade: FootFade
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fade.depth)
+        }
+        .ignoresSafeArea()
     }
 }
