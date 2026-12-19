@@ -84,6 +84,7 @@
   {"iphone": "scheduled-1-list", "page": "scheduled-list"},
   {"iphone": "scheduled-2-form-top", "page": "scheduled-2-form-top"},
   {"iphone": "scheduled-3-form-bottom", "page": "scheduled-3-form-bottom", "note": "The phone's date picker is the system's"},
+  {"iphone": "scheduled-3b-form-with-note", "page": "scheduled-3b-form-with-note"},
   {"iphone": "scheduled-5-delete-question", "page": "scheduled-5-delete-question"},
   {"iphone": "scheduled-6-form-delete", "page": "scheduled-6-form-delete"},
   {"iphone": "organise-1-list", "page": "list-rows"},
