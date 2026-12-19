@@ -56,10 +56,12 @@ async function hubPage(t, { phone = false } = {}) {
   }
   if ((await page.evaluate('location.hash')) !== '#/s/hub') await page.evaluate(`location.hash = '#/s/hub'`);
   if (phone) {
-    await page.until(`!!document.querySelector('#subsButton')`);
-    if (!(await page.evaluate(`!!document.querySelector('#panel .subs')`))) await page.tap('#subsButton');
+    // The Terminal button comes in once the chat has loaded and takes the Sub sessions button's place, so a tap before then can open the terminal.
+    await page.until(`!!document.querySelector('#subsButton') && !!document.querySelector('#terminalButton')`);
+    if (!(await page.evaluate(`!!document.querySelector('#pane-subs:not([hidden]) .subs')`))) await page.tap('#subsButton');
   }
-  await page.until(`!!document.querySelector('#panel .subs [data-reply-card]')`, 10_000);
+  // The panel keeps a hidden tab's cards drawn, and a hidden tab never asks for their lines.
+  await page.until(`!!document.querySelector('#pane-subs:not([hidden]) .subs [data-reply-card]')`, 10_000);
   await summarised(page);
   return page;
 }
