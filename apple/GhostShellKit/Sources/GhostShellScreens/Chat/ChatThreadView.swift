@@ -7,7 +7,7 @@ private struct ScrollMetrics: Equatable, Sendable {
     var container: CGFloat = 0
 }
 
-/// The depth of the thread's foot fade, kept out of the thread's own state so a scroll that changes it redraws only the mask.
+/// The depth of the thread's foot fade, kept out of the thread's own state so a scroll that changes it redraws only the fade.
 @Observable @MainActor
 private final class FootFade {
     var depth: CGFloat = 0
@@ -130,7 +130,8 @@ struct ChatThreadView: View {
                 if overflows { position.scrollTo(edge: .bottom) }
             }
             .onChange(of: model.earlierCount) { restore() }
-            .mask { FootFadeMask(fade: fade) }
+            // NOTE: [19 Dec 2026] EK - An overlay that takes no taps. As a `.mask` here, the form card's field on the SE raised no keyboard (Swift run 50465329616).
+            .overlay { FootFadeOverlay(fade: fade) }
             .accessibilityLabel("Messages")
             .background(Color.ghost.background.ignoresSafeArea())
         }
@@ -193,14 +194,16 @@ private extension View {
     }
 }
 
-private struct FootFadeMask: View {
+private struct FootFadeOverlay: View {
     let fade: FootFade
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.black
-            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fade.depth)
+            Color.clear
+            LinearGradient(colors: [Color.ghost.background.opacity(0), Color.ghost.background], startPoint: .top, endPoint: .bottom).frame(height: fade.depth)
         }
         .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
