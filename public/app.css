@@ -5512,9 +5512,9 @@ ol.offer-list { padding-left: 1.4rem; }
 .chip-rows { list-style: none; margin: 0; padding: 0; }
 
 .chip-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 0.5rem 1rem;
   padding: 0.85rem 0;
   border-bottom: 1px solid var(--border);
@@ -5522,7 +5522,7 @@ ol.offer-list { padding-left: 1.4rem; }
   line-height: 1.25rem;
 }
 
-.chip-row-info { display: grid; gap: 0.2rem; min-width: 0; }
+.chip-row-info { display: grid; flex: 1 1 10rem; gap: 0.2rem; min-width: 0; }
 
 .chip-row-head { display: flex; align-items: baseline; gap: 0.75rem; min-width: 0; }
 
@@ -5551,6 +5551,6 @@ ol.offer-list { padding-left: 1.4rem; }
 .chip-row-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; }
 
 @media (max-width: 39.99rem) {
-  .chip-row { grid-template-columns: minmax(0, 1fr); }
+  .chip-row-info { flex-basis: 100%; }
   .chip-row-actions { justify-content: flex-start; }
 }
