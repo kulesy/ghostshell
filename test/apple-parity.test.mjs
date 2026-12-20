@@ -115,10 +115,10 @@ test('every iPhone shot the pairs file names is a shot of the iPhone UI tests, a
 });
 
 const VERBS = ['open', 'type', 'key', 'press', 'pick', 'link', 'search', 'choose', 'route', 'fill', 'menu', 'item'];
-const STUBS = ['chat', 'files', 'routines', 'chip'];
+const STUBS = ['chat', 'archive', 'files', 'routines', 'chip'];
 
 test('the journey list is well formed, with shots named from 1 and no name used twice', () => {
-  assert.ok(JOURNEYS.length >= 6 && JOURNEYS.length <= 8);
+  assert.ok(JOURNEYS.length >= 6 && JOURNEYS.length <= 13);
   for (const { id, stub, steps } of JOURNEYS) {
     assert.ok(STUBS.includes(stub), `${id} names a stub`);
     assert.ok(steps.length > 0);

@@ -344,6 +344,19 @@ function approvalChats() {
   };
 }
 
+// The chats the archive journeys use, added only with `archive` so every other shot keeps its sidebar. `family` has a session running below it and is
+// the last title A to Z, so the row under it never moves another row's place. `refuses` is the write the server refuses for that chat.
+function archiveChats() {
+  return {
+    family: { title: 'Wrap up the 4.2 release', items: [user('Wrap up the 4.2 release for me.', 20), reply('f1', 'The 4.2 notes are ready for review.', 19)],
+      row: { children: [{ id: 'family-sub', title: 'Check the changelog', parent: 'family', state: 'working', dot: null, sortAt: Date.now() }] } },
+    plain: { title: 'Tidy the changelog', items: [user('Tidy the changelog entries.', 10), reply('p1', 'The changelog entries are tidied.', 9)] },
+    stuck: { title: 'Rotate the staging keys', refuses: 'archive', items: [user('Rotate the staging keys.', 8), reply('k1', 'The staging keys are rotated.', 7)] },
+    old: { title: 'Old release rehearsal', archived: true, items: [user('Rehearse the release.', 3000), reply('o1', 'The rehearsal notes are filed.', 2999)] },
+    frozen: { title: 'Frozen deploy log', archived: true, refuses: 'unarchive', items: [user('Keep the deploy log.', 4000), reply('z1', 'The deploy log is kept.', 3999)] },
+  };
+}
+
 function pageOf(chat, url) {
   const items = chat.items;
   const before = url.searchParams.get('before');
@@ -491,15 +504,18 @@ function terminalRoute(route, body, res, requests, chat) {
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
 // `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB) and `uploadheld` (an upload that never answers).
-export async function startChatStub({ decisions = false, more = false, composer = '' } = {}) {
-  const all = more ? { ...chats(), ...moreChats() } : chats();
+export async function startChatStub({ decisions = false, more = false, composer = '', archive = false } = {}) {
+  const all = { ...(more ? { ...chats(), ...moreChats() } : chats()), ...(archive && archiveChats()) };
   for (const chat of Object.values(all)) {
     if (composer === 'maxeffort') chat.effort = 'max';
     if (composer === 'nostatus') chat.noStatus = true;
   }
   const held = res => void setTimeout(() => { if (!res.destroyed) json(res, 200, {}); }, 45_000).unref();
   const streams = new Map();
-  const rows = Object.entries(all).map(([id, chat], i) => ({ id, title: chat.title, dot: null, state: 'idle', sortAt: Date.now() - i * 60_000, ...chat.row }));
+  const rowFor = ([id, chat], i) => ({ id, title: chat.title, dot: null, state: 'idle', sortAt: Date.now() - i * 60_000, ...chat.row });
+  const rows = Object.entries(all).filter(([, chat]) => !chat.archived).map(rowFor);
+  // Archived chats are in no list, as on the server: api/archived has them, and an archive moves a row between the two.
+  const shelved = new Map(Object.entries(all).filter(([, chat]) => chat.archived).map((entry, i) => [entry[0], { ...rowFor(entry, i), archived: true }]));
   const timers = [];
   // What the app sent, for the checks: sends, stops, picker changes, uploads and new sessions.
   const calls = { send: [], stop: [], pick: [], upload: [], created: [], approve: [], use: [] };
@@ -522,6 +538,19 @@ export async function startChatStub({ decisions = false, more = false, composer 
         return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       }
       if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true } });
+      if (archive && url.pathname === '/api/archived') return json(res, 200, { archived: [...shelved.values()] });
+      if (archive && url.pathname === '/api/layout/archive' && req.method === 'POST') {
+        const { id, archived } = body();
+        if (!all[id]) return json(res, 404, { error: 'No such session.' });
+        // A 400, as the apps show a 500's own words only once https://github.com/kulesy/ghostshell/issues/321 lands.
+        if (all[id].refuses === (archived ? 'archive' : 'unarchive')) return json(res, 400, { error: `The server could not ${archived ? 'archive' : 'restore'} that session.` });
+        const at = rows.findIndex(r => r.id === id);
+        const row = archived ? rows[at] : shelved.get(id);
+        const busy = (row?.children ?? []).filter(c => c.state === 'working').length;
+        if (archived && at >= 0) { rows.splice(at, 1); shelved.set(id, { ...row, archived: true }); }
+        if (!archived && shelved.has(id)) { shelved.delete(id); rows.push({ ...row, archived: false }); }
+        return json(res, 200, { id, archived, stopped: archived && busy > 0, stoppedCount: archived ? busy : 0, subs: archived ? (row?.children ?? []).length : 0 });
+      }
       if (url.pathname === '/api/banners') {
         const to = { id: 'personal', name: 'Personal' };
         return json(res, 200, outOfUsage > 0 ? { accounts: { out: { name: 'Work', text: 'Resets at 5:00 pm', at: NOW, to } } } : {});

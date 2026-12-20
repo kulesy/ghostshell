@@ -15,7 +15,7 @@
 //   { route: 'routines' }                     open a page from the sidebar footer
 //   { fill: { field: '<label>', text } }      set a form field
 // `expect` is what both apps should show after the step: { text } (a string, or a list that must all show), { gone } or { results } (how many
-// search results). `stub` is the throwaway server both runners start for the journey: 'chat', 'files', 'routines' or 'chip'.
+// search results). `stub` is the throwaway server both runners start for the journey: 'chat', 'archive', 'files', 'routines' or 'chip'.
 export const JOURNEYS = [
   { id: 'chat', stub: 'chat', steps: [
     { id: 'open', do: { open: 'composer' }, expect: { text: 'I renamed it in 4 files' } },
@@ -52,6 +52,30 @@ export const JOURNEYS = [
     { id: 'start', do: { press: 'Start session' }, expect: { text: 'Opened in Release' } },
     { id: 'signed-out', do: { open: 'chip-out' }, expect: { text: 'Third, chosen by this chip, is signed out.' } },
     { id: 'pins', do: { open: 'chip-pins' }, expect: { text: 'Starts on Second, pinned to the group Release.' } },
+  ] },
+  { id: 'archive-running', stub: 'archive', steps: [
+    { id: 'open', do: { open: 'family' }, expect: { text: 'The 4.2 notes are ready for review.' } },
+    { id: 'ask', do: { press: 'Stop and archive' }, expect: { text: '1 sub session is running or waiting on you.' } },
+    { id: 'confirm', do: { press: 'Stop and archive' }, expect: { text: 'and 1 sub session' } },
+  ] },
+  { id: 'archive-undo', stub: 'archive', steps: [
+    { id: 'open', do: { open: 'plain' }, expect: { text: 'The changelog entries are tidied.' } },
+    { id: 'archive', do: { press: 'Archive' }, expect: { text: 'Archived “Tidy the changelog”.' } },
+    { id: 'undo', do: { press: 'Undo' }, expect: { text: 'Unarchived “Tidy the changelog”.' } },
+  ] },
+  { id: 'archive-failed', stub: 'archive', steps: [
+    { id: 'open', do: { open: 'stuck' }, expect: { text: 'The staging keys are rotated.' } },
+    { id: 'archive', do: { press: 'Archive' }, expect: { text: 'could not archive that session' } },
+  ] },
+  { id: 'unarchive', stub: 'archive', steps: [
+    { id: 'query', do: { search: 'rehearsal' }, expect: { results: 1 } },
+    { id: 'choose', do: { choose: 0 }, expect: { text: 'The rehearsal notes are filed.' } },
+    { id: 'unarchive', do: { press: 'Unarchive' }, expect: { text: 'Unarchived “Old release rehearsal”.' } },
+  ] },
+  { id: 'unarchive-failed', stub: 'archive', steps: [
+    { id: 'query', do: { search: 'frozen' }, expect: { results: 1 } },
+    { id: 'choose', do: { choose: 0 }, expect: { text: 'The deploy log is kept.' } },
+    { id: 'unarchive', do: { press: 'Unarchive' }, expect: { text: 'could not restore that session' } },
   ] },
   { id: 'search', stub: 'chat', steps: [
     { id: 'query', do: { search: 'flaky' }, expect: { results: 1 } },
