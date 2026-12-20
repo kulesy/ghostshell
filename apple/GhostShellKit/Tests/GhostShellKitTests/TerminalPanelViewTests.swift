@@ -26,6 +26,19 @@ final class TerminalPanelViewTests: XCTestCase {
         return #"{"cwd":"/work/example","home":"/Users/example","runs":[\#(runs.joined(separator: ","))]}"#
     }
 
+    /// Before the chat says it has a terminal, the head keeps the button's place at the button's own size, so Archive and Subagents do not move when it lands.
+    func testTheToggleHoldsItsPlaceUntilTheTerminalIsKnown() {
+        let tokens = MemoryTokenStore()
+        let chat = ChatContext(sessionID: "s1", client: GhostShellClient(address: address, store: tokens))
+        func size(holdsPlace: Bool) -> NSSize { NSHostingView(rootView: TerminalToggle(chat: chat, holdsPlace: holdsPlace)).fittingSize }
+        let held = size(holdsPlace: true)
+        XCTAssertEqual(size(holdsPlace: false).width, 0, "a group's own chat has no terminal, so it keeps no place")
+        chat.terminalAvailable = true
+        let shown = size(holdsPlace: true)
+        XCTAssertGreaterThan(shown.width, 0)
+        XCTAssertEqual(held, shown)
+    }
+
     /// The panel opens scrolled to its end, so the last run, the one still going, is on screen however tall the runs above it are.
     func testThePanelOpensOnItsLastRunWhateverTheHeightOfTheOnesAboveIt() async throws {
         let body = fixtureBody()

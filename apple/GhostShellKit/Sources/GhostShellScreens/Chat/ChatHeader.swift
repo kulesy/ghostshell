@@ -26,7 +26,8 @@ struct ChatHeader: View {
             HStack(spacing: 0.5 * Self.rem) {
                 if archivable { archiveButton(chat) }
                 AgentsButton()
-                TerminalToggle(chat: chat)
+                // A group's own chat never gets a terminal, so only a session's chat holds the place.
+                TerminalToggle(chat: chat, holdsPlace: archivable)
                 ChatLamp(state: lampState(chat)).accessibilityHidden(true)
             }
         }
