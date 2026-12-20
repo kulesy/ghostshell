@@ -56,8 +56,7 @@ async function hubPage(t, { phone = false } = {}) {
   }
   if ((await page.evaluate('location.hash')) !== '#/s/hub') await page.evaluate(`location.hash = '#/s/hub'`);
   if (phone) {
-    // The Terminal button comes in once the chat has loaded and takes the Sub sessions button's place, so a tap before then can open the terminal.
-    await page.until(`!!document.querySelector('#subsButton') && !!document.querySelector('#terminalButton')`);
+    await page.until(`!!document.querySelector('#subsButton')`);
     if (!(await page.evaluate(`!!document.querySelector('#pane-subs:not([hidden]) .subs')`))) await page.tap('#subsButton');
   }
   // The panel keeps a hidden tab's cards drawn, and a hidden tab never asks for their lines.
@@ -311,4 +310,28 @@ test('at phone width a tap opens the box, the text is big enough that Safari doe
   await toastSays(page, 'Sent to First');
   await until(() => told('From my phone'));
   assert.equal(await page.evaluate('location.hash'), '#/s/hub');
+});
+
+test('at phone width the Sub sessions button stays where it is while the chat loads, so a tap on it never opens another tab', { skip, timeout }, async t => {
+  const page = await hubPage(t, { phone: true });
+  await page.evaluate(`location.hash = '#/'`);
+  await page.until(`!document.querySelector('#subsButton')`);
+  // A helper the hub ran brings the Subagents button in once the chat opens, as the Terminal button comes in once it loads.
+  const helpers = path.join(app.home, '.claude', 'projects', '-test-folder', 'hub', 'subagents');
+  fs.mkdirSync(helpers, { recursive: true });
+  const stamp = { timestamp: new Date(Date.now() - 60_000).toISOString(), cwd: '/test/folder', isSidechain: true };
+  fs.writeFileSync(path.join(helpers, 'agent-look.jsonl'), [
+    { type: 'user', message: { role: 'user', content: 'Look into it' }, ...stamp },
+    { type: 'assistant', message: { role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: 'Found it.' }], stop_reason: 'end_turn' }, ...stamp },
+  ].map(e => `${JSON.stringify(e)}\n`).join(''));
+  fs.writeFileSync(path.join(helpers, 'agent-look.meta.json'), JSON.stringify({ agentType: 'Explore', description: 'Look into it', model: 'sonnet' }));
+  // The chat's first page comes back late, as it can on a phone's connection.
+  await page.evaluate(`(f => { window.fetch = (url, opts) => String(url).endsWith('/hub/messages') ? new Promise(done => setTimeout(done, 1500)).then(() => f(url, opts)) : f(url, opts); })(window.fetch)`);
+  await page.evaluate(`location.hash = '#/s/hub'`);
+  await page.until(`!!document.querySelector('#subsButton')`);
+  const x = `document.querySelector('#subsButton').getBoundingClientRect().x`;
+  const before = await page.evaluate(x);
+  assert.equal(await page.evaluate(`!!document.querySelector('#terminalButton')`), false, 'the chat has not loaded yet');
+  await page.until(`!!document.querySelector('#terminalButton') && !!document.querySelector('#agentsButton')`, 10_000);
+  assert.equal(await page.evaluate(x), before);
 });

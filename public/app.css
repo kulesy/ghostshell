@@ -1893,6 +1893,8 @@ body.dragging .rows .more { opacity: 0; }
 
 .chat-tools .btn { margin-right: -0.25rem; }
 
+.chat-tools .terminal-slot { visibility: hidden; }
+
 .chat-title h2 {
   margin: 0;
   font-size: 1rem;

@@ -104,6 +104,9 @@ function ChatHead({ ctrl, kind, rename }) {
   const title = draft ? 'New session' : session?.title || 'Session';
   const renamable = !!rename && !draft && !!session;
   const archivable = !draft && !kind && !!session;
+  // Every chat but a draft or a group's has a terminal, so its button's place is held until the chat loads and Sub sessions stays put under a
+  // tap. Subagents comes in late too, so it draws to the left of Sub sessions. See https://github.com/kulesy/ghostshell/issues/354.
+  const holdsTerminal = !draft && !kind;
   useLayoutEffect(() => { if (!renamable) setRenaming(false); }, [renamable]);
   useLayoutEffect(() => {
     if (!renaming && refocus.current) pencil.current?.focus({ preventScroll: true });
@@ -129,7 +132,7 @@ function ChatHead({ ctrl, kind, rename }) {
       <p class="chat-meta" id="meta">${meta}</p>
       ${draft && (groupName || parentName) ? html`<span class="start-group">${draw(parentName ? icons.indentIncrease : pinning ? icons.pin : icons.folder, 'icon')}<span class="name">${parentName || groupName}</span><button class="btn" id="startOutside" type="button" data-variant="ghost" data-size="icon-xs" aria-label=${pinning ? 'Start without pinning' : `Start outside ${parentName || groupName}`} data-tip=${pinning ? 'Start without pinning' : `Start outside the ${parentName ? 'parent' : 'group'}`} onClick=${startOutside}>${draw(icons.x, 'icon')}</button></span>` : null}
     </div>
-    ${archivable || terminal || subs || agents ? html`<div class="chat-tools">${archivable ? html`<${ArchiveButton} id=${ctrl.id} state=${state} title=${session.title} />` : null}${subs ? html`<${SubsButton} ctrl=${ctrl} />` : null}${agents ? html`<${AgentsButton} ctrl=${ctrl} />` : null}${terminal ? html`<${TerminalButton} ctrl=${ctrl} />` : null}${lamp}</div>` : lamp}
+    ${archivable || terminal || holdsTerminal || subs || agents ? html`<div class="chat-tools">${archivable ? html`<${ArchiveButton} id=${ctrl.id} state=${state} title=${session.title} />` : null}${agents ? html`<${AgentsButton} ctrl=${ctrl} />` : null}${subs ? html`<${SubsButton} ctrl=${ctrl} />` : null}${terminal ? html`<${TerminalButton} ctrl=${ctrl} />` : holdsTerminal ? html`<span class="btn terminal-slot" data-size="icon-sm" aria-hidden="true"></span>` : null}${lamp}</div>` : lamp}
   </header>`;
 }
 
