@@ -10,6 +10,9 @@ struct ChatHeader: View {
     /// A group's own chat is not a row, so it has nothing to archive.
     let archivable: Bool
     @State private var found: Bool?
+    /// The header's own press waits for its note, so a failure from it shows here and not one from the sidebar.
+    @State private var pressed = false
+    @State private var failure: OrganiseModel.Note?
 
     private static let rem = GhostMetrics.current.rem
 
@@ -37,6 +40,17 @@ struct ChatHeader: View {
         .background(Color.ghost.background)
         .overlay(alignment: .bottom) { Hairline() }
         .task(id: archivable && unlisted) { await lookUpArchived(archivable && unlisted) }
+        // NOTE: [20 Dec 2026] EK - The sidebar's note draws under the list, so a failed press is also an alert here.
+        // Remove it once https://github.com/kulesy/ghostshell/pull/322 moves the note to the window's corner.
+        .onChange(of: app.organise?.note?.id) {
+            guard pressed, let note = app.organise?.note else { return }
+            pressed = false
+            if note.problem { failure = note }
+        }
+        .alert("That did not work", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }), presenting: failure) { note in
+            if let undo = note.undo { Button(note.undoLabel) { undo() } }
+            Button("OK", role: .cancel) {}
+        } message: { Text($0.text) }
     }
 
     /// The list is loaded and does not hold this chat.
@@ -52,6 +66,7 @@ struct ChatHeader: View {
             let below = row.map { OrganiseRules.subsRunning(OrganiseRules.every(index), $0.id) } ?? 0
             let label = OrganiseRules.archiveLabel(archived: archived, running: running, below: below)
             Button {
+                pressed = true
                 if archived {
                     organise.unarchive([chat.sessionID], name: named.isEmpty ? "Untitled" : named, retry: "Try again")
                 } else {
