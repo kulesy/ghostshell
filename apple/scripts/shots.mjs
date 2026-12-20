@@ -2582,6 +2582,8 @@ async function playJourney(bundle, appearance, journey) {
       }
     }
   } finally {
+    // The app refuses a quit with a beep while an alert is open, so a journey that ends on one closes it first.
+    try { if (app?.tree().some(node => node.role === 'AXSheet')) app.press('OK') || app.press('Cancel'); } catch { /* the app is gone */ }
     await app?.quit();
     stub?.stop();
   }
