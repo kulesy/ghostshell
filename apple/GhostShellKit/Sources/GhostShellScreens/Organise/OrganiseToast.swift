@@ -22,7 +22,7 @@ struct OrganiseToast: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let undo = note.undo {
                 Button { dismiss(); undo() } label: {
-                    Text("Undo")
+                    Text(note.undoLabel)
                         .font(.geist(12, weight: .medium, relativeTo: .caption))
                         .foregroundStyle(Color.ghost.popover)
                         .padding(.horizontal, 8).frame(height: 24)

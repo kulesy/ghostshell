@@ -98,6 +98,14 @@ public enum OrganiseRules {
 
     public static func subsRunning(_ rows: [SessionRow], _ id: String) -> Int { descendants(rows, of: id).filter(isRunning).count }
 
+    /// The chat header button's words and tooltip, as the page's `ArchiveButton` picks them. `below` is how many sessions under the chat are running.
+    public static func archiveLabel(archived: Bool, running: Bool, below: Int) -> String {
+        archived ? "Unarchive" : running || below > 0 ? "Stop and archive" : "Archive"
+    }
+
+    /// Whether the open chat is archived: no when the list holds it, else what `api/archived` said, nil until that is known.
+    public static func isArchived(listed: Bool, found: Bool?) -> Bool? { listed ? false : found }
+
     /// A session with a chat running in it or below it is asked about before archiving, since archiving stops them.
     public static func stopsFirst(_ rows: [SessionRow], _ row: SessionRow) -> Bool { isRunning(row) || subsRunning(rows, row.id) > 0 }
 

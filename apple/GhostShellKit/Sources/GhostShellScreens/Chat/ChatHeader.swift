@@ -9,22 +9,23 @@ struct ChatHeader: View {
     let title: String
     /// A group's own chat is not a row, so it has nothing to archive.
     let archivable: Bool
-    @State private var asking = false
-    @State private var failure: String?
+    @State private var found: Bool?
 
     private static let rem = GhostMetrics.current.rem
 
     var body: some View {
         let chat = model.chat
+        // A chat the list does not hold, such as an archived one, takes its name from its own session.
+        let shown = title.isEmpty ? chat.session.title : title
         HStack(alignment: .center, spacing: 0.75 * Self.rem) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: title.isEmpty ? "Untitled" : title).font(.geist(Self.rem, weight: .bold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
+                Text(verbatim: shown.isEmpty ? "Untitled" : shown).font(.geist(Self.rem, weight: .bold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
                 Text(verbatim: subtitle(chat)).font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             HStack(spacing: 0.5 * Self.rem) {
-                if archivable { archiveButton(chat) }
+                if archivable { archiveButton(chat, named: shown) }
                 AgentsButton()
                 // A group's own chat never gets a terminal, and one opened as a plain session says so once it loads.
                 TerminalToggle(chat: chat, holdsPlace: archivable && model.phase != .loaded)
@@ -35,41 +36,41 @@ struct ChatHeader: View {
         .frame(maxWidth: .infinity)
         .background(Color.ghost.background)
         .overlay(alignment: .bottom) { Hairline() }
-        .confirmationDialog("Stop and archive \u{201C}\(title)\u{201D}?", isPresented: $asking) {
-            Button("Stop and archive", role: .destructive) { archive(stop: true) }
-        } message: { Text("It has a chat running, and archiving stops it.") }
-        .alert("That did not work", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK") {}
-        } message: { Text(failure ?? "") }
+        .task(id: archivable && unlisted) { await lookUpArchived(archivable && unlisted) }
     }
 
-    private func archiveButton(_ chat: ChatContext) -> some View {
-        Button { if chat.status?.running == true { asking = true } else { archive(stop: false) } } label: {
-            Label(chat.status?.running == true ? "Stop and archive" : "Archive", systemImage: "archivebox").labelStyle(.iconOnly)
-        }
-        .buttonStyle(.ghost(.ghost, size: .icon))
-        .help("Archive")
-    }
+    /// The list is loaded and does not hold this chat.
+    private var unlisted: Bool { app.index.map { OrganiseRules.find($0, model.chat.sessionID) == nil } ?? false }
 
-    /// Without `stop` the server refuses a chat that is running, which turns into the question. The list's archive opens the next session.
-    private func archive(stop: Bool) {
-        let id = model.chat.sessionID
-        Task {
-            do {
-                if let organise = app.organise {
-                    // A session the list no longer holds is already gone.
-                    if let row = app.index.flatMap({ OrganiseRules.find($0, id) }) { try await organise.archiveAndLand(row, stop: stop) }
-                } else {
-                    // Before the sidebar has made its model there is no landing to run, so the archive goes straight to the server.
-                    try await app.client?.archiveSession(id, stop: stop)
+    /// Archive, Stop and archive or Unarchive, run by the sidebar row's own path so the question, the note and its Undo are the row's.
+    /// Nothing is drawn while it is unknown whether a chat the list does not hold is archived, as the page does.
+    @ViewBuilder
+    private func archiveButton(_ chat: ChatContext, named: String) -> some View {
+        let row = app.index.flatMap { OrganiseRules.find($0, chat.sessionID) }
+        if let index = app.index, let archived = OrganiseRules.isArchived(listed: row != nil, found: found) {
+            let running = chat.status?.state == .working || chat.status?.state == .waiting
+            let below = row.map { OrganiseRules.subsRunning(OrganiseRules.every(index), $0.id) } ?? 0
+            let label = OrganiseRules.archiveLabel(archived: archived, running: running, below: below)
+            Button {
+                if archived {
+                    app.organise?.unarchive([chat.sessionID], name: named.isEmpty ? "Untitled" : named, retry: "Try again")
+                } else if let row {
+                    app.organise?.archive(row, asksFirst: true, running: running)
                 }
-            } catch GhostShellError.running {
-                asking = true
-            } catch {
-                failure = error.localizedDescription
+            } label: {
+                PageIcon(archived ? .archiveRestore : .archive)
             }
-            await app.refreshIndex()
+            .buttonStyle(.ghost(.ghost, size: .icon))
+            .help(label)
+            .accessibilityLabel(label)
         }
+    }
+
+    /// The list holds no archived session, so a chat it does not hold is looked up in `api/archived`. Nil until that answers.
+    private func lookUpArchived(_ look: Bool) async {
+        found = nil
+        guard look, let list = try? await app.client?.archivedSessions() else { return }
+        found = list.contains { $0.id == model.chat.sessionID }
     }
 
     /// The folder, branch, routine, model and effort, as the page joins them.

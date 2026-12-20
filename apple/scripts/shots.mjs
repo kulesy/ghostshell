@@ -2459,8 +2459,9 @@ async function journeyStub(kind) {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     return { address: `http://localhost:${server.address().port}`, ready: app => app.headings() >= 4, stop: () => { server.closeAllConnections(); server.close(); } };
   }
-  const stub = kind === 'chip' ? await startChipStub() : kind === 'files' ? await startFilesStub() : await startChatStub({ decisions: true });
-  return { address: stub.address, ready: app => app.rows() === stub.rows.length, rowOf: id => rowOf(stub, id), stop: () => stub.stop() };
+  const stub = kind === 'chip' ? await startChipStub() : kind === 'files' ? await startFilesStub() : await startChatStub({ decisions: true, archive: kind === 'archive' });
+  // The archive stub's family row has a session under it, which the sidebar may draw as a row of its own.
+  return { address: stub.address, ready: app => (kind === 'archive' ? app.rows() >= stub.rows.length : app.rows() === stub.rows.length), rowOf: id => rowOf(stub, id), stop: () => stub.stop() };
 }
 
 // What the window offers when a step can't find its button, so the next run can be fixed from the record.

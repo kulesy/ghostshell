@@ -160,8 +160,8 @@ const forList = (features, live) => (p, query) => (p === '/api/sessions' ? body 
 // Each set starts its stubs fresh, so what one screen changes never reaches the next run.
 const SETS = {
   // `journey` is for the journeys run: the stub takes approvals and the page's polls reach it.
-  async chat({ journey = false } = {}) {
-    const stub = await startChatStub({ decisions: journey });
+  async chat({ journey = false, archive = false } = {}) {
+    const stub = await startChatStub({ decisions: journey, archive });
     const fixtures = accountsFixture();
     const proxy = await startProxy(stub.address, {
       answer: p => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/passkeys/remove' ? { passkeys: [] } : p === '/api/settings' ? { sendReach: 'family' } : undefined),
@@ -1392,7 +1392,7 @@ async function runSet(browser, name, width, scheme) {
 // MARK: Journeys
 
 const STEP_TIMEOUT = 8_000;
-const JOURNEY_STUBS = { chat: () => SETS.chat({ journey: true }), files: () => SETS.files(), routines: () => SETS.routines({ accept: true }), chip: () => SETS.chips() };
+const JOURNEY_STUBS = { chat: () => SETS.chat({ journey: true }), archive: () => SETS.chat({ journey: true, archive: true }), files: () => SETS.files(), routines: () => SETS.routines({ accept: true }), chip: () => SETS.chips() };
 const visible = (page, text) => page.getByText(text).locator('visible=true');
 
 // Each verb of apple/scripts/journeys.mjs as the page's real input: a click or a key a person would press.
@@ -1403,8 +1403,10 @@ const VERBS = {
     await page.keyboard.type(text);
   },
   key: (page, key) => page.keyboard.press(key),
-  press: (page, name, { card, nth = 0 } = {}) => {
-    const scope = card ? page.locator('article.approval').filter({ hasText: card }) : page;
+  press: async (page, name, { card, nth = 0 } = {}) => {
+    // A question is open over the page, and its button shares the name of the one that asked it.
+    const asking = page.locator('[role=alertdialog]').locator('visible=true');
+    const scope = card ? page.locator('article.approval').filter({ hasText: card }) : await asking.count() ? asking : page;
     const buttons = scope.getByRole('button', { name, exact: true });
     return (card ? buttons.nth(nth) : buttons.or(page.getByRole('link', { name, exact: true })).locator('visible=true').first()).click({ timeout: STEP_TIMEOUT });
   },

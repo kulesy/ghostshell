@@ -40,6 +40,7 @@ final class OrganiseModel {
         var text: String
         var problem = false
         var undo: (@MainActor () -> Void)?
+        var undoLabel = "Undo"
     }
 
     /// The new parent form the selection turns into, with the title it starts with and the places the picked sessions are in.
@@ -56,6 +57,8 @@ final class OrganiseModel {
     var carryingGroup: String?
     var dragStamp = UUID()
     private var noteTask: Task<Void, Never>?
+    /// The ids a request is out for, so a double click archives once and its Undo stays reachable.
+    private var working: Set<String> = []
     var asking: Question?
     var naming: Naming?
     var namingProblem: String?
@@ -80,8 +83,8 @@ final class OrganiseModel {
     // MARK: Notes
 
     /// Shows `text`, replacing any note on screen. A note with an Undo lasts longer, as on the page, so the person can reach it.
-    func say(_ text: String, problem: Bool = false, undo: (@MainActor () -> Void)? = nil) {
-        let fresh = Note(text: text, problem: problem, undo: undo)
+    func say(_ text: String, problem: Bool = false, undo: (@MainActor () -> Void)? = nil, undoLabel: String = "Undo") {
+        let fresh = Note(text: text, problem: problem, undo: undo, undoLabel: undoLabel)
         note = fresh
         noteTask?.cancel()
         noteTask = Task { [weak self] in
@@ -205,11 +208,11 @@ final class OrganiseModel {
     func stop(_ row: SessionRow) { endSelection(unless: row.id); run { try await $0.stopSession(row.id) } }
 
     /// A session with a chat running below it is asked about first, since archiving stops it. `asksFirst` asks about one running itself too, as a swipe does.
-    func archive(_ row: SessionRow, asksFirst: Bool = false) {
+    /// `running` is the open chat's own state, which can be fresher than the row's.
+    func archive(_ row: SessionRow, asksFirst: Bool = false, running: Bool? = nil) {
         endSelection(unless: row.id)
-        let all = OrganiseRules.every(index)
-        let subs = OrganiseRules.subsRunning(all, row.id), itself = OrganiseRules.isRunning(row)
-        let asks = asksFirst ? OrganiseRules.stopsFirst(all, row) : subs > 0
+        let subs = OrganiseRules.subsRunning(OrganiseRules.every(index), row.id), itself = running ?? OrganiseRules.isRunning(row)
+        let asks = asksFirst ? itself || subs > 0 : subs > 0
         if asks { confirmStop(row, subs: subs, itself: itself) } else { archiveOne(row, stop: itself) }
     }
 
@@ -219,7 +222,9 @@ final class OrganiseModel {
 
     /// Without `stop` the server refuses with a 409, which turns into the question.
     private func archiveOne(_ row: SessionRow, stop: Bool) {
+        guard working.insert(row.id).inserted else { return }
         Task {
+            defer { working.remove(row.id) }
             do {
                 let reply = try await archiveAndLand(row, stop: stop)
                 say("\(reply.stopped ? "Stopped and archived" : "Archived") \u{201C}\(titled(row))\u{201D}\(OrganiseRules.withSubs(reply.subs)).", undo: { [self] in unarchive([row.id], name: titled(row)) })
@@ -233,9 +238,9 @@ final class OrganiseModel {
         }
     }
 
-    /// Archives `row` and, when it was the open chat, opens the next session. The chat header calls this and asks about a running chat itself.
+    /// Archives `row` and, when it was the open chat, opens the next session.
     @discardableResult
-    func archiveAndLand(_ row: SessionRow, stop: Bool) async throws -> ArchiveReply {
+    private func archiveAndLand(_ row: SessionRow, stop: Bool) async throws -> ArchiveReply {
         guard let client = app?.client else { throw GhostShellError.signedOut }
         let lands = landing(after: [row])
         let reply = try await client.archiveSession(row.id, stop: stop)
@@ -275,9 +280,12 @@ final class OrganiseModel {
         if let next = landing.next, OrganiseRules.find(index, next) != nil { navigator.openSession(next) } else { navigator.clear() }
     }
 
-    /// Takes an archive back, one session at a time as the page does. A session that did not come back keeps the Undo on its note to try again.
-    private func unarchive(_ ids: [String], name: String? = nil) {
+    /// Takes an archive back, one session at a time as the page does. A session that did not come back keeps `retry` on its note to try again.
+    func unarchive(_ ids: [String], name: String? = nil, retry: String = "Undo") {
+        let fresh = ids.filter { working.insert($0).inserted }
+        guard !fresh.isEmpty else { return }
         Task {
+            defer { fresh.forEach { working.remove($0) } }
             guard let client = app?.client else { return }
             var restored: [String] = [], failed: [String] = []
             var subs = 0
@@ -292,7 +300,7 @@ final class OrganiseModel {
             if failed.isEmpty {
                 say(ids.count == 1 && name != nil ? "Unarchived \u{201C}\(name!)\u{201D}\(OrganiseRules.withSubs(subs))." : OrganiseRules.unarchiveNote(restored: restored.count, total: ids.count, subs: subs))
             } else {
-                say(ids.count == 1 ? reason : OrganiseRules.unarchiveNote(restored: restored.count, total: ids.count, subs: subs, reason: reason), problem: true, undo: { [self] in unarchive(failed, name: name) })
+                say(ids.count == 1 ? reason : OrganiseRules.unarchiveNote(restored: restored.count, total: ids.count, subs: subs, reason: reason), problem: true, undo: { [self] in unarchive(failed, name: name, retry: retry) }, undoLabel: retry)
             }
         }
     }
