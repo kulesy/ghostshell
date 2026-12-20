@@ -5,17 +5,15 @@ import SwiftUI
 /// A phone's toolbar always has it and turns it off for a chat whose server has no terminal, because UIKit does not take a toolbar item added to a window that is showing.
 struct TerminalToggle: View {
     let chat: ChatContext
+    /// Keeps the button's place, unseen, until the chat says it has a terminal, so the buttons beside it stay put. See https://github.com/kulesy/ghostshell/issues/365.
+    var holdsPlace = false
 
     var body: some View {
         #if os(macOS)
         if chat.terminalAvailable {
-            Button { chat.terminalOpen.toggle() } label: {
-                Text(verbatim: ">_").font(.geistMono(GhostMetrics.current.rem, weight: .medium))
-            }
-            .buttonStyle(.ghost(.ghost, size: .icon))
-            .help(chat.terminalOpen ? "Close the terminal" : "Open the terminal")
-            .accessibilityLabel("Terminal")
-            .accessibilityValue(chat.terminalOpen ? "Open" : "Closed")
+            button
+        } else if holdsPlace {
+            button.hidden().accessibilityHidden(true)
         }
         #else
         Button { chat.terminalOpen.toggle() } label: {
@@ -26,6 +24,18 @@ struct TerminalToggle: View {
         .accessibilityValue(chat.terminalOpen ? "Open" : "Closed")
         #endif
     }
+
+    #if os(macOS)
+    private var button: some View {
+        Button { chat.terminalOpen.toggle() } label: {
+            Text(verbatim: ">_").font(.geistMono(GhostMetrics.current.rem, weight: .medium))
+        }
+        .buttonStyle(.ghost(.ghost, size: .icon))
+        .help(chat.terminalOpen ? "Close the terminal" : "Open the terminal")
+        .accessibilityLabel("Terminal")
+        .accessibilityValue(chat.terminalOpen ? "Open" : "Closed")
+    }
+    #endif
 }
 
 /// The Run button in the head of a code block. It draws only for a block that is a command, and runs it in the terminal only when tapped.
