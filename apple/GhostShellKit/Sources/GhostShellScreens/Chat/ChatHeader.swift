@@ -43,20 +43,20 @@ struct ChatHeader: View {
     private var unlisted: Bool { app.index.map { OrganiseRules.find($0, model.chat.sessionID) == nil } ?? false }
 
     /// Archive, Stop and archive or Unarchive, run by the sidebar row's own path so the question, the note and its Undo are the row's.
-    /// Nothing is drawn while it is unknown whether a chat the list does not hold is archived, as the page does.
+    /// Nothing is drawn until the sidebar's model exists and it is known whether a chat the list does not hold is archived, as the page does.
     @ViewBuilder
     private func archiveButton(_ chat: ChatContext, named: String) -> some View {
         let row = app.index.flatMap { OrganiseRules.find($0, chat.sessionID) }
-        if let index = app.index, let archived = OrganiseRules.isArchived(listed: row != nil, found: found) {
+        if let index = app.index, let organise = app.organise, let archived = OrganiseRules.isArchived(listed: row != nil, found: found) {
             let running = chat.status?.state == .working || chat.status?.state == .waiting
             let below = row.map { OrganiseRules.subsRunning(OrganiseRules.every(index), $0.id) } ?? 0
             let label = OrganiseRules.archiveLabel(archived: archived, running: running, below: below)
             Button {
                 if archived {
-                    app.organise?.unarchive([chat.sessionID], name: named.isEmpty ? "Untitled" : named, retry: "Try again")
+                    organise.unarchive([chat.sessionID], name: named.isEmpty ? "Untitled" : named, retry: "Try again")
                 } else {
                     // A chat the list has not picked up yet is archived by its id, as the page does.
-                    app.organise?.archive(row ?? SessionRow(id: chat.sessionID, title: named), asksFirst: true, running: running)
+                    organise.archive(row ?? SessionRow(id: chat.sessionID, title: named), asksFirst: true, running: running)
                 }
             } label: {
                 PageIcon(archived ? .archiveRestore : .archive)
