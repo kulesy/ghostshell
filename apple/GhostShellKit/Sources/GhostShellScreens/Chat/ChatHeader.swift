@@ -48,7 +48,7 @@ struct ChatHeader: View {
             if note.problem { failure = note }
         }
         .alert("That did not work", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }), presenting: failure) { note in
-            if let undo = note.undo { Button(note.undoLabel) { undo() } }
+            if let undo = note.undo { Button(note.undoLabel) { pressed = true; undo() } }
             Button("OK", role: .cancel) {}
         } message: { Text($0.text) }
     }
