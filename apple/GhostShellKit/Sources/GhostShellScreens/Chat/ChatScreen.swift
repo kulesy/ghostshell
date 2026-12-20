@@ -38,7 +38,9 @@ private struct ChatHost: View {
         #endif
         .task {
             guard let client = app.client else { return }
-            let fresh = ChatModel(chat: ChatContext(sessionID: sessionID, client: client))
+            let context = ChatContext(sessionID: sessionID, client: client)
+            context.groupKind = groupKind
+            let fresh = ChatModel(chat: context)
             model = fresh
             await fresh.run(reconnects: app.reconnects)
             fresh.close()

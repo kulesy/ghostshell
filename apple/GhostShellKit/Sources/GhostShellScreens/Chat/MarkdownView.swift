@@ -126,8 +126,8 @@ enum ChatStyle {
     static let noticePadding = EdgeInsets(top: 13 * k, leading: 17 * k, bottom: 13 * k, trailing: 17 * k)
     static let noticeLamp: CGFloat = 4 * k
     static let cardPadding: CGFloat = 17 * k
-    /// The height of an approval card around its body: padding, title, gaps and buttons.
-    static let cardChrome: CGFloat = 140 * k
+    /// The height of an approval card around its body: padding both sides, the title, the two card gaps, the buttons' own top margin and one regular button (2.25rem, 44 on a phone).
+    static let cardChrome: CGFloat = 2 * cardPadding + titleHeight + 2 * cardGap + actionsMargin + macOr(36, 44) * k
     /// The page's `max-height` for a card's field wells and diff (10rem, `.approval pre` wins over `.diff`) and for its All input (14rem). Each scrolls inside itself.
     static let wellHeight: CGFloat = 10 * GhostMetrics.current.rem
     static let openWellHeight: CGFloat = 14 * GhostMetrics.current.rem
