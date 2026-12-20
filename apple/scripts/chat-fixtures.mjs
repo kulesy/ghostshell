@@ -542,7 +542,8 @@ export async function startChatStub({ decisions = false, more = false, composer 
       if (archive && url.pathname === '/api/layout/archive' && req.method === 'POST') {
         const { id, archived } = body();
         if (!all[id]) return json(res, 404, { error: 'No such session.' });
-        if (all[id].refuses === (archived ? 'archive' : 'unarchive')) return json(res, 500, { error: `The server could not ${archived ? 'archive' : 'restore'} that session.` });
+        // A 400, as the apps show a 500's own words only once https://github.com/kulesy/ghostshell/issues/321 lands.
+        if (all[id].refuses === (archived ? 'archive' : 'unarchive')) return json(res, 400, { error: `The server could not ${archived ? 'archive' : 'restore'} that session.` });
         const at = rows.findIndex(r => r.id === id);
         const row = archived ? rows[at] : shelved.get(id);
         const busy = (row?.children ?? []).filter(c => c.state === 'working').length;
