@@ -232,7 +232,7 @@ final class OrganiseModel {
             } catch GhostShellError.running(let itself, let subs, _) {
                 confirmStop(row, subs: subs, itself: itself)
             } catch {
-                say(error.localizedDescription, problem: true)
+                say("Not archived: \(error.localizedDescription)", problem: true)
             }
             await app?.refreshIndex()
         }
@@ -290,7 +290,7 @@ final class OrganiseModel {
             var restored: [String] = [], failed: [String] = []
             var subs = 0
             var reason = ""
-            for id in ids {
+            for id in fresh {
                 do { subs += try await client.archiveSession(id, archived: false).subs; restored.append(id) } catch {
                     failed.append(id)
                     if reason.isEmpty { reason = error.localizedDescription }
@@ -298,9 +298,9 @@ final class OrganiseModel {
             }
             await app?.refreshIndex()
             if failed.isEmpty {
-                say(ids.count == 1 && name != nil ? "Unarchived \u{201C}\(name!)\u{201D}\(OrganiseRules.withSubs(subs))." : OrganiseRules.unarchiveNote(restored: restored.count, total: ids.count, subs: subs))
+                say(fresh.count == 1 && name != nil ? "Unarchived \u{201C}\(name!)\u{201D}\(OrganiseRules.withSubs(subs))." : OrganiseRules.unarchiveNote(restored: restored.count, total: fresh.count, subs: subs))
             } else {
-                say(ids.count == 1 ? reason : OrganiseRules.unarchiveNote(restored: restored.count, total: ids.count, subs: subs, reason: reason), problem: true, undo: { [self] in unarchive(failed, name: name, retry: retry) }, undoLabel: retry)
+                say(fresh.count == 1 ? "Not unarchived: \(reason)" : OrganiseRules.unarchiveNote(restored: restored.count, total: fresh.count, subs: subs, reason: reason), problem: true, undo: { [self] in unarchive(failed, name: name, retry: retry) }, undoLabel: retry)
             }
         }
     }
