@@ -205,7 +205,7 @@ test('a chat whose turn ran out of usage offers to switch and continue, and the 
   await page.evaluate(`window.asked = []; const real = window.fetch; window.fetch = (...a) => { window.asked.push(String(a[0])); return real(...a); }`);
   await request(c.s, 'POST', '/api/sessions/live/send', { headers: { origin: c.s.origin, ...as(c.token) }, json: { text: 'hit the usage limit' } });
   await page.until(`!!document.querySelector('.notice-action button')`, 15_000);
-  assert.equal(await page.evaluate(`window.asked.includes('api/accounts')`), false, 'the pick comes from api/banners');
+  assert.equal(await page.evaluate(`window.asked.includes('api/banners')`), true, 'the pick comes from api/banners');
   assert.equal(await page.evaluate(`document.querySelector('#notice').textContent`), "You've hit your limit, resets at 3pm");
   assert.equal(await page.evaluate(`document.querySelector('.notice-action button').textContent`), 'Switch to Second and continue');
   await shot(page, 'c-chat-switch-and-continue');
