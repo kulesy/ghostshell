@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { Banner } from './banner.js';
 import { accountList, loadAccounts, useAccounts } from './account-list.js';
-import { accountItems, autoBanner, blockedNow, blockedPlan, chromeBanner, needsSignIn, outBanner, pinnedChromeWords, pinnedStay, pinnedWords, planAsOf, rowFor, sameAccountWords, signInLine, spillLine, SWITCH_LEAVES_PINS, waitingWords } from './account-rules.js';
+import { accountItems, autoBanner, blockedNow, blockedPlan, chromeBanner, needsSignIn, outBanner, pinnedChromeWords, pinnedStay, pinnedWords, planAsOf, rowFor, runningLine, sameAccountWords, signInLine, spillLine, SWITCH_LEAVES_PINS, waitingWords } from './account-rules.js';
 import { Button, useRefusal } from './banners.js';
 import { Plan } from './context.js';
 import { planRows } from './context-rules.js';
@@ -219,6 +219,7 @@ export function ChromeBanner({ chrome, load }) {
 // Under a chat's error notice, when its turn ran out of usage and another account can take over: switches to the one the server picks for the banner and sends "Continue.".
 export function SwitchAndContinue({ ctrl, on }) {
   const ix = useStore(sessionIndex, s => s.ix);
+  const { status } = useFields(ctrl.store, 'status');
   const accounts = useAccounts(ix);
   const [target, setTarget] = useState(null);
   useEffect(() => {
@@ -231,7 +232,7 @@ export function SwitchAndContinue({ ctrl, on }) {
   if (!on) return null;
   const row = rowFor(ix, ctrl.id);
   if (row?.accountSpill) return null;
-  const stays = pinnedStay(row, accounts);
+  const stays = pinnedStay(row, accounts, status);
   if (stays) return html`<div class="notice-action"><p class="quiet account-hint">${stays}</p></div>`;
   if (!target) return null;
   const go = async () => {
@@ -241,10 +242,13 @@ export function SwitchAndContinue({ ctrl, on }) {
 }
 
 // Above the prompt box while the chat runs on the overflow of its pinned account, which is out of usage. It stands in for the pin's own line.
+// While the process runs on another account than the row's, it says why, and when that ends.
 export function SpillNotice({ ctrl }) {
   const ix = useStore(sessionIndex, s => s.ix);
+  const { status } = useFields(ctrl.store, 'status');
   const accounts = useAccounts(ix);
-  const words = spillLine(rowFor(ix, ctrl.id), accounts);
+  const row = rowFor(ix, ctrl.id);
+  const words = runningLine(row, status, accounts) || spillLine(row, accounts, status);
   return words ? html`<div class="notice-action"><p class="quiet account-hint">${words}</p></div>` : null;
 }
 

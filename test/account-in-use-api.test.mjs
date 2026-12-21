@@ -173,3 +173,20 @@ test('a switch and continue for a pinned session is refused with a 409 before an
   assert.equal((await pin(c, 'session', 'live', 'second')).status, 200);
   assert.equal((await post(c, '/api/accounts/second/use', { continue: 'live' })).status, 200, 'pinned to the account being switched to');
 });
+
+// The messages the fake CLI took as content blocks, which is how a note and the owner's words arrive together.
+const blocksTo = c => calls(c).filter(x => Array.isArray(x.user));
+
+test('a switch and continue moves a chat that holds a background job on the account that ran out, and tells it which job stopped', async () => {
+  const c = await open();
+  await say(c, 'live', 'hit the usage limit with a job running');
+  await until(async () => (await accountsOf(c)).accounts.find(a => a.id === 'main').out);
+  await until(async () => (await accountsOf(c)).accounts.find(a => a.id === 'main').chats.some(x => x.id === 'live' && x.state === 'idle'));
+  assert.equal((await post(c, '/api/accounts/second/use', { continue: 'live' })).status, 200);
+  await until(() => blocksTo(c).length === 1);
+  const [sent] = blocksTo(c);
+  assert.deepEqual(sent.user.map(b => b.type), ['text', 'text']);
+  assert.equal(sent.user[1].text, 'Continue.', 'the continue is the last block');
+  assert.match(sent.user[0].text, /^<session-message from="ghostshell" from-name="GhostShell">\nThis session moved from Main to Second, because Main is out of usage\. Its background job was stopped by the move:\n- Watch the deploy\n/);
+  assert.equal(calls(c).filter(x => x.started).at(-1).configDir, c.dir, 'sent to a process on the new account');
+});

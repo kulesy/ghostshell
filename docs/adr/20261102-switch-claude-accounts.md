@@ -1,6 +1,6 @@
 # Keep two Claude accounts signed in and switch GhostShell between them
 
-- Status: Accepted, amended 2026-11-04 and 2026-11-09
+- Status: Accepted, amended 2026-11-04, 2026-11-09 and 2026-12-21
 - Deciders: Eli
 - Date: 2026-11-02
 - Tags: login, accounts, cli, routines, usage, banners
@@ -18,7 +18,7 @@ How can both accounts stay signed in at once, so that a switch is one click with
 - Each account is signed in once, then a switch needs no browser and no logout.
 - GhostShell never reads, copies, logs or sends a token. The page never sees one.
 - A session started under one account resumes under the other.
-- No chat is cut mid-turn by a switch, and no background job is killed by one.
+- No chat is cut mid-turn by a switch, and no background job is killed by one while its account has usage left.
 - The first account, and the owner's own terminal `claude`, keep working as they do now.
 - No dependency and no build step.
 
@@ -58,7 +58,9 @@ The Accounts page (`#/accounts`, in the Account menu of the sidebar's footer) ad
 ### Switching
 
 - **One click.** Making an account active writes `accounts.json`, refreshes that account's links and settings, and from then on every new `claude` process GhostShell starts gets its environment: new chats, routine runs, a group's chat, the title namer and the folder probe for the / menu. Nothing else in a spawn changes. Switching to a signed-out account is refused with a reason.
-- **Running chats.** Each chat remembers the account its process started under. A switch stops every chat process on another account that is idle, has no approval waiting and no background job, once it has been quiet for 15 seconds. The wait is there because the CLI can start a turn of its own just after going idle, for the notice of a job that ended or for a message sent late in a turn. A message the owner sends to such a chat stops it at once, and starts a fresh process that resumes the session on the new account. A chat that is mid-turn, or waiting on an approval, finishes on its old account and is stopped the moment it goes idle. A chat with a background job keeps its process until the job ends, because stopping the CLI kills the job. A message sent to a chat mid-turn joins the running process, as now. The Accounts page lists the chats still running on each account.
+- **Running chats.** Each chat remembers the account its process started under. A switch stops every chat process on another account that is idle, has no approval waiting and no background job, once it has been quiet for 15 seconds. The wait is there because the CLI can start a turn of its own just after going idle, for the notice of a job that ended or for a message sent late in a turn. A message the owner sends to such a chat stops it at once, and starts a fresh process that resumes the session on the new account. A chat that is mid-turn, or waiting on an approval, finishes on its old account and is stopped the moment it goes idle. A chat with a background job keeps its process until the job ends, because stopping the CLI kills the job. The one exception is a chat whose account is out of usage, under "A background job on a spent account" below. A message sent to a chat mid-turn joins the running process, as now. The Accounts page lists the chats still running on each account.
+- **A background job on a spent account** (amended 2026-12-21, [issue 369](https://github.com/kulesy/ghostshell/issues/369)). A chat on an account that is out of usage can't take a turn there, not even to read its job's result, so keeping the process for the job left the chat stuck. When a message is about to go to an idle chat on a spent account, and the rules now give it another account that is signed in and not out, GhostShell stops the process with its job and sends the message on the new account. A line in front of the message names the jobs that were stopped, so Claude can start them again. The switch itself still stops nothing: the job runs on until that message. A chat that is mid-turn or holding a card keeps its process, and so does a chat with a job on an account that still has usage, or one whose new account is out too.
+- **The account a chat shows** (amended 2026-12-21, [issue 369](https://github.com/kulesy/ghostshell/issues/369)). The label in the composer names the account the chat's process runs on. When the rules give the chat a different one, a line above the composer says what it waits for: the turn, an answer, the background job or the next message.
 - **Plan usage per account.** The context popover asks only chats on the same account as the chat it opened from, so it never shows the other account's limits. The Accounts page asks up to two running chats on each account, keeps the last answer for each in memory with its time, and shows it as of then. An account with no running chat shows its last answer, or none. No process is started to ask, as the plan usage ADR decided.
 
 ### Running out of usage
@@ -73,6 +75,7 @@ The Accounts page (`#/accounts`, in the Account menu of the sidebar's footer) ad
 - ✅ GhostShell never reads, copies or stores a Claude token. Each folder's sign-in is the CLI's own and refreshes itself.
 - ✅ Sessions resume under either account, since the transcripts are one folder.
 - ✅ No switch cuts a turn or kills a background job.
+- ❌ A message to a chat on a spent account stops the background job it held, and Claude has to start it again.
 - ❌ The added account's folder relies on the CLI's private layout and keychain naming, checked on CLI 2.1.316. If either moves, the account shows as signed out, or loses a shared entry, until GhostShell follows.
 - ❌ The CLI refuses to write user settings through a symlink, so a change a chat on an added account makes to `~/.claude/settings.json` (such as a `/config` edit) fails there. Changes to a project's own settings are unaffected.
 - ❌ An added account's `.claude.json` is a copy of the user settings, refreshed on a switch to it and, since [pins](20261104-pin-work-to-an-account.md), each time a process starts on it. A change to an MCP server shows there at the next of those.

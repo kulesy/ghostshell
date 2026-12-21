@@ -1,6 +1,6 @@
 # Pin a session, group, project or routine to one Claude account
 
-- Status: Accepted, amended 2026-11-29
+- Status: Accepted, amended 2026-11-29 and 2026-12-21
 - Deciders: Eli
 - Date: 2026-11-04
 - Tags: accounts, cli, layout, routines, usage, banners
@@ -71,7 +71,7 @@ The runner asks for the account each time a process starts, so a new chat, a res
 
 The title namer runs on the account of the chat it names. The folder probe for the / menu runs on the account of the session that asked. Its answer stays cached per folder, so two sessions in one folder on different accounts see one list.
 
-Anyone setting a pin gets the same behaviour as a switch: GhostShell stops an idle process on the old account after 15 quiet seconds, and a process that is mid-turn, waiting on an approval or holding a background job keeps running until it can stop. A message sent to a chat mid-turn joins the running process. A chat idle on a background job keeps its old account until the job ends.
+Anyone setting a pin gets the same behaviour as a switch: GhostShell stops an idle process on the old account after 15 quiet seconds, and a process that is mid-turn, waiting on an approval or holding a background job keeps running until it can stop. A message sent to a chat mid-turn joins the running process. A chat idle on a background job keeps its old account until the job ends, or until the next message when the old account is out of usage (amended 2026-12-21, [issue 369](https://github.com/kulesy/ghostshell/issues/369)).
 
 An added account's links and settings now refresh each time a process starts on that account, because a pinned account may never be switched to.
 

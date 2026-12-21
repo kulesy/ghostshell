@@ -1,6 +1,6 @@
 // One open chat: the transcript, the live event stream and every action on them. It is plain data and functions, so
 // the components only draw what is in its store and call what it returns.
-import { accountList } from './account-store.js';
+import { accountList, loadAccounts } from './account-store.js';
 import { api } from './api.js';
 import { postChip } from './chip-post.js';
 import { mergeContext } from './context-rules.js';
@@ -194,15 +194,17 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
       status: { ...s.status, holds: (s.status?.holds || []).filter(x => x.id !== d.id) },
       ...(d.state === 'dropped' && keepEnded([...s.holdsEnded.filter(x => x.id !== d.id), d].slice(-ENDED_KEPT))),
     })));
+    // The process starts, or its background jobs change. The status event would reset the live text, so this is its own.
+    on('process', d => patchStatus({ running: d.running, account: d.account, jobs: d.jobs }));
     on('mode', d => patchStatus({ mode: d.mode }));
     on('model', d => { patchStatus({ model: d.model, shownModel: d.model }); refreshContext(); });
     on('fast', d => patchStatus({ fast: d.fast }));
     on('remote', d => patchStatus({ remote: d }));
     on('effort', d => patchStatus({ effort: d.effort }));
-    on('turn-end', d => { ended = true; if (d.error) { notice(d.message || 'The last turn ended with an error.'); if (d.usageOut) store.set({ usageOut: true }); } fetchNew(); refreshIndex(); refreshContext(); });
+    on('turn-end', d => { ended = true; if (d.error) { notice(d.message || 'The last turn ended with an error.'); if (d.usageOut) { store.set({ usageOut: true }); loadAccounts(true); } } fetchNew(); refreshIndex(); refreshContext(); });
     on('terminal', d => { if (state().terminal) term.apply(d); });
     on('error', d => notice(d.message));
-    on('exit', () => { patchStatus({ running: false, state: 'idle', pending: [], holds: [] }); store.set({ work: null, turnStart: 0 }); refreshContext(); });
+    on('exit', () => { patchStatus({ running: false, state: 'idle', pending: [], holds: [], jobs: 0 }); store.set({ work: null, turnStart: 0 }); refreshContext(); });
     es.onerror = () => { if (!closed) notice(es.readyState === EventSource.CLOSED ? 'Lost contact with the Mac.' : ''); };
   }
 

@@ -1,7 +1,7 @@
 // Run with `npm test`. What the account picks and notices show, as rules that need no page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accountChoices, accountItems, accountLabel, accountMenu, blockedNow, blockedPlan, CHROME_NOTE, chatAccount, chipAccount, chipAccountItems, chromeNote, draftAccount, offersPick, pinnedChromeWords, pinsKey, pinnedStay, pinnedWords, rowAccountMenu, rowFor, spillLine, SWITCH_LEAVES_PINS } from '../public/ui/account-rules.js';
+import { accountChoices, accountItems, accountLabel, accountMenu, blockedNow, blockedPlan, CHROME_NOTE, chatAccount, chipAccount, chipAccountItems, chromeNote, draftAccount, offersPick, pinnedChromeWords, pinsKey, pinnedStay, pinnedWords, rowAccountMenu, rowFor, runningLine, spillLine, SWITCH_LEAVES_PINS } from '../public/ui/account-rules.js';
 
 const ON = { features: { accountPins: true } };
 const MAIN = { id: 'main', name: 'Main' };
@@ -383,4 +383,52 @@ test('the item that clears the pin takes its own words, and the notes can be lef
   const items = accountItems({ accounts: [MAIN, SECOND], pin: null, follows: 'Main', pick() {}, none: 'Follow the pins', notes: false });
   assert.deepEqual(items.map(i => i.label), ['Follow the pins', 'Main', 'Second']);
   assert.equal(accountItems({ accounts: [MAIN, SECOND], pin: null, follows: 'Main', pick() {} })[0].label, 'Active account');
+});
+
+// A chat whose row says Work while its process still runs on Personal.
+const PERSONAL = { id: 'personal', name: 'Personal' };
+const WORK = { id: 'work', name: 'Work' };
+const PAIR = [PERSONAL, WORK];
+const ROW = { id: 'a', account: 'work' };
+const RUNNING = { running: true, account: 'personal', state: 'idle', pending: [], jobs: 0 };
+const OUT = { text: "You've hit your limit", at: 1 };
+
+test('the label names the account the process runs on while it differs from the row\'s, and drafts, stopped chats and chats on their row\'s account are as they were', () => {
+  const ix = { ...ON, pinned: [], groups: [], ungrouped: [], other: [], routines: [], started: [ROW, { id: 'b', account: 'personal' }] };
+  const shown = status => chatAccount({ ix, accounts: PAIR, id: 'a', status }).shown;
+  assert.equal(shown(RUNNING), 'personal');
+  assert.equal(shown({ ...RUNNING, account: 'work' }), 'work', 'running on the row\'s account');
+  assert.equal(shown({ ...RUNNING, running: false }), 'work', 'a stopped chat shows what it will start on');
+  assert.equal(shown(undefined), 'work', 'no status yet');
+  assert.equal(chatAccount({ ix, accounts: PAIR, draft: true, id: null, picked: 'work', status: RUNNING }).shown, 'work', 'a draft');
+});
+
+test('the why line says when a chat on one account moves to the other, in each state it can be in', () => {
+  const line = (status, over = {}, accounts = PAIR, row = ROW) => runningLine({ ...row }, { ...RUNNING, ...status }, accounts.map(a => ({ ...a, ...over[a.id] })));
+  assert.equal(line({ state: 'working' }), 'Still on Personal until this turn ends, then it moves to Work.');
+  assert.equal(line({ state: 'waiting', pending: [{ requestId: 'r' }] }), 'Still on Personal until you answer the request, then it moves to Work.');
+  assert.equal(line({ state: 'working', pending: [{ requestId: 'r', queued: true }] }), 'Still on Personal until this turn ends, then it moves to Work.', 'a queued send is no card');
+  assert.equal(line({ jobs: 1 }), 'Still on Personal until its background job ends, then it moves to Work.');
+  assert.equal(line({ jobs: 2 }), 'Still on Personal until its background jobs end, then it moves to Work.');
+  assert.equal(line({ jobs: 1 }, { personal: { out: OUT } }), 'Personal is out of usage. Your next message moves this session to Work and stops its background job.');
+  assert.equal(line({ jobs: 3 }, { personal: { out: OUT } }), 'Personal is out of usage. Your next message moves this session to Work and stops its background jobs.');
+  assert.equal(line({}), 'Still on Personal. Your next message moves it to Work.');
+  assert.equal(line({}, { personal: { out: OUT } }), 'Still on Personal. Your next message moves it to Work.', 'no job to stop');
+  // Where nothing moves, only where the chat is is true.
+  assert.equal(line({ jobs: 1 }, { personal: { out: OUT }, work: { out: OUT } }), 'Still on Personal.', 'the wanted account is out too');
+  assert.equal(line({ state: 'working' }, { work: { out: OUT } }), 'Still on Personal.');
+  assert.equal(line({ jobs: 1 }, {}, PAIR, { ...ROW, blocked: { reason: 'signed-out' } }), 'Still on Personal.', 'the row is blocked');
+  // Nothing to say when the two are the same, the chat is stopped or an account is not listed.
+  assert.equal(line({ account: 'work' }), '');
+  assert.equal(line({ running: false }), '');
+  assert.equal(line({}, {}, [WORK]), '');
+  assert.equal(runningLine(null, RUNNING, PAIR), '');
+});
+
+test('the pin and overflow lines state the row\'s account as the running one, so neither shows while the process is on another', () => {
+  const spill = { account: 'work', accountSpill: 'personal' };
+  assert.equal(spillLine(spill, PAIR, { ...RUNNING, account: 'work' }), 'Personal is out of usage, so this session runs on Work until Personal resets.');
+  assert.equal(spillLine(spill, PAIR, RUNNING), '', 'an overflow session whose process has not moved yet');
+  assert.equal(pinnedStay({ account: 'work', accountFrom: 'session' }, PAIR, { ...RUNNING, account: 'work' }).startsWith('This session stays on Work'), true);
+  assert.equal(pinnedStay({ account: 'work', accountFrom: 'session' }, PAIR, RUNNING), '', 'a session pin whose process has not moved yet');
 });

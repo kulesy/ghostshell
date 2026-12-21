@@ -736,3 +736,25 @@ test('a card whose pinned account is out of usage says which account it starts o
   const body = await clickStart(page);
   assert.deepEqual([body.account, body.confirmAccount], [null, 'second']);
 });
+
+test('a chat that holds a background job on Main after its pin moved to Second labels Main and says why, then follows the process event to Second once the job ends', { skip, timeout }, async t => {
+  const c = await open();
+  assert.equal((await pinTo(c, 'session', 'live', 'main')).status, 200);
+  const page = await openPage(t, c, '#/s/live');
+  await page.until(`document.querySelector('#accountLabel')?.textContent === 'Main'`, 15_000);
+  const send = text => post(c, '/api/sessions/live/send', { text });
+  assert.equal((await send('start a job')).status, 200);
+  assert.equal((await pinTo(c, 'session', 'live', 'second')).status, 200);
+  const hint = () => page.evaluate(`document.querySelector('.account-hint')?.textContent ?? ''`);
+  await page.until(`document.querySelector('.account-hint')?.textContent === 'Still on Main until this turn ends, then it moves to Second.'`, 15_000);
+  assert.equal(await page.evaluate(`document.querySelector('#accountLabel').textContent`), 'Main', 'the label is where the process runs');
+  assert.equal((await send('finish the turn')).status, 200);
+  await page.until(`document.querySelector('.account-hint')?.textContent === 'Still on Main until its background job ends, then it moves to Second.'`, 15_000);
+  assert.equal(await page.evaluate(`document.querySelector('#accountLabel').textContent`), 'Main');
+  await shot(page, 'running-apart-line');
+  assert.equal((await send('end the job')).status, 200);
+  assert.equal((await send('finish the turn')).status, 200);
+  await page.until(`document.querySelector('#accountLabel')?.textContent === 'Second'`, 15_000);
+  assert.equal(await hint(), '', 'nothing left to explain once the process is gone');
+  assert.deepEqual(page.problems, []);
+});
