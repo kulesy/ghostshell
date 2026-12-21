@@ -84,7 +84,8 @@ public enum ChatNoticeRules {
 
     /// The line a chat shows while it runs on the overflow of an account that is out of usage, or an empty string. It adds the Chrome limit when the survey
     /// found Chrome on another account than the one the chat runs on.
-    public static func spillLine(_ row: SessionRow?, _ accounts: [Account]) -> String {
+    public static func spillLine(_ row: SessionRow?, _ accounts: [Account], _ status: ChatStatus? = nil) -> String {
+        if OrganiseRules.runningApart(row, status) != nil { return "" }
         let from = OrganiseRules.accountName(accounts, row?.accountSpill)
         let to = OrganiseRules.accountName(accounts, row?.account)
         guard !from.isEmpty, !to.isEmpty else { return "" }
@@ -92,9 +93,26 @@ public enum ChatNoticeRules {
         return "\(from) is out of usage, so this session runs on \(to) until \(from) resets." + (away.isEmpty ? "" : " Chrome is on \(away), so it can't reach Chrome.")
     }
 
+    /// Why a chat shows one account and runs on another, or an empty string when the two are the same. A blocked row or a wanted account that is out of usage moves
+    /// nothing, so only where the chat is says anything. Ported from runningLine in public/ui/account-rules.js. Change them together.
+    public static func runningLine(_ row: SessionRow?, _ status: ChatStatus?, _ accounts: [Account]) -> String {
+        guard let status, let on = OrganiseRules.runningApart(row, status) else { return "" }
+        let was = OrganiseRules.accountName(accounts, on)
+        let to = OrganiseRules.accountName(accounts, row?.account)
+        guard !was.isEmpty, !to.isEmpty else { return "" }
+        let stay = "Still on \(was)"
+        if row?.blocked != nil || accounts.first(where: { $0.id == row?.account })?.out != nil { return "\(stay)." }
+        if status.pending.contains(where: { !$0.queued }) { return "\(stay) until you answer the request, then it moves to \(to)." }
+        if status.state != .idle { return "\(stay) until this turn ends, then it moves to \(to)." }
+        if status.jobs == 0 { return "\(stay). Your next message moves it to \(to)." }
+        let many = status.jobs > 1
+        if accounts.first(where: { $0.id == on })?.out != nil { return "\(was) is out of usage. Your next message moves this session to \(to) and stops its background \(many ? "jobs" : "job")." }
+        return "\(stay) until its background \(many ? "jobs end" : "job ends"), then it moves to \(to)."
+    }
+
     /// The line that stands in for the switch button when the session's own pin keeps it where it is, or an empty string when a switch would move it.
-    public static func pinnedStay(_ row: SessionRow?, _ accounts: [Account]) -> String {
-        guard let from = row?.accountFrom, !from.isEmpty, from != "active" else { return "" }
+    public static func pinnedStay(_ row: SessionRow?, _ accounts: [Account], _ status: ChatStatus? = nil) -> String {
+        guard let from = row?.accountFrom, !from.isEmpty, from != "active", OrganiseRules.runningApart(row, status) == nil else { return "" }
         let name = OrganiseRules.accountName(accounts, row?.account)
         return "This session stays on \(name.isEmpty ? "its account" : name) because of a pin, so a switch won't move it. Change the pin to move it."
     }

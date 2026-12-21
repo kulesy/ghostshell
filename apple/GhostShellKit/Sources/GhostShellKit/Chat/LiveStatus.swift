@@ -15,7 +15,8 @@ extension ChatStatus {
         case .model(let model): (self.model, shownModel) = (model, model)
         case .effort(let effort): self.effort = effort
         case .fast(let fast): self.fast = fast
-        case .exit: (running, state, pending, holds) = (false, .idle, [], [])
+        case .process(let now, let on, let held): (running, account, jobs) = (now, on, held)
+        case .exit: (running, state, pending, holds, jobs) = (false, .idle, [], [], 0)
         case .delta, .think, .work, .outside, .subagents, .changed, .turnEnd, .error, .terminal, .other: return false
         }
         return true
