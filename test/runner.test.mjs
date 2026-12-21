@@ -2435,7 +2435,7 @@ test('a message to a chat whose process holds a job on an account that is out of
   assert.equal(content.length, 2);
   assert.deepEqual(content.map(b => b.type), ['text', 'text']);
   assert.equal(content[1].text, 'carry on', 'the owner\'s text is the last block');
-  assert.match(content[0].text, /^<session-message from="ghostshell" from-name="GhostShell">\nThis session moved from Personal to Work, because Personal is out of usage\. Its background job was stopped by the move:\n- Watch the deploy\nStart again any of them that is still needed\.\n<\/session-message>$/);
+  assert.match(content[0].text, /^<session-message from="ghostshell" from-name="GhostShell">\nThis session moved from Personal to Work, because Personal is out of usage\. Its background job was stopped by the move:\n- Watch the deploy\nStart it again if it is still needed\.\n<\/session-message>$/);
 
   chat.send('and again');
   await until(() => usersOf(dir).length === 4);

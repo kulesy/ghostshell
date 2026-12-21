@@ -1159,7 +1159,7 @@ test('a saved message gives the same time read live as it does after a reload', 
 });
 
 // GhostShell's note of a move that stopped background jobs is the first block of the message the owner sent next (see Chat.send).
-const MOVED = sessionMessage('ghostshell', 'GhostShell', 'This session moved from Personal to Work, because Personal is out of usage. Its background job was stopped by the move:\n- Watch the deploy\nStart again any of them that is still needed.');
+const MOVED = sessionMessage('ghostshell', 'GhostShell', 'This session moved from Personal to Work, because Personal is out of usage. Its background job was stopped by the move:\n- Watch the deploy\nStart it again if it is still needed.');
 const text = t => ({ type: 'text', text: t });
 const PICTURE = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
 
@@ -1171,7 +1171,7 @@ test('a note GhostShell put in front of the owner\'s message shows as its own no
       ['system', 'Message from GhostShell', undefined], ['user', 'and text only', undefined],
       ['system', 'Message from GhostShell', undefined], ['user', 'mid-turn', undefined],
     ]);
-    assert.match(items[0].text, /^This session moved from Personal to Work.*\n- Watch the deploy\nStart again/);
+    assert.match(items[0].text, /^This session moved from Personal to Work.*\n- Watch the deploy\nStart it again/);
   }
   assert.equal(readHead(t).title, 'carry on', 'the title comes from the owner\'s words');
 });
