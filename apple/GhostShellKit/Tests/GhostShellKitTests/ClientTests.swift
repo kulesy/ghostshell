@@ -288,6 +288,8 @@ final class ClientTests: XCTestCase {
             switch request.url?.lastPathComponent {
             case "clean": return (403, [:], #"{"error": "  This chat does not link\u0007 to that file.\n "}"#, nil)
             case "long": return (409, [:], #"{"error": "\#(long)"}"#, nil)
+            case "failed": return (500, [:], #"{"error": "ENOENT: no such file or directory"}"#, nil)
+            case "commands": return (502, [:], #"{"error": "Claude did not answer."}"#, nil)
             default: return (500, [:], #"{"error": "   "}"#, nil)
             }
         }
@@ -301,17 +303,26 @@ final class ClientTests: XCTestCase {
         do { _ = try await client.data("GET", "api/long"); XCTFail("sent") } catch {
             XCTAssertEqual(error as? GhostShellError, .refused(status: 409, message: String(long.prefix(300))))
         }
-        do { _ = try await client.data("GET", "api/blank"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .server(status: 500)) }
+        do { _ = try await client.data("GET", "api/failed"); XCTFail("sent") } catch {
+            XCTAssertEqual(error as? GhostShellError, .refused(status: 500, message: "ENOENT: no such file or directory"))
+        }
+        do { _ = try await client.data("GET", "api/commands"); XCTFail("sent") } catch {
+            XCTAssertEqual(error as? GhostShellError, .refused(status: 502, message: "Claude did not answer."))
+        }
+        do { _ = try await client.data("GET", "api/blank"); XCTFail("sent") } catch {
+            XCTAssertEqual(error as? GhostShellError, .server(status: 500))
+            XCTAssertEqual(error.localizedDescription, "The server answered with an error (500). Try again.")
+        }
     }
 
-    func testAServerErrorKeepsItsWordsOnlyForTheCallThatAsks() async throws {
-        Stub.reset { _ in (500, [:], #"{"error": "The index is being rebuilt."}"#, nil) }
+    func testARefusalKeepsItsWordsOnlyForTheCallThatAsks() async throws {
+        Stub.reset { _ in (429, [:], #"{"error": "Too many tries."}"#, nil) }
         let store = MemoryTokenStore()
         await signedIn(store)
         let client = client(store)
-        do { let _: Ping = try await client.get("api/ping"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .server(status: 500)) }
+        do { let _: Ping = try await client.get("api/ping"); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .server(status: 429)) }
         do { let _: Ping = try await client.get("api/ping", keepsWords: true); XCTFail("sent") } catch {
-            XCTAssertEqual(error as? GhostShellError, .refused(status: 500, message: "The index is being rebuilt."))
+            XCTAssertEqual(error as? GhostShellError, .refused(status: 429, message: "Too many tries."))
         }
     }
 

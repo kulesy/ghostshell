@@ -170,7 +170,7 @@ final class AccountClientTests: XCTestCase {
 
     func testOtherFailuresKeepTheirOwnWords() async throws {
         let client = await client()
-        for (status, body) in [(500, #"{"error":"boom"}"#), (404, #"{"error":"Not found"}"#), (404, "not json"), (404, #"{"error":""}"#), (409, "not json"), (400, #"{"error":""}"#)] {
+        for (status, body) in [(500, #"{"error":"  "}"#), (404, #"{"error":"Not found"}"#), (404, "not json"), (404, #"{"error":""}"#), (409, "not json"), (400, #"{"error":""}"#)] {
             Echo.reset { _ in (status, body) }
             do { _ = try await client.banners(); XCTFail("expected a failure") } catch let error as GhostShellError {
                 XCTAssertEqual(error, .server(status: status), "status \(status)")
