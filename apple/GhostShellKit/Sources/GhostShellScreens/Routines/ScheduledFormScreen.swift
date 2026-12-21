@@ -102,7 +102,7 @@ private struct ScheduledFields: View {
             FormButtons(canDelete: was != nil, saving: saving, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
         }
         .disabled(saving)
-        .noteBar()
+        .noteBar(belowContent: true)
         .task {
             // The server's own home is its first folder, which a phone has no other way to know.
             guard was == nil, let home = try? await model.client?.folders().first else { return }
@@ -132,7 +132,7 @@ private struct ScheduledFields: View {
         if was != nil, body.isEmpty { leave(); return }
         do {
             if let was { try await client.editScheduled(id: was.id, body) } else { try await client.addScheduled(body) }
-            store.note = RoutineNote(text: "\(was == nil ? "Scheduled" : "Saved") “\(draft.title.trimmingCharacters(in: .whitespaces))”.")
+            store.say(RoutineNote(text: "\(was == nil ? "Scheduled" : "Saved") “\(draft.title.trimmingCharacters(in: .whitespaces))”."))
             await store.wrote()
             leave()
         } catch let error as GhostShellError {

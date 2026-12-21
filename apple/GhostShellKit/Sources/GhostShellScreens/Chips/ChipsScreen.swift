@@ -163,9 +163,9 @@ private struct ChipRow: View {
         let id = chip.toolUseId
         let title = chip.title
         if await cards.press(start: start, chip, folder: folder, line: line) {
-            model.routines.note = RoutineNote(text: "\(start ? "Started" : "Dismissed") “\(title)”.", open: start ? cards.chips[id]?.startedId : nil)
+            model.routines.say(RoutineNote(text: "\(start ? "Started" : "Dismissed") “\(title)”.", open: start ? cards.chips[id]?.startedId : nil))
         } else if line == nil, let problem = cards.problems[id] {
-            model.routines.note = RoutineNote(text: problem, isProblem: true)
+            model.routines.say(RoutineNote(text: problem, isProblem: true))
         }
     }
 }
