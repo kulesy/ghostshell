@@ -1,5 +1,5 @@
-// Run with `npm test`. A note on the routine and schedule forms at phone width, in the real browser: Save takes the tap while the note shows,
-// at 375 and 402 wide, light and dark, and the note stays where it was. It needs Playwright's Chromium headless shell, and every test
+// Run with `npm test`. A note on the routine and schedule forms, in the real browser: Save takes the tap while the note shows, at 375 and 402
+// wide, light and dark, and the form ends above the note at desktop width too. It needs Playwright's Chromium headless shell, and every test
 // skips with a reason that names where it looked.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -81,7 +81,7 @@ for (const width of [375, 402]) {
   }
 }
 
-test('the forms keep their whole height at desktop width and once the note has gone', { skip, timeout }, async t => {
+test('a form ends above the note at desktop width, and has its whole height back once the note has gone', { skip, timeout }, async t => {
   const page = await browser.open(`${app.origin}/#/scheduled/new`, { phone: true });
   t.after(() => page.close());
   await page.resize(402, 874);
@@ -92,8 +92,9 @@ test('the forms keep their whole height at desktop width and once the note has g
   await say(page, 'Started “A session”.');
   await page.until(`getComputedStyle(document.querySelector('#scheduled-form')).paddingBottom !== '0px'`);
   await page.resize(1000, 800);
-  await page.until(`getComputedStyle(document.querySelector('#scheduled-form')).paddingBottom === '0px'`);
-  await page.resize(402, 874);
+  await page.until(`document.querySelector('[data-sonner-toast]').getBoundingClientRect().bottom === ${800 - 24}`);
+  const note = await rect(page, '[data-sonner-toast]');
+  await page.until(`document.querySelector('#scheduled-form .routines-body').getBoundingClientRect().bottom <= ${note.top}`);
   await page.evaluate(`import('/ui/toast.js').then(m => m.dismiss('note'))`);
   await page.until(`getComputedStyle(document.querySelector('#scheduled-form')).paddingBottom === '0px'`, 5000);
   assert.deepEqual(page.problems, []);

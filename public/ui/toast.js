@@ -123,7 +123,7 @@ export function ToastHost() {
   // A toast that goes while the pointer or focus is on it sends no leave event, so the next one would start held.
   useEffect(() => { if (!list.length) setNear({ pointer: false, focus: false }); }, [list.length]);
 
-  // The room the stack takes from the bottom of the screen, which a form on a phone leaves under itself so Save is not beneath a note.
+  // The room the stack takes from the bottom of the screen, which the routine and schedule forms leave under themselves so Save is not beneath a note.
   const showing = list.length > 0;
   useEffect(() => {
     const el = stack.current;
