@@ -24,7 +24,7 @@ Claude gets each quote as a markdown blockquote ahead of your text, and a quote 
 
 One button on the right names the model, `Fast` when fast mode is on, and the effort, and opens a menu like Desktop's.
 
-- **Models.** Opus 5.5, Fable 5.1, Sonnet 5.5 and Haiku 5.5 come first, and the keys 1 to 4 pick them while the focus is in that list. More models holds Opus 5.5 (1M) and every other model the CLI lists.
+- **Models.** The models the CLI names by an alias, such as Opus, Fable, Sonnet and Haiku, come first at their newest versions, and the number keys pick them while the focus is in that list. More models holds the current Opus with 1M context and every other model the CLI lists. A new Claude model shows up with a Claude Code update.
 - **Effort.** Effort opens Low, Medium, High, Extra and Max, with a warning on Max.
 - **Fast mode.** When the model takes fast mode, the menu also has an Enable fast mode switch. Fast mode is off until you switch it on for a session. `Fast` shows off while a chat's process starts, until Claude accepts fast mode, and a chat with no process shows what you picked. A refusal turns it off for that session.
 

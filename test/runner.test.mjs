@@ -385,7 +385,7 @@ test('the models Claude lists in its reply to initialize are tidied onto the cha
   const chat = await startChat({ cwd: dir, mode: 'manual', text: 'hello', images: [], claude: listingCli(dir, { subtype: 'success', response: { commands: [], models } }), chrome: false, chips: null });
   t.after(() => chat.stop());
   await until(() => chat.models);
-  assert.deepEqual(chat.models, [{ id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', fast: false }, { id: 'claude-opus-5', label: 'Opus 5', fast: true }]);
+  assert.deepEqual(chat.models, [{ id: 'claude-opus-5', label: 'Opus 5', fast: true, alias: 'default' }, { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', fast: false, alias: null }]);
   assert.deepEqual(await listModels(dir, path.join(dir, 'no-such-claude')), chat.models, 'the folder starts no CLI for what a chat has just listed');
 });
 
