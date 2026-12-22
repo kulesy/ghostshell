@@ -29,6 +29,8 @@ public struct GhostPalette: Sendable {
     public let border = Color(light: .init(0.875), dark: .init(0.96, alpha: 0.12))
     public let input = Color(light: .init(0.85), dark: .init(0.96, alpha: 0.18))
     public let ring = Color(light: .init(0.45), dark: .init(0.82))
+    /// `::selection` in `public/ghost.css`: the page's eye ink at 28%.
+    public let selection = Color(light: .init(0.45, alpha: 0.28), dark: .init(0.82, alpha: 0.28))
     public let sidebar = Color(light: .init(0.942), dark: .init(0.175))
     public let sidebarForeground = Color(light: .init(0.215), dark: .init(0.955))
     public let sidebarAccent = Color(light: .init(0.905), dark: .init(0.245))
