@@ -392,7 +392,7 @@ The open chat's title can be renamed in place too, which matters on a phone, whe
 A session GhostShell starts is named by one of three rules.
 
 - A session started with a title keeps it. A chip's title and a title a group's chat gives when it starts a session are saved in `layout.json` at once, cut to 120 characters, and no model is asked.
-- A session you start by typing is named once its first reply finishes. GhostShell asks Haiku 5.5, at low effort, for a title of 3 to 8 words, in the shape "Area - task" when an area such as UI or Server is clear. It gives the model the start of your first message and of the first reply. The list shows the title at its next refresh, within 15 seconds. Until then it shows the first line of your message.
+- A session you start by typing is named once its first reply finishes. GhostShell asks Haiku, at low effort, for a title of 3 to 8 words, in the shape "Area - task" when an area such as UI or Server is clear. It gives the model the start of your first message and of the first reply. The list shows the title at its next refresh, within 15 seconds. Until then it shows the first line of your message.
 - If the model gives no usable title, GhostShell asks once more, and then uses your first line, cut at a word.
 
 A session started from a chip before GhostShell saved its title is still listed by the chip's title, everywhere a session is listed. A title you set yourself is never replaced, including one set while the first reply is still coming. A routine's run keeps its routine's title, and a group's chat or a section's chat keeps its own name. Set `autoTitle` to `false` ([configuration](configuration.md#autotitle)) to make no model call.

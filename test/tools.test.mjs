@@ -360,7 +360,7 @@ test('a chip keeps the model it names, one with none is stored without the key, 
   for (const model of ['bad model!', ['sonnet'], { id: 'sonnet' }, 5]) {
     const refused = spawn({ model });
     assert.equal(refused.isError, true, JSON.stringify(model));
-    assert.match(refused.content[0].text, /claude-sonnet-5-5/);
+    assert.match(refused.content[0].text, /opus, sonnet or haiku/);
   }
   assert.equal(made.length, 2, 'a bad model makes no chip');
 });

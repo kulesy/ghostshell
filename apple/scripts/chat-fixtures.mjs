@@ -386,7 +386,7 @@ function stream(chat, res, timers) {
   if (chat.noStatus) return;
   const effort = chat.effort ?? 'high';
   if (!chat.streaming) {
-    send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort, mode: 'manual', live: '', pending: chat.pending || [], remote: chat.remote ?? { on: false, state: 'off', error: '' },
+    send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-6', shownModel: 'claude-sonnet-5-6', effort, mode: 'manual', live: '', pending: chat.pending || [], remote: chat.remote ?? { on: false, state: 'off', error: '' },
       ...(chat.holds && { holds: chat.holds }), ...(chat.blocked && { blocked: chat.blocked }) });
     // These follow the status frame, which clears a notice.
     for (const ended of chat.ended ?? []) send(res, 'hold-ended', ended);
@@ -396,7 +396,7 @@ function stream(chat, res, timers) {
   let at = 0;
   const began = Date.now() - 14_000;
   const work = () => ({ writing: true, thinking: false, tools: chat.workTools ?? [], tokens: 1240, turnMs: Date.now() - began, startedAt: began });
-  send(res, 'status', { state: 'working', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort, mode: 'manual', live: 'The fix has three parts, and I am writing', work: work(),
+  send(res, 'status', { state: 'working', running: true, model: 'claude-sonnet-5-6', shownModel: 'claude-sonnet-5-6', effort, mode: 'manual', live: 'The fix has three parts, and I am writing', work: work(),
     think: { id: 't1', text: 'The user wants the whole fix laid out. I will start with the helper, then the retry, then the clean up.', done: true } });
   timers.push(setInterval(() => {
     if (at >= STREAM_TEXT.length || chat.workTools) return;
@@ -413,11 +413,11 @@ const COMMANDS = [
   ['init', 'Write a CLAUDE.md for this project', '', []],
 ].map(([name, description, hint, aliases]) => ({ name, description, hint, aliases }));
 const MODELS = [
-  { id: 'claude-opus-5-5', label: 'Opus 5.5', fast: true }, { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', fast: false },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', fast: false }, { id: 'claude-opus-4-7', label: 'Opus 4.7', fast: false },
-];
+  ['claude-opus-5-6', 'Opus 5.6', false, 'opus'], ['claude-fable-5-2', 'Fable 5.2', true, 'fable'], ['claude-sonnet-5-6', 'Sonnet 5.6', false, 'sonnet'],
+  ['claude-haiku-5-5', 'Haiku 5.5', false, 'haiku'], ['claude-opus-5-5', 'Opus 5.5', true, null], ['claude-sonnet-5-5', 'Sonnet 5.5', false, null], ['claude-opus-4-7', 'Opus 4.7', false, null],
+].map(([id, label, fast, alias]) => ({ id, label, fast, alias }));
 const json = (res, status, body) => void res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
-const idleStatus = (extra = {}) => ({ state: 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high', mode: 'manual', live: '', fast: false, ...extra });
+const idleStatus = (extra = {}) => ({ state: 'idle', running: true, model: 'claude-sonnet-5-6', shownModel: 'claude-sonnet-5-6', effort: 'high', mode: 'manual', live: '', fast: false, ...extra });
 
 // Chats only the page's `chatmore` set asks for, so the Mac's list and the existing shots keep their rows. `broken` has a thread that fails to load.
 function moreChats() {
@@ -598,7 +598,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
         if (composer === 'modelsfail') return json(res, 500, { error: 'The model list could not be read.' });
         return json(res, 200, { models: MODELS });
       }
-      if (url.pathname === '/api/defaults') return json(res, 200, { mode: 'manual', model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort: 'high' });
+      if (url.pathname === '/api/defaults') return json(res, 200, { mode: 'manual', model: 'claude-sonnet-5-6', shownModel: 'claude-sonnet-5-6', effort: 'high' });
       if (url.pathname === '/api/folders') return json(res, 200, { folders: ['/Users/example', '/work/example', '/work/example/site', '/work/other'] });
       if (url.pathname === '/api/new') {
         const sent = body();

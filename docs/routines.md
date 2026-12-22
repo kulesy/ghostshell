@@ -58,7 +58,7 @@ You can add a routine by editing `routines.json`. The file is an object with a `
 | `jitterSeconds` | No | A whole number of seconds from 0 to 86399, added to every fire time. | 0 |
 | `file` | Yes | The full path of the prompt file, starting with `/`. It cannot hold a double quote or a line break. | None |
 | `cwd` | Yes | The full path of an existing folder, which each run starts in. | None |
-| `model` | No | A model name such as `claude-opus-5-5`, or `null`. | `null`, the model a new session in that folder gets |
+| `model` | No | An alias such as `opus`, which follows the newest model, a full id such as `claude-opus-5-5`, or `null`. | `null`, the model a new session in that folder gets |
 | `effort` | No | `low`, `medium`, `high`, `xhigh` or `max`, or `null`. | `null`, the effort a new session in that folder gets |
 | `mode` | No | `manual`, `acceptEdits`, `plan`, `auto` or `bypassPermissions`, or `null`. | `null`, the mode a new session in that folder gets |
 | `account` | No | The id of an account GhostShell lists, or `null`. | `null`, the account the folder's group or project pins, else the active one |
