@@ -2375,6 +2375,9 @@ async function subSessionsFlow(bundle, appearance) {
     check(await until('over', () => sees('Draft the release notes, Waiting on you') && app.hasButton('Close panel'), 15), 'the panel covers the chat at the default size');
     await sleep(1200);
     await app.both('subs-over');
+    // Esc reaches only the view with the keyboard, and a resize can take it from the panel, so the panel gets it back first.
+    const panel = app.find(node => node.role === 'AXGroup' && node.desc?.startsWith('Sub sessions'));
+    if (!panel || !app.set(panel, 'AXFocused', true)) console.log('note the panel over the chat could not be given the keyboard');
     await app.keys('escape');
     check(await until('over closed', () => !sees('Draft the release notes, Waiting on you'), 10), 'Esc closes the panel over the chat');
     check(app.press('Sub sessions: ', { prefix: true }), 'the Sub sessions button is pressed again');
