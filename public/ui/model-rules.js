@@ -80,9 +80,9 @@ export function modelMenu({ model, effort, fast, listed, error, pick }) {
   return [
     { group: 'Model', heading: false, items: main },
     { separator: true },
-    { label: 'Effort', value: effort ? effortName(effort) : null, warn: effort === 'max', items: efforts },
+    { id: 'effort', label: 'Effort', value: effort ? effortName(effort) : null, warn: effort === 'max', items: efforts },
     { separator: true },
-    { label: 'More models', items: models },
+    { id: 'more', label: 'More models', items: models },
     ...(model && takesFast(model, listed) ? [{ separator: true }, { group: 'Fast mode', items: [{ label: 'Enable fast mode', switch: !!fast, run: () => pick('fast', !fast) }] }] : []),
   ];
 }

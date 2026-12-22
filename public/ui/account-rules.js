@@ -192,7 +192,7 @@ export function chatAccount({ ix, accounts, draft, id, group, parent, picked, st
 
 // The Account item of a menu, or nothing when there is no choice to make or the accounts are not known yet. `follows` is for the first item's value.
 export const accountMenu = ({ ix, accounts, pin, overflow = null, follows = '', pick, pickOverflow, icon }) => (accounts && offersPick(ix, accounts, !!pin)
-  ? [{ label: 'Account', ...(icon && { icon }), value: pin ? accountName(accounts, pin) || 'Removed' : null, items: accountItems({ accounts, pin, overflow, follows, pick, pickOverflow }) }]
+  ? [{ id: 'account', label: 'Account', ...(icon && { icon }), value: pin ? accountName(accounts, pin) || 'Removed' : null, items: accountItems({ accounts, pin, overflow, follows, pick, pickOverflow }) }]
   : []);
 
 // A session row's Account item, which follows nobody when the row holds its own pin.
