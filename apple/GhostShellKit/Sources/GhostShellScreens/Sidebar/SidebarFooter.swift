@@ -38,7 +38,7 @@ struct SidebarFooter: View {
     private func footLink(_ title: String, page: String, action: @escaping () -> Void) -> some View {
         let current = macOr(model.navigator.page == page, false)
         return Button(action: action) {
-            Text(title)
+            Text(title).fixedSize(horizontal: true, vertical: false)
                 .font(.geist(Self.metrics.footFont, weight: .medium, relativeTo: .body))
                 .foregroundStyle(current ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
                 .padding(.horizontal, Self.metrics.footInset)
@@ -46,7 +46,7 @@ struct SidebarFooter: View {
                 .background(current ? Color.ghost.sidebarAccent : .clear, in: GhostShape(GhostRadius.sm))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .accessibilityLabel(title)
     }
 }
@@ -75,7 +75,7 @@ private struct AccountMenu: View {
         #if os(macOS)
         // A Mac borderless menu ignores its label's frame and colour, which put the icon too near the edge.
         .menuStyle(.button)
-        .buttonStyle(.ghost(.ghost, size: .icon))
+        .buttonStyle(.ghost(.ghost, size: .icon)).fixedSize()
         #else
         .menuStyle(.borderlessButton)
         #endif
