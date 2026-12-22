@@ -125,7 +125,7 @@ The `iphone-parity` job does the same for the iPhone. It renders the page at 375
 
 Safari has no CSS `corner-shape`, so an iPhone uses the rounded fallback under `@supports not (corner-shape: bevel)` in `public/ghost.css`, and Chromium draws bevels an iPhone never shows. The web shots for an iPhone are therefore WebKit, and the side-by-side images stay on Chromium.
 
-A few screens exist only at phone width (the keyboard, the quote bar, the sub sessions panel, the file viewer's Next button). `page-shots.mjs` stages them on the same stubs and skips them at the other widths. A screen it can't stage shows in `pairs.md` as an unpaired iPhone shot.
+A few screens exist only at phone width (the keyboard, the quote bar, the sub sessions panel, the file viewer's Next button). `page-shots.mjs` stages them on the same stubs and skips them at the other widths. A screen it can't stage shows in `pairs.md` as an unpaired iPhone shot. Two more kinds are tied to the Mac pairs: a `desktop` screen runs only at the two Mac widths, and a `wide` one only at 960, in a 1010 wide window where the side panel sits beside the chat.
 
 Start it with `gh workflow run swift.yml --ref <branch> -f iphone=true`. Fetch the images with `gh run download "$run" --name iphone-parity-pairs --dir <folder>`. To run it locally on a run's iPhone shots, render at both widths and pair. WebKit needs a playwright-core that matches it, and `WEBKIT_EXECUTABLE` names the WebKit when playwright-core does not know the one installed:
 

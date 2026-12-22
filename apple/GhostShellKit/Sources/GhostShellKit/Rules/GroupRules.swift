@@ -264,6 +264,38 @@ public enum GroupRules {
         return ordered(target.sessions.map { SubLine(row: withPulls($0, needs), subs: tree(rows, under: $0.id, now: now)) }, now: now)
     }
 
+    /// The lines of the Sub sessions tab for any chat: a group's chat lists the group's sessions with their families, and any other chat the sessions nested under it.
+    public static func lines(_ index: SessionIndex, chat id: String, now: Date = Date(), needs: Set<String> = []) -> [SubLine] {
+        if let target = groupOfChat(index, id) { return lines(index, target, now: now, needs: needs) }
+        return tree(overlaid(index.rows, needs), under: id, now: now)
+    }
+
+    /// Whether the chat has a Sub sessions tab: the server summarises sessions, and the chat is a group's or has a session nested under it.
+    public static func subsOffered(_ index: SessionIndex?, chat id: String) -> Bool {
+        guard let index, !id.isEmpty, index.features?.subStatus == true else { return false }
+        return groupOfChat(index, id) != nil || index.rows.contains { $0.parent == id }
+    }
+
+    /// What the header button counts: the sessions below the chat, or all of a group's, and how many of those wait on the owner.
+    public static func subsStatus(_ index: SessionIndex?, chat id: String, now: Date = Date(), needs: Set<String> = []) -> (total: Int, needs: Int) {
+        guard let index else { return (0, 0) }
+        let roll = tally(counted(index, chat: id, needs: needs), now: now)
+        return (roll.total, roll.needs)
+    }
+
+    /// Whether the prompt box of the chat tells the server the owner is typing: only a group's chat, on a server that says it takes the ping. A section's chat is refused it.
+    public static func typingOffered(_ index: SessionIndex?, chat id: String) -> Bool {
+        !id.isEmpty && index?.features?.groupUpdates == true && index?.groups.contains { $0.session?.id == id } == true
+    }
+
+    /// The most often the app sends the ping, as the page's `PING_MS`.
+    public static let pingEvery: TimeInterval = 10
+
+    public static func pingDue(last: Date?, now: Date = Date()) -> Bool { last.map { now.timeIntervalSince($0) >= pingEvery } ?? true }
+
+    /// The header button's name: "Sub sessions: 3, 1 waiting on you".
+    public static func subsButtonName(total: Int, needs: Int) -> String { "Sub sessions: \(total)" + (needs > 0 ? ", \(needs) \(waiting)" : "") }
+
     /// Lines into the parts of the list, each part keeping the order the lines came in.
     public static func parts(_ lines: [SubLine], now: Date = Date()) -> [GroupBucket: [SubLine]] {
         var parts: [GroupBucket: [SubLine]] = [:]

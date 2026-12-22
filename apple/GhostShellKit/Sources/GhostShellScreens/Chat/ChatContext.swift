@@ -26,10 +26,62 @@ final class ChatContext {
     var fileLinks = false
     /// The server has a terminal for this chat.
     var terminalAvailable = false
-    /// The inspector beside the thread, which draws `ChatSlots.filePanel`. A phone covers the chat with it.
+    #if os(macOS)
+    /// The Mac's one side panel keeps what is open per chat in the app's `PanelState`, which `ChatHost` hands in. A chat built on its own keeps it in memory.
+    var panels = PanelState()
+    /// The chat has sub sessions to list, as the side panel last worked out from the list.
+    var subsOffered = false
+
+    /// The tabs the chat's panel offers, in the page's order.
+    var offeredTabs: [PanelKind] { PanelRules.tabs(subs: subsOffered, terminal: terminalAvailable, file: FilesSlot.store(self).file != nil) }
+
+    /// The tab on show, or nil while the panel is closed.
+    var shownTab: PanelKind? {
+        let choice = panels.choice(sessionID)
+        return choice.open ? PanelRules.shown(choice.tab, in: offeredTabs) : nil
+    }
+
+    /// The file panel and the terminal are tabs of that one panel, so each reads and sets the chat's saved tab.
+    var filePanelOpen: Bool {
+        get { shownTab == .file }
+        set {
+            if newValue { panels.show(sessionID, .file) } else if panels.choice(sessionID).tab == .file { leaveFile() }
+        }
+    }
+
+    var terminalOpen: Bool {
+        get { shownTab == .terminal }
+        set {
+            if newValue { panels.show(sessionID, .terminal) } else if shownTab == .terminal { panels.hide(sessionID) }
+        }
+    }
+
+    /// Whether the panel covers the chat, which the layout sets from the pane's width.
+    var panelOver = false
+    /// Puts the cursor in the prompt box, which `ComposerHost` sets.
+    @ObservationIgnored var focusComposer: (@MainActor () -> Void)?
+
+    /// Esc in the panel, as the page's `leave`: a panel over the chat closes, and one beside it hands the cursor back to the prompt box.
+    func leavePanel() {
+        if panelOver { closePanel() } else { focusComposer?() }
+    }
+
+    /// The cursor goes back to the prompt box, or the next Esc would reach nothing and beep.
+    func closePanel() {
+        panels.hide(sessionID)
+        focusComposer?()
+    }
+
+    /// As the page's `closeFile`: back to the terminal or Sub sessions when the chat offers one, else the panel closes.
+    private func leaveFile() {
+        if let back = PanelRules.backFromFile(in: offeredTabs) { panels.select(sessionID, back) } else { panels.hide(sessionID) }
+    }
+    #else
+    /// The panel the file opens in. A phone covers the chat with it.
     var filePanelOpen = false
     /// The panel under the thread, which draws `ChatSlots.terminal`.
     var terminalOpen = false
+    #endif
     private(set) var sending: [SendingMessage] = []
     /// Counts up each time the thread should jump to its end, such as after a send.
     private(set) var scrollRequests = 0

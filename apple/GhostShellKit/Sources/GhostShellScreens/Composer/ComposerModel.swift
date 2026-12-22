@@ -44,7 +44,22 @@ final class ComposerModel {
     var fresh = Fresh()
     /// The folder a new session starts in.
     var folder = ""
-    var text: String { didSet { if text != oldValue { store.setText(text, for: draftID) } } }
+    var text: String {
+        didSet {
+            guard text != oldValue else { return }
+            store.setText(text, for: draftID)
+            #if os(macOS)
+            typed()
+            #endif
+        }
+    }
+    #if os(macOS)
+    /// Whether this chat's box tells the server the owner is typing, which `ComposerHost` answers from the list. Only a group's chat does.
+    @ObservationIgnored var typingOffered: (@MainActor () -> Bool)?
+    /// The draft the box opened with, which is not typing, and when the server was last told.
+    @ObservationIgnored private var opened: String?
+    @ObservationIgnored private var lastPing: Date?
+    #endif
     /// Where the caret is, or nil while text is selected.
     var caret: Int?
     var focused = false
@@ -69,7 +84,22 @@ final class ComposerModel {
         self.notNested = notNested
         self.notPinned = notPinned
         text = ComposerStore.shared.text(for: chat?.sessionID ?? DraftTexts.new)
+        #if os(macOS)
+        opened = text
+        #endif
     }
+
+    #if os(macOS)
+    /// Tells the server the owner is typing in a group's chat, so it holds back a ranked update for a while. As the page's `useTypingPing`: not for the draft the box opened
+    /// with, not for a blank box, and at most every `GroupRules.pingEvery`.
+    private func typed() {
+        if let first = opened { if text == first { return }; opened = nil }
+        guard let chat, typingOffered?() == true, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, GroupRules.pingDue(last: lastPing) else { return }
+        lastPing = Date()
+        let client = client, id = chat.sessionID
+        Task { try? await client.typing(in: id) }
+    }
+    #endif
 
     /// The composer of an open chat, made on first use.
     static func of(_ chat: ChatContext, refreshIndex: @escaping @MainActor () async -> Void) -> ComposerModel {

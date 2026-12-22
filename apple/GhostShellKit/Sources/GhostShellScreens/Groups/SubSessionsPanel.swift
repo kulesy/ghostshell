@@ -5,9 +5,10 @@ import UIKit
 #endif
 
 /// The Sub sessions panel: a summary line, then the group's sessions as cards in the parts Waiting on you, Working, Recent activity and Idle.
+/// A chat that is not a group's lists the sessions nested under it the same way, and has no `target`.
 struct SubSessionsPanel: View {
     @Environment(AppModel.self) private var app
-    let target: GroupTarget
+    let target: GroupTarget?
     let chat: String
     let cards: GroupCards
     @State private var now = Date()
@@ -18,7 +19,7 @@ struct SubSessionsPanel: View {
             let scope = GroupRules.scope(index, chat: chat)
             let needs = cards.needs(in: scope)
             let rows = needs.isEmpty ? all : all.map { GroupRules.withPulls($0, needs) }
-            let lines = GroupRules.lines(index, target, now: now, needs: needs)
+            let lines = target.map { GroupRules.lines(index, $0, now: now, needs: needs) } ?? GroupRules.lines(index, chat: chat, now: now, needs: needs)
             let parts = GroupRules.parts(lines, now: now)
             let drawn = GroupBucket.shown.flatMap { GroupRules.drawn(parts[$0] ?? [], open: cards.opened) }
             let summary = GroupRules.summaryLine(index, chat: chat, now: now, needs: needs)
@@ -31,7 +32,7 @@ struct SubSessionsPanel: View {
                         ForEach(GroupBucket.shown, id: \.self) { bucket in
                             if let part = parts[bucket], !part.isEmpty { PartView(bucket: bucket, lines: part, rows: rows, now: now) }
                         }
-                        if lines.isEmpty { Text(GroupRules.emptyNote(target)).font(.callout).foregroundStyle(.secondary) }
+                        if lines.isEmpty, let target { Text(GroupRules.emptyNote(target)).font(.callout).foregroundStyle(.secondary) }
                         if cards.failed { Text("Could not read what these sessions last said.").font(.callout).foregroundStyle(.secondary) }
                     }
                     .padding(14)

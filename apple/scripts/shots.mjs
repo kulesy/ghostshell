@@ -2180,10 +2180,13 @@ async function groupsFlow(bundle, appearance) {
     check(app.pressHeadingButton('Open the Release chat'), 'the heading button opens the group');
     await sleep(800);
     check(await until('fold', () => app.sessionRows().length >= 6, 5), 'the Release section stays open after its chat button is pressed');
+    check(await until('chat', () => app.texts().includes('Two things are left. I have split them into tasks you can start from here.'), 20), 'the group chat opens');
+    // The group screen is the chat with its panel, which covers the chat below 704pt, so the header button opens it.
+    check(await until('subs button', () => !!app.find(node => node.role === 'AXButton' && app.label(node).startsWith('Sub sessions: ')), 20), 'the group chat head has a Sub sessions button');
+    check(app.press('Sub sessions: ', { prefix: true }), 'the Sub sessions button is pressed');
     check(await until('panel', () => sees('Draft the release notes, Waiting on you') && sees('Write the changelog, Working'), 20), 'the panel shows a waiting card and a working card');
     check(sees('Add the audit log, Waiting on you'), 'a pull request that needs a review counts as waiting on you');
     check(sees('Fix the flaky build, Idle') || sees('Fix the flaky build, Unread'), 'a merged pull request session is in the panel');
-    check(await until('chat', () => app.texts().includes('Two things are left. I have split them into tasks you can start from here.'), 20), 'the group chat is beside the panel');
     await sleep(800);
     await app.both('view');
 
@@ -2206,7 +2209,8 @@ async function groupsFlow(bundle, appearance) {
     await app.both('reply-error');
     check(stub.calls.some(call => call.startsWith('/api/sessions/s-wait/send') && call.includes('"text":"Go ahead with the tests."') && !call.includes('mode')), 'the reply was sent as text with no mode');
 
-    // The chat is beside the panel at the default size only.
+    // The panel covers the chat at the default size, so it closes to show the chips in the chat.
+    check(app.press('Close panel'), 'the panel closes');
     app.resize(DEFAULT_SIZE);
     await sleep(700);
     check(await until('chips', () => app.hasButton('Start session') && app.hasButton('Open the session'), 15), 'an open chip shows Start session and a started chip shows Open the session');
@@ -2284,19 +2288,17 @@ async function terminalFlow(bundle, appearance) {
     await sleep(1200);
     await app.both('term-after-stop');
 
-    // The file panel covers the whole chat pane and its modal hides the chat's own buttons, so a file is opened with the terminal closed, closed from the toolbar, and the terminal is opened again.
+    // The file is the panel's third tab. Closing it goes back to the terminal as the page's does, and a panel over the chat hides the chat's own buttons, so the file is opened with the panel closed.
     check(app.press('Close panel'), 'the panel is closed to reach the reply');
     check(await until('file link', () => { app.scrollThread(0); return app.clickLink('NOTES.md'); }, 10), 'the reply has a file link');
     check(await until('file', () => app.hasText('Run the upload test, then the build.'), 15), 'the file opens in its panel');
     await sleep(1200);
     await app.both('term-file-open');
-    check(app.press('Hide file'), 'the file panel is closed');
-    check(await until('file closed', () => !app.hasText('Run the upload test, then the build.') && !!toggle(), 10), 'the chat is back with its Terminal button');
-    check(app.press('Terminal'), 'the Terminal button opens the panel again');
-    check(await until('input', () => input(), 10), 'the terminal input is there again');
+    check(app.press('Close'), 'the file is closed');
+    check(await until('file closed', () => !app.hasText('Run the upload test, then the build.') && !!input(), 10), 'closing the file goes back to the terminal');
 
-    // The chat pane is 704pt or more when the terminal sits beside the thread, as the page's does. The runner's screen caps the window near 992pt, so the Debug build narrows the sidebar to 270pt to give the pane that width.
-    // The file panel then covers the thread and the terminal both.
+    // The chat pane is 704pt or more when the panel sits beside the thread, as the page's does. The runner's screen caps the window near 992pt, so the Debug build narrows the sidebar to 270pt to give the pane that width.
+    // The file is a tab of the same panel, so the thread stays where it is.
     const runButton = () => app.find(node => node.role === 'AXButton' && app.label(node) === 'Run in terminal');
     const beside = () => { const run = runButton(); const box = input(); return !!run && !!box && run.pos[0] + run.size[0] <= box.pos[0] + 1; };
     app.resize(WIDE_SIZE);
@@ -2304,13 +2306,15 @@ async function terminalFlow(bundle, appearance) {
     app.setSidebar(270);
     await sleep(2500);
     check(await until('beside', () => { app.scrollThread(0); return beside(); }, 10), 'at the wide size the terminal sits beside the thread');
+    check(!!app.find(node => node.role === 'AXSlider' && [node.desc, node.title].includes('Resize panel')), 'the panel beside the chat has its resize handle');
     await sleep(1200);
     await app.shot(`${app.tag}-term-wide-${appearance}`);
     check(await until('wide file link', () => { app.scrollThread(0); return app.clickLink('NOTES.md'); }, 10), 'the reply has a file link beside the terminal');
-    check(await until('wide file', () => app.hasText('Run the upload test, then the build.'), 15), 'the file opens over the thread and the terminal');
+    check(await until('wide file', () => app.hasText('Run the upload test, then the build.') && !!runButton(), 15), 'the file opens in the panel and the thread stays beside it');
     await sleep(1200);
     await app.shot(`${app.tag}-term-wide-file-${appearance}`);
-    check(app.press('Hide file'), 'the file panel is closed at the wide size');
+    check(app.press('Close'), 'the file is closed at the wide size');
+    check(await until('wide file closed', () => !app.hasText('Run the upload test, then the build.') && beside(), 10), 'closing the file goes back to the terminal beside the thread');
     await sleep(1500);
     app.setSidebar('default');
     // A modal terminal hides the thread from the accessibility tree, so the Run button is gone or sits under the panel.
@@ -2325,6 +2329,58 @@ async function terminalFlow(bundle, appearance) {
     check(!toggle(), 'the Terminal toggle is not there in a chat that has no terminal');
     await sleep(800);
     await app.both('term-toggle-off');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
+// The Sub sessions button and panel on a plain chat that has two sessions under it. The chat stub's `nested` chat gives it, so this runs where the groups flow cannot.
+async function subSessionsFlow(bundle, appearance) {
+  const stub = await startChatStub({ nested: true });
+  console.log(`\n== ${appearance}: the Sub sessions button and panel`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '14' });
+  const sees = text => app.texts().includes(text) || app.hasButton(text);
+  const button = () => app.find(node => node.role === 'AXButton' && app.label(node).startsWith('Sub sessions: '));
+  try {
+    await app.launch();
+    app.type('whatever');
+    app.submit();
+    check(await until('rows', () => app.rows() >= stub.rows.length), 'the chat stub lists its chats');
+    app.chooseRow(rowOf(stub, 'nested'));
+    check(await until('chat', () => app.hasText('Two sessions are running under this chat.'), 20), 'the chat with sessions under it opens');
+    check(await until('button', () => !!button(), 20), 'the chat head has a Sub sessions button');
+    check(app.label(button()) === 'Sub sessions: 2, 1 waiting on you', 'the button names its count and how many wait');
+    check(!sees('Draft the release notes, Waiting on you'), 'the panel is closed at the default size');
+    await sleep(800);
+    await app.both('subs-button');
+
+    // The pane is 704pt or more beside the chat, and the panel opens by itself on Sub sessions when nothing is saved.
+    app.resize(WIDE_SIZE);
+    await sleep(1500);
+    app.setSidebar(270);
+    await sleep(2500);
+    check(await until('beside', () => sees('Draft the release notes, Waiting on you') && sees('Write the changelog, Working'), 20), 'the panel opens by itself beside the chat with a waiting card and a working card');
+    check(!!app.find(node => node.role === 'AXSlider' && [node.desc, node.title].includes('Resize panel')), 'the panel beside the chat has its resize handle');
+    await sleep(1200);
+    await app.shot(`${app.tag}-subs-beside-${appearance}`);
+    app.setSidebar('default');
+    app.resize(DEFAULT_SIZE);
+    await sleep(2500);
+    check(await until('closed', () => !sees('Draft the release notes, Waiting on you'), 10), 'a panel that opened by itself goes when the chat has no room beside it');
+
+    check(app.press('Sub sessions: ', { prefix: true }), 'the Sub sessions button is pressed');
+    check(await until('over', () => sees('Draft the release notes, Waiting on you') && app.hasButton('Close panel'), 15), 'the panel covers the chat at the default size');
+    await sleep(1200);
+    await app.both('subs-over');
+    await app.keys('escape');
+    check(await until('over closed', () => !sees('Draft the release notes, Waiting on you'), 10), 'Esc closes the panel over the chat');
+    check(app.press('Sub sessions: ', { prefix: true }), 'the Sub sessions button is pressed again');
+    check(await until('over again', () => app.hasButton('Close panel'), 15), 'the panel covers the chat again');
+    check(app.press('Close panel'), 'the panel closes');
+    check(await until('closed again', () => !sees('Draft the release notes, Waiting on you'), 10), 'the chat is back');
     app.signOutFromMenu();
     check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
   } finally {
@@ -2738,6 +2794,7 @@ try {
     if (flows.includes('routines')) await routinesEmptyFlow(bundle, appearance);
     if (flows.includes('routines')) await routinesStatesFlow(bundle, appearance);
     if (flows.includes('files')) await filesFlow(bundle, appearance);
+    if (flows.includes('files')) await subSessionsFlow(bundle, appearance);
     if (flows.includes('groups')) await groupsFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalFlow(bundle, appearance);
     if (flows.includes('terminal')) await terminalStatesFlow(bundle, appearance);
