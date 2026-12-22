@@ -38,6 +38,7 @@ public struct GhostPalette: Sendable {
     public let warning = Color(light: .init(0.62, 0.15, 50), dark: .init(0.72, 0.14, 58))
     public let warningForeground = Color(light: .init(0.47, 0.11, 52), dark: .init(0.82, 0.11, 65))
     public let warningMuted = Color(light: .init(0.95, 0.03, 62), dark: .init(0.29, 0.04, 60))
+    public let edgeLight = Color(light: .init(1, alpha: 0.75), dark: .init(1, alpha: 0.09))
 }
 
 /// A colour written as CSS `oklch(L C h / alpha)`.

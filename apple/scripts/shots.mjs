@@ -863,6 +863,16 @@ async function chatFlow(bundle, appearance) {
     check(await until('empty', () => !app.texts().includes('Question 600: what does step 600 of the migration do?'), 20), 'an empty chat opens blank, as the page does');
     await app.both('chat-empty');
 
+    // Archiving the open chat from its header toasts it with Undo, opens the next chat and keeps the toast in the window's corner at both sizes.
+    const listed = stub.rows.length;
+    check(app.press('Archive'), `Archive is pressed in the chat header (the window offers: ${offered(app)})`);
+    check(await until('archived', () => app.hasText('Archived \u201CA chat with nothing in it yet\u201D.') && stub.rows.length === listed - 1), 'the toast says the chat is archived and its row is gone');
+    check(await until('next', () => app.hasText('Show me a widget that tries to send a message on its own.'), 20), 'the next chat in the list opens in its place');
+    await sleep(800);
+    await app.both('archived-toast');
+    check(app.press('Undo'), 'Undo is pressed on the toast');
+    check(await until('unarchived', () => app.hasText('Unarchived \u201CA chat with nothing in it yet\u201D.') && app.rows() === listed), 'Undo brings the chat back and says so');
+
     // The notices above the prompt box, paired with the page's `chat-notice-*` shots. Nothing is dismissed or switched.
     app.chooseRow(rowOf(stub, 'usage'));
     check(await until('usage', () => app.hasText('You have hit your usage limit. It resets at 5:00 pm.') && app.hasButtonLike('Switch to Personal and continue'), 20), 'a chat that ran out of usage offers the switch');
