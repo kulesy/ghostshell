@@ -460,3 +460,17 @@ public enum GroupRules {
 
     public static let stopDetail = "Archiving stops Claude's turn and denies any approval it is waiting for. Undo brings the session back, but not the turn."
 }
+
+// MARK: The typing ping
+
+extension GroupRules {
+    /// The most often the app tells the server the owner is typing.
+    public static let pingEvery: TimeInterval = 10
+
+    /// Only a group's own chat, on a server that holds back ranked updates, takes the ping. Mirrors `typingOffered` in public/ui/group-rules.js.
+    public static func typingOffered(_ index: SessionIndex?, sessionID: String) -> Bool {
+        index?.features?.groupUpdates == true && index?.groups.contains { $0.session?.id == sessionID } == true
+    }
+
+    public static func pingDue(last: Date?, now: Date = Date()) -> Bool { last.map { now.timeIntervalSince($0) >= pingEvery } ?? true }
+}

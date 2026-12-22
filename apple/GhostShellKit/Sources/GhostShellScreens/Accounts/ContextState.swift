@@ -7,6 +7,10 @@ import Observation
 final class ContextState {
     private(set) var figure: ContextFigure?
     private(set) var plan: PlanReply?
+    private(set) var mcp: McpList?
+    /// The server being reloaded, which goes on if the popover is closed, and the words of a refusal, which stay under the server that was reloaded.
+    private(set) var reloading: String?
+    private(set) var problem: McpProblem?
     /// The total a full count failed at, so a failing count is not asked for again until the total moves.
     private(set) var failedAt: Int?
     private var lastCall = Date.distantPast
@@ -49,6 +53,34 @@ final class ContextState {
         plan = try? await client.plan(sessionID: sessionID)
     }
 
+    /// A failed ask drops the section until the next open asks again, as the page does.
+    func loadMcp(_ client: GhostShellClient, sessionID: String) async {
+        let list = try? await client.mcp(sessionID: sessionID)
+        if !Task.isCancelled { mcp = list }
+    }
+
+    /// A refusal says its words under the server and reads the list again, because the refusal does not carry it.
+    func reload(_ name: String, client: GhostShellClient, sessionID: String) async {
+        reloading = name
+        problem = nil
+        defer { reloading = nil }
+        do {
+            mcp = try await client.reloadMcp(sessionID: sessionID, name: name)
+        } catch {
+            problem = McpProblem(name: name, text: error.localizedDescription)
+            if let list = try? await client.mcp(sessionID: sessionID) { mcp = list }
+        }
+    }
+
     /// A popover opened again asks for the parts afresh, so a failure from before is forgotten.
-    func close() { plan = nil; failedAt = nil }
+    func close() {
+        plan = nil
+        failedAt = nil
+        if reloading == nil { problem = nil }
+    }
+}
+
+struct McpProblem: Equatable {
+    var name: String
+    var text: String
 }
