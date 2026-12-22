@@ -509,8 +509,9 @@ function terminalRoute(route, body, res, requests, chat) {
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
 // `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB) and `uploadheld` (an upload that never answers).
-export async function startChatStub({ decisions = false, more = false, composer = '', archive = false } = {}) {
-  const all = { ...(more ? { ...chats(), ...moreChats() } : chats()), ...(archive && archiveChats()) };
+export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false } = {}) {
+  const others = Object.entries(moreChats()).filter(([id]) => more || extra.includes(id));
+  const all = { ...chats(), ...Object.fromEntries(others), ...(archive && archiveChats()) };
   for (const chat of Object.values(all)) {
     if (composer === 'maxeffort') chat.effort = 'max';
     if (composer === 'nostatus') chat.noStatus = true;

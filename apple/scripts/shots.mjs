@@ -605,6 +605,24 @@ class App {
       }
     });
   }
+  // Drags the mouse from the start of the first static text containing `from` to the end of the first containing `to`, which takes the focus like keys().
+  async dragText(from, to) {
+    const first = this.find(n => n.role === 'AXStaticText' && String(n.value ?? '').includes(from) && n.pos && n.size);
+    const last = this.find(n => n.role === 'AXStaticText' && String(n.value ?? '').includes(to) && n.pos && n.size);
+    if (!first || !last) return false;
+    return withLock(KEYS_LOCK, async () => {
+      this.keying = true;
+      try {
+        const r = this.run('drag', String(first.pos[0] + 1), String(first.pos[1] + 8), String(last.pos[0] + last.size[0] - 1), String(last.pos[1] + last.size[1] - 6));
+        await sleep(800);
+        const frontNow = Number(spawnSync(AX, ['front'], { encoding: 'utf8', timeout: 10_000 }).stdout.trim());
+        console.log(`     drag: front was ${r.was}, handed back ${r.gaveBack} times${r.hid ? ', hid and showed the app' : ''}, then ${r.front}, and ${frontNow === this.pid ? 'the app' : 'another app'} after a pause`);
+        return r.ok === true;
+      } finally {
+        this.keying = false;
+      }
+    });
+  }
   // SwiftUI puts a button's label in its description, its help or its title depending on the style, so all three are read.
   buttonsLike(part) {
     return this.findAll(node => ['AXButton', 'AXMenuButton', 'AXPopUpButton'].includes(node.role) && [node.desc, node.help, node.title].some(text => text?.includes(part)));
@@ -1018,7 +1036,7 @@ async function widgetsMoreFlow(bundle, appearance) {
 
 // The composer, against the chat stub: quoting, attachments, the slash menu, an error, Stop, the pickers and the New Session screen.
 async function composerFlow(bundle, appearance) {
-  const stub = await startChatStub();
+  const stub = await startChatStub({ extra: ['longreply'] });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-composer-'));
   makePng(path.join(dir, 'screenshot.png'));
   fs.writeFileSync(path.join(dir, 'release-notes.txt'), 'Release notes for 4.2\n');
@@ -1092,6 +1110,24 @@ async function composerFlow(bundle, appearance) {
     check(JSON.stringify(sent.files) === '["up-1"]', 'the uploaded file goes as its id');
     check(/^> /m.test(sent.text) && sent.text.includes('From the session "Plan the release notes":') && sent.text.endsWith('Thanks, that is all'), 'the quotes lead the text');
     check(app.composerText() === '', 'the box is empty after a send');
+
+    // A drag from the first paragraph of a long reply to the fourth offers Quote, and the chip then holds the words between.
+    app.chooseRow(rowOf(stub, 'longreply'));
+    check(await until('long reply', () => app.hasText('Fourth, publish the notes.'), 20), 'the long reply opens');
+    await sleep(800);
+    check(await app.dragText('First, bump the version', 'Fourth, publish the notes.'), 'a drag runs from the first paragraph to the fourth');
+    check(await until('quote button', () => app.hasButtonLike('Add to your message'), 10), 'the Quote button comes up beside the selection');
+    await app.both('select-quote');
+    const quoteButton = app.buttonsLike('Add to your message')[0];
+    check(quoteButton && app.act(quoteButton), 'the Quote button is pressed');
+    check(await until('selection chip', () => app.hasButtonLike('Remove quote'), 10), 'the quote becomes a chip');
+    await sleep(600);
+    await app.both('select-quote-chip');
+    app.setComposer('Use these');
+    check(app.press('Send'), 'Send is pressed with the selection quoted');
+    check(await until('selection sent', () => stub.calls.send.length === 3, 10), 'the quoted selection is sent');
+    const picked = stub.calls.send[2]?.text ?? '';
+    check(['First, bump the version in package.json.', 'Second, run the tests', 'Third, tag the commit', 'Fourth, publish the notes.'].every(part => picked.includes(part)), 'the quote holds the words from every paragraph the drag crossed');
 
     // Pickers.
     const items = app.buttonMenuItems('Model: ');
