@@ -30,20 +30,24 @@ public enum ModelMenuRules {
         case submenu(label: String, value: String?, warn: Bool, rows: [Row])
     }
 
-    /// Whether a menu with these titles is the model menu, which has a row for every main model.
+    /// Whether a menu with these titles is the model menu, told by its two submenus. The models can't tell it, because an open Mac menu does not redraw
+    /// when the CLI's list changes them.
     public static func isModelMenu(_ titles: [String]) -> Bool {
-        ComposerOptions.mainModels.allSatisfy { titles.contains($0.label) }
+        titles.contains("More models") && titles.contains { $0.hasPrefix("Effort") }
     }
 
     /// The menu's items. `listed` is the CLI's models while they are known and nil before, and `error` says why they could not be loaded.
+    /// A main row's id is its alias, so the row stays the same one when the CLI's list arrives.
     public static func menu(model: String?, effort: String?, fast: Bool, listed: [ListedModel]?, error: String?) -> [Item] {
-        func modelRow(_ choice: ComposerOptions.Choice) -> Row {
-            Row(id: "model:\(choice.id)", label: choice.label, checked: choice.id == model, pick: choice.id == model ? nil : .model(choice.id))
+        let now = ComposerOptions.resolve(model ?? "", listed: listed)
+        func modelRow(_ choice: ComposerOptions.Choice, name: String? = nil) -> Row {
+            Row(id: "model:\(name ?? choice.id)", label: choice.label, checked: choice.id == now, pick: choice.id == now ? nil : .model(choice.id))
         }
 
-        let main = ComposerOptions.mainModels.enumerated().map { n, choice in
-            var made = modelRow(choice)
-            made.hint = String(n + 1)
+        let mains = ComposerOptions.mainModels(listed: listed)
+        let main = mains.enumerated().map { n, choice in
+            var made = modelRow(choice, name: listed?.first { $0.id == choice.id }?.alias)
+            if n < 9 { made.hint = String(n + 1) }
             return made
         }
 
@@ -56,11 +60,11 @@ public enum ModelMenuRules {
             efforts.append(Row(id: "effort:\(effort)", label: effort, checked: true))
         }
 
+        let long = ComposerOptions.longModel(listed: listed)
         let more = ComposerOptions.moreModels(listed: listed)
-        var models = more.map(modelRow)
-        let mainIDs = Set((ComposerOptions.mainModels + [ComposerOptions.longModel]).map(\.id))
-        if let model, !model.isEmpty, !mainIDs.contains(model), !more.contains(where: { $0.id == model }) {
-            models.append(Row(id: "model:\(model)", label: ChatText.modelLabel(model), checked: true))
+        var models = more.map { modelRow($0, name: $0 == long ? ComposerOptions.longAlias.id : nil) }
+        if let model, !model.isEmpty, !(mains + more).contains(where: { $0.id == now }) {
+            models.append(Row(id: "model:\(model)", label: ComposerOptions.modelName(model, listed: listed), checked: true))
         }
         if let error, !error.isEmpty { models.append(Row(id: "note", label: error, disabled: true)) }
         else if listed == nil { models.append(Row(id: "note", label: "Loading models", disabled: true)) }

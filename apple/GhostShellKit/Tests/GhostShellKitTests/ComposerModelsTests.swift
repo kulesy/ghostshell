@@ -47,6 +47,15 @@ final class ComposerModelsTests: XCTestCase {
         XCTAssertEqual(model.listedModels?.count, 1)
     }
 
+    func testAnErrorShowsWhileAnotherChatsListFillsTheNames() async {
+        TerminalStub.reset { _ in (500, #"{"error":"The CLI did not answer."}"#) }
+        ComposerStore.shared.store(models: [ListedModel(id: "claude-opus-5-5", label: "Opus 5.5")], for: "id:models-other")
+        let model = await makeModel(id: "models-e")
+        await model.loadModels()
+        XCTAssertNotNil(model.listedModels)
+        XCTAssertNotNil(model.modelsError)
+    }
+
     func testTheLastErrorStaysWhileTheNextLoadRuns() async throws {
         slowFailure()
         let model = await makeModel(id: "models-d")

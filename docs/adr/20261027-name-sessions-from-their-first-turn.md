@@ -23,20 +23,20 @@ How is a new session named, when, by whom, and what happens when that fails?
 ## Considered Options
 
 1. Clean the first line only: drop heading marks and a leading "Goal", cut at a word
-2. Ask Haiku 5.5 at low effort after the first turn, from the first message and the first reply
+2. Ask Haiku at low effort after the first turn, from the first message and the first reply
 3. Ask the chat's own model to title the session as part of its first turn
 4. Ask Haiku with the first message only, before the first reply
 
 ## Decision Outcome
 
-Chosen option: "Ask Haiku 5.5 at low effort after the first turn", with option 1's rules as the fallback, because the first reply says what the session did, which a heading brief often does not, and the call costs about 700 tokens.
+Chosen option: "Ask Haiku at low effort after the first turn", with option 1's rules as the fallback, because the first reply says what the session did, which a heading brief often does not, and the call costs about 700 tokens.
 
 1. **A given title wins at once, with no call.** A session started with an explicit title, by the chip start route or by a group chat's start tool, is recorded in `layout.json` `titles` with the rename the page uses, cut to 120 characters. A title that is blank or shows nothing counts as none, and the session is named as in point 2.
 2. **A typed session is named after its first turn.** A session started with no title, from the new session page, hears its chat's `delta` events during the first turn and, on `turn-end`, asks for a title. The model reads the first message (after the quote handling the old title already used, cut to 600 characters, or the names of attached files) and the first reply (cut to 800 characters). A first turn that ended in an error, or said nothing, is named from the first message alone. A message that is only pictures is named from the reply alone, and keeps its title if the model fails, since there is no text of the owner's to fall back on.
 3. **Two asks, then the rules.** The answer is tidied: first line only, heading marks, surrounding quotes and a trailing period removed, cut at a word to 80 characters, and refused when it is empty, shows nothing, is a question or a sentence addressed to the owner, or runs past 12 words. A refused answer, a failed process or a 45 second timeout is tried once more. After the second failure the title is `fallbackTitle` of the first message, which keeps a heading brief's "Area - task" line and otherwise takes the first line, cut at a word between 60 and 80 characters. One line is logged on stderr, with the session id and the reason and no text from the session.
 4. **Never overwrite.** The title is read from `layout.json` before the first ask and again right before the write, with no `await` between that second read and the write, so a rename that has already been saved wins. Naming is not awaited by the chat or by the request, and each session is tried once in a process, even if its turn ends again.
 5. **Routines and group chats are never touched.** Only `newSession` starts a chat that has no session yet. It has four callers: the new session page, the chip start route, the group chat's start tool and a routine's run. `titler.start` runs there when `routine` is unset, so a routine's run keeps the title its routine gave it. A group's chat and a built-in section's chat are never started by `newSession`. They are booked by `bookGroupSession` and resumed through `chatFor`, and the index names them from the group or section, so they have no title to replace.
-6. **The ask.** `lib/title-ask.mjs` runs the same `claude` binary, once, with `-p`, `--model claude-haiku-5-5`, `--effort low`, `--no-session-persistence`, `--strict-mcp-config`, hooks off, `--tools ""`, `--setting-sources ""`, a replacing system prompt, the prompt on stdin and `--output-format json`. It runs in the system's temporary folder, so no project's instructions load, and it is stopped with SIGTERM after 45 seconds. It uses the owner's existing sign-in and no API key. It is not `--bare`, which skips the OAuth sign-in.
+6. **The ask.** `lib/title-ask.mjs` runs the same `claude` binary, once, with `-p`, `--model haiku`, the alias that follows the newest Haiku, `--effort low`, `--no-session-persistence`, `--strict-mcp-config`, hooks off, `--tools ""`, `--setting-sources ""`, a replacing system prompt, the prompt on stdin and `--output-format json`. It runs in the system's temporary folder, so no project's instructions load, and it is stopped with SIGTERM after 45 seconds. It uses the owner's existing sign-in and no API key. It is not `--bare`, which skips the OAuth sign-in.
 7. **It is not a session.** `--no-session-persistence` writes no transcript, so the run never reaches the session list (checked: a run left no file under `~/.claude/projects`, and the three sessions of the live test left three files and no fourth). `lib/restart.mjs` counts `claude -p` as a chat only without that flag, so the restart waiter ignores it.
 8. **The page learns the way it does for a rename.** The server only writes `layout.json`. The next index poll shows the title, within 15 seconds.
 9. **A setting turns it off.** `autoTitle` in `config.json` is `true` by default, and `CAPCOM_AUTO_TITLE=0` overrides it. The test harness turns it off unless a test asks, since the fake CLI would be asked as well.
@@ -73,7 +73,7 @@ Measured on CLI 2.1.311 with six real calls to Haiku 5.5 at low effort and the s
 - ✅ No call, no cost, instant.
 - ❌ A brief with a heading and a long first sentence still reads badly, and the first line says what the owner asked, not what the session did.
 
-### 2. Ask Haiku 5.5 at low effort after the first turn
+### 2. Ask Haiku at low effort after the first turn
 
 - ✅ The first reply shows what the session is about.
 - ✅ A small model with no tools is fast and cheap.

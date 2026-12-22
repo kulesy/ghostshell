@@ -6,15 +6,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { as, cliCalls, listen, request, restart, signIn, start, swapFile, until } from './harness.mjs';
 
-// The fake CLI's models as the page is given them: the ones it lists by id, then the ones it names only by an alias.
+// The fake CLI's models as the page is given them: the ones it names by alias, then the rest in its order.
 const LIST = [
-  { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', fast: false },
-  { id: 'claude-sonnet-5', label: 'Sonnet 5', fast: false },
-  { id: 'claude-opus-5', label: 'Opus 5', fast: true },
-  { id: 'claude-fable-5', label: 'Fable 5', fast: false },
-  { id: 'claude-opus-4-8', label: 'Opus 4.8', fast: true },
-  { id: 'claude-opus-5-5', label: 'Opus 5.5', fast: true },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', fast: false },
+  { id: 'claude-opus-5-5', label: 'Opus 5.5', fast: true, alias: 'opus' },
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', fast: false, alias: 'haiku' },
+  { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', fast: false, alias: null },
+  { id: 'claude-sonnet-5', label: 'Sonnet 5', fast: false, alias: null },
+  { id: 'claude-opus-5', label: 'Opus 5', fast: true, alias: null },
+  { id: 'claude-fable-5', label: 'Fable 5', fast: false, alias: null },
+  { id: 'claude-opus-4-8', label: 'Opus 4.8', fast: true, alias: null },
 ];
 const ask = (s, token, json, headers) => request(s, 'POST', '/api/models', { headers: { ...as(token), ...headers }, json });
 const post = (s, token, url, json) => request(s, 'POST', url, { headers: as(token), json });

@@ -74,20 +74,22 @@ public struct SlashCommand: Hashable, Sendable, Decodable {
     }
 }
 
-/// A model the CLI lists, and whether it takes fast mode.
+/// A model the CLI lists, whether it takes fast mode, and the alias the CLI gives it when it is a main one.
 public struct ListedModel: Hashable, Sendable, Decodable {
     public var id: String
     public var label: String
     public var fast: Bool
+    public var alias: String?
 
-    public init(id: String, label: String, fast: Bool = false) { (self.id, self.label, self.fast) = (id, label, fast) }
+    public init(id: String, label: String, fast: Bool = false, alias: String? = nil) { (self.id, self.label, self.fast, self.alias) = (id, label, fast, alias) }
 
-    private enum Key: String, CodingKey { case id, label, fast }
+    private enum Key: String, CodingKey { case id, label, fast, alias }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         id = try c.decode(String.self, forKey: .id)
         label = (try? c.decode(String.self, forKey: .label)) ?? id
         fast = (try? c.decode(Bool.self, forKey: .fast)) ?? false
+        alias = try? c.decode(String.self, forKey: .alias)
     }
 }
 

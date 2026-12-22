@@ -41,8 +41,8 @@ if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(fl
 const APPEARANCES = option('--only') ? [option('--only')] : ['light', 'dark'];
 const DEFAULT_SIZE = [960, 640];
 const MIN_SIZE = [640, 420];
-// The model button reads the model's name, as the page's does, and the composer stub chats run on Sonnet 5.5.
-const MODEL_BUTTON = 'Sonnet 5.5';
+// The model button reads the model's name, as the page's does, and the stub chats run on Sonnet 5.6.
+const MODEL_BUTTON = 'Sonnet 5.6';
 const WIDE_SIZE = [1280, 800];
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -1385,7 +1385,7 @@ async function composerStatesFlow(bundle, appearance) {
     const open = app.buttonMenuItems(MODEL_BUTTON);
     check(open.includes('More models'), `the model menu opens while the models are ${variant === 'modelsloading' ? 'loading' : 'failing'}`);
     const nested = app.menuItemsUnder('More models', row);
-    if (!check(nested.includes('Opus 5.5 (1M)') && nested.includes(row), `More models holds the 1M model and the row "${row}"`)) console.log(nested);
+    if (!check(nested.includes('Opus (1M)') && nested.includes(row), `More models holds the 1M model and the row "${row}"`)) console.log(nested);
     app.closeMenu();
   });
   await moreModels('modelsloading', 'Loading models');
@@ -1778,7 +1778,7 @@ async function accountsFlow(bundle, appearance) {
       // The same mode, model and effort as the page's shot of this chat, so the row under the box is laid against it with its real words.
       if (pathname.endsWith('/events')) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
-        return void res.write(`event: status\ndata: ${JSON.stringify({ state: 'idle', running: true, model: 'claude-sonnet-5-5', effort: 'high', mode: 'manual', live: '' })}\n\n`);
+        return void res.write(`event: status\ndata: ${JSON.stringify({ state: 'idle', running: true, model: 'claude-sonnet-5-6', effort: 'high', mode: 'manual', live: '' })}\n\n`);
       }
       return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true, accounts: true } });
     });

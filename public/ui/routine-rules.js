@@ -1,6 +1,6 @@
 // What the Routines page says and sends, as rules that need no page, so node can test them. Times are the Mac's, as the server writes them.
 // NOTE: [8 Nov 2026] EK - The Swift app ports these words and rules in apple/GhostShellKit/Sources/GhostShellKit/Rules/RoutineRules.swift. A change here needs the same change there.
-import { EFFORTS, LONG, MAIN, modelName } from './model-rules.js';
+import { ALIASES, EFFORTS, LONG_ALIAS, modelName } from './model-rules.js';
 import { HOME_VIEW, routineView } from './scopes.js';
 import { everyRow } from './tree.js';
 
@@ -252,7 +252,7 @@ export function choices(list, current, name = id => id) {
   return options;
 }
 
-export const modelChoices = current => choices([...MAIN, LONG], current, modelName);
+export const modelChoices = current => choices([...ALIASES, LONG_ALIAS], current, modelName);
 
 export const effortChoices = current => choices(EFFORTS, current);
 
