@@ -14,6 +14,7 @@ import { html, useLayoutEffect, useMemo, useRef, useState } from './html.js';
 import { TYPES } from './images.js';
 import { draw, icons, layerId, Menu, opener } from './menu.js';
 import { buttonLabel, buttonOf, modelMenu } from './model-rules.js';
+import { isRemote, remoteMenu } from './remote-rules.js';
 import { messageFor } from './quote-rules.js';
 import { bangMode, leaveBang } from './terminal-rules.js';
 import { sessionIndex } from './subs.js';
@@ -151,7 +152,10 @@ export function Composer({ ctrl }) {
   const accountPart = mine.offered
     ? [{ separator: true }, ...accountMenu({ ix, accounts, pin: mine.pin, overflow: mine.overflow, follows: mine.follows, pick: value => pickSetting('account', value), ...(!draft && { pickOverflow: value => pickSetting('overflow', value, mine.pin) }) })]
     : [];
-  const modelItems = shown ? [...modelMenu({ model, effort: s.effort, fast: s.fast, listed: models, error: modelsError, pick: pickSetting }), ...accountPart] : null;
+  // A new session has no process to connect until it starts.
+  const remotePart = !draft && s.remote ? [{ separator: true }, ...remoteMenu({ remote: s.remote, pick: pickSetting })] : [];
+  const modelItems = shown ? [...modelMenu({ model, effort: s.effort, fast: s.fast, listed: models, error: modelsError, pick: pickSetting }), ...remotePart, ...accountPart] : null;
+  const remote = !draft && isRemote(s.remote);
 
   // Sizing an untouched empty box would round its natural height down, so it waits for the first text.
   const typedOnce = useRef(false);
@@ -352,9 +356,9 @@ export function Composer({ ctrl }) {
       </div>
       <div class="composer-right">
         ${accountLabel(accounts, mine.shown) ? html`<span class="quiet account-label" id="accountLabel">${accountLabel(accounts, mine.shown)}</span>` : null}
-        <button class="btn pick" id="model" type="button" data-variant="ghost" data-size="sm" disabled=${!status} aria-label=${buttonLabel(look)} aria-haspopup="menu" aria-expanded=${!!shown}
+        <button class="btn pick" id="model" type="button" data-variant="ghost" data-size="sm" disabled=${!status} aria-label=${remote ? `${buttonLabel(look)}, Remote Control connected` : buttonLabel(look)} aria-haspopup="menu" aria-expanded=${!!shown}
           aria-controls=${shown ? layerId(shown.id) : null} data-state=${shown ? 'open' : 'closed'} ...${opener(popModel)}>
-          <span class="pick-line"><span>${look.model || 'Model'}</span>${look.fast ? html`<span>Fast</span>` : null}${look.effort ? html`<span class="quiet">${look.effort}</span>` : null}${look.max ? draw(icons.triangleAlert, 'pick-warning') : null}</span>
+          <span class="pick-line"><span>${look.model || 'Model'}</span>${look.fast ? html`<span>Fast</span>` : null}${remote ? html`<span>Remote</span>` : null}${look.effort ? html`<span class="quiet">${look.effort}</span>` : null}${look.max ? draw(icons.triangleAlert, 'pick-warning') : null}</span>
         </button>
         <${ContextMeter} ctrl=${ctrl} />
       </div>

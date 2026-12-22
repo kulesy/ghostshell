@@ -176,6 +176,7 @@ const HOLD_ENDS = {
   refused: 'The CLI began refusing messages from other sessions before anyone approved.',
   dropped: 'Let through by the CLI, then discarded (a rate limit, a repeat or a full queue).',
   discarded: 'This chat ended before anyone approved.',
+  denied: 'It was denied, so Claude did not see it.',
 };
 
 // Why the CLI holds a message from another session, and how a hold ends without the message arriving.
