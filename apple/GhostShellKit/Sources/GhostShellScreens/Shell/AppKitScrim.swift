@@ -2,14 +2,6 @@
 import AppKit
 import SwiftUI
 
-/// A dim drawn by AppKit, over an AppKit list that paints above any SwiftUI overlay.
-struct AppKitScrim: NSViewRepresentable {
-    var color: NSColor
-
-    func makeNSView(context: Context) -> ScrimView { ScrimView() }
-    func updateNSView(_ view: ScrimView, context: Context) { view.color = color }
-}
-
 /// Carries a pane's dim up over the title bar, which draws above the window's content. It goes behind the pane's own scrim.
 struct TitleBarScrim: NSViewRepresentable {
     var color: NSColor
@@ -58,17 +50,6 @@ final class TitleBarProbe: NSView {
         let height = frameView.isFlipped ? pane.minY : frameView.bounds.maxY - pane.maxY
         if strip.superview !== frameView { frameView.addSubview(strip, positioned: .above, relativeTo: nil) }
         strip.frame = NSRect(x: pane.minX, y: frameView.isFlipped ? 0 : pane.maxY, width: pane.width, height: max(height, 0))
-    }
-}
-
-extension NSColor {
-    /// What a system alert lays over its window, read from the CI shots on macOS 27, so the list matches the rest.
-    static var alertDim: NSColor {
-        NSColor(name: nil) { appearance in
-            let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            let grey: CGFloat = dark ? 20 / 255 : 174 / 255
-            return NSColor(srgbRed: grey, green: grey, blue: grey, alpha: dark ? 0.57 : 0.63)
-        }
     }
 }
 #endif

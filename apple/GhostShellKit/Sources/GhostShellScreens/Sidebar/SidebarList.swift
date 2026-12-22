@@ -59,8 +59,6 @@ struct SidebarList: View {
         #if os(macOS)
         // The AppKit list draws above any overlay, so it fades with the dim instead of being covered by it.
         .opacity(model.navigator.overlay == nil ? 1 : 1 - model.navigator.overlayDim)
-        // A system alert dims the window from below the AppKit list, so the list gets the same dim of its own.
-        .overlay { if organise.asking != nil { AppKitScrim(color: .alertDim).accessibilityHidden(true) } }
         #endif
         // The archive is read when the search opens and not again while it stays open, as on the page.
         .task(id: searching) { if searching { archived = (try? await model.client?.archivedSessions()) ?? [] } }
