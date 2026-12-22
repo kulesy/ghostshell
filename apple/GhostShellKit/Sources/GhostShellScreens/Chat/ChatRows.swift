@@ -249,10 +249,10 @@ struct AssistantMessageView: View {
         if selection.key == item.key {
             SelectableMessage(text: SelectableText.make(blocks), selection: selection)
         } else {
-            MarkdownView(blocks: blocks, canRun: true).selectableMarkdown()
+            MarkdownView(blocks: blocks, canRun: true, linkBadges: true).selectableMarkdown()
         }
         #else
-        MarkdownView(blocks: blocks, canRun: true).selectableMarkdown()
+        MarkdownView(blocks: blocks, canRun: true, linkBadges: true).selectableMarkdown()
         #endif
     }
 }

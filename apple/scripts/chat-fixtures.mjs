@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openEvents } from './sse.mjs';
+import { LINK_REPLY, linksAnswer } from './link-fixtures.mjs';
 
 const VENDOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'vendor');
 const NOW = Date.now();
@@ -623,8 +624,13 @@ const DRAINING = { show: true, kind: 'update', stage: 'restarting', count: 1, re
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
 // `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
+// The chat only the `linkreply` extra adds, so the other shots keep their rows: a reply that links pull requests and issues in each state.
+const linkChats = () => ({
+  linkreply: { title: 'Where the pull requests stand', items: [user('Where do the pull requests and issues stand?', 6), reply('lk1', LINK_REPLY, 5)] },
+});
+
 export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false, held: restarting = false } = {}) {
-  const others = Object.entries(moreChats()).filter(([id]) => more || extra.includes(id));
+  const others = [...Object.entries(moreChats()).filter(([id]) => more || extra.includes(id)), ...Object.entries(linkChats()).filter(([id]) => extra.includes(id))];
   const all = restarting ? heldChats() : { ...chats(), ...Object.fromEntries(others), ...(extra.includes('holds-cut') && cutHoldChats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
   for (const chat of Object.values(all)) {
     if (composer === 'maxeffort') chat.effort = 'max';
@@ -658,7 +664,9 @@ export async function startChatStub({ decisions = false, more = false, extra = [
         if (raw.toString().includes('password=wrong-password')) return void res.writeHead(401, { 'Content-Type': 'text/html' }).end('That password did not match.');
         return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       }
-      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true, subagents: true, ...(nested && { subStatus: true }) } });
+      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true, subagents: true, linkStatus: true, ...(nested && { subStatus: true }) } });
+      const links = linksAnswer(url.pathname, url.searchParams);
+      if (links) return json(res, 200, links);
       if (archive && url.pathname === '/api/archived') return json(res, 200, { archived: [...shelved.values()] });
       if (archive && url.pathname === '/api/layout/archive' && req.method === 'POST') {
         const { id, archived } = body();
