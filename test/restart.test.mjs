@@ -349,6 +349,8 @@ test('a background job only adds a reason to wait: the transcript, an unreadable
   assert.equal(holdOf(7, false, OLD), null, 'a server without the route leaves the transcript to decide');
   assert.deepEqual(holdOf(7, true, waits({ 7: { jobs: 0, title: 'T' } })), { reason: 'turn', title: 'T' }, 'a server that says 0 jobs cannot clear a chat whose transcript says running');
   assert.deepEqual(holdOf(7, true, waits({ 7: { jobs: 2, title: 'T' } })), { reason: 'turn', title: 'T' }, 'mid-turn wins over jobs');
+  assert.equal(holdOf(7, true, waits({ 7: { jobs: 0, title: 'T', atRest: true } })), null, 'a connected chat at rest is not held by a turn its transcript never finished');
+  assert.deepEqual(holdOf(7, true, waits({ 7: { jobs: 2, title: 'T', atRest: true } })), { reason: 'jobs', jobs: 2, title: 'T' });
   assert.deepEqual(holdOf(7, false, waits({ 7: { jobs: 2, title: 'T' } })), { reason: 'jobs', jobs: 2, title: 'T' });
   assert.equal(holdOf(7, false, waits({ 7: { jobs: 0, title: 'T' } })), null);
   assert.deepEqual(holdOf(7, false, waits({ 8: { jobs: 0, title: 'T' } })), { reason: 'unread' }, 'a chat the server does not list has no count');
@@ -360,6 +362,7 @@ test('a background job only adds a reason to wait: the transcript, an unreadable
 test('the server\'s answer is read only as a complete JSON list, and an HTML page with 200 or 503 is a server without the route', () => {
   const json = chats => answerOf(200, 'application/json; charset=utf-8', JSON.stringify({ chats }));
   assert.deepEqual([...json([{ pid: 4, jobs: 1, title: 'A' }, { pid: 5, jobs: 0, title: '' }])], [[4, { jobs: 1, title: 'A' }], [5, { jobs: 0, title: '' }]]);
+  assert.deepEqual([...json([{ pid: 4, jobs: 0, title: 'A', atRest: true }, { pid: 5, jobs: 0, title: 'B', atRest: 'yes' }])], [[4, { jobs: 0, title: 'A', atRest: true }], [5, { jobs: 0, title: 'B' }]]);
   assert.equal(json([]).size, 0);
   assert.equal(answerOf(200, 'text/html; charset=utf-8', 'login'), OLD);
   assert.equal(answerOf(503, 'text/html; charset=utf-8', 'setup'), OLD);

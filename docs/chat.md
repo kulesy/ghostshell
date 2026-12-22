@@ -183,7 +183,7 @@ Each held message has a card of its own with the text, Allow and Deny. The text 
 - **Allow** delivers that one message. Claude reads it as a message from the sender and may act on it, and in Bypass permissions it does so without asking you.
 - **Deny** drops it. The CLI tells a sender on this Mac. It sends nothing back to one on another machine.
 
-A long message is cut on the card, which then says part of it is not shown. The card waits until you answer, unless the `dialogExpiry` setting gives the CLI a deadline.
+A long message is cut on the card, which then says part of it is not shown. The card waits until you answer, unless the `dialogExpiry` setting gives the CLI a deadline, and the idle stop leaves the chat running until then. A restart, or a message from you after you switch the chat's account, ends it unanswered.
 
 Your choice covers one message. GhostShell never changes the chat's permission mode or sets `crossSessionInbound` for you, because both would let in later messages as well. Claude has no tool that can answer a card.
 

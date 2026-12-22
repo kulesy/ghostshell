@@ -30,7 +30,7 @@ import { isSlashCommand, makeUploads, MAX_FILE_BYTES, MAX_FILES, withMentions } 
 import { createOutside, STALE_MS } from './lib/outside.mjs';
 import { createSubagents } from './lib/subagents.mjs';
 import { agentsKey } from './lib/subagent-rules.mjs';
-import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, activeStates, busyCount, jobChats, processChats, wroteSince, useAccounts } from './lib/runner.mjs';
+import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts } from './lib/runner.mjs';
 import { listCommands, listModels } from './lib/commands.mjs';
 import { askClaude } from './lib/title-ask.mjs';
 import { makeTitler } from './lib/titler.mjs';
@@ -2890,7 +2890,7 @@ const associationFile = /^[A-Z0-9]{10}$/.test(cfg.appleTeamId) ? JSON.stringify(
 // What `npm run restart` reads to see each chat's background jobs. Only a process that can read restart.token in the state folder is answered, and it is always JSON.
 function restartWait(req, res) {
   if (req.method !== 'GET' || !tokenAllows(req.headers[TOKEN_HEADER], path.join(cfg.stateDir, TOKEN_FILE))) return send(res, 403, { error: 'Not allowed.' });
-  return send(res, 200, { chats: processChats().map(c => ({ pid: c.proc.pid, jobs: c.jobs, title: findRow(c.id)?.title || UNTITLED })) });
+  return send(res, 200, { chats: processChats().map(c => ({ pid: c.proc.pid, jobs: c.jobs, title: findRow(c.id)?.title || UNTITLED, atRest: atRest(c) })) });
 }
 
 const server = http.createServer(async (req, res) => {

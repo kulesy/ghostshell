@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { listCommands, listModels } from '../lib/commands.mjs';
 import { makeSendReach, SEND_LIMIT } from '../lib/send-reach.mjs';
-import { activeStates, busyCount, chatFor, jobChats, processChats, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, startChat, sweep, useAccounts, wroteSince } from '../lib/runner.mjs';
+import { activeStates, atRest, busyCount, chatFor, jobChats, processChats, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, startChat, sweep, useAccounts, wroteSince } from '../lib/runner.mjs';
 
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
@@ -2208,7 +2208,12 @@ test('the idle sweep keeps a connected chat\'s process, a restart does not wait 
   chat.setRemote(true);
   await until(() => chat.status().remote.state === 'connected');
   assert.equal(busyCount(), before);
+  assert.equal(atRest(chat), false, 'not within a minute of its last word');
   idleSweep(chat);
+  assert.equal(atRest(chat), true);
+  chat.state = 'working';
+  assert.equal(atRest(chat), false, 'nor mid-turn');
+  chat.state = 'idle';
   await wait(200);
   assert.equal(chat.status().running, true);
 
@@ -2315,6 +2320,30 @@ test('a held message is allowed or denied with the class it was shown under, and
   frame({ type: 'system', subtype: 'peer_message_hold', state: 'released', message_uuid: 'm1' });
   await until(() => of('hold-ended').length === 1);
   assert.equal(await chat.decideHold('m1', 'drop'), 'gone');
+});
+
+test('a chat with a held message to answer is not stopped for being idle or for an account switch, and one nobody can answer does not keep it', async t => {
+  const { chat, frame } = remoteChat(t);
+  frame(heldFrame('m1'));
+  frame(result);
+  await until(() => chat.state === 'idle' && chat.status().holds.length === 1);
+  retireWhenQuietFor(0);
+  t.after(() => retireWhenQuietFor(15_000));
+  chat.wanted = () => ({ id: 'another' });
+  idleSweep(chat);
+  chat.retire();
+  await wait(200);
+  assert.deepEqual([chat.status().running, chat.status().holds.length], [true, 1]);
+
+  chat.handle({ type: 'system', subtype: 'peer_message_hold', state: 'dropped', message_uuid: 'm1', outcome: 'refused' });
+  await until(() => !chat.status().running);
+
+  const plain = remoteChat(t);
+  plain.frame(heldFrame('old', { hold_id: undefined }));
+  plain.frame(result);
+  await until(() => plain.chat.state === 'idle' && plain.chat.status().holds.length === 1);
+  idleSweep(plain.chat);
+  await until(() => !plain.chat.status().running);
 });
 
 test('a held message the CLI calls gone loses its card, and an outcome other than the one asked for is an error that keeps it', async t => {
