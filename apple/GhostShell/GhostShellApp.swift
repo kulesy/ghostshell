@@ -44,6 +44,10 @@ struct GhostShellApp: App {
                     .disabled(model.phase != .signedIn)
             }
             CommandGroup(after: .sidebar) {
+                // A fixed title, so the shot script finds it as View, Projects whichever way the rail is.
+                Button("Projects") { model.toggleProjects() }
+                    .keyboardShortcut("b", modifiers: .command)
+                    .disabled(model.phase != .signedIn)
                 Button("Accounts") { model.navigator.show { AccountsScreen() } }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(model.phase != .signedIn)

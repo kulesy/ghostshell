@@ -73,6 +73,15 @@ extension View {
         frame(minWidth: GhostMetrics.current.target, minHeight: GhostMetrics.current.target).contentShape(Rectangle())
     }
 
+    /// The Mac's Projects button, filled while the rail is open, as the page's ghost button is when expanded.
+    func sidebarToggle(open: Bool) -> some View {
+        foregroundStyle(open ? Color.ghost.accentForeground : Color.ghost.sidebarForeground)
+            .sidebarIconTouch()
+            .background {
+                if open { GhostShape(GhostRadius.md).fill(Color.ghost.accent).frame(width: 2 * GhostMetrics.current.rem, height: 2 * GhostMetrics.current.rem) }
+            }
+    }
+
     /// The page's list meets its header and footer with no blur. macOS 26 blurs and tints a scroll view's edge under a bar, which the iPhone keeps.
     @ViewBuilder func flatScrollEdges() -> some View {
         #if os(macOS)

@@ -1,21 +1,6 @@
 import GhostShellKit
 import SwiftUI
 
-/// New project, and for a project on show, its rename and delete.
-struct ProjectMenuItems: View {
-    @Environment(OrganiseModel.self) private var organise: OrganiseModel?
-    let project: String?
-
-    var body: some View {
-        Button("New project\u{2026}", systemImage: "folder.badge.plus") { organise?.newProject() }
-            .disabled(organise == nil)
-        if let organise, let shown = organise.index.projects.first(where: { $0.id == project }) {
-            Button { organise.rename(shown) } label: { Label("Rename project\u{2026}", page: .pencil) }
-            Button("Delete project\u{2026}", systemImage: "trash", role: .destructive) { organise.delete(shown) }
-        }
-    }
-}
-
 /// A project's own actions in the projects panel, in the page's order.
 struct ProjectActionsMenu: View {
     @Environment(OrganiseModel.self) private var organise
