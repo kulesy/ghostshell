@@ -14,8 +14,11 @@ struct FilePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if os(iOS)
+            // The Mac's side panel draws the tabs.
             PanelTabs(chat: chat, store: store)
             Rule()
+            #endif
             if let file = store.file {
                 FileHeader(store: store, file: file)
                 Rule()
@@ -111,39 +114,30 @@ struct Rule: View {
     var body: some View { Rectangle().fill(Color.ghost.border).frame(height: 1) }
 }
 
-/// The page's bar above the file: the File tab and a close button. On a phone the close button puts the panel away and the chat shows, as the page's does.
+#if os(iOS)
+/// The page's bar above the file: the File tab and a close button, which puts the panel away so the chat shows, as the page's does.
 private struct PanelTabs: View {
     let chat: ChatContext
     let store: FilesStore
 
-    #if os(iOS)
     private static let tabHeight: CGFloat = 44
     private static let minHeight: CGFloat = 54
     // The close button draws 32pt inside its 44pt touch area, so 2pt of padding puts its edge 8pt from the screen's, as the page's is.
     private static let trailing: CGFloat = 2
-    #else
-    private static let tabHeight: CGFloat = 32
-    private static let minHeight: CGFloat = 52
-    private static let trailing: CGFloat = 8
-    #endif
 
     var body: some View {
         HStack(spacing: 4) {
             Label("File", systemImage: "doc").font(.geist(14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
                 .padding(.horizontal, 10).frame(height: Self.tabHeight).background(Color.ghost.muted, in: GhostShape(GhostRadius.md))
             Spacer(minLength: 4)
-            #if os(macOS)
-            Button { store.close() } label: { Label("Close", systemImage: "xmark").labelStyle(.iconOnly).font(.system(size: 14, weight: .medium)) }
-                .buttonStyle(.ghost(.ghost, size: .icon)).help("Close")
-            #else
             Button { dismissKeyboard(); chat.filePanelOpen = false } label: { Label("Close panel", systemImage: "xmark").labelStyle(.iconOnly).font(.system(size: 14, weight: .medium)) }
                 .buttonStyle(.ghost(.ghost, size: .icon))
-            #endif
         }
         .padding(.leading, 12).padding(.trailing, Self.trailing).padding(.vertical, 4)
         .frame(minHeight: Self.minHeight)
     }
 }
+#endif
 
 private struct FileHeader: View {
     let store: FilesStore
