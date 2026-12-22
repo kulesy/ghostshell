@@ -2110,3 +2110,225 @@ test('a group chat\'s nest shows a card too, and a take out of a session in an o
   chat.send(unnestAsk({ session_id: 'stranger' }), []);
   await slow(() => chat.status().pending.length === 1);
 });
+
+// A CLI that answers what Remote Control and held messages send it. A user message is a frame for it to write out, and `die` ends it.
+// `refuse` is its answer to switching Remote Control on, `ends` what it writes to stderr as it exits instead, and `outcome` how it answers every held message.
+const remoteCli = (dir, { refuse = '', ends = '', outcome = '' } = {}) => {
+  const log = path.join(dir, 'asked.log');
+  const cli = path.join(dir, 'remote-claude.mjs');
+  fs.writeFileSync(cli, [
+    '#!/usr/bin/env node',
+    "import fs from 'node:fs';",
+    "import readline from 'node:readline';",
+    "const out = o => process.stdout.write(JSON.stringify(o) + '\\n');",
+    `const [refuse, ends, outcome] = ${JSON.stringify([refuse, ends, outcome])};`,
+    "readline.createInterface({ input: process.stdin }).on('line', line => {",
+    '  const m = JSON.parse(line);',
+    "  if (m.type === 'user') {",
+    "    if (m.message.content === 'die') process.exit(1);",
+    '    return out(JSON.parse(m.message.content));',
+    '  }',
+    "  if (m.type !== 'control_request') return;",
+    `  fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(m.request) + '\\n');`,
+    "  const reply = response => out({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response } });",
+    '  const r = m.request;',
+    "  if (r.subtype === 'decide_held_peer_message') return reply({ outcome: outcome || (r.decision === 'deliver' ? 'delivered' : 'denied') });",
+    "  if (r.subtype !== 'remote_control' || !r.enabled) return reply({ commands: [], models: [] });",
+    "  if (ends) { fs.writeSync(2, ends + '\\n'); process.exit(1); }",
+    "  if (refuse) return out({ type: 'control_response', response: { subtype: 'error', request_id: m.request_id, error: refuse } });",
+    "  reply({ session_url: 'https://claude.ai/code/link-from-the-fake', bridge_session_id: 'bridge-from-the-fake' });",
+    "  out({ type: 'system', subtype: 'bridge_state', state: 'ready' });",
+    "  out({ type: 'system', subtype: 'bridge_state', state: 'connected' });",
+    '});',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  const asked = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
+  return { cli, asked, of: subtype => asked().filter(r => r.subtype === subtype) };
+};
+
+// A chat on that CLI, with no process until it is sent something or switched on. `frame` has the CLI write one.
+const remoteChat = (t, options) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-runner-test-'));
+  const recorded = remoteCli(dir, options);
+  const id = path.basename(dir);
+  const chat = chatFor(id, { cwd: dir, mode: 'manual', claude: recorded.cli, chrome: false, chips: null, name: () => 'My title' });
+  const heard = [];
+  chat.listeners.add(ev => heard.push(ev));
+  t.after(() => { chat.setRemote(false); chat.stop(); });
+  return { id, chat, recorded, heard, frame: m => chat.send(JSON.stringify(m), []), of: type => heard.filter(e => e.type === type).map(e => e.data) };
+};
+const idleSweep = chat => {
+  chat.listeners.clear();
+  chat.lastActive = Date.now() - 31 * 60_000;
+  sweep(30);
+};
+const OFF = { on: false, state: 'off', error: '' };
+const UP = { on: true, state: 'connected', error: '' };
+const init = { type: 'system', subtype: 'init', session_id: 'sess-remote', model: 'stub' };
+const result = { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0 };
+
+test('a chat with Remote Control off is sent nothing about it, only that held messages are shown, and ignores a bridge state', async t => {
+  const { chat, recorded, frame, of } = remoteChat(t);
+  frame(result);
+  await until(() => chat.state === 'idle' && recorded.of('set_peer_delivery').length === 1);
+  chat.setRemote(false);
+  frame({ type: 'system', subtype: 'bridge_state', state: 'connected' });
+  frame(result);
+  await until(() => chat.state === 'idle');
+  assert.deepEqual(recorded.of('set_peer_delivery'), [{ subtype: 'set_peer_delivery', shows_held_messages: true }]);
+  assert.deepEqual(recorded.of('remote_control'), []);
+  assert.deepEqual(chat.status().remote, OFF);
+  assert.deepEqual(of('remote'), []);
+});
+
+test('switching Remote Control on starts the chat\'s process and connects it under its title, off disconnects it, and no link from the CLI is kept', async t => {
+  const { chat, recorded, of } = remoteChat(t);
+  chat.setRemote(true);
+  await until(() => chat.status().remote.state === 'connected');
+  assert.deepEqual(recorded.of('remote_control'), [{ subtype: 'remote_control', enabled: true, name: 'My title' }]);
+  assert.ok(recorded.asked().findIndex(r => r.subtype === 'initialize') < recorded.asked().findIndex(r => r.subtype === 'remote_control'), 'after initialize');
+  assert.deepEqual(chat.status().remote, UP);
+  assert.equal(JSON.stringify([chat.status(), of('remote')]).includes('from-the-fake'), false);
+
+  chat.setRemote(true);
+  chat.setRemote(false);
+  await until(() => recorded.of('remote_control').length === 2);
+  assert.deepEqual(recorded.of('remote_control')[1], { subtype: 'remote_control', enabled: false });
+  assert.deepEqual(chat.status().remote, OFF);
+  assert.deepEqual(of('remote').map(r => r.state), ['connecting', 'connected', 'off']);
+
+  chat.setRemote(true);
+  await until(() => chat.status().remote.state === 'connected');
+  assert.equal(recorded.of('remote_control').length, 3);
+});
+
+test('the idle sweep keeps a connected chat\'s process, a restart does not wait for it, and switched off it is swept as any other', async t => {
+  const before = busyCount();
+  const { id, chat } = remoteChat(t);
+  chat.setRemote(true);
+  await until(() => chat.status().remote.state === 'connected');
+  assert.equal(busyCount(), before);
+  idleSweep(chat);
+  await wait(200);
+  assert.equal(chat.status().running, true);
+
+  chat.setRemote(false);
+  idleSweep(chat);
+  await until(() => !chat.status().running);
+  chat.lastActive = 0;
+  sweep(30);
+  assert.equal(getChat(id), null);
+});
+
+test('a refused Remote Control says why, is swept, stays failed without being asked again, and is cleared by switching off', async t => {
+  const { id, chat, recorded } = remoteChat(t, { refuse: 'Remote Control is not enabled for this account.' });
+  chat.setRemote(true);
+  const failed = { on: true, state: 'failed', error: 'Remote Control is not enabled for this account.' };
+  await until(() => chat.status().remote.state === 'failed');
+  assert.deepEqual(chat.status().remote, failed);
+  idleSweep(chat);
+  await until(() => !chat.status().running);
+  chat.lastActive = 0;
+  sweep(30);
+  assert.equal(getChat(id), chat, 'kept, so what failed is not tried again in a new chat');
+  assert.deepEqual(chat.status().remote, failed);
+  assert.equal(recorded.of('remote_control').length, 1);
+  chat.setRemote(false);
+  assert.deepEqual(chat.status().remote, OFF);
+});
+
+test('a process that ends before Remote Control connected is a failure with its last words, and one that ends after goes back to connecting', async t => {
+  const broken = remoteChat(t, { ends: 'You are not signed in to claude.ai.' });
+  broken.chat.setRemote(true);
+  await until(() => !broken.chat.status().running);
+  assert.deepEqual(broken.chat.status().remote, { on: true, state: 'failed', error: 'You are not signed in to claude.ai.' });
+
+  const { chat, recorded, frame } = remoteChat(t);
+  chat.setRemote(true);
+  await until(() => chat.status().remote.state === 'connected');
+  chat.send('die', []);
+  await until(() => !chat.status().running);
+  assert.deepEqual(chat.status().remote, { on: true, state: 'connecting', error: '' });
+  frame(result);
+  await until(() => chat.status().remote.state === 'connected');
+  assert.equal(recorded.of('remote_control').length, 2, 'a message\'s process connects again');
+});
+
+test('a bridge state of failed or disconnected is a failure with its detail, and a name it does not know is still connecting', async t => {
+  const { chat, frame } = remoteChat(t);
+  chat.setRemote(true);
+  await until(() => chat.status().remote.state === 'connected');
+  const says = async (state, detail, expected) => {
+    frame({ type: 'system', subtype: 'bridge_state', state, detail });
+    await until(() => chat.status().remote.state === expected.state && chat.status().remote.error === expected.error);
+  };
+  await says('failed', 'The relay is down.', { state: 'failed', error: 'The relay is down.' });
+  await says('reconnecting', undefined, { state: 'connecting', error: '' });
+  await says('disconnected', { not: 'text' }, { state: 'failed', error: 'Remote Control disconnected.' });
+  await says('ready', undefined, { state: 'connected', error: '' });
+});
+
+test('an approval the CLI withdraws, as when it is answered on claude.ai, loses its card', async t => {
+  const { chat, frame, of } = remoteChat(t);
+  frame({ type: 'control_request', request_id: 'perm-9', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } });
+  await until(() => chat.status().pending.length === 1);
+  frame({ type: 'control_cancel_request', request_id: 'another' });
+  frame({ type: 'control_cancel_request', request_id: 'perm-9' });
+  await until(() => chat.status().pending.length === 0);
+  assert.equal(chat.state, 'working');
+  assert.deepEqual(of('approval-resolved'), [{ requestId: 'perm-9', decision: 'cancelled' }]);
+});
+
+const heldFrame = (id, more = {}) => ({ type: 'system', subtype: 'peer_message_hold', state: 'held', message_uuid: id, from_name: 'Worker', cause: 'mode-mismatch', hold_id: `hold-${id}`, can_deliver: true, session_class: 'bypass', preview: { text: 'Please rebase', total_chars: 13, is_whole: true }, ...more });
+
+test('a held message keeps its hold id, class and preview, cut to 2000 characters and marked when part of it is not shown', async t => {
+  const { chat, frame } = remoteChat(t);
+  frame(heldFrame('whole'));
+  frame(heldFrame('long', { preview: { text: 'a'.repeat(2001), is_whole: true } }));
+  frame(heldFrame('cut', { preview: { text: 'start', is_whole: false } }));
+  frame(heldFrame('blocks', { preview: { text: 'words', is_whole: true, other_blocks: 1 } }));
+  frame(heldFrame('old', { hold_id: undefined, can_deliver: undefined, session_class: undefined, preview: undefined }));
+  await until(() => chat.status().holds.length === 5);
+  const [whole, long, cut, blocks, old] = chat.status().holds;
+  assert.deepEqual([whole.holdId, whole.canDeliver, whole.sessionClass, whole.preview], ['hold-whole', true, 'bypass', { text: 'Please rebase', partial: false }]);
+  assert.deepEqual([long.preview.text.length, long.preview.partial], [2000, true]);
+  assert.deepEqual([cut.preview.partial, blocks.preview.partial], [true, true]);
+  assert.deepEqual(Object.keys(old).sort(), ['at', 'cause', 'from', 'id'], 'an older CLI\'s hold is as it was');
+});
+
+test('a held message is allowed or denied with the class it was shown under, and nothing is sent for a bad decision or a hold that cannot take one', async t => {
+  const { chat, recorded, frame, of } = remoteChat(t);
+  frame(heldFrame('m1'));
+  frame(heldFrame('m2', { can_deliver: false }));
+  await until(() => chat.status().holds.length === 2);
+  await assert.rejects(chat.decideHold('m1', 'always'), /Deliver or drop\?/);
+  await assert.rejects(chat.decideHold('m2', 'deliver'), /cannot deliver/);
+  assert.equal(await chat.decideHold('unknown', 'deliver'), 'gone');
+  assert.deepEqual(recorded.of('decide_held_peer_message'), []);
+
+  assert.equal(await chat.decideHold('m1', 'deliver'), 'delivered');
+  assert.equal(await chat.decideHold('m2', 'drop'), 'denied');
+  assert.deepEqual(recorded.of('decide_held_peer_message'), [
+    { subtype: 'decide_held_peer_message', hold_id: 'hold-m1', decision: 'deliver', session_class: 'bypass' },
+    { subtype: 'decide_held_peer_message', hold_id: 'hold-m2', decision: 'drop', session_class: 'bypass' },
+  ]);
+  frame({ type: 'system', subtype: 'peer_message_hold', state: 'released', message_uuid: 'm1' });
+  await until(() => of('hold-ended').length === 1);
+  assert.equal(await chat.decideHold('m1', 'drop'), 'gone');
+});
+
+test('a held message the CLI calls gone loses its card, and an outcome other than the one asked for is an error that keeps it', async t => {
+  for (const outcome of ['gone', 'denied']) {
+    const { chat, frame, of } = remoteChat(t, { outcome });
+    frame(heldFrame('m1'));
+    await until(() => chat.status().holds.length === 1);
+    if (outcome === 'gone') {
+      assert.equal(await chat.decideHold('m1', 'deliver'), 'gone');
+      assert.deepEqual(chat.status().holds, []);
+      assert.deepEqual(of('hold-ended'), [{ id: 'm1', from: 'Worker', state: 'gone', outcome: 'gone' }]);
+    } else {
+      await assert.rejects(chat.decideHold('m1', 'deliver'), { message: 'Claude did not deliver the message (it answered denied).' });
+      assert.equal(chat.status().holds.length, 1);
+    }
+  }
+});
