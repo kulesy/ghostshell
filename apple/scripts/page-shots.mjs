@@ -638,6 +638,7 @@ const SCREENS = {
   ],
   composer: [
     ['4-model-menu', chatScreen('composer', COMPOSER_WAIT, async page => { await openModels(page); await page.getByText('Enable fast mode').first().waitFor({ timeout: 15_000 }).catch(() => {}); })],
+    ['4-model-menu-remote', chatScreen('remote', 'I sent it the question', async page => { await openModels(page); await page.getByText('Connected. Also listed').waitFor({ timeout: 15_000 }); })],
     ['4-slash-menu', chatScreen('composer', COMPOSER_WAIT, async page => {
       await page.keyboard.press('Escape');
       await page.locator('#text').fill('/');
