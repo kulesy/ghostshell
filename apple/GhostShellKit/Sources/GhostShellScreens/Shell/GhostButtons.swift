@@ -13,7 +13,7 @@ public struct GhostButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var colorScheme
 
-    /// `holdsLayout` keeps an icon button at the page's 2rem square and lets a thumb hit the 44pt around it, for a row that cannot grow.
+    /// `holdsLayout` keeps a button at the size the page draws and lets a thumb hit the 44pt around it, for a place that cannot grow.
     public init(_ kind: Kind = .primary, size: Size = .regular, radius: CGFloat? = nil, fills: Bool = false, holdsLayout: Bool = false) {
         (self.kind, self.size, self.radius, self.fills, self.holdsLayout) = (kind, size, radius, fills, holdsLayout)
     }
@@ -45,6 +45,8 @@ public struct GhostButtonStyle: ButtonStyle {
         }
     }
 
+    private var height: CGFloat { size == .regular ? Self.touch : (size == .offer ? 2.25 : size == .xs ? 1.5 : 2) * Self.rem }
+
     private var outlined: Bool { kind == .outline || kind == .floating }
 
     public func makeBody(configuration: Configuration) -> some View {
@@ -62,15 +64,15 @@ public struct GhostButtonStyle: ButtonStyle {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(foreground)
             .padding(.horizontal, size == .icon ? 0 : (size == .xs ? 0.5 : size == .compact ? 0.75 : 1) * Self.rem)
-            .frame(width: size == .icon ? 2 * Self.rem : nil, height: size == .regular ? Self.touch : (size == .offer ? 2.25 : size == .xs ? 1.5 : 2) * Self.rem)
+            .frame(width: size == .icon ? 2 * Self.rem : nil, height: height)
             .frame(maxWidth: fills ? .infinity : nil)
             .background { shape.fill(fill).shadow(color: .black.opacity(outlined ? 0.05 : 0), radius: 1, y: 1) }
             .overlay { if outlined { shape.strokeBorder(colorScheme == .dark ? Color.ghost.input : Color.ghost.border, lineWidth: 1) } }
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
             #if os(iOS)
             .modifier(Touch(icon: size == .icon, drawn: holdsLayout && size == .icon ? 2 * Self.rem : nil))
-            // The page's offer button is 36pt tall, so its 44pt touch area hangs outside the layout.
-            .padding(.vertical, size == .offer ? -(44 - 2.25 * Self.rem) / 2 : 0)
+            // The page draws these shorter than 44pt, so the touch area hangs outside the layout.
+            .padding(.vertical, size == .offer || (holdsLayout && size != .icon) ? -(44 - height) / 2 : 0)
             #else
             .contentShape(Rectangle())
             #endif

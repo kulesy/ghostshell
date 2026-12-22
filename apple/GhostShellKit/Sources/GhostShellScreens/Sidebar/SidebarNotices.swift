@@ -82,7 +82,7 @@ struct EmptyList: View {
                 BalancedWidth { Self.line(text) }.font(.geist(14 * k, relativeTo: .callout)).ghostLeading(14 * k, 1.625).foregroundStyle(Color.ghost.sidebarMuted).multilineTextAlignment(.center)
             }
             if let actionTitle, let action {
-                Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact)).padding(.top, 8 * k)
+                Button(actionTitle, action: action).buttonStyle(.ghost(.outline, size: .compact, holdsLayout: true)).padding(.top, 8 * k)
             }
         }
         .padding(24 * k + 1)
