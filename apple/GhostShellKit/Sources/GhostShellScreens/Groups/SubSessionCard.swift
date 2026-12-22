@@ -183,7 +183,11 @@ private struct DetailsView: View {
         .padding(.top, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
-            if model == nil, let client = app.client { model = ChatModel(chat: ChatContext(sessionID: row.id, client: client)) }
+            if model == nil, let client = app.client {
+                let chat = ChatContext(sessionID: row.id, client: client)
+                chat.toasts = app.toasts
+                model = ChatModel(chat: chat)
+            }
         }
         .task(id: stamp) { await cards.readReply(row) }
     }

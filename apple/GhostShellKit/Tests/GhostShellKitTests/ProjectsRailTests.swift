@@ -27,11 +27,14 @@ final class ProjectsRailTests: XCTestCase {
     #if os(macOS)
     func testAClickThatClosesTheRailSavesTheNameTypedInIt() async throws {
         let organise = typed("Archive")
+        let store = defaults()
+        let app = AppModel(store: MemoryTokenStore(), defaults: store)
+        organise.bind(app, SidebarState(defaults: store))
         organise.saveRailName()
         organise.cancelName()
         XCTAssertTrue(organise.saving)
         try await settled(organise)
-        XCTAssertEqual(organise.note?.problem, true, "a refusal after the field has gone shows as a note")
+        XCTAssertEqual(app.toasts.note?.problem, true, "a refusal after the field has gone shows as a note")
         XCTAssertNil(organise.namingProblem)
     }
 

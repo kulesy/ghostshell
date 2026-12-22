@@ -18,6 +18,7 @@
   {"mac": "6-meter-popover", "page": "6-meter-popover"},
   {"mac": "6-chat-empty", "page": "chat-empty"},
   {"mac": "6-chat-streaming", "page": "chat-streaming"},
+  {"mac": "6-archived-toast", "page": "archived-toast"},
   {"mac": "6-chat-rich", "page": "03-chat-rich"},
   {"mac": "6-chat-rich-middle", "page": "04-chat-scrolled", "note": "scroll positions differ"},
   {"mac": "7-widgets", "page": "05-chat-widgets"},
