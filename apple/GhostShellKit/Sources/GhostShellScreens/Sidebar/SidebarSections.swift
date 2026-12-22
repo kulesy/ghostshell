@@ -6,10 +6,12 @@ struct SidebarSections: View {
     @Environment(SidebarState.self) private var state
     @Environment(AppModel.self) private var model
     let sections: [OutlineSection]
+    /// Hears where the first heading sits, for a list that fills its space under the sections.
+    var top: ((CGFloat) -> Void)?
 
     var body: some View {
         ForEach(Array(sections.enumerated()), id: \.element.id) { at, section in
-            HeadingRow(heading: SidebarHeading(section), count: section.count, first: at == 0 && !ScheduledSection.isShown(model, project: state.project))
+            HeadingRow(heading: SidebarHeading(section), count: section.count, first: at == 0 && !ScheduledSection.isShown(model, project: state.project), top: at == 0 ? top : nil)
             if state.isOpen(section.id) {
                 if section.kind == .routines { RoutineBuckets(buckets: section.buckets) } else { FamilyRows(rows: section.rows) }
             }
