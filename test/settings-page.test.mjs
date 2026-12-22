@@ -68,7 +68,8 @@ const ready = `document.querySelectorAll('#settings input[type=radio]').length =
 test('the Account menu has Settings after Passkeys, marks it when open and marks the footer button, when the server has the setting', { skip, timeout }, async t => {
   const c = await open();
   const page = await openPage(t, c, '#/settings');
-  await page.until(`document.querySelector('.list-foot .foot-account')?.hasAttribute('data-current')`, 15_000);
+  // The Scheduled link and some Account menu items need the session list, which can arrive after the footer.
+  await page.until(`document.querySelector('.list-foot .foot-account')?.hasAttribute('data-current') && document.querySelectorAll('.list-foot .foot-links a').length === 2`, 15_000);
   await page.click('.list-foot .foot-account');
   await page.until(`!!document.querySelector('.menu [role=menuitem]')`);
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.menu [role=menuitem]')].map(el => [el.textContent, el.getAttribute('aria-current')])`), [['Accounts', null], ['Passkeys', null], ['Settings', 'page'], ['Sign out', null]]);
@@ -86,7 +87,7 @@ test('the Account menu has Settings after Passkeys, marks it when open and marks
 test('in front of a server without the setting, the menu has no Settings item and #/settings opens no pane', { skip, timeout }, async t => {
   const c = await open();
   const page = await openPage(t, c, '#/settings', { before: old });
-  await page.until(`!!document.querySelector('.list-foot .foot-account')`, 15_000);
+  await page.until(`document.querySelectorAll('.list-foot .foot-links a').length === 2`, 15_000);
   await new Promise(done => setTimeout(done, 500));
   await page.click('.list-foot .foot-account');
   await page.until(`!!document.querySelector('.menu [role=menuitem]')`);
