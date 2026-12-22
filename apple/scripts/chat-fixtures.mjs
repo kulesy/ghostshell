@@ -207,6 +207,10 @@ function chats() {
       user('Rename `exportRows` to `exportTable` everywhere.', 12),
       reply('c1', 'I renamed it in 4 files and updated the two tests that imported it.\n\nThe old name is still exported as an alias, so nothing outside the repo breaks.', 11),
     ] },
+    remote: { title: 'Ask the build laptop', remote: { on: true, state: 'connected', error: '' }, items: [
+      user('Ask the session on the build laptop how the build went.', 12),
+      reply('rc1', 'I sent it the question. Its answer will arrive here.', 11),
+    ] },
     other: { title: 'Plan the release notes', items: [
       user('Draft the release notes for 4.2.', 9),
       reply('o1', 'The release has three headline changes: faster startup, a quieter sidebar and the new composer.', 8),
@@ -290,6 +294,7 @@ function noticeChats() {
     ], holds: [
       { id: 'h1', from: 'Release notes', cause: 'mode-mismatch', at: NOW - 120_000 },
       { id: 'h2', from: 'Release notes', cause: 'mode-mismatch', at: NOW - 60_000 },
+      { id: 'h4', from: 'Build laptop', cause: 'mode-mismatch', at: NOW - 30_000, holdId: 'hold-4', canDeliver: true, sessionClass: 'prompting', preview: { text: 'The build passed. 212 tests ran and none failed.', partial: false } },
     ], ended: [{ id: 'h3', from: 'Build agent', state: 'dropped', outcome: 'dropped' }] },
   };
 }
@@ -379,7 +384,7 @@ function stream(chat, res, timers) {
   if (chat.noStatus) return;
   const effort = chat.effort ?? 'high';
   if (!chat.streaming) {
-    send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort, mode: 'manual', live: '', pending: chat.pending || [],
+    send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-5', shownModel: 'claude-sonnet-5-5', effort, mode: 'manual', live: '', pending: chat.pending || [], remote: chat.remote ?? { on: false, state: 'off', error: '' },
       ...(chat.holds && { holds: chat.holds }), ...(chat.blocked && { blocked: chat.blocked }) });
     // These follow the status frame, which clears a notice.
     for (const ended of chat.ended ?? []) send(res, 'hold-ended', ended);

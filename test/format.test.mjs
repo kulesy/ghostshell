@@ -220,7 +220,7 @@ test('only an entry the names object holds itself counts, not one behind its pro
 
 // The causes and outcomes the CLI's peer_message_hold message lists (checked on CLI 2.1.301).
 const CAUSES = ['explicit-setting', 'managed-setting', 'repo-setting', 'invalid-setting', 'bypass-default', 'mode-unknown', 'mode-mismatch', 'no-mode-asserted'];
-const OUTCOMES = ['expired', 'refused', 'dropped', 'discarded'];
+const OUTCOMES = ['expired', 'refused', 'denied', 'dropped', 'discarded'];
 
 test('every reason the CLI gives for holding a message, and every way a hold ends, has its own plain sentence', () => {
   const causes = CAUSES.map(holdCause);

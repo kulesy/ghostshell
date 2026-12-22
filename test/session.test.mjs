@@ -1048,3 +1048,36 @@ test('a message sent from a session with no mode known names none to the server'
     chat.close();
   });
 });
+
+test('Remote Control shows as connecting at once, is posted to its own route, and stays as the event set it when the reply arrives after', async () => {
+  let reply;
+  const held = new Promise(resolve => { reply = resolve; });
+  await withChanges(() => held, async sent => {
+    const { chat, stream } = await openChat('chat-remote');
+    stream.emit('status', { ...SETTINGS, remote: { on: false, state: 'off', error: '' } });
+    const picking = chat.pick('remote', true);
+    assert.deepEqual(chat.store.get().status.remote, { on: true, state: 'connecting', error: '' });
+    stream.emit('remote', { on: true, state: 'connected', error: '' });
+    reply({ status: 200, ok: true, json: async () => ({ ...SETTINGS, remote: { on: true, state: 'connecting', error: '' } }) });
+    await picking;
+    assert.deepEqual(sent.filter(([url]) => !url.endsWith('/context')), [['api/sessions/chat-remote/remote', { remote: true }]]);
+    assert.equal(chat.store.get().status.remote.state, 'connected');
+    chat.close();
+  });
+});
+
+test('Allow and Deny post the hold and the decision, and a hold that has ended or cannot be decided says why', async () => {
+  let answer = { status: 200, ok: true, json: async () => ({}) };
+  await withChanges(() => answer, async sent => {
+    const { chat } = await openChat('chat-hold');
+    assert.equal(await chat.decideHold('m1', 'deliver'), '');
+    assert.deepEqual(sent.filter(([url]) => !url.endsWith('/context')), [['api/sessions/chat-hold/hold', { hold: 'm1', decision: 'deliver' }]]);
+    answer = { status: 400, ok: false, json: async () => ({ error: 'Claude cannot deliver this message.' }) };
+    assert.equal(await chat.decideHold('m1', 'deliver'), 'Claude cannot deliver this message.');
+    assert.equal(chat.store.get().notice, '');
+    answer = { status: 410, ok: false, json: async () => ({ error: 'That message is no longer held.' }) };
+    assert.equal(await chat.decideHold('m1', 'drop'), 'That message is no longer held.');
+    assert.equal(chat.store.get().notice, 'That message is no longer held.');
+    chat.close();
+  });
+});

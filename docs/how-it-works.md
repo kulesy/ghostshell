@@ -19,7 +19,7 @@ A chat runs the real CLI headless, one process per open chat:
 claude -p --input-format stream-json --output-format stream-json --permission-prompt-tool stdio
 ```
 
-An existing session adds `--resume <id>`. The process uses your normal login, skills, hooks and MCP servers. It stops after 30 idle minutes and starts again on the next message.
+An existing session adds `--resume <id>`. The process uses your normal login, skills, hooks and MCP servers. It stops after 30 idle minutes and starts again on the next message. A chat with [Remote Control](what-works.md#remote-control) on keeps running.
 
 The [chat page](chat.md) covers the prompt box, live work and messages between chats. A group, and each built-in section of the list, also has a chat of its own, which GhostShell books the first time you open it and which runs the same way in a private folder (see [group and section sessions](tools.md#group-and-section-sessions)).
 

@@ -30,7 +30,7 @@ import { isSlashCommand, makeUploads, MAX_FILE_BYTES, MAX_FILES, withMentions } 
 import { createOutside, STALE_MS } from './lib/outside.mjs';
 import { createSubagents } from './lib/subagents.mjs';
 import { agentsKey } from './lib/subagent-rules.mjs';
-import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, activeStates, busyCount, jobChats, processChats, wroteSince, useAccounts } from './lib/runner.mjs';
+import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts } from './lib/runner.mjs';
 import { listCommands, listModels } from './lib/commands.mjs';
 import { askClaude } from './lib/title-ask.mjs';
 import { makeTitler } from './lib/titler.mjs';
@@ -83,7 +83,7 @@ const SLASH_WITH_FILES = 'Send a slash command on its own, without files.';
 const MODES = ['manual', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'];
 const startedFile = path.join(cfg.stateDir, 'started.json');
 const readStarted = () => { try { return JSON.parse(fs.readFileSync(startedFile, 'utf8')); } catch { return []; } };
-// The model, effort and fast mode picked in Capcom for each session, kept here because Desktop's own records are read only.
+// The model, effort, fast mode and Remote Control switch picked in Capcom for each session, kept here because Desktop's own records are read only.
 const picksFile = path.join(cfg.stateDir, 'picks.json');
 const readPicks = () => { try { return JSON.parse(fs.readFileSync(picksFile, 'utf8')); } catch { return {}; } };
 const savePick = (id, pick) => {
@@ -531,6 +531,44 @@ function desktopSettings(row) {
   const mode = [row?.permissionMode, desk.folderModes[row?.cwd], user.permissions?.defaultMode]
     .map(m => MODE_NAMES[m] || m).find(m => MODES.includes(m)) || cfg.defaultMode;
   return { mode, model: row?.model || null, shownModel: row?.model || user.model || null, effort: row?.effort || desk.effort || null };
+}
+
+// Turns a session's Remote Control switch off and disconnects it. A save that fails is logged, so the archive or removal that asked still goes through.
+function dropRemote(id) {
+  try {
+    if (readPicks()[id]?.remote) savePick(id, { remote: false });
+  } catch (e) {
+    console.error(`Could not save that Remote Control is off for ${id}: ${e.message}`);
+  }
+  getChat(id)?.setRemote(false);
+}
+
+// The status's Remote Control for a session with no chat yet.
+const savedRemote = id => {
+  const on = readPicks()[id]?.remote === true;
+  return { on, state: on ? 'connecting' : 'off', error: '' };
+};
+
+// Starts each chat whose saved switch is on and that has no process, as after a restart of the service. One that cannot start keeps its switch and says why,
+// and a chat that has failed is left until the owner switches it again or sends it a message.
+function linkRemotes() {
+  try {
+    const due = Object.entries(readPicks()).filter(([id, pick]) => pick?.remote && !getChat(id)?.proc && getChat(id)?.link.state !== 'failed');
+    if (!due.length) return;
+    const { rows, groupSessions } = buildIndex({ archived: true });
+    for (const [id] of due) {
+      try {
+        const row = rows.get(id) || groupSessions.get(id);
+        // The checks a note must pass to wake a chat (canWake in subCtx).
+        if (!row || row.archived || runningElsewhere(id, row)) continue;
+        ensureChat(id, row).setRemote(true);
+      } catch (e) {
+        console.error(`Could not connect Remote Control for ${id}: ${e.message}`);
+      }
+    }
+  } catch (e) {
+    console.error(`Could not connect Remote Control: ${e.message}`);
+  }
 }
 
 // What Desktop would use, with whatever model, effort and fast mode was picked here laid over it.
@@ -1130,7 +1168,8 @@ function ensureChat(id, row, { mode } = {}) {
   };
   const booked = !groupId && isBooked(id);
   const had = !!getChat(id);
-  const chat = chatFor(id, { cwd: row?.cwd, mode: MODES.includes(mode) ? mode : s.mode, model: s.model, shownModel: s.shownModel, effort: s.effort, fast: s.fast, chrome: s.chrome, claude: cfg.claude, chips, forms, groups: groupList, accounts: accountPairs, ...group, ...(booked && { fresh: () => !hasTranscript(id) }), subs: subCtx });
+  const remote = readPicks()[id]?.remote === true;
+  const chat = chatFor(id, { cwd: row?.cwd, mode: MODES.includes(mode) ? mode : s.mode, model: s.model, shownModel: s.shownModel, effort: s.effort, fast: s.fast, remote, name: () => findRow(id)?.title, chrome: s.chrome, claude: cfg.claude, chips, forms, groups: groupList, accounts: accountPairs, ...group, ...(booked && { fresh: () => !hasTranscript(id) }), subs: subCtx });
   dropFastOnRefusal(chat);
   if (booked && !had && cfg.desktopHandoff) afterTurn(chat, () => { if (isBooked(id) && !Object.hasOwn(layout.read().archived, id)) handOff(id); });
   for (const fn of viewers.get(id) || []) chat.listeners.add(fn);
@@ -1305,7 +1344,7 @@ function events(req, res, id) {
     write(ev.type, ev.data);
   };
   const row = findRow(id);
-  write('status', { ...(chat ? chat.status() : { state: 'idle', running: false, ...settingsFor(id, row), live: '', pending: [] }), ...(row?.blocked && { blocked: row.blocked }), outside: first });
+  write('status', { ...(chat ? chat.status() : { state: 'idle', running: false, ...settingsFor(id, row), live: '', pending: [], remote: savedRemote(id) }), ...(row?.blocked && { blocked: row.blocked }), outside: first });
   write('subagents', { agents: helpers });
   if (!row?.groupSession) write('terminal', { type: 'state', ...terminal.snapshot(id, row?.cwd || '') });
   if (!viewers.has(id)) viewers.set(id, new Set());
@@ -1394,6 +1433,7 @@ function setArchived(id, archived, stop, { alone = false } = {}) {
   }
   // The sessions under an archived one move up to the one it showed under by themselves, so archiving writes no link.
   const taken = layout.archive(id, { under });
+  for (const each of [id, ...under]) dropRemote(each);
   for (const chat of chats) {
     if (chat.state !== 'idle') chat.interrupt();
     chat.stop();
@@ -1636,6 +1676,7 @@ function undoParent({ id }) {
   layout.restoreParent(id, booking.undo);
   const chat = getChat(id);
   if (hasTranscript(id) || (chat && chat.state !== 'idle')) return { id, ...setArchived(id, true, undefined, { alone: true }) };
+  dropRemote(id);
   chat?.stop();
   unbook(id);
   return { id, removed: true };
@@ -1724,6 +1765,7 @@ function undoMany({ undo }) {
 // A group's own chat is retired with the group, and one Capcom runs is stopped as archiving it would stop it, after the layout is written.
 function removeGroup(id) {
   const group = layout.removeGroup(id);
+  if (group.session) dropRemote(group.session);
   const chat = group.session ? getChat(group.session) : undefined;
   const stopped = !!chat && chat.state !== 'idle';
   if (stopped) chat.interrupt();
@@ -2798,14 +2840,20 @@ async function api(req, res, u) {
     }
     return send(res, 200, { mode: body.mode });
   }
-  if (action === 'model' || action === 'effort' || action === 'fast') {
+  if (action === 'model' || action === 'effort' || action === 'fast' || action === 'remote') {
     const value = body[action];
     if (action === 'model' ? !MODEL.test(value || '') : action === 'effort' ? !EFFORTS.includes(value) : typeof value !== 'boolean') return send(res, 400, { error: `Unknown ${action}.` });
     const row = findRow(id);
     if (!chat && !row) return send(res, 404, { error: 'No session with that id on this Mac.' });
+    // Remote Control is a saved switch that starts a process, so it needs a session, and one this Mac may start. Switching off is always allowed.
+    if (action === 'remote') {
+      if (!row) return send(res, 404, { error: 'No session with that id on this Mac.' });
+      if (value && row.archived) return send(res, 409, { error: 'That session is archived.' });
+      if (value && runningElsewhere(id, row)) return send(res, 409, { error: 'That session is running in another app.' });
+    }
     const target = chat || ensureChat(id, row);
     try {
-      await (action === 'model' ? target.setModel(value) : action === 'effort' ? target.setEffort(value) : target.setFast(value));
+      await (action === 'model' ? target.setModel(value) : action === 'effort' ? target.setEffort(value) : action === 'fast' ? target.setFast(value) : target.setRemote(value, () => findRow(id)?.title));
     } catch (e) {
       // The chat's status holds a later pick that went through, which the page would otherwise overwrite with the value it had before this one.
       return send(res, 400, { error: e.message, status: target.status() });
@@ -2819,6 +2867,19 @@ async function api(req, res, u) {
     if (body.decision === 'answer' && !answers) return send(res, 400, { error: 'No answers given.' });
     return send(res, chat.answer(body.requestId, body.decision, answers) ? 200 : 410, chat.status());
   }
+  // Allow or Deny on a held message. Only the owner's press on the page may reach this, never a chat's tools.
+  if (action === 'hold') {
+    const { hold, decision } = body || {};
+    if (typeof hold !== 'string' || !hold || (decision !== 'deliver' && decision !== 'drop')) return send(res, 400, { error: 'Send the hold and deliver or drop.' });
+    let outcome;
+    try {
+      outcome = await chat.decideHold(hold, decision);
+    } catch (e) {
+      return send(res, 400, { error: e.message, status: chat.status() });
+    }
+    if (outcome === 'gone') return send(res, 410, { error: 'That message is no longer held.', ...chat.status() });
+    return send(res, 200, chat.status());
+  }
   if (action === 'stop') { chat.interrupt(); return send(res, 200, chat.status()); }
   return send(res, 404, { error: 'Not found' });
 }
@@ -2829,7 +2890,7 @@ const associationFile = /^[A-Z0-9]{10}$/.test(cfg.appleTeamId) ? JSON.stringify(
 // What `npm run restart` reads to see each chat's background jobs. Only a process that can read restart.token in the state folder is answered, and it is always JSON.
 function restartWait(req, res) {
   if (req.method !== 'GET' || !tokenAllows(req.headers[TOKEN_HEADER], path.join(cfg.stateDir, TOKEN_FILE))) return send(res, 403, { error: 'Not allowed.' });
-  return send(res, 200, { chats: processChats().map(c => ({ pid: c.proc.pid, jobs: c.jobs, title: findRow(c.id)?.title || UNTITLED })) });
+  return send(res, 200, { chats: processChats().map(c => ({ pid: c.proc.pid, jobs: c.jobs, title: findRow(c.id)?.title || UNTITLED, atRest: atRest(c) })) });
 }
 
 const server = http.createServer(async (req, res) => {
@@ -2924,10 +2985,11 @@ server.listen(cfg.port, '127.0.0.1', () => {
   setInterval(accountLogins.refreshAll, REFRESH_MS).unref();
   setTimeout(updates.check, cfg.updateDelayMs).unref();
   setInterval(updates.check, CHECK_EVERY_MS).unref();
+  linkRemotes();
   setTimeout(chromeCheck.survey, cfg.surveyDelayMs).unref();
   setInterval(chromeCheck.survey, SURVEY_MS).unref();
 });
-setInterval(() => sweep(cfg.idleMinutes), 60_000).unref();
+setInterval(() => { sweep(cfg.idleMinutes); linkRemotes(); }, 60_000).unref();
 setInterval(() => groupUpdates.tick().catch(e => console.error(`Group updates failed: ${e.message}`)), scaled(cfg.groupUpdateScale).tick).unref();
 setInterval(() => commentWatch.tick().catch(e => console.error(`Pull request comments failed: ${e.message}`)), scaledComments(cfg.groupUpdateScale).tick).unref();
 // Whatever the terminal started ends with Capcom, so a restart leaves nothing running behind. A signal ends the process through

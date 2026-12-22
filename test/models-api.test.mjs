@@ -367,3 +367,110 @@ test('a chip that carries a model starts its session on it and saves it as the p
   const [first, second, third] = starts(s).map(c => c.started);
   for (const [args, model] of [[first, 'claude-sonnet-5-5'], [second, 'claude-opus-5-5'], [third, 'claude-haiku-5-5']]) assert.ok(args.some((arg, i) => arg === '--model' && args[i + 1] === model), model);
 });
+
+const remoteAsks = s => cliCalls(s).filter(c => c.control === 'remote_control').map(({ enabled, name }) => (enabled ? { enabled, name } : { enabled }));
+const remoteOf = async (s, token, id) => (await statusOf(s, token, id)).remote;
+const connected = { on: true, state: 'connected', error: '' };
+const switchedOff = { on: false, state: 'off', error: '' };
+
+test('Remote Control is switched on through the CLI under the session\'s title, told to the page and saved, and off disconnects it and saves that', async () => {
+  const s = await start({ claude: true, sessions: [calm] });
+  const { token } = await signIn(s);
+  assert.deepEqual(await remoteOf(s, token, 'calm'), switchedOff);
+  assert.deepEqual(cliCalls(s), []);
+  const viewer = listen(s, token, 'calm');
+
+  const on = await post(s, token, '/api/sessions/calm/remote', { remote: true });
+  assert.equal(on.status, 200);
+  assert.equal(on.body().remote.on, true);
+  assert.deepEqual(picks(s), { calm: { remote: true } });
+  await until(() => viewer.events.some(e => e.type === 'remote' && e.data.state === 'connected'));
+  assert.deepEqual(remoteAsks(s), [{ enabled: true, name: 'Calm one' }]);
+  assert.deepEqual(await remoteOf(s, token, 'calm'), connected);
+  assert.equal(JSON.stringify([on.body(), viewer.events, picks(s)]).includes('link-from-the-fake'), false, 'the link to the chat is passed to nobody');
+
+  const off = await post(s, token, '/api/sessions/calm/remote', { remote: false });
+  assert.equal(off.status, 200);
+  assert.deepEqual(off.body().remote, switchedOff);
+  assert.deepEqual(picks(s), { calm: { remote: false } });
+  await until(() => remoteAsks(s).length === 2);
+  assert.deepEqual(remoteAsks(s)[1], { enabled: false });
+  viewer.close();
+});
+
+test('a saved Remote Control switch is connected again when the service starts, and one that is off starts no CLI', async () => {
+  const s = await start({ claude: true, sessions: [calm] });
+  const { token } = await signIn(s);
+  await post(s, token, '/api/sessions/calm/remote', { remote: true });
+  await until(() => remoteAsks(s).length === 1);
+
+  const again = await restart(s);
+  await until(() => remoteAsks(again).length === 2);
+  assert.deepEqual(remoteAsks(again)[1], { enabled: true, name: 'Calm one' });
+  await until(async () => (await remoteOf(again, token, 'calm')).state === 'connected');
+
+  await post(again, token, '/api/sessions/calm/remote', { remote: false });
+  const started = starts(again).length;
+  const last = await restart(again);
+  assert.deepEqual(await remoteOf(last, token, 'calm'), switchedOff);
+  assert.equal(starts(last).length, started);
+});
+
+test('archiving a session switches its Remote Control off, disconnects it and saves that, and an archived one cannot be switched on', async () => {
+  const s = await start({ claude: true, sessions: [calm] });
+  const { token } = await signIn(s);
+  await post(s, token, '/api/sessions/calm/remote', { remote: true });
+  await until(() => remoteAsks(s).length === 1);
+
+  assert.equal((await post(s, token, '/api/layout/archive', { id: 'calm', archived: true })).status, 200);
+  assert.deepEqual(picks(s), { calm: { remote: false } });
+  await until(() => remoteAsks(s).some(a => !a.enabled));
+  const refused = await post(s, token, '/api/sessions/calm/remote', { remote: true });
+  assert.equal(refused.status, 409);
+  assert.deepEqual(refused.body(), { error: 'That session is archived.' });
+  assert.deepEqual(picks(s), { calm: { remote: false } });
+});
+
+test('Remote Control is refused for a value that is not true or false, a session that is not there or is running elsewhere, and a request from nobody signed in or another site, and starts no CLI', async () => {
+  const s = await start({ claude: true, sessions: [calm, { id: 'away', title: 'Away', ago: 0 }] });
+  const { token } = await signIn(s);
+  const cases = [
+    ['calm', { remote: 'true' }, 400, 'Unknown remote.'],
+    ['calm', {}, 400, 'Unknown remote.'],
+    ['nobody', { remote: true }, 404, 'No session with that id on this Mac.'],
+    ['away', { remote: true }, 409, 'That session is running in another app.'],
+  ];
+  for (const [id, json, status, error] of cases) {
+    const res = await post(s, token, `/api/sessions/${id}/remote`, json);
+    assert.deepEqual([res.status, res.body()], [status, { error }], `${id} ${JSON.stringify(json)}`);
+  }
+  assert.equal((await request(s, 'POST', '/api/sessions/calm/remote', { json: { remote: true } })).status, 401);
+  assert.equal((await request(s, 'POST', '/api/sessions/calm/remote', { headers: { ...as(token), origin: 'http://evil.example' }, json: { remote: true } })).status, 403);
+  assert.deepEqual(cliCalls(s), []);
+  assert.equal(fs.existsSync(path.join(s.state, 'picks.json')), false);
+});
+
+test('a held message is delivered or dropped only by a signed in press, with the class it was shown under, and a bad or stale press is refused', async () => {
+  const s = await start({ claude: true, sessions: [calm] });
+  const { token } = await signIn(s);
+  const decisions = () => cliCalls(s).filter(c => c.control === 'decide_held_peer_message').map(({ hold, decision, sessionClass }) => ({ hold, decision, sessionClass }));
+  const press = (json, headers = as(token)) => request(s, 'POST', '/api/sessions/calm/hold', { headers, json });
+  assert.equal((await press({ hold: 'held-1', decision: 'deliver' })).status, 409, 'no chat is running');
+
+  const viewer = listen(s, token, 'calm');
+  await post(s, token, '/api/sessions/calm/send', { text: 'hold a message' });
+  await until(() => viewer.events.some(e => e.type === 'hold'));
+  for (const json of [{ hold: 'held-1' }, { hold: 'held-1', decision: 'always' }, { hold: 5, decision: 'deliver' }, { decision: 'deliver' }]) {
+    const res = await press(json);
+    assert.deepEqual([res.status, res.body()], [400, { error: 'Send the hold and deliver or drop.' }], JSON.stringify(json));
+  }
+  assert.equal((await press({ hold: 'held-1', decision: 'deliver' }, {})).status, 401);
+  assert.equal((await press({ hold: 'held-1', decision: 'deliver' }, { ...as(token), origin: 'http://evil.example' })).status, 403);
+  assert.equal((await press({ hold: 'nothing', decision: 'deliver' })).status, 410);
+  assert.deepEqual(decisions(), []);
+
+  assert.equal((await press({ hold: 'held-1', decision: 'deliver' })).status, 200);
+  assert.equal((await press({ hold: 'held-1', decision: 'drop' })).status, 200);
+  assert.deepEqual(decisions(), [{ hold: 'hold-1', decision: 'deliver', sessionClass: 'bypass' }, { hold: 'hold-1', decision: 'drop', sessionClass: 'bypass' }]);
+  viewer.close();
+});

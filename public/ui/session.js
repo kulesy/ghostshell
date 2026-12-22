@@ -197,6 +197,7 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     on('mode', d => patchStatus({ mode: d.mode }));
     on('model', d => { patchStatus({ model: d.model, shownModel: d.model }); refreshContext(); });
     on('fast', d => patchStatus({ fast: d.fast }));
+    on('remote', d => patchStatus({ remote: d }));
     on('effort', d => patchStatus({ effort: d.effort }));
     on('turn-end', d => { ended = true; if (d.error) { notice(d.message || 'The last turn ended with an error.'); if (d.usageOut) store.set({ usageOut: true }); } fetchNew(); refreshIndex(); refreshContext(); });
     on('terminal', d => { if (state().terminal) term.apply(d); });
@@ -351,8 +352,8 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     try {
       const { unarchived, form: settled, ...status } = await api(`api/sessions/${enc(id)}/send`, { text, mode, ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }), ...(form && { form }) });
       if (settled && !closed) keepForm(settled);
-      // Each change of fast mode reaches the page over SSE, and a reply can be older than the last one.
-      if (!closed) store.set(s => ({ status: { ...status, fast: s.status ? s.status.fast : status.fast } }));
+      // Each change of fast mode and of Remote Control reaches the page over SSE, and a reply can be older than the last one.
+      if (!closed) store.set(s => ({ status: { ...status, ...(s.status && { fast: s.status.fast, remote: s.status.remote }) } }));
       if (unarchived) refreshIndex();
       return true;
     } catch (err) {
@@ -384,6 +385,18 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     } catch (err) {
       notice(err.message);
       return false;
+    }
+  }
+
+  // Allows or denies a held message. Resolves with nothing once the server has the answer, so the card can wait for the event that clears it, or with why it failed.
+  async function decideHold(hold, decision) {
+    try {
+      await api(`api/sessions/${enc(id)}/hold`, { hold, decision });
+      return '';
+    } catch (err) {
+      // A hold that has ended takes its card with it, so the chat says why.
+      if (err.status === 410) notice(err.message);
+      return err.message;
     }
   }
 
@@ -428,7 +441,7 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
 
   // The change shows at once and applies from Claude's next request, even mid-turn. When Claude refuses it, the page shows the status
   // Capcom answers with, which holds a later pick that went through, and puts the old value back only when there is none.
-  // `kind` is 'model', 'effort' or 'fast', and fast mode's value is true or false.
+  // `kind` is 'model', 'effort', 'fast' or 'remote', and the last two have a value of true or false.
   async function pick(kind, value, pinned) {
     if (kind === 'account' && !draft) {
       try { await repin({ kind: 'session', id }, value); } catch (err) { notice(err.message); }
@@ -438,13 +451,16 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
       try { await repin({ kind: 'session', id }, pinned, value); } catch (err) { notice(err.message); }
       return;
     }
-    const patch = kind === 'model' ? { model: value, shownModel: value } : { [kind]: value };
+    const patch = kind === 'model' ? { model: value, shownModel: value }
+      : kind === 'remote' ? { remote: { on: value, state: value ? 'connecting' : 'off', error: '' } }
+        : { [kind]: value };
     if (draft) return setDraft(patch);
     const before = state().status || {};
     patchStatus(patch);
     try {
       const status = await api(`api/sessions/${enc(id)}/${kind}`, { [kind]: value });
-      if (!closed) store.set({ status });
+      // The connection can move on while the reply travels, so the page keeps what it last heard.
+      if (!closed) store.set(s => ({ status: kind === 'remote' ? { ...status, remote: s.status.remote } : status }));
       if (kind === 'model') refreshContext();
     } catch (err) {
       if (closed) return;
@@ -513,6 +529,6 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
 
   return {
     id, draft: draft ? { touched } : null, store, term, open, close, fetchNew, loadEarlier, earlierImages, loadContext, loadPlan, loadMcp, reloadMcp, retry, reloadChips,
-    send, prompt, form, stop, decide, dismissHold, chip, setMode, pick, repin, setFolder, startNew, notice, imageUrl, fileUrl,
+    send, prompt, form, stop, decide, decideHold, dismissHold, chip, setMode, pick, repin, setFolder, startNew, notice, imageUrl, fileUrl,
   };
 }

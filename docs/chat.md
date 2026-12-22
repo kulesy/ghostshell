@@ -28,6 +28,8 @@ One button on the right names the model, `Fast` when fast mode is on, and the ef
 - **Effort.** Effort opens Low, Medium, High, Extra and Max, with a warning on Max.
 - **Fast mode.** When the model takes fast mode, the menu also has an Enable fast mode switch. Fast mode is off until you switch it on for a session. `Fast` shows off while a chat's process starts, until Claude accepts fast mode, and a chat with no process shows what you picked. A refusal turns it off for that session.
 
+The menu also has a Remote Control switch for each chat, off by default. See [Remote Control](what-works.md#remote-control).
+
 A change applies from Claude's next request, even mid-turn. GhostShell remembers it for that session in `picks.json` in its state folder, so it survives the idle stop and a restart.
 
 ## Skills and slash commands
@@ -152,7 +154,9 @@ GhostShell shows the message as a notice titled "Message from" and the sender's 
 
 A chat can also message any other session with `send_session`. A message to its parent, its sub sessions or its siblings goes straight away, and any other waits for you to approve its card, unless you have set [Messages between sessions](tools.md#messages-between-sessions) to let it go. The session reads it as a turn and the chat shows it as a notice titled "Message from" and the sender's name, followed by "(your parent session)" or "(another session)", with the sender's id and name behind Details. See [the tool](tools.md#sub-sessions). A chat that finds its target archived can ask you to unarchive it ([the tools](tools.md#finding-and-changing-sessions)).
 
-A chat that GhostShell stopped after 30 idle minutes has nothing listening and receives no messages from other chats until it starts again. A parent's message starts it.
+A chat that GhostShell stopped after 30 idle minutes has nothing listening and receives no messages from other chats until it starts again. A parent's message starts it. A chat with Remote Control on is not stopped.
+
+Claude can also reach your sessions on other computers once you switch on Remote Control in the chat. See [messages to another machine](what-works.md#messages-to-another-machine).
 
 ## Held messages
 
@@ -164,7 +168,7 @@ The CLI holds a message instead of delivering it in these cases:
 
 ### The cards
 
-A held message shows above the reply box as a card with an amber lamp. The card names the sender and gives the reason, and one line under the amber cards says Claude has seen none of it. Several messages from one sender for the same reason share one card and a count, and a card that takes another message moves to the bottom, where the newest sits. The box scrolls to its foot when the cards change, so the newest card is in view on a phone.
+A held message shows above the reply box as a card with an amber lamp. The card names the sender and gives the reason, and one line under the amber cards says Claude has seen none of it. A message you can answer gets a card of its own. Others from one sender for the same reason share one card and a count, and a card that takes another message moves to the bottom, where the newest sits. The box scrolls to its foot when the cards change, so the newest card is in view on a phone.
 
 When the CLI gives up on a message, a grey card says why. It stays until you press Dismiss or reload the page, and it is still there when you come back to the chat from another one. GhostShell remembers up to 100 undelivered messages for each chat, and the oldest go first.
 
@@ -174,13 +178,13 @@ The CLI saves nothing about a held message, so GhostShell learns that a hold end
 
 ## Approving a held message
 
-You cannot approve a held message from GhostShell. A terminal session shows its owner an approval dialog, which the CLI's code calls `peer_inbound_approval`. A chat run as GhostShell runs it was not sent that dialog when checked on CLI 2.1.302, even after it declared it could show one. It gets only a note that a message is held, and the CLI answers a made-up approval request with "Unsupported control request subtype".
+Each held message has a card of its own with the text, Allow and Deny. The text comes from another session, so read it before you press Allow.
 
-The CLI waits 5 minutes for an approval by default (its `dialogExpiry` setting, which the `CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS` environment variable overrides), and then drops the message.
+- **Allow** delivers that one message. Claude reads it as a message from the sender and may act on it, and in Bypass permissions it does so without asking you.
+- **Deny** drops it. The CLI tells a sender on this Mac. It sends nothing back to one on another machine.
 
-Two things release a held message sooner:
+A long message is cut on the card, which then says part of it is not shown. The card waits until you answer, unless the `dialogExpiry` setting gives the CLI a deadline, and the idle stop leaves the chat running until then. A restart, or a message from you after you switch the chat's account, ends it unanswered.
 
-- Change the chat's permission mode to the sender's kind.
-- Set `crossSessionInbound` to `accept`, which releases every held message and accepts the later ones.
+Your choice covers one message. GhostShell never changes the chat's permission mode or sets `crossSessionInbound` for you, because both would let in later messages as well. Claude has no tool that can answer a card.
 
-GhostShell does neither for you, because a message from another session is untrusted input. [The decision record](adr/20261016-peer-messages-between-chats.md) says what approving one message would need from the CLI.
+Some messages can't be answered, such as one held by the `crossSessionInbound` setting, or any on a CLI too old to offer it. Those cards show the reason with no buttons. This was checked on CLI 2.1.354, and [the decision record](adr/20261016-peer-messages-between-chats.md) has the details.
