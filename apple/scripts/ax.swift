@@ -172,6 +172,7 @@ case "keys":
 case "drag":
     guard args.count >= 6, let x1 = Double(args[2]), let y1 = Double(args[3]), let x2 = Double(args[4]), let y2 = Double(args[5]) else { fail("usage: ax drag <pid> <x1> <y1> <x2> <y2>") }
     let was = NSWorkspace.shared.frontmostApplication
+    let home = CGEvent(source: nil)?.location
     AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
     Thread.sleep(forTimeInterval: 0.4)
@@ -185,6 +186,8 @@ case "drag":
     mouse(.leftMouseDown, x1, y1)
     for step in 1...10 { mouse(.leftMouseDragged, x1 + (x2 - x1) * Double(step) / 10, y1 + (y2 - y1) * Double(step) / 10) }
     mouse(.leftMouseUp, x2, y2)
+    // The cursor stays where the drag left it, over the spot where later flows open their windows, so it goes back.
+    if let home { mouse(.mouseMoved, home.x, home.y) }
     // A real press makes the app active, and AXFrontmost alone hands that back only until the window server next orders windows, so the app hands it over itself.
     var gaveBack = 0
     if let was, was.processIdentifier != pid, let me = NSRunningApplication(processIdentifier: pid) {
