@@ -30,6 +30,8 @@ window.picked = [];
 function Page() {
   const opened = useRef(0);
   const [shown, setShown] = useState(null);
+  const [listed, setListed] = useState(${JSON.stringify(listed)});
+  window.arrive = setListed;
   const [now, setNow] = useState({ model: ${JSON.stringify(model)}, effort: 'high', fast: false });
   const popModel = (button, entry) => setShown(open => (open && !entry ? null : { id: 'composer-' + ++opened.current, anchor: button, entry }));
   const pickSetting = (kind, value) => {
@@ -37,7 +39,7 @@ function Page() {
     window.picked.push([kind, value]);
     setNow(was => ({ ...was, [kind]: value }));
   };
-  const items = shown ? modelMenu({ ...now, listed: ${JSON.stringify(listed)}, pick: pickSetting }) : null;
+  const items = shown ? modelMenu({ ...now, listed, pick: pickSetting }) : null;
   return h(Fragment, null,
     h('button', { id: 'open', type: 'button', style: 'position: fixed; right: 24px; bottom: 24px', ...opener(popModel) }, 'Model'),
     h(Menu, { menu: shown && { ...shown, label: 'Model and effort', items }, onClose: () => setShown(null) }));
@@ -157,6 +159,23 @@ test('the arrows move the focus through the items in order and stop at either en
   await focusIs(page, ORDER[0]);
   assert.deepEqual(page.problems, []);
 });
+
+for (const [count, listed] of [['fewer', LISTED.slice(0, 2)], ['more', [...LISTED, { id: 'claude-nova-1', label: 'Nova 1', fast: false, alias: 'nova' }]]]) {
+  test(`an open sub-menu and its focus stay when the CLI's list arrives with ${count} main models`, { skip, timeout }, async t => {
+    const page = await menuPage(t, '/unlisted');
+    await page.press('ArrowDown');
+    await reach(page, 'More models');
+    await page.press('ArrowRight');
+    await focusIs(page, 'Opus (1M)');
+    await page.evaluate(`window.arrive(${JSON.stringify(listed)})`);
+    await page.until(`document.querySelectorAll('${MAIN} .menu-item').length === ${listed.length + 3}`);
+    await focusIs(page, 'Opus 5.5 (1M)');
+    assert.equal((await subMenu(page)).state, 'open');
+    await page.press('ArrowLeft');
+    await focusIs(page, 'More models');
+    assert.deepEqual(page.problems, []);
+  });
+}
 
 test('More models ends in a disabled Loading models row until the CLI\'s list arrives, and the arrows and End pass over it', { skip, timeout }, async t => {
   const page = await menuPage(t, '/unlisted');
