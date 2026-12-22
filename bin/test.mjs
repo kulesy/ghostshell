@@ -2,6 +2,8 @@
 // and each file starts a server and a browser. A full run (no file named) waits for any other full run on the Mac, so worktrees take turns.
 //   npm test                                  the whole suite
 //   npm test -- test/lock.test.mjs            only that file, with no lock
+//   npm test -- --mac-only                    the files in MAC_ONLY below
+//   npm test -- --not-mac-only                every other file, which is what CI runs on Linux
 //   npm test -- --test-name-pattern=foo       other `node --test` flags pass through; give a flag's value after `=`
 // See https://github.com/kulesy/ghostshell/issues/151.
 import { spawn } from 'node:child_process';
@@ -16,10 +18,22 @@ const LOCK = '/tmp/ghostshell-node-test.lock';
 // A CI runner has few cores, and four files each starting a server and a browser starve each other into timeouts.
 const CONCURRENCY = process.env.CI ? 2 : 4;
 
-const args = process.argv.slice(2);
+// Off macOS these skip or pass without checking anything, so CI runs them on a Mac. A file that isn't listed runs on Linux.
+const MAC_ONLY = [
+  'file-audio-page.test.mjs', // reads the macOS system log to prove no sound played
+  'uploads.test.mjs', // textutil and osascript (PDFKit) read the documents
+];
+
+const SPLITS = { '--mac-only': n => MAC_ONLY.includes(n), '--not-mac-only': n => !MAC_ONLY.includes(n) };
+const args = process.argv.slice(2).filter(a => !SPLITS[a]);
+const inSplit = SPLITS[process.argv.slice(2).find(a => SPLITS[a])] ?? (() => true);
 const named = args.filter(a => !a.startsWith('-'));
 const full = !named.length;
-const files = full ? fs.readdirSync(path.join(root, 'test')).filter(n => n.endsWith('.test.mjs')).sort().map(n => path.join('test', n)) : [];
+const all = fs.readdirSync(path.join(root, 'test')).filter(n => n.endsWith('.test.mjs')).sort();
+// A renamed file would otherwise drop out of the list and move to Linux unnoticed.
+const gone = MAC_ONLY.filter(n => !all.includes(n));
+if (gone.length) { console.error(`MAC_ONLY in bin/test.mjs names a file that is not in test/: ${gone.join(', ')}`); process.exit(1); }
+const files = full ? all.filter(inSplit).map(n => path.join('test', n)) : [];
 
 const node = ['--test', ...(args.some(a => a.startsWith('--test-concurrency')) ? [] : [`--test-concurrency=${CONCURRENCY}`]), ...args, ...files];
 // taskpolicy -b lowers CPU and disk priority for the run and everything it starts, so the Mac stays usable. A CI runner has nothing to share.
