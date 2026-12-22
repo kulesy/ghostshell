@@ -1,6 +1,6 @@
 # Make Capcom the only client and stop integrating with Desktop
 
-- Status: Accepted, amended 2026-10-15, 2026-10-22, 2026-10-23 and 2026-11-07
+- Status: Accepted, amended 2026-10-15, 2026-10-22, 2026-10-23, 2026-11-07 and 2026-12-22
 - Deciders: Eli
 - Date: 2026-10-15
 - Tags: scope, claude-desktop, roadmap, routines
@@ -54,6 +54,8 @@ Chosen option: "Capcom is the only client", because Capcom can run any session i
 **Amended 2026-10-23.** Attached files are in. The + button, a paste and a drop take any file, Capcom saves it and starts the message with its path as Desktop does, and the CLI reads it. See [Attach any file by saving it and mentioning its path](20261023-attach-files-by-path.md).
 
 **Amended 2026-11-07.** This record is about Claude Desktop, and that stands. GhostShell itself now has two clients for a while: the page and the native Swift apps, both talking to the same server. The Swift apps take over from the page once they match it. See [Replace the page with a native Swift app](20261107-native-swift-app-keeps-the-node-server.md).
+
+**Amended 2026-12-22.** Remote Control does work from GhostShell, so that reason against option 3 no longer holds. On CLI 2.1.354 a headless chat connects when its host sends a `remote_control` control request after `initialize`, and Claude in that chat can then list and message sessions on other machines on the same claude.ai account. GhostShell now has a switch for it in each chat, off by default. See [What works from a GhostShell session](../what-works.md). The decision stands: GhostShell stays the client, and Remote Control is how it reaches sessions running somewhere else. Steering a Desktop session this way was not tried.
 
 ## Pros and Cons of the Options
 

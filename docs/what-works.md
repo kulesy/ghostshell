@@ -1,0 +1,62 @@
+# What works from a GhostShell session
+
+A GhostShell chat is a headless Claude Code process ([how it works](how-it-works.md#chatting)), so a few things you know from a terminal or Claude Desktop behave differently here. Each section gives the date someone last checked it and the CLI version they used. Check again after a CLI update, because most of this is not in Claude Code's published docs.
+
+| What | From a GhostShell session | Last checked |
+| --- | --- | --- |
+| Remote Control | Works, with the switch in the model menu | 22 Dec 2026, CLI 2.1.354 |
+| Messages to your sessions on other machines | Works while Remote Control is on | 22 Dec 2026, CLI 2.1.354 |
+| Approving a held message | Works, one message at a time | 22 Dec 2026, CLI 2.1.354 |
+| Slash commands | Most work, a few need a terminal | 22 Dec 2026, CLI 2.1.354 |
+| Desktop-only tools | Not available | 22 Dec 2026, CLI 2.1.354 |
+
+## Remote Control
+
+Open the model menu in a chat and switch on Remote Control. The chat connects to the claude.ai account it runs on, which does two things:
+
+- Claude in that chat can find and message your sessions on other machines ([below](#messages-to-another-machine)).
+- The chat is listed at claude.ai/code and in the Claude app. Anyone signed in to that account can read it and send it messages from there.
+
+The switch is off until you turn it on, and GhostShell remembers it for each chat. The menu shows whether the chat is connecting, connected or failed, with the CLI's reason for a failure. While the switch is on:
+
+- The 30 minute idle stop leaves the chat running, so a message from another machine can reach it.
+- After a restart, an account switch or a crash, GhostShell starts the chat and connects it again within about a minute.
+- After a failure it waits for you. Switch it off and on to try again.
+
+Archiving the chat switches it off.
+
+### When it will not connect
+
+Remote Control needs a claude.ai sign-in on a Pro, Max, Team or Enterprise plan. An API key does not work. On Team and Enterprise an admin can switch it off for the organisation. It also stays off with Bedrock, Vertex or Foundry, with a custom `ANTHROPIC_BASE_URL`, and with `disableRemoteControl`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` or `CLAUDE_CODE_DISABLE_FEATURE_FLAGS` set. This list comes from Claude Code's docs, and nobody has tried each case in GhostShell.
+
+## Messages to another machine
+
+To message a session on another computer:
+
+1. On the other computer, run `/remote-control` in the Claude Code session. It must be signed in to the same claude.ai account as your GhostShell chat. Claude Code's docs ask for version 2.1.224 or later on macOS, Linux and WSL 2, and 2.1.234 or later on Windows.
+2. In GhostShell, switch on Remote Control in the chat you want to use.
+3. Ask Claude in that chat to list your other sessions, then to message the one you want. The other computer shows as a Remote Control session.
+
+Ask for the answer in the message itself, for example "reply with the SendMessage tool, to the address in this message's `from` attribute". A session told only to "reply" can answer in its own chat, where you will not see it from here.
+
+The CLI does not report whether a session on another machine read your message. A reply is the only sign that it did.
+
+### Replies to a chat in Bypass permissions
+
+The CLI holds a message when one chat bypasses permission prompts and the other asks for them. A GhostShell chat in Bypass permissions therefore holds most replies from another machine. The reply shows as a card with Allow and Deny, and Claude sees it once you press Allow ([held messages](chat.md#held-messages)).
+
+## Slash commands
+
+Type / for the commands a chat can run ([the list](chat.md#skills-and-slash-commands)). The list is the CLI's own, so a command missing from it does not run here.
+
+- **`/context`, `/model`, `/compact` and your skills** are in the list. `/context` and `/model` were run on the date above.
+- **`/remote-control` and `/resume`** answer "isn't available in this environment". Use the Remote Control switch, and open the session from GhostShell's own list.
+- **`/clear`** is left out on purpose ([why](chat.md#where-the-list-comes-from)).
+
+## Desktop-only tools
+
+The CLI gives a headless chat none of these, so they stay in Claude Desktop:
+
+- The in-app browser. [Claude in Chrome](tools.md#claude-in-chrome) works here instead.
+- The iOS Simulator panel.
+- Computer use.

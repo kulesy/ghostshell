@@ -138,7 +138,7 @@ GhostShell starts the CLI with `--chrome` and an ask rule for every Chrome tool,
 
 ## Still Desktop only
 
-These stay in Desktop:
+These stay in Desktop (last checked 22 Dec 2026, see [what works](what-works.md#desktop-only-tools)):
 
 - The in-app browser.
 - The iOS Simulator panel.

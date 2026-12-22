@@ -1,6 +1,6 @@
 # Show messages between chats by sender, and show a held message with no way to approve it
 
-- Status: Accepted, amended 2026-10-27 and 2026-10-28
+- Status: Accepted, amended 2026-10-27, 2026-10-28 and 2026-12-22
 - Deciders: Eli
 - Date: 2026-10-16
 - Tags: peer-messages, cross-session, notices, approvals, stream-json
@@ -42,13 +42,14 @@ Chosen option: "Show holds and deliveries as the CLI reports them, and offer no 
 - **Checked** with Haiku 5.5 in throwaway headless chats. On CLI 2.1.301: the hold and its causes, the parity rule, an idle receiver starting a turn, delivery while mid-turn, the delivery reports, the four refused requests and the two releases. On 2.1.302, after an update: the hold, the four refused requests, the release by mode, the dialog that was never sent, the deadline and the mid-turn delivery. The `ListAgents` row was checked on a synthetic transcript only.
 - **Amended 2026-10-27, messages from a session.** A turn on stdin whose text is a `<cross-session-message>` tag is taken by the CLI as a peer message and held with the cause `no-mode-asserted`, then dropped at stdin close (CLI 2.1.310, checked with Haiku 5.5). So `send_session` wraps its text in `<session-message from="..." from-name="...">`, which the CLI passes through as a normal turn (checked with Haiku 5.5 on a bare CLI process for this name, which answered the message and held nothing), and `lib/notices.mjs` draws it as the same "Message from" notice. The tool reaches any session on the Mac, not only the ones below the sender, and the owner approves each send. The held frame carries a `uuid` and no `message_uuid`, so the runner's `hold()` ignores it and the card never shows. That gap was left as it is. See [Roll a session's sub session status up to every parent](20261023-roll-sub-session-status-up.md).
 - **Amended 2026-10-28, an archived recipient.** `send_session` still refuses an archived session, and its refusal now names `unarchive_session`, which the owner approves on a card, as the next step. The "No session with that id" refusal and the tool's description point at `find_sessions` to look an id up by title. See [Give sessions tools to find, archive, rename and move sessions, and read chips](20261028-layout-tools-for-sessions.md).
-- **What approving would need.** The CLI would send a headless host that declared `peer_inbound_approval` the `request_user_dialog` it already raises in a terminal session, with the sender, the cause and the text in its payload. Capcom would then draw Allow and Deny on the card, post the click through the same-origin check, and answer with `{behavior: 'completed', result: {behavior: 'approve'}}` or `deny`, as the CLI's schemas describe it (read from the schemas, not exercised). It would declare the kind then and not before, and each Allow would be the owner's click on one message.
+- **What approving would need.** The CLI would send a headless host that declared `peer_inbound_approval` the `request_user_dialog` it already raises in a terminal session, with the sender, the cause and the text in its payload. Capcom would then draw Allow and Deny on the card, post the click through the same-origin check, and answer with `{behavior: 'completed', result: {behavior: 'approve'}}` or `deny`, as the CLI's schemas describe it (read from the schemas, not exercised). It would declare the kind then and not before, and each Allow would be the owner's click on one message. CLI 2.1.354 answers this another way, in the next point.
+- **Amended 2026-12-22, Allow and Deny.** The decision moves to option 4, by a different route. The CLI now gives a held frame a `hold_id` and `can_deliver`, and takes a `decide_held_peer_message` control request with that id and `deliver` or `drop`, for one message. It answers with the outcome `delivered`, `denied` or `gone`. A host that first sends `set_peer_delivery` with `shows_held_messages: true` also gets a `preview` of the text, and the hold then waits for an answer. The CLI describes the request as being for a person's own press, so only the owner's click on the card sends it, through the same checks as an approval, and no tool of Claude's can reach it. GhostShell uses neither the CLI's "always" choice nor the two routes above. Checked on CLI 2.1.354 with Haiku 5.5: a drop and a release between two local chats, and the release of a reply from a session on another machine over Remote Control.
 
 ### Consequences
 
 - ✅ The owner sees who sent a message, why it is held and that Claude has not seen it, and a delivered message reads as a notice that names the sender.
-- ✅ Nothing in Capcom can approve a message, so an untrusted message cannot approve itself and a stray click cannot let one in.
-- ❌ A held message cannot be approved from Capcom. It is dropped when the deadline passes, unless the owner changes the chat's mode to the sender's class first, and the sender has to send it again.
+- ✅ Nothing in Capcom can approve a message (since 2026-12-22, only the owner's click can), so an untrusted message cannot approve itself and a stray click cannot let one in.
+- ❌ A held message cannot be approved from Capcom (until the 2026-12-22 amendment). It is dropped when the deadline passes, unless the owner changes the chat's mode to the sender's class first, and the sender has to send it again.
 - ❌ The code leans on behaviour the CLI does not document: the hold message, the `origin` of a peer entry, the queued attachment, the delivery reports and the dialog it withholds. Recheck them after a CLI update.
 - ❌ A sender's name and address are claims in its message. They label a message and prove nothing about who sent it.
 - ❌ Cards are live only. The CLI saves nothing about a hold, so a page opened later shows the messages still held and none that ended, and a hold that ends while the owner is in another chat leaves no grey card.
@@ -77,7 +78,7 @@ Chosen option: "Show holds and deliveries as the CLI reports them, and offer no 
 ### Allow and Deny answer the CLI's approval dialog
 
 - ✅ It approves one message at a time, as a terminal does
-- ❌ A headless chat is never sent the dialog, so nothing could answer it
+- ❌ A headless chat is never sent the dialog, so nothing could answer it (since 2026-12-22 a control request does the same job)
 
 ## Links
 

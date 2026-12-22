@@ -4,6 +4,7 @@ The detail behind GhostShell, the browser chat client for Claude Code sessions o
 
 - [How it works](how-it-works.md): where sessions come from, how a chat runs, approvals, settings, reading long sessions and the look.
 - [Chat](chat.md): the prompt box, quotes, the model menu, slash commands, the context ring, live work, tool calls, notices and messages between chats.
+- [What works](what-works.md): Remote Control, messages to other machines, slash commands and Desktop-only tools from a GhostShell session, each with the date it was last checked.
 - [Attachments](attachments.md): images, files and the image viewer.
 - [Session list](session-list.md): views, rows, new sessions, groups, pins, nesting, sub session status, subagents, projects, search, archiving, renaming and keys.
 - [Tools](tools.md): the `capcom` MCP server (chips, chapters, sub sessions, group and section sessions, widgets, forms, questions) and Claude in Chrome.
