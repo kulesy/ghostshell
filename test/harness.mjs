@@ -27,6 +27,8 @@ export const CLI_COMMANDS = [
 export const CLI_MODELS = [
   { value: 'default', resolvedModel: 'claude-opus-5-5', displayName: 'Default (recommended)', supportsFastMode: true },
   { value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus', supportsFastMode: true },
+  { value: 'fable', resolvedModel: 'claude-fable-5-2', displayName: 'Fable' },
+  { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', displayName: 'Sonnet' },
   { value: 'haiku', resolvedModel: 'claude-haiku-5-5', displayName: 'Haiku' },
   { value: 'claude-haiku-4-5-20251001', resolvedModel: 'claude-haiku-4-5-20251001', displayName: 'Haiku 4.5' },
   { value: 'claude-sonnet-5', resolvedModel: 'claude-sonnet-5', displayName: 'Sonnet 5' },

@@ -9,6 +9,8 @@ import { as, cliCalls, listen, request, restart, signIn, start, swapFile, until 
 // The fake CLI's models as the page is given them: the ones it names by alias, then the rest in its order.
 const LIST = [
   { id: 'claude-opus-5-5', label: 'Opus 5.5', fast: true, alias: 'opus' },
+  { id: 'claude-fable-5-2', label: 'Fable 5.2', fast: false, alias: 'fable' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', fast: false, alias: 'sonnet' },
   { id: 'claude-haiku-5-5', label: 'Haiku 5.5', fast: false, alias: 'haiku' },
   { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', fast: false, alias: null },
   { id: 'claude-sonnet-5', label: 'Sonnet 5', fast: false, alias: null },
