@@ -563,13 +563,13 @@ final class OrganiseModel {
     }
 
     func delete(_ group: SessionGroup) {
-        ask("Delete \u{201C}\(group.name)\u{201D}?", OrganiseRules.deleteDetail(group), action: "Delete group") { [self] in
+        ask(OrganiseRules.deleteGroupQuestion(group), OrganiseRules.deleteDetail(group), action: "Delete group") { [self] in
             Task {
                 var removed: RemovedGroup?
                 let failure = await attempt { removed = try await $0.removeGroup(group.id) }
                 if let failure { return say(failure, problem: true) }
                 say("Deleted \u{201C}\(group.name)\u{201D}\(removed?.stopped == true ? " and stopped its chat" : "").")
-                if let chat = group.session?.id, app?.navigator.selectedSessionID == chat { app?.navigator.clear() }
+                if let navigator = app?.navigator, OrganiseRules.isOnScreen(group, page: navigator.page, selected: navigator.selectedSessionID) { navigator.clear() }
             }
         }
     }
