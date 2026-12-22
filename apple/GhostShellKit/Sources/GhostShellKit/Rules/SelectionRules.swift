@@ -92,3 +92,22 @@ public enum SelectionRules {
         return low..<high
     }
 }
+
+/// What a leaf's stored layout was made from. Two stamps differing means the layout is replaced, so a badge whose word changes width, which moves the
+/// words after it and nothing else, cannot leave the old line breaks behind.
+public struct LeafLayoutStamp: Equatable, Sendable {
+    public var text: String
+    /// The width the line holds back for each badge, in order.
+    public var gaps: [CGFloat]
+    public var lines: Int?
+    public var size: CGSize
+    public var origin: CGPoint
+
+    public init(text: String, gaps: [CGFloat], lines: Int?, size: CGSize, origin: CGPoint) {
+        self.text = text
+        self.gaps = gaps
+        self.lines = lines
+        self.size = size
+        self.origin = origin
+    }
+}

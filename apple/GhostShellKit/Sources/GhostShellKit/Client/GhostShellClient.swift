@@ -108,8 +108,11 @@ public actor GhostShellClient {
     }
 
     /// `mayHaveLanded` makes a request that went out and got no answer throw `NoReply` instead of `.unreachable`, for a call that must not be repeated.
-    public func post<T: Decodable & Sendable>(_ path: String, json body: some Encodable & Sendable, mayHaveLanded: Bool = false) async throws -> T {
-        try decode(try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json", mayHaveLanded: mayHaveLanded))
+    /// `timeout` is how long a request may go without a byte before it fails. Left out, it is the client's 15 seconds.
+    public func post<T: Decodable & Sendable>(_ path: String, json body: some Encodable & Sendable, mayHaveLanded: Bool = false, keepsWords: Bool = false,
+                                              timeout: TimeInterval? = nil) async throws -> T {
+        try decode(try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json", mayHaveLanded: mayHaveLanded, keepsWords: keepsWords,
+                                  timeout: timeout))
     }
 
     /// A POST whose reply is not read.
@@ -153,10 +156,11 @@ public actor GhostShellClient {
     // MARK: Inside
 
     private func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil,
-                      headers: [String: String] = [:], mayHaveLanded: Bool = false, keepsWords: Bool = false) async throws -> Data {
+                      headers: [String: String] = [:], mayHaveLanded: Bool = false, keepsWords: Bool = false, timeout: TimeInterval? = nil) async throws -> Data {
         await loadToken()
         guard let token else { throw GhostShellError.signedOut }
-        let request = try build(method, path, query: query, body: body, contentType: contentType, headers: headers, token: token)
+        var request = try build(method, path, query: query, body: body, contentType: contentType, headers: headers, token: token)
+        if let timeout { request.timeoutInterval = timeout }
         let (data, response) = try await transport(request, mayHaveLanded: mayHaveLanded)
         if response.statusCode == 401 { await forget(); throw GhostShellError.signedOut }
         guard (200..<300).contains(response.statusCode) else {

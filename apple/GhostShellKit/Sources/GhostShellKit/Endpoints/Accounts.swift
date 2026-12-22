@@ -413,6 +413,54 @@ public struct PlanReply: Hashable, Sendable, Decodable {
     public init(limits: [PlanLimit]?, account: String? = nil) { (self.limits, self.account) = (limits, account) }
 }
 
+// MARK: MCP servers
+
+/// One MCP server of a running chat, as `shapeMcp` in lib/context.mjs lists it.
+public struct McpServer: Hashable, Sendable, Decodable {
+    public var name: String
+    public var status: String
+    public var error: String?
+    public var reloadable: Bool
+    private enum Key: String, CodingKey { case name, status, error, reloadable }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        name = try c.decode(String.self, forKey: .name)
+        status = try c.decode(String.self, forKey: .status)
+        error = c.value(.error)
+        reloadable = c.value(.reloadable) ?? false
+    }
+    public init(name: String, status: String, error: String? = nil, reloadable: Bool = false) { (self.name, self.status, self.error, self.reloadable) = (name, status, error, reloadable) }
+}
+
+/// The chat's servers. `servers` is nil when Claude did not list them, and a chat with no process has `running` false.
+public struct McpList: Hashable, Sendable, Decodable {
+    public var running: Bool
+    public var servers: [McpServer]?
+    private enum Key: String, CodingKey { case running, servers }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        running = try c.decode(Bool.self, forKey: .running)
+        servers = (c.value(.servers) as [Lossy<McpServer>]?)?.compactMap(\.value)
+    }
+    public init(running: Bool, servers: [McpServer]?) { (self.running, self.servers) = (running, servers) }
+}
+
+private struct ReloadBody: Encodable, Sendable { var name: String }
+
+extension GhostShellClient {
+    /// The chat's MCP servers, or nil when the server does not answer the way the page expects.
+    public func mcp(sessionID: String) async -> McpList? {
+        guard let path = try? pathID(sessionID) else { return nil }
+        return try? await post("api/sessions/\(path)/mcp", json: Empty())
+    }
+
+    /// Reloads one server and answers the fresh list. A refusal throws with the server's words. The server may take up to 80 seconds (a list, an off and an
+    /// on at 30 each, and a list again in lib/runner.mjs and server.mjs), so this waits 90 and not the client's 15.
+    public func reloadMcp(sessionID: String, name: String) async throws -> McpList {
+        try await post("api/sessions/\(try pathID(sessionID))/mcp-reload", json: ReloadBody(name: name), keepsWords: true, timeout: 90)
+    }
+}
+
 // MARK: Passkeys
 
 public struct Passkey: Hashable, Sendable, Identifiable, Decodable {

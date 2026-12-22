@@ -96,6 +96,36 @@ enum MarkdownPieces {
         }
     }
 
+    /// The addresses of the pull request and issue links of these blocks in document order, once each, which are the ones that get a badge.
+    static func linkURLs(_ blocks: [MDBlock]) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        func inlines(_ list: [MDInline]) {
+            for inline in list {
+                switch inline {
+                case .link(_, let url):
+                    let address = url.absoluteString
+                    if LinkRules.isLinkURL(address), seen.insert(address).inserted { out.append(address) }
+                case .strong(let inner), .em(let inner), .del(let inner), .file(let inner, _, _): inlines(inner)
+                case .text, .code, .image, .lineBreak: break
+                }
+            }
+        }
+        func walk(_ list: [MDBlock]) {
+            for block in list {
+                switch block {
+                case .paragraph(let text), .heading(_, let text): inlines(text)
+                case .list(_, _, let items): for item in items { inlines(item.text); walk(item.children) }
+                case .quote(let inner): walk(inner)
+                case .table(let head, let rows): head.forEach(inlines); rows.forEach { $0.forEach(inlines) }
+                case .code, .rule: break
+                }
+            }
+        }
+        walk(blocks)
+        return out
+    }
+
     /// Every picture of these blocks in document order, once each, without those that would not load.
     static func gallery(_ blocks: [MDBlock], without refused: Set<String> = []) -> [ChatPicture] {
         var seen = Set<String>()
@@ -166,14 +196,25 @@ struct InlineRuns: View {
 }
 
 struct InlineText: View {
+    @Environment(AppModel.self) private var app: AppModel?
+    @Environment(\.linkBadges) private var badges
+    @State private var hover = LinkHover()
     let inlines: [MDInline]
     let face: GhostFace
     var lineSpacing: CGFloat = 0
     var kind = LeafKind.block
 
+    /// The room a link's badge takes in the line, and none for a link the server has said nothing of.
+    private func room(_ url: String) -> CGFloat? {
+        guard let link = app?.links.link(url), let badge = LinkRules.badge(link) else { return nil }
+        return LinkBadgeSize.room(badge, rem: GhostMetrics.current.rem)
+    }
+
     var body: some View {
-        let text = MarkdownText.attributed(inlines, face: face)
-        Text(text).lineSpacing(lineSpacing).fixedSize(horizontal: false, vertical: true).linkActions(text).threadLeaf(text, kind: kind, spacing: lineSpacing)
+        let text = MarkdownText.attributed(inlines, face: face, room: badges ? { room($0) } : nil)
+        // The overlay reads the text's layout before the thread's leaf does, and both still get it.
+        Text.badged(text).lineSpacing(lineSpacing).fixedSize(horizontal: false, vertical: true).linkBadgeOverlay().linkActions(text).threadLeaf(text, kind: kind, spacing: lineSpacing)
+            .environment(\.linkHover, hover)
     }
 }
 

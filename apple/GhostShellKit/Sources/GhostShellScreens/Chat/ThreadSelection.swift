@@ -10,17 +10,27 @@ struct LeafSource: Equatable {
     var text: String
     var links: [Link] = []
     var skips: [Range<Int>] = []
+    /// The width each badge gap holds back, which a badge's word changes without changing the text.
+    var gaps: [CGFloat] = []
+    /// The characters of the link each badge follows, in the order of `gaps`.
+    var badged: [Range<Int>] = []
 
     init(verbatim text: String) { self.text = text }
 
     init(_ attributed: AttributedString) {
         text = String(attributed.characters)
         var at = 0
+        // A link with inline code in it is several runs, and its badge follows all of them.
+        var linkStart = 0
         for run in attributed.runs {
             let count = attributed[run.range].characters.count
-            if let url = run.link { links.append(Link(range: at..<(at + count), url: url)) }
-            // Only inline code's padding carries a kern.
-            if run.kern != nil { skips.append(at..<(at + count)) }
+            if let url = run.link {
+                if links.last.map({ $0.range.upperBound != at || $0.url != url }) ?? true { linkStart = at }
+                links.append(Link(range: at..<(at + count), url: url))
+            }
+            // Only inline code's padding and a badge's gap, which is not text on the page either, carry a kern.
+            if run.kern != nil || run[BadgeGapKey.self] != nil { skips.append(at..<(at + count)) }
+            if run[BadgeGapKey.self] != nil { gaps.append(run.kern ?? 0); badged.append(linkStart..<at) }
             at += count
         }
     }
@@ -161,6 +171,7 @@ final class ThreadLeaf {
     private var layout: Text.Layout?
     private var origin = CGPoint.zero
     private var cached: LeafGeometry?
+    private var stamp: LeafLayoutStamp?
 
     var geometry: LeafGeometry? {
         if cached == nil, let layout { cached = LeafGeometry(layout: layout, origin: origin, text: source.text) }
@@ -172,11 +183,12 @@ final class ThreadLeaf {
         self.clip = clip
         self.kind = kind
         self.spacing = spacing
-        let resized = frame.size != self.frame.size
         self.frame = frame
         if source != self.source { self.source = source; count = source.text.count; cached = nil; version += 1 }
-        // Text.Layout is not compared directly: a new layout of the same lines changes only with the text or the width.
-        if (layout == nil) != (self.layout == nil) || layout?.count != self.layout?.count || resized || origin != self.origin {
+        // Text.Layout is not compared directly: a new layout of the same lines changes only with the text, a gap's width or the size.
+        let next = LeafLayoutStamp(text: source.text, gaps: source.gaps, lines: layout?.count, size: frame.size, origin: origin)
+        if next != stamp {
+            stamp = next
             self.layout = layout
             self.origin = origin
             cached = nil
@@ -189,6 +201,7 @@ final class ThreadLeaf {
         live = false
         if keeping { _ = geometry }
         layout = nil
+        stamp = nil
     }
 }
 
@@ -393,9 +406,12 @@ final class ThreadSelection {
     }
 
     /// The link under `point`, if there is one.
-    func link(at point: CGPoint) -> URL? {
-        guard let leaf = leaf(at: point), let character = leaf.geometry?.character(at: CGPoint(x: point.x - leaf.frame.minX, y: point.y - leaf.frame.minY)) else { return nil }
-        return leaf.source.links.first { $0.range.contains(character) }?.url
+    func link(at point: CGPoint) -> URL? { hovered(at: point).link }
+
+    /// The link under `point`, and which of its block's badges follows it.
+    func hovered(at point: CGPoint) -> (link: URL?, badge: Int?) {
+        guard let leaf = leaf(at: point), let character = leaf.geometry?.character(at: CGPoint(x: point.x - leaf.frame.minX, y: point.y - leaf.frame.minY)) else { return (nil, nil) }
+        return (leaf.source.links.first { $0.range.contains(character) }?.url, leaf.source.badged.firstIndex { $0.contains(character) })
     }
 
     // MARK: Using the selection
@@ -404,6 +420,14 @@ final class ThreadSelection {
     @ObservationIgnored var buttonFrame = CGRect.zero
 
     func overButton(_ point: CGPoint) -> Bool { offer != nil && buttonFrame.contains(point) }
+
+    /// Where each link badge drawn in the thread is, in the thread's space.
+    @ObservationIgnored private var badgeFrames: [UUID: CGRect] = [:]
+
+    func setBadge(_ id: UUID, _ frame: CGRect?) { badgeFrames[id] = frame }
+
+    /// A press on a badge is the badge's, not the text's.
+    func overBadge(_ point: CGPoint) -> Bool { badgeFrames.values.contains { $0.contains(point) } }
 
     func copy() {
         guard let text = text() else { return }

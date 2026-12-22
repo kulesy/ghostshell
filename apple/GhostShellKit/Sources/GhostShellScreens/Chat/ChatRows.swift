@@ -185,7 +185,7 @@ struct AssistantMessageView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            MarkdownView(blocks: model.blocks(key: item.key, text: text), canRun: true)
+            MarkdownView(blocks: model.blocks(key: item.key, text: text), canRun: true, linkBadges: true)
                 .selectableMarkdown()
             MessageTime(at: item.at)
         }

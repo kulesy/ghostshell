@@ -33,6 +33,7 @@ private struct ThreadLeafModifier: ViewModifier {
     @Environment(\.threadSelection) private var selection
     @Environment(\.threadRow) private var row
     @Environment(\.threadClip) private var clip
+    @Environment(\.linkHover) private var linkHover
     @State private var leaf = ThreadLeaf()
     @State private var overLink = false
     let source: LeafSource
@@ -55,7 +56,10 @@ private struct ThreadLeafModifier: ViewModifier {
                 }
             }
             .onContinuousHover(coordinateSpace: ThreadSelection.space) { phase in
-                if case .active(let point) = phase { overLink = selection.link(at: point) != nil } else { overLink = false }
+                var under: (link: URL?, badge: Int?) = (nil, nil)
+                if case .active(let point) = phase { under = selection.hovered(at: point) }
+                overLink = under.link != nil
+                linkHover?.move(to: under.badge)
             }
             .pointerStyle(overLink ? .link : .horizontalText)
         } else if native {

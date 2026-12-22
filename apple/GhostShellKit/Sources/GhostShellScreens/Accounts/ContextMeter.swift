@@ -57,7 +57,7 @@ private struct MeterBody: View {
                     .buttonStyle(.plain)
                     .help(r.tip)
                     .accessibilityLabel(r.label)
-                    .popover(isPresented: $open, arrowEdge: Self.edge) { ContextPopover(figure: figure, readout: r, state: state) }
+                    .popover(isPresented: $open, arrowEdge: Self.edge) { ContextPopover(figure: figure, readout: r, state: state, reload: reload) }
             } else {
                 #if os(macOS)
                 // The tasks below hang on this view, so it stays in the row and takes no room.
@@ -81,7 +81,16 @@ private struct MeterBody: View {
             guard open, let client = model.client else { return }
             await state.loadPlan(client, sessionID: sessionID)
         }
+        .task(id: open) {
+            guard open, let client = model.client else { return }
+            await state.loadMcp(client, sessionID: sessionID)
+        }
         .onChange(of: open) { _, now in if !now { state.close() } }
+    }
+
+    private func reload(_ name: String) {
+        guard let client = model.client else { return }
+        state.reload(client, sessionID: sessionID, name: name)
     }
 
     @ViewBuilder private func face(_ r: ContextReadout) -> some View {
@@ -139,6 +148,7 @@ private struct ContextPopover: View {
     let figure: ContextFigure
     let readout: ContextReadout
     let state: ContextState
+    let reload: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -150,6 +160,9 @@ private struct ContextPopover: View {
             if let fill = readout.fill { gauge(fill) }
             if let line = readout.line { Text(line).font(.callout).foregroundStyle(readout.warning ? Color.orange : Color.secondary) }
             parts
+            if hasMcp(state.mcp), let mcp = state.mcp {
+                McpSection(mcp: mcp, reloading: state.reloading, problem: state.problem, reload: reload).padding(.top, macOr(0.75 * GhostMetrics.current.rem, 0))
+            }
             let rows = planRows(state.plan?.limits)
             if !rows.isEmpty {
                 Divider()

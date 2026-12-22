@@ -228,8 +228,9 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
     public var newParent: Bool
     public var accounts: Bool
     public var chips: Bool
+    public var linkStatus: Bool
 
-    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent, accounts, chips }
+    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent, accounts, chips, linkStatus }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         many = (try? c.decode(Bool.self, forKey: .many)) ?? false
@@ -246,14 +247,15 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
         newParent = (try? c.decode(Bool.self, forKey: .newParent)) ?? false
         accounts = (try? c.decode(Bool.self, forKey: .accounts)) ?? false
         chips = (try? c.decode(Bool.self, forKey: .chips)) ?? false
+        linkStatus = (try? c.decode(Bool.self, forKey: .linkStatus)) ?? false
     }
     public init(many: Bool = false, groupEdits: Bool = false, groupRename: Bool = false, accountPins: Bool = false,
                 groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, routineProjects: Bool = false, sendReach: Bool = false,
-                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false, chips: Bool = false) {
+                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false, chips: Bool = false, linkStatus: Bool = false) {
         (self.many, self.groupEdits, self.groupRename, self.accountPins) = (many, groupEdits, groupRename, accountPins)
         (self.groupSessions, self.sectionSessions, self.subStatus, self.pullStatus) = (groupSessions, sectionSessions, subStatus, pullStatus)
         (self.routineProjects, self.sendReach) = (routineProjects, sendReach)
-        (self.projectOrder, self.newParent, self.accounts, self.chips) = (projectOrder, newParent, accounts, chips)
+        (self.projectOrder, self.newParent, self.accounts, self.chips, self.linkStatus) = (projectOrder, newParent, accounts, chips, linkStatus)
     }
 }
 
