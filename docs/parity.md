@@ -805,7 +805,7 @@ Each entry comes from a side-by-side pair. A gap is a difference to close. A con
 
 ## Pass log
 
-**22 Dec 2026, [run 50932449067](https://github.com/kulesy/ghostshell/actions/runs/50932449067) on commit 0809a029, https://github.com/kulesy/ghostshell/issues/372.** The light 7-widget-drawing Mac shots at both sizes show the first phrase and no sheen, as the page's does in the pair from [run 50813921055](https://github.com/kulesy/ghostshell/actions/runs/50813921055). Row 6.8 stays `direct` and entry 3.32a says what the held spinner looks like. The runner stopped answering before the dark shots, so those were not looked at in this pass.
+**23 Dec 2026, [run 50994665203](https://github.com/kulesy/ghostshell/actions/runs/50994665203) on commit 9b96c952, https://github.com/kulesy/ghostshell/issues/372.** All four 7-widget-drawing Mac shots, light and dark at both sizes, show the first phrase and no sheen, as the page's do in the pairs from [run 50813921055](https://github.com/kulesy/ghostshell/actions/runs/50813921055). Row 6.8 stays `direct` and entry 3.32a says what the held spinner looks like. The Mac shot always has the message box focused, so its ring shows there and not on the page.
 
 **15 Dec 2026, https://github.com/kulesy/ghostshell/issues/293.** Rows 3.4, 3.5, 3.6 and 3.56 and entries 3.4a, 3.4b, 3.5a, 3.6a and 3.56a were set from code for the Mac header archive button. No pair has been looked at yet: the j-archive-running, j-archive-undo, j-archive-failed, j-unarchive and j-unarchive-failed journeys wait for a `Swift app` run. The statuses stay `partial`, so the counts do not change.
 
