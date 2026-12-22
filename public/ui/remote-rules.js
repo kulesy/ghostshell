@@ -10,8 +10,8 @@ function noteFor({ state, error }) {
 
 export function remoteMenu({ remote, pick }) {
   const items = [{ label: 'Remote Control', switch: remote.on, run: () => pick('remote', !remote.on) }];
-  if (remote.on) items.push({ note: noteFor(remote) });
-  return [{ group: 'Remote Control', items }];
+  // A group draws only rows, so the note follows it.
+  return [{ group: 'Remote Control', heading: false, items }, ...(remote.on ? [{ note: noteFor(remote) }] : [])];
 }
 
 // Whether the prompt box's model button says "Remote".

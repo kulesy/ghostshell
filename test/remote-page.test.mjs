@@ -7,17 +7,18 @@ import { findChromium, launch, notFound, serve } from './browser.mjs';
 
 const chromium = findChromium();
 const skip = chromium ? false : notFound();
-const rowsFor = (remote, picked = []) => remoteMenu({ remote, pick: (...args) => picked.push(args) })[0];
+const rowsFor = (remote, picked = []) => remoteMenu({ remote, pick: (...args) => picked.push(args) });
 
 test('the model menu has a Remote Control switch, with a line under it only while it is on', () => {
   const picked = [];
-  const off = rowsFor({ on: false, state: 'off', error: '' }, picked);
+  const [off, ...rest] = rowsFor({ on: false, state: 'off', error: '' }, picked);
+  assert.deepEqual(rest, []);
   assert.equal(off.group, 'Remote Control');
   assert.deepEqual(off.items.map(i => [i.label, i.switch]), [['Remote Control', false]]);
   off.items[0].run();
-  const notes = [['connecting', ''], ['connected', ''], ['failed', 'Not signed in.'], ['failed', '']].map(([state, error]) => rowsFor({ on: true, state, error }, picked).items[1].note);
+  const notes = [['connecting', ''], ['connected', ''], ['failed', 'Not signed in.'], ['failed', '']].map(([state, error]) => rowsFor({ on: true, state, error }, picked)[1].note);
   assert.deepEqual(notes, ['Connecting', CONNECTED, 'Not signed in.', 'Could not connect.']);
-  rowsFor({ on: true, state: 'connected', error: '' }, picked).items[0].run();
+  rowsFor({ on: true, state: 'connected', error: '' }, picked)[0].items[0].run();
   assert.deepEqual(picked, [['remote', true], ['remote', false]]);
   assert.deepEqual([isRemote({ state: 'connected' }), isRemote({ state: 'connecting' }), isRemote(undefined)], [true, false, false]);
 });
