@@ -1021,6 +1021,9 @@ async function widgetsMoreFlow(bundle, appearance) {
     await app.both('widget-blank');
     app.chooseRow(rowOf(stub, 'widget-drawing'));
     check(await until('drawing', () => app.find(node => [node.value, node.desc].includes('Drawing a widget')), 20), 'a widget still being drawn holds a place');
+    // The box and the sidebar race for the focus when a chat opens, so its ring would come and go between runs.
+    check(app.focusComposer(), 'the message box takes the focus');
+    await sleep(500);
     await app.both('widget-drawing');
     app.chooseRow(rowOf(stub, 'widget-icon'));
     check(await until('icon', () => app.texts().includes('Revenue is up'), 20), 'a widget with an icon is drawn');
