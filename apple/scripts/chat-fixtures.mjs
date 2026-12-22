@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 const VENDOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'vendor');
 const NOW = Date.now();
 const iso = minutesAgo => new Date(NOW - minutesAgo * 60_000).toISOString();
+// The start of today shows as the same time in every run.
+const MIDNIGHT = new Date(new Date(NOW).setHours(0, 0, 0, 0)).toISOString();
 const PAGE = 120;
 
 const user = (text, at) => ({ kind: 'user', text, at: iso(at) });
@@ -485,7 +487,7 @@ function moreWidgets() {
     'widget-closed': widget('A widget that leaves its page', 'wc1', 'goes to another page', '<div style="padding:16px">Leaving now.</div>\n<script>setTimeout(() => { location.href = "data:text/html,gone"; }, 500);</script>'),
     'widget-blank': widget('A widget that blanks its page', 'wb1', 'goes to a blank page', '<div style="padding:16px">Leaving now.</div>\n<script>setTimeout(() => { location.href = "about:blank"; }, 500);</script>'),
     'widget-icon': widget('A widget with an icon', 'wi1', 'shows an icon', '<div style="padding:16px;font-size:18px"><i class="ti ti-chart-bar"></i> Revenue is up</div>'),
-    'widget-drawing': { title: 'A widget still being drawn', items: [user('Draw me a chart of Q4 revenue.', 1)], streaming: true, workTools: [drawing] },
+    'widget-drawing': { title: 'A widget still being drawn', items: [{ kind: 'user', text: 'Draw me a chart of Q4 revenue.', at: MIDNIGHT }], streaming: true, workTools: [drawing] },
   };
 }
 

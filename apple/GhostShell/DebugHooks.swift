@@ -39,6 +39,7 @@ enum DebugHooks {
             // A regular test app is fronted by macOS when a sibling test app quits. An accessory app is not.
             NSApplication.shared.setActivationPolicy(.accessory)
             ClipSound.silent = true
+            LiveMotion.still = true
         }
         let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"))
         model.ignoresOcclusion = shotDir != nil
