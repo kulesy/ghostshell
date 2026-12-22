@@ -20,7 +20,7 @@ Open the model menu in a chat and switch on Remote Control. The chat connects to
 The switch is off until you turn it on, and GhostShell remembers it for each chat. The menu shows whether the chat is connecting, connected or failed, with the CLI's reason for a failure. While the switch is on:
 
 - The 30 minute idle stop leaves the chat running, so a message from another machine can reach it.
-- After a restart, an account switch or a crash, GhostShell starts the chat and connects it again within about a minute.
+- After a restart, an account switch or a crash, GhostShell starts the chat and connects it again. That takes up to three minutes when the chat was in use just before, because GhostShell first waits two minutes to be sure no other app has it open. A message from you connects it sooner.
 - After a failure it waits for you. Switch it off and on to try again.
 
 Archiving the chat switches it off.
