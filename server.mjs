@@ -2976,6 +2976,10 @@ const checkRoutines = () => {
   routines.tick().catch(e => console.error(`Routine check failed: ${e.message}`));
   scheduled.tick().catch(e => console.error(`Scheduled session check failed: ${e.message}`));
 };
+// NOTE: [22 Dec 2026] EK - Longer than the 90 s Tailscale's proxy keeps an idle connection, so the proxy always closes first. A POST it sends
+// as this end closes gets a 502. See https://github.com/kulesy/ghostshell/issues/373.
+server.keepAliveTimeout = 120_000;
+server.headersTimeout = 125_000;
 server.listen(cfg.port, '127.0.0.1', () => {
   console.log(`Capcom on http://localhost:${cfg.port}`);
   setInterval(checkRoutines, 30_000).unref();

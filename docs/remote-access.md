@@ -20,6 +20,10 @@ GhostShell believes the header only on a connection from this Mac (127.0.0.1 or 
 
 An http address keeps working, because it sends no such header.
 
+## Idle connections
+
+GhostShell keeps an idle connection open for 120 seconds. A proxy that reuses its connections to GhostShell must drop an idle one sooner than that, or a write sent just as GhostShell closes the connection fails with a 502. Tailscale drops one after 90 seconds and nginx after 60, so neither needs a setting.
+
 ## Cookies
 
 The sign-in cookie is `HttpOnly` and `SameSite=Lax`. A signed-in browser that follows a link to GhostShell from another website arrives signed in, and the cookie is not sent with a form or script request from that website.

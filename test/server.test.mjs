@@ -9,7 +9,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { writePassword } from '../lib/auth.mjs';
 import { makeAuthenticator } from './authenticator.mjs';
-import { as, CHROME, PASSWORD, request, ROOT, signIn, start, tokenIn } from './harness.mjs';
+import { as, CHROME, PASSWORD, request, ROOT, signIn, start, tokenIn, until } from './harness.mjs';
 
 const DAY = 24 * 3600_000;
 const COOKIE = /^capcom=[0-9a-f]{64}; HttpOnly; SameSite=Lax; Max-Age=\d+$/;
@@ -581,4 +581,31 @@ test('wrong passwords and refused passkeys count toward one lockout', async () =
   assert.equal(locked.status, 401);
   assert.match(locked.text, /Too many tries/);
   assert.equal(locked.headers['set-cookie'], undefined);
+});
+
+test('a POST on a connection left idle past Node\'s own limit is answered, and runs once', async () => {
+  const s = await start();
+  const { token } = await signIn(s);
+  const socket = net.connect(s.port, '127.0.0.1');
+  let replies = '';
+  let ended = false;
+  socket.setEncoding('utf8').on('data', text => { replies += text; }).on('error', () => {}).on('close', () => { ended = true; });
+  const statuses = () => replies.match(/^HTTP\/1\.1 \d+/gm) ?? [];
+  const add = name => {
+    const body = JSON.stringify({ name });
+    socket.write(`POST /api/layout/group/add HTTP/1.1\r\nHost: localhost:${s.port}\r\nCookie: capcom=${token}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  };
+
+  add('Before the gap');
+  await until(() => statuses().length === 1);
+  assert.ok(Number(/^keep-alive: timeout=(\d+)/im.exec(replies)[1]) > 90, 'longer than a proxy keeps an idle connection');
+
+  // Node closes an idle connection after 5 seconds by default, or 6 in the releases that add a second to it.
+  await new Promise(resolve => setTimeout(resolve, 7000));
+  assert.equal(ended, false, 'the server closed the idle connection');
+  add('After the gap');
+  await until(() => statuses().length === 2);
+  assert.deepEqual(statuses(), ['HTTP/1.1 200', 'HTTP/1.1 200']);
+  assert.equal(JSON.parse(fs.readFileSync(s.layout, 'utf8')).groups.filter(g => g.name === 'After the gap').length, 1);
+  socket.destroy();
 });
