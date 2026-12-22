@@ -24,7 +24,9 @@ struct ComposerView: View {
         .frame(maxWidth: .infinity)
         .background(Self.dock)
         .layoutPriority(1)
-        .task(id: model.wantsCommands) { if model.wantsCommands { await model.loadCommands() } }
+        .task(id: model.commandsAsk) { if model.commandsAsk != nil { await model.loadCommands() } }
+        // The terminal knows the home folder, which the hint under a command names the folder with.
+        .task(id: model.bang != nil) { if model.bang != nil { model.chat?.terminal.start() } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { model.attach(urls: urls); model.requestFocus() }
         }
@@ -67,17 +69,25 @@ struct ComposerView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ComposerChips(model: model)
                 field
-                ViewThatFits(in: .horizontal) {
-                    footer(compact: false)
-                    footer(compact: true)
+                bangHint
+                // The ring sits outside the choice so it is built once and keeps its popover open.
+                HStack(spacing: 0) {
+                    // With the ring in the row the words seldom fit on one line, so the pickers drop to their own line before they shrink to icons.
+                    ViewThatFits(in: .horizontal) {
+                        footer(compact: false)
+                        VStack(alignment: .leading, spacing: 0) {
+                            footer(compact: false, pickers: false)
+                            ComposerPickers(model: model, compact: false)
+                        }
+                        footer(compact: true)
+                    }
+                    if let chat = model.chat { ContextMeter(sessionID: chat.sessionID) }
                 }
             }
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
             .background(.background, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator), lineWidth: targeted ? 2 : 1))
-            .overlay(alignment: .topLeading) {
-                if model.menuOpen { SlashMenu(model: model).offset(y: -(SlashMenu.height(for: model.matches.count) + 6)) }
-            }
+            .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model) } }
         }
     }
     #else
@@ -107,9 +117,7 @@ struct ComposerView: View {
             .background(targeted ? Color.ghost.accent : (scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear), in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(targeted || model.focused ? Color.ghost.ring : Color.ghost.input, style: StrokeStyle(lineWidth: 1, dash: targeted ? [4, 3] : [])))
             .overlay { if model.focused { GhostCorner(GhostMetrics.current.xl).inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3) } }
-            .overlay(alignment: .topLeading) {
-                if model.menuOpen { SlashMenu(model: model).offset(y: -(SlashMenu.height(for: model.matches.count) + 6)) }
-            }
+            .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model) } }
             // As on the page, the row wraps when it does not fit: the mode on one line, the account, model and effort under it at the right.
             // The ring sits outside the choice so it is built once and keeps its popover open.
             HStack(alignment: .bottom, spacing: 0.1 * rem) {
@@ -133,13 +141,23 @@ struct ComposerView: View {
 
     private var field: some View {
         ZStack(alignment: .topLeading) {
-            if model.text.isEmpty { Text(placeholder).foregroundStyle(Self.hintInk).allowsHitTesting(false) }
+            if model.text.isEmpty { Text(model.offersBang ? "Type / for commands, or ! to run a command" : placeholder).foregroundStyle(Self.hintInk).allowsHitTesting(false) }
             if !model.hint.isEmpty {
                 (Text(verbatim: model.text).foregroundStyle(.clear) + Text(verbatim: model.hint).foregroundStyle(Self.hintInk)).lineLimit(1).allowsHitTesting(false)
             }
-            ComposerTextView(model: model, text: model.text, settle: model.settle, focusRequests: model.focusRequests, autofocus: autofocus)
+            ComposerTextView(model: model, text: model.text, settle: model.settle, focusRequests: model.focusRequests, autofocus: autofocus, mono: model.bang != nil)
         }
         .font(ChatStyle.body)
+    }
+
+    /// What a `!` command does, as the page's `bang-hint` says it.
+    @ViewBuilder private var bangHint: some View {
+        if model.bang != nil, let chat = model.chat {
+            let cwd = chat.session.cwd
+            Text(verbatim: "Runs in \(cwd.isEmpty ? "the session folder" : TerminalRules.inHome(cwd, home: chat.terminal.state.home)). Claude sees the result.")
+                .font(ChatStyle.small).foregroundStyle(ChatStyle.muted)
+                .accessibilityIdentifier("bang-hint")
+        }
     }
 
     #if os(iOS)
@@ -164,7 +182,7 @@ struct ComposerView: View {
     }()
 
     #if os(iOS)
-    private func footer(compact: Bool) -> some View {
+    private func footer(compact: Bool, pickers: Bool = true) -> some View {
         HStack(spacing: 4) {
             Button { importing = true } label: { Image(systemName: "plus").font(.system(size: 13, weight: .medium)).frame(width: Self.hit, height: Self.hit).contentShape(Rectangle()) }
                 .buttonStyle(.borderless)
@@ -183,7 +201,7 @@ struct ComposerView: View {
                 Task { await attach(picked) }
             }
             #endif
-            ComposerPickers(model: model, compact: compact)
+            if pickers { ComposerPickers(model: model, compact: compact) }
             Spacer(minLength: 8)
             SendButton(model: model)
         }
@@ -207,14 +225,14 @@ private struct SendButton: View {
 
     var body: some View {
         let stop = model.showsStop
-        let label = model.chat == nil ? "Start session" : (stop ? "Stop" : "Send")
+        let label = model.chat == nil ? "Start session" : (stop ? "Stop" : (model.bang != nil ? "Run command" : "Send"))
         Button { Task { if stop { await model.stop() } else { await model.send() } } } label: {
             ZStack {
                 Circle().fill(fill(ready: stop || model.canSend))
                 if model.sending {
                     Spinner().tint(scheme == .dark ? .black : .white)
                 } else {
-                    Image(systemName: stop ? "stop.fill" : "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(glyph(ready: stop || model.canSend))
+                    Image(systemName: stop ? "stop.fill" : (model.bang != nil ? "play.fill" : "arrow.up")).font(.system(size: 11, weight: .bold)).foregroundStyle(glyph(ready: stop || model.canSend))
                 }
             }
             .frame(width: Self.disc, height: Self.disc)
@@ -238,8 +256,37 @@ struct ComposerHost: View {
         let model = ComposerModel.of(chat) { [app] in await app.refreshIndex() }
         ComposerView(model: model, autofocus: true)
             .onChange(of: model.text) { _, text in draftTyped?(!text.isEmpty) }
+            .onChange(of: GroupRules.typingOffered(app.index, sessionID: chat.sessionID), initial: true) { _, offered in model.typingOffered = offered }
+            #if os(iOS)
+            .overlay(alignment: .topTrailing) { QuoteSelectionButton(chat: chat, model: model).alignmentGuide(.top) { $0[.bottom] + 8 } }
+            #endif
     }
 }
+
+#if os(iOS)
+/// The page's touch Quote button, above the box on the right while some of a message is selected. It adds the selection as a quote.
+private struct QuoteSelectionButton: View {
+    let chat: ChatContext
+    let model: ComposerModel
+
+    var body: some View {
+        let selection = MessageSelection.of(chat)
+        if let picked = selection.picked {
+            Button {
+                ComposerStore.shared.addQuote(picked, fromID: chat.sessionID, fromTitle: chat.session.title)
+                selection.end()
+                model.requestFocus()
+            } label: { Label("Quote", systemImage: "quote.closing") }
+                // The page's `.btn.quote-pick`: an outline button with a raised shadow.
+                .buttonStyle(.ghost(.outline, size: .compact))
+                .shadow(color: .black.opacity(0.1), radius: 6, y: 4)
+                .padding(.trailing, 12)
+                .help("Add to your message")
+                .accessibilityIdentifier("quote-selection")
+        }
+    }
+}
+#endif
 
 /// "Quote" in the menu of a user or assistant message. It adds the whole message to the quotes every composer in the app shows.
 struct QuoteMenuItem: View {
@@ -253,6 +300,10 @@ struct QuoteMenuItem: View {
                 ComposerStore.shared.addQuote(text, fromID: chat.sessionID, fromTitle: chat.session.title)
                 ComposerModel.of(chat) { [app] in await app.refreshIndex() }.requestFocus()
             }
+            #if os(iOS)
+            // The message box lets go of the keyboard first, or closing the menu hands the focus back to it and the message is never selected.
+            Button("Select text", systemImage: "text.cursor") { dismissKeyboard(); MessageSelection.of(chat).begin(message.key) }
+            #endif
         }
     }
 
