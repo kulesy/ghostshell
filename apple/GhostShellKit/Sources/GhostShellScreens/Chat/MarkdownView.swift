@@ -292,7 +292,7 @@ private struct MarkdownBlockView: View {
     var body: some View {
         switch block {
         case .paragraph(let inlines):
-            InlineRuns(inlines: inlines, face: face, lineSpacing: ChatStyle.lineSpacing)
+            InlineRuns(inlines: inlines, face: face, lineSpacing: ChatStyle.lineSpacing, kind: .paragraph)
         case .heading(let level, let inlines):
             InlineRuns(inlines: inlines, face: Self.headingFace(level))
                 .fontWeight(.semibold)
@@ -386,7 +386,7 @@ private struct TableView: View {
     }
 
     private func cellText(_ cell: [MDInline]) -> some View {
-        InlineRuns(inlines: cell, face: face, lineSpacing: ChatStyle.tableLineSpacing).frame(maxWidth: .infinity, alignment: .leading)
+        InlineRuns(inlines: cell, face: face, lineSpacing: ChatStyle.tableLineSpacing, kind: .cell).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -432,15 +432,18 @@ struct CodeBlockView: View {
             .frame(minHeight: ChatStyle.codeHeadHeight)
             .padding(ChatStyle.codeHead)
             if wraps {
-                Text(Self.marked(block)).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(Self.marked(block)).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).fixedSize(horizontal: false, vertical: true)
+                    .threadLeaf(Self.marked(block), spacing: ChatStyle.codeLineSpacing, native: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(ChatStyle.codeBody)
             } else {
                 ScrollView(.horizontal) {
-                    Text(block.text).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).textSelection(.enabled).fixedSize(horizontal: true, vertical: true)
+                    Text(block.text).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).fixedSize(horizontal: true, vertical: true)
+                        .threadLeaf(verbatim: block.text, spacing: ChatStyle.codeLineSpacing, native: true)
                         .padding(ChatStyle.codeBody)
                 }
                 .scrollIndicators(.automatic)
+                .threadClipped()
             }
         }
         .background(ChatStyle.codeBlock, in: GhostCorner(ChatStyle.radiusBlock))
@@ -479,10 +482,30 @@ extension View {
         #if os(iOS)
         if #available(iOS 27, *) { self } else { textSelection(.enabled) }
         #else
+        selectable()
+        #endif
+    }
+
+    /// The system's text selection, left off in a Mac chat, where the thread's own selection covers the text.
+    @ViewBuilder func selectable() -> some View {
+        #if os(macOS)
+        modifier(SelectableMarkdown())
+        #else
         textSelection(.enabled)
         #endif
     }
 }
+
+#if os(macOS)
+/// In a chat the thread's own selection reaches every block, so the system's, which stops at the block, stays off.
+private struct SelectableMarkdown: ViewModifier {
+    @Environment(\.threadSelection) private var selection
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if selection == nil { content.textSelection(.enabled) } else { content }
+    }
+}
+#endif
 
 private struct LinkActions: ViewModifier {
     @Environment(\.openURL) private var openURL

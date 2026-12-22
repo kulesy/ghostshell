@@ -1,5 +1,5 @@
 // Drives a running app through its accessibility tree, by exact pid. shots.mjs compiles this into apple/build/ax.
-// Apart from `keys`, it sends no key or mouse event and never activates the app, so the app can stay in the background.
+// Apart from `keys` and `drag`, it sends no key or mouse event and never activates the app, so the app can stay in the background.
 //
 //   ax tree  <pid>                          every node under the first standard window, depth first, as JSON
 //   ax act   <pid> <target> [action]        perform an action (default AXPress). A name the app gave an action works too
@@ -8,6 +8,7 @@
 //   ax menu  <pid> <bar item> <item>        press an item in the app's menu bar
 //   ax pick  <pid> <target> <item>          open the target's context menu (AXShowMenu) and press the item
 //   ax keys  <pid> <key>...                 the one command that takes the focus: activate the app, send the keys to it, give the focus back
+//   ax drag  <pid> <x1> <y1> <x2> <y2>      the other command that takes the focus: press at the first screen point, drag to the second and let go
 //   ax quit  <pid>                          ask the app to quit, as the Dock would
 //   ax front                                the pid of the frontmost app
 //
@@ -65,6 +66,12 @@ func target(_ app: AXUIElement, _ spec: String) -> AXUIElement {
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
+// NSWorkspace learns of a new front app only when the main run loop turns, which a tool that sleeps never does.
+func freshFront(after seconds: Double) -> NSRunningApplication? {
+    Thread.sleep(forTimeInterval: seconds)
+    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    return NSWorkspace.shared.frontmostApplication
+}
 if args.first == "front" { out(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0); exit(0) }
 guard args.count >= 2, let pid = pid_t(args[1]) else { fail("usage: ax <command> <pid> ...") }
 let app = AXUIElementCreateApplication(pid)
@@ -162,6 +169,40 @@ case "keys":
     }
     if let before, before.processIdentifier != pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(before.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
     out(["ok": true])
+case "drag":
+    guard args.count >= 6, let x1 = Double(args[2]), let y1 = Double(args[3]), let x2 = Double(args[4]), let y2 = Double(args[5]) else { fail("usage: ax drag <pid> <x1> <y1> <x2> <y2>") }
+    let was = NSWorkspace.shared.frontmostApplication
+    AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
+    Thread.sleep(forTimeInterval: 0.4)
+    // A mouse event posted to a pid never reaches the view under it, so the drag goes through the system while the app is in front.
+    func mouse(_ type: CGEventType, _ x: Double, _ y: Double) {
+        let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)!
+        event.setIntegerValueField(.mouseEventClickState, value: 1)
+        event.post(tap: .cghidEventTap)
+        Thread.sleep(forTimeInterval: 0.04)
+    }
+    mouse(.leftMouseDown, x1, y1)
+    for step in 1...10 { mouse(.leftMouseDragged, x1 + (x2 - x1) * Double(step) / 10, y1 + (y2 - y1) * Double(step) / 10) }
+    mouse(.leftMouseUp, x2, y2)
+    // A real press makes the app active, and AXFrontmost alone hands that back only until the window server next orders windows, so the app hands it over itself.
+    var gaveBack = 0
+    if let was, was.processIdentifier != pid, let me = NSRunningApplication(processIdentifier: pid) {
+        for _ in 0..<10 {
+            guard freshFront(after: 0.3)?.processIdentifier == pid else { continue }
+            gaveBack += 1
+            was.activate(from: me, options: [])
+            AXUIElementSetAttributeValue(AXUIElementCreateApplication(was.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        }
+    }
+    // On the runner Finder ignores both hand-backs, and a hidden app can't stay active, so hiding and showing the app puts it behind.
+    var hid = false
+    if freshFront(after: 0.3)?.processIdentifier == pid, let me = NSRunningApplication(processIdentifier: pid) {
+        hid = me.hide()
+        for _ in 0..<20 where !me.isHidden { Thread.sleep(forTimeInterval: 0.1) }
+        me.unhide()
+    }
+    out(["ok": true, "was": was?.bundleIdentifier ?? "none", "gaveBack": gaveBack, "hid": hid, "front": freshFront(after: 0.5)?.bundleIdentifier ?? "none"])
 case "quit":
     out(NSRunningApplication(processIdentifier: pid)?.terminate() ?? false)
 default:

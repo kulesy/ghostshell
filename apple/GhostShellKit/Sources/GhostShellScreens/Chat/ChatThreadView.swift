@@ -93,17 +93,20 @@ struct ChatThreadView: View {
                         ChatRowView(row: row, opened: model.opened, running: isRunning(row, last: n == rows.count - 1), fileLinks: model.chat.fileLinks,
                                     connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : 20))
                             .equatable()
+                            .threadRowIndex(n)
                             .threadRow()
                     }
-                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRow() }
-                    LiveArea().padding(.top, 20).threadRow()
+                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRowIndex(rows.count).threadRow() }
+                    LiveArea().padding(.top, 20).threadRowIndex(rows.count + 1).threadRow()
                 }
                 .scrollTargetLayout()
                 .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
                 .padding(.vertical, ChatStyle.threadInset)
                 .frame(width: geo.size.width)
+                .threadContent()
                 .chatText()
             }
+            .threadSelecting(position: $position)
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
