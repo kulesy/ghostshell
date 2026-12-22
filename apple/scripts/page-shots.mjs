@@ -779,6 +779,37 @@ const SCREENS = {
       await page.getByRole('menuitem', { name: /^Delete group/ }).click();
       await page.getByText(/Its chat is hidden/).first().waitFor({ timeout: 15_000 });
     }],
+    // The Mac sidebar flow's states, on the same stub, with the pointer off the list. The hovered ones have no Mac shot, since the Mac is driven with no pointer.
+    ['14-sidebar-heading', async (page, ctx) => { await ctx.go('#/'); await page.mouse.move(700, 400); }],
+    ['14-sidebar-family-folded', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.getByRole('button', { name: '1 nested session', exact: true }).click();
+      await page.getByRole('button', { name: '1 nested session, 1 working' }).waitFor({ timeout: 15_000 });
+      await page.mouse.move(700, 400);
+    }],
+    ['14-delete-group-confirm', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Release"]').click();
+      await page.getByRole('menuitem', { name: /^Delete group/ }).click();
+      await page.getByText(/Its chat is hidden/).first().waitFor({ timeout: 15_000 });
+      await page.mouse.move(700, 600);
+    }],
+    ['14-sidebar-heading-hover', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('div.bar:has(a.group-head)').first().hover();
+      await sleep(400);
+    }],
+    ['14-sidebar-row-hover', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('a.row').nth(1).hover();
+      await sleep(400);
+    }],
+    ['14-group-menu', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Release"]').click();
+      await page.locator('[role=menu]').waitFor({ timeout: 15_000 });
+      await page.mouse.move(700, 600);
+    }],
   ],
   groupworkedits: [
     ['8-delete-group-working', async (page, ctx) => {
@@ -933,7 +964,7 @@ const SCREENS = {
       await page.getByRole('menuitem', { name: /^Archive/ }).first().click();
       await page.getByText('Archived “Nothing to look at”.').first().waitFor({ timeout: 15_000 });
     }],
-    // The fold and the view are kept between screens, so these two go last.
+    // The fold and the view are kept between screens, so these three go last.
     ['5-fold-kept', async (page, ctx) => {
       await ctx.go('#/');
       await page.getByText('Write the changelog').first().waitFor({ timeout: 15_000 });
@@ -947,6 +978,12 @@ const SCREENS = {
       // Release is in no project, so its fold leaves the list once the view is Website.
       await page.locator('button[aria-label="Sessions in Release"]').waitFor({ state: 'detached' });
       await page.getByText('Redo the landing page').first().waitFor();
+    }],
+    ['14-empty-project-pinned', async (page, ctx) => {
+      await ctx.go('#/');
+      await openProjects(page);
+      await page.locator('button.scope', { hasText: 'Empty' }).click();
+      await page.getByText('No groups yet').first().waitFor({ timeout: 15_000 });
     }],
   ],
   // Named after the Mac rail flow's shots (tag 14). The rail's open state is stored, so each screen sets it: docked at 960 and a sheet, which starts shut, at 640.
