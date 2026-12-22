@@ -65,7 +65,7 @@ const choose = async (page, label, menu = MENU) => {
   await page.click(`${menu} [data-picked]`);
 };
 const undo = async page => {
-  await page.until(`(b => !!b && b.getBoundingClientRect().bottom <= innerHeight)(document.querySelector('${NOTE} [data-action]'))`);
+  await page.still(`${NOTE} [data-action]`);
   await page.click(`${NOTE} [data-action]`);
 };
 const GROUP_OF = key => `.group-head[data-key="${key}"]`;
@@ -117,6 +117,7 @@ test('a drop of the selection on a row nests every picked session under it, and 
 test('the Move menu on the pick bar moves, nests and takes out the picked sessions, each with one Undo', { skip, timeout }, async t => {
   const { page, server } = await appPage(t);
   await pickRows(page, 'a', 'b');
+  await page.still('.pick-new');
   await page.click('.pick-new');
   await page.until(`!!document.querySelector('${MENU}')`);
   assert.deepEqual(await labels(page), ['Move to', 'Nest under', 'New parent session']);
@@ -128,6 +129,7 @@ test('the Move menu on the pick bar moves, nests and takes out the picked sessio
   assert.equal(await page.evaluate(`!!document.querySelector('.pick-bar')`), true, 'the selection stays for the next action');
   await page.until(`document.querySelectorAll('.sub-rows a.row[data-picked]').length === 2`);
 
+  await page.still('.pick-new');
   await page.click('.pick-new');
   await page.until(`!!document.querySelector('${MENU}')`);
   assert.deepEqual(await labels(page), ['Move to', 'Nest under', 'Move out of “Charlie”', 'New parent session']);
