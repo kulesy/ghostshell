@@ -51,13 +51,13 @@ The first launch of a new build asks the Keychain for access to its own item. Th
 
 ## GitHub Actions
 
-The `Swift app` workflow (`.github/workflows/swift.yml`) runs the Swift builds, the tests and part of the screenshots on GitHub's Xcode 27 runners. The rest still runs on the Mac, as listed below. It runs on every push that touches `apple/`, `test/speakers.mjs`, `package.json` or the workflow, on a pull request from a fork, and by hand. A new push to a branch cancels the run still going on it. Its jobs run side by side:
+The `Swift app` workflow (`.github/workflows/swift.yml`) runs the Swift builds, the tests and part of the screenshots on GitHub's Xcode 27 runners. The rest still runs on the Mac, as listed below. It runs on every push that touches `apple/`, `test/speakers.mjs`, `package.json` or the workflow, on a pull request from a fork, and by hand. A push or a fork's pull request runs only `build-and-test`. The other jobs run only when started by hand with their input. A new push to a branch cancels the run still going on it. Its jobs run side by side:
 
 | Job | What it runs | Artifact |
 | --- | --- | --- |
 | `build-and-test` | `apple:test`, then the Release builds of the Mac, iPhone and watch apps, each searched for the Debug hooks | none |
-| `mac-shots` | `apple:shot -- --no-chat` for the `main`, `widgets`, `approvals`, `routines`, `files`, `accounts`, `chips`, `rail`, `chats`, `composer` and `terminal` flows, then the `journeys` flow in light in a step of its own | `mac-screenshots` |
-| `parity`, after `mac-shots`, whether or not it passed | The web page at the Mac window sizes and its journeys, paired with the Mac shots (see Pair run below) | `parity-pairs`, `web-screenshots` |
+| `mac-shots`, only when started by hand with `-f mac=true` or `-f flows=` | `apple:shot -- --no-chat` for the `main`, `widgets`, `approvals`, `routines`, `files`, `accounts`, `chips`, `rail`, `chats`, `composer` and `terminal` flows, then the `journeys` flow in light in a step of its own | `mac-screenshots` |
+| `parity`, after `mac-shots`, whether or not it passed, only when `mac-shots` runs | The web page at the Mac window sizes and its journeys, paired with the Mac shots (see Pair run below) | `parity-pairs`, `web-screenshots` |
 | `watch-shots`, only when started by hand with `-f watch=true` | `apple:watch-shot`: the record screens, each state faked by the Debug hooks, at the smallest watch and one near 46mm | `watch-screenshots` |
 | `iphone-parity`, after `iphone-shots`, whether or not it passed, only when `iphone-shots` runs the full set of tests | The web page at the iPhone sizes (375 and 402 wide) in WebKit, paired with the iPhone shots (see iPhone pair run below) | `iphone-parity-pairs`, `iphone-web-screenshots` |
 | `iphone-shots`, four jobs, one per device and appearance, or fewer with `-f device=` or `-f appearance=`, only when started by hand with `-f iphone=true` | `apple:ios-shot` on iOS 27.2 | `iphone-screenshots-<device>-<appearance>`, plus `iphone-test-logs-<device>-<appearance>` when one fails |
@@ -68,7 +68,7 @@ A run differs from one on the Mac in these ways:
 2. The Mac shots skip the real Haiku chat, because a runner has no signed-in `claude`. A change to that path is named in the PR as untested locally. A local `npm run apple:shot -- --flow main` waits for the owner's say-so.
 3. The runner image has only the iOS 27 Simulators, and Xcode 27 can't download iOS 18.6. So `iphone.mjs` uses iOS 27.2 by default, the runtime the runner has. A few iPhone UI tests still fail at random on iOS 27, so the iPhone jobs run only when started by hand with `-f iphone=true`. A Mac needs that runtime too (`xcodebuild -downloadPlatform iOS`), or `GS_IOS_RUNTIME` set to one it has, such as `com.apple.CoreSimulator.SimRuntime.iOS-18-6`. The app still has to pass on iOS 18, its deployment target, so a change to the iPhone app is named in the PR as not run on iOS 18. A local `npm run apple:ios-shot` with `GS_IOS_RUNTIME` set to the iOS 18.6 runtime waits for the owner's say-so.
 
-A session finds the run for its newest commit, waits for it and fetches the screenshots like this:
+A session finds the newest run for its last commit, waits for it and fetches the screenshots like this. Only a run started with `-f mac=true` has the Mac screenshots, so start that one first (see Pair run):
 
 ```
 run=$(gh run list --workflow swift.yml --commit "$(git rev-parse HEAD)" --json databaseId,event -q '[.[] | select(.event != "pull_request")][0].databaseId')
@@ -99,13 +99,13 @@ gh workflow run swift.yml --ref <branch> -f iphone=true
 
 It runs every test on both devices in both appearances, then the iPhone pair run, and takes about five runner hours. A PR that changes the iPhone app needs this run to pass on its last pushed commit before it merges. The Shipping section of `CLAUDE.md` names the one known failure that is excused. A run with `tests`, `device` or `appearance` set never counts for that. When a test fails at random in it, `gh run rerun "$run" --failed` runs the failed job again in the same run, so the jobs that passed stay passed.
 
-A branch holds one Swift run at a time. Starting either run cancels the one a push started, and runs that run's jobs again itself. A new push or another run started by hand cancels the full run, so do neither until it ends.
+A branch holds one Swift run at a time. Starting either run cancels the one a push started, and runs `build-and-test` again itself. A PR that touches `apple/` also needs the Mac shots before it merges, so add `-f mac=true` to its full run rather than starting a second one. A new push or another run started by hand cancels the full run, so do neither until it ends.
 
 ### Pair run
 
 The `parity` job renders the web page at the Mac window's default (960 by 640) and minimum (640 by 420) size, in light and dark, and pairs each web shot with the Mac shot of the same screen and state. It makes one side-by-side image per pair, with the Mac on the left and the web page on the right, and a `pairs.md` that lists the pairs, the pairs with one side missing and the shots no pair names. `apple/scripts/parity-pairs.json` says which Mac shot goes with which web screen. A new shot on either side shows up in `pairs.md` as unpaired until it has a line there. `docs/parity.md` is the ledger this run feeds.
 
-Start it with `gh workflow run swift.yml --ref <branch>`. It runs after `mac-shots` even when a Mac step failed, and a missing or partial Mac shot folder shows as not run in `pairs.md`. Fetch the images with:
+Start it with `gh workflow run swift.yml --ref <branch> -f mac=true`. A PR that touches `apple/` needs that run to pass on its last pushed commit, once, right before it merges. The Shipping section of `CLAUDE.md` says when. It takes about 70 minutes on top of `build-and-test`. The job runs after `mac-shots` even when a Mac step failed, and a missing or partial Mac shot folder shows as not run in `pairs.md`. Fetch the images with:
 
 ```
 gh run download "$run" --name parity-pairs --dir <folder>
