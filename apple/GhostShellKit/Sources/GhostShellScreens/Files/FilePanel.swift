@@ -70,40 +70,6 @@ struct FilePanel: View {
 #if os(iOS)
 /// The link at the end of the truncated note. The panel's openURL takes it before any chat link.
 private let openInNewTabLink = URL(string: "ghostshell-file:open-in-new-tab")!
-
-/// The page's toast (public/app.css `[data-sonner-toast]`) at the foot of a phone: a card 16pt in from the sides and the bottom, with the warning icon for a problem.
-struct FileToast: View {
-    let store: FilesStore
-
-    var body: some View {
-        let shape = GhostShape(GhostRadius.base)
-        Group {
-            if let toast = store.toast {
-                HStack(spacing: 6) {
-                    if toast.problem {
-                        Image(systemName: "exclamationmark.triangle").font(.system(size: 14, weight: .medium))
-                            .frame(width: 16, height: 16).padding(.leading, -3).padding(.trailing, 4)
-                            .foregroundStyle(Color.ghost.warningForeground).accessibilityHidden(true)
-                    }
-                    Text(verbatim: toast.text).font(.geist(13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Color.ghost.foreground)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(16)
-                .background(Color.ghost.popover, in: shape)
-                .overlay(shape.strokeBorder(Color.ghost.border, lineWidth: 1))
-                .shadow(color: .black.opacity(0.1), radius: 6, y: 4)
-                .padding(16)
-                .id(toast.id)
-                // A swipe right or down puts it away, as the page's does.
-                .gesture(DragGesture(minimumDistance: 10).onEnded { drag in
-                    if drag.translation.width > 45 || drag.translation.height > 45 { store.dismissToast() }
-                })
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .animation(.easeOut(duration: 0.4), value: store.toast)
-    }
-}
 #endif
 
 /// The page's 1px border between the panel's parts.
@@ -253,14 +219,13 @@ extension FileKind {
 #endif
 
 #if os(macOS)
-/// The small lines between the header and the file: why it cannot be edited, what a draft is, a conflict, a save.
+/// The small lines between the header and the file: why it cannot be edited, what a draft is, a conflict.
 private struct FileNotes: View {
     let store: FilesStore
     let file: FilesStore.Opened
 
     // Editing with nothing to say shows no band at all, because an empty one is a stray grey block.
     private var shown: Bool {
-        if store.saved != nil { return true }
         if let edit = store.edit { return edit.conflict || edit.restored }
         return file.preview?.readOnly != nil
     }
@@ -278,7 +243,6 @@ private struct FileNotes: View {
                             note("These are your unsaved edits from earlier. Nothing is saved yet.", "clock.arrow.circlepath")
                         }
                     }
-                    if let saved = store.saved { note(saved, "checkmark.circle") }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 10)
                 .background(Color.ghost.muted)

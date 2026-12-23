@@ -19,6 +19,8 @@ public struct RootView: View {
             }
         }
         .environment(model)
+        .environment(model.toasts)
+        .onChange(of: model.visible) { _, visible in model.toasts.visible = visible }
         .task { await model.start() }
         #if os(iOS)
         .onChange(of: scenePhase) { _, phase in model.setVisible(phase == .active) }
@@ -52,6 +54,7 @@ public struct RootView: View {
             detailPane
                 .environment(\.narrowWindow, windowWidth < 768)
         }
+        .overlay(alignment: ToastRegion.corner) { ToastRegion(room: windowWidth - sidebarWidth) }
         #if os(macOS)
         .toolbar(removing: .sidebarToggle)
         #endif
@@ -59,10 +62,6 @@ public struct RootView: View {
         .toolbar {
             if let id = model.navigator.selectedSessionID { ToolbarItem { ContextMeter(sessionID: id) } }
         }
-        .overlay(alignment: .bottom) {
-            if let organise = model.organise, let note = organise.note { OrganiseToast(note: note) { organise.dismissNote() }.id(note.id) }
-        }
-        .animation(.easeOut(duration: 0.2), value: model.organise?.note?.id)
         #else
         // NOTE: [25 Nov 2026] EK - A title bar with no items is 20pt shorter, so a chat would jump each time a file or a page put one there.
         .toolbar {

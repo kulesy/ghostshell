@@ -62,7 +62,6 @@ final class FilesStore {
     var edit: Edit?
     var alert: Alert?
     var confirmDiscard = false
-    private(set) var saved: String?
     private(set) var viewer: Viewer?
 
     let player = ClipPlayer()
@@ -73,7 +72,6 @@ final class FilesStore {
     private weak var chat: ChatContext?
     @ObservationIgnored private var serial = 0
     @ObservationIgnored private var galleryToken = 0
-    @ObservationIgnored private var savedTask: Task<Void, Never>?
 
     init(chat: ChatContext) {
         self.chat = chat
@@ -232,7 +230,7 @@ final class FilesStore {
                 #else
                 self.file = opened(fresh, path: path, line: nil)
                 edit = nil
-                flash("Saved \(fresh.name.isEmpty ? name : fresh.name)")
+                say("Saved \(fresh.name.isEmpty ? name : fresh.name)")
                 #endif
             } catch GhostShellError.refused(409, let message, _, true) {
                 guard self.file?.path == path else { return }
@@ -265,14 +263,9 @@ final class FilesStore {
         #endif
     }
 
-    private func flash(_ words: String) {
-        saved = words
-        AccessibilityNotification.Announcement(words).post()
-        savedTask?.cancel()
-        savedTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { self?.saved = nil }
-        }
+    /// The page's toast (public/ui/toast.js), drawn once by the window.
+    func say(_ text: String, problem: Bool = false) {
+        chat?.toasts?.say(text, problem: problem)
     }
 
     /// Keeps unsaved text for the next time the file opens. The editor calls it on every change, so a switch of chats or a closed window loses nothing.
@@ -350,32 +343,7 @@ final class FilesStore {
     #endif
 
     #if os(iOS)
-    // MARK: Toast and Open in new tab
-
-    /// The page's toast (public/ui/toast.js): one note at the foot of the screen, kept for 6 seconds.
-    struct Toast: Equatable {
-        var id = UUID()
-        var text: String
-        var problem = false
-    }
-
-    private(set) var toast: Toast?
-    @ObservationIgnored private var toastTask: Task<Void, Never>?
-
-    func say(_ text: String, problem: Bool = false) {
-        toast = Toast(text: text, problem: problem)
-        AccessibilityNotification.Announcement(text).post()
-        toastTask?.cancel()
-        toastTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(6))
-            if !Task.isCancelled { self?.toast = nil }
-        }
-    }
-
-    func dismissToast() {
-        toastTask?.cancel()
-        toast = nil
-    }
+    // MARK: Open in new tab
 
     /// The page's leaveEdit: unsaved text stays parked as a draft, and a toast says so when another file takes the panel.
     private func keepDraft(leavingFor next: String) {

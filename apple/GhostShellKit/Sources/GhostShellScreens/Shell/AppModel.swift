@@ -25,6 +25,8 @@ public final class AppModel {
     weak var organise: OrganiseModel?
     /// The projects rail, which the header's button, the window's width and the Projects command in the menu bar all read.
     let rail: ProjectsRail
+    /// The one note the window shows, which any screen says through. `RootView` draws it.
+    let toasts = ToastCenter()
 
     /// Set by an app that may use passkeys (the iPhone's, with its Associated Domains entitlement). Nil hides every passkey control.
     public var passkeySupport: PasskeySupport?
@@ -153,7 +155,13 @@ public final class AppModel {
     }
 
     /// Looks at the server's list now. A screen calls it after a change so the list does not wait for the next look.
-    public func refreshIndex() async { await feed?.refresh() }
+    /// Returns the list it found, because `index` takes it from the feed a moment later.
+    @discardableResult
+    public func refreshIndex() async -> SessionIndex? {
+        guard let feed else { return nil }
+        await feed.refresh()
+        return await feed.last
+    }
 
     /// The network came back or changed, or the app returned from the background. The open chat opens its stream again, and the list looks now.
     public func reconnect() async {

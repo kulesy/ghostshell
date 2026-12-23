@@ -13,31 +13,46 @@ struct RowFold {
 struct SidebarSessionRow: View {
     @Environment(SidebarState.self) private var state
     @Environment(AppModel.self) private var app
+    @Environment(\.displayScale) private var displayScale
     @State private var hovered = false
     let row: SessionRow
     let title: String
     let dot: SessionDot?
     var fold: RowFold?
     var nested = false
+    var first = false
     var last = false
     var startsUnder = false
+    var note: String?
+    var tip: String?
     private let metrics = GhostMetrics.current
 
     var body: some View {
-        let name = title.isEmpty ? "Untitled" : title
-        let line = SidebarOutline.tooltip(row, title: title)
-        let picked = state.selection.contains(row.id)
+        let name = title.isEmpty ? "Untitled session" : title
+        let line = [tip, SidebarOutline.tooltip(row, title: title)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        let current = app.navigator.selectedSessionID == row.id
+        let menuOpen = state.menuRow == row.id
+        let lit = hovered || menuOpen || state.selection.contains(row.id)
+        let showMore = metrics.touch || hovered || menuOpen
         // The page's rows have 2pt between them. The gap is inside the row so the nest line runs through it.
         HStack(spacing: 0) {
-            if nested { NestLine(last: last).stroke(Color.ghost.sidebarBorder, lineWidth: 1).frame(width: 19) }
-            HStack(spacing: 6) {
+            if nested {
+                // The page asks for half a point, which a browser draws as one whole device pixel.
+                let width = metrics.touch ? 1 : 1 / displayScale
+                NestLine(first: first, last: last, touch: metrics.touch, width: width)
+                    .stroke(metrics.touch ? Color.ghost.sidebarBorder : Color.ghost.sidebarForeground.opacity(0.2), lineWidth: width).frame(width: 19)
+            }
+            HStack(spacing: metrics.gap) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.geist(metrics.rowFont, relativeTo: .body)).foregroundStyle(metrics.touch || hovered || picked ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).lineLimit(1)
+                    Text(name).font(.geist(metrics.rowFont, relativeTo: .body).weight(current ? .medium : .regular)).foregroundStyle(metrics.touch || lit ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).lineLimit(1)
                     if metrics.touch, !line.isEmpty { Text(line).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
                 }
-                .padding(.leading, 6)
-                Spacer(minLength: 4)
+                .padding(.leading, metrics.inset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // With the buttons' gap, the space between the title and the timer or note: 16pt for a finger and the page's half rem for a pointer.
+                .padding(.trailing, metrics.touch ? 10 : row.turnStart != nil || note?.isEmpty == false ? metrics.inset - metrics.gap : 0)
                 if let start = row.turnStart { TurnTimer(start: start) }
+                else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
                 #if os(iOS)
                 if startsUnder, !state.editing {
                     Button { app.navigator.show { NewSessionScreen(parent: row.id) } } label: {
@@ -48,11 +63,25 @@ struct SidebarSessionRow: View {
                     .accessibilityLabel("New session under \(name)")
                 }
                 #endif
-                if let fold { FoldButton(fold: fold) }
-                StatusDot(dot: dot)
-                if metrics.touch || hovered || picked { RowMore(row: row, name: name) } else if !metrics.touch { Color.clear.frame(width: metrics.button.width, height: metrics.button.height) }
+                // The page shows the chevron on a folded row, or while the row is hovered or its menu is open.
+                if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore) }
+                if metrics.touch {
+                    StatusDot(dot: dot)
+                    RowMore(row: row, name: name)
+                } else {
+                    // The ⋯ button takes the status dot's place while the row is hovered, as the page does.
+                    ZStack {
+                        StatusDot(dot: dot).opacity(showMore ? 0 : 1)
+                        if showMore { RowMore(row: row, name: name) }
+                    }
+                    .frame(width: metrics.button.width, height: metrics.button.height)
+                }
             }
-            .padding(.vertical, 2)
+            .padding(.trailing, metrics.end)
+            .padding(.vertical, metrics.touch ? 2 : 0)
+            .frame(minHeight: metrics.touch ? nil : metrics.row - 2)
+            .sidebarBox(lit, ring: current || state.selection.contains(row.id))
+            .padding(.vertical, metrics.touch ? 0 : 1)
         }
         .frame(minHeight: metrics.row)
         .contentShape(Rectangle())
@@ -69,27 +98,34 @@ struct TurnTimer: View {
 
     var body: some View {
         EverySecond { now in
-            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(.geistMono(11, relativeTo: .caption2)).foregroundStyle(Color.ghost.sidebarMuted)
+            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(GhostMetrics.current.touch ? .geistMono(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
         }
     }
 }
 
 /// The corner that ties a nested row to its parent. Rows touch, so the vertical runs on through every child but the last, which turns toward its text.
+/// For a pointer it starts a little under the parent, as the page's does, and only the last child has the line across.
 private struct NestLine: Shape {
+    let first: Bool
     let last: Bool
+    let touch: Bool
+    let width: CGFloat
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let x = rect.minX + 9.5, mid = rect.midY, radius: CGFloat = 4
-        path.move(to: CGPoint(x: x, y: rect.minY))
+        let x = rect.minX + (touch ? 9.5 : 11 + width / 2), mid = rect.midY - (touch ? 0 : width / 2), radius: CGFloat = touch ? 4 : 2.6
+        path.move(to: CGPoint(x: x, y: rect.minY + (first && !touch ? 4.7 : 0)))
         if last {
             path.addLine(to: CGPoint(x: x, y: mid - radius))
-            path.addQuadCurve(to: CGPoint(x: x + radius, y: mid), control: CGPoint(x: x, y: mid))
-            path.addLine(to: CGPoint(x: rect.maxX, y: mid))
+            // The page cuts this corner straight for a pointer and rounds it for a finger.
+            if touch { path.addQuadCurve(to: CGPoint(x: x + radius, y: mid), control: CGPoint(x: x, y: mid)) } else { path.addLine(to: CGPoint(x: x + radius, y: mid)) }
+            path.addLine(to: CGPoint(x: rect.maxX + (touch ? 0 : 2), y: mid))
         } else {
             path.addLine(to: CGPoint(x: x, y: rect.maxY))
-            path.move(to: CGPoint(x: x, y: mid))
-            path.addLine(to: CGPoint(x: rect.maxX, y: mid))
+            if touch {
+                path.move(to: CGPoint(x: x, y: mid))
+                path.addLine(to: CGPoint(x: rect.maxX, y: mid))
+            }
         }
         return path
     }
@@ -105,16 +141,36 @@ private struct RowMore: View {
         Menu {
             SessionRowMenuSlot(row: row)
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted).frame(width: GhostMetrics.current.button.width, height: GhostMetrics.current.button.height).contentShape(Rectangle())
+            MoreIcon()
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .help("Actions for \(name)")
         .buttonStyle(MenuOpenStyle { state.menuRow = $0 ? row.id : (state.menuRow == row.id ? nil : state.menuRow) })
         .accessibilityLabel("Actions for \(name)")
     }
 }
 
+/// The ⋯ of a row or heading: the page's dots for a pointer, and the iPhone's own symbol for a finger.
+struct MoreIcon: View {
+    /// An image and not a drawn view, which a menu's label leaves out.
+    private static let dots = PageIconShape.more.image(size: 15)
+    private let metrics = GhostMetrics.current
+
+    var body: some View {
+        Group {
+            if metrics.touch {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted)
+            } else {
+                Self.dots.foregroundStyle(Color.ghost.sidebarForeground)
+            }
+        }
+        .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
+    }
+}
+
 /// A menu button stays pressed while its menu is up, which tells the list to draw the row as chosen.
-private struct MenuOpenStyle: ButtonStyle {
+struct MenuOpenStyle: ButtonStyle {
     let open: (Bool) -> Void
 
     func makeBody(configuration: Configuration) -> some View {
@@ -124,11 +180,21 @@ private struct MenuOpenStyle: ButtonStyle {
 
 struct FoldButton: View {
     let fold: RowFold
+    /// A heading with no chat is one button on the page, so its chevron is as quiet as its count.
+    var muted = false
+    private let metrics = GhostMetrics.current
 
     var body: some View {
         Button(action: fold.toggle) {
-            Image(systemName: "chevron.right").rotationEffect(.degrees(fold.open ? 90 : 0)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted)
-                .frame(width: GhostMetrics.current.button.width, height: GhostMetrics.current.button.height).contentShape(Rectangle())
+            Group {
+                if metrics.touch {
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted)
+                } else {
+                    PageIcon(.chevronRight, size: 15).foregroundStyle(muted ? Color.ghost.sidebarMuted : Color.ghost.sidebarForeground)
+                }
+            }
+            .rotationEffect(.degrees(fold.open ? 90 : 0))
+            .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .help(fold.label)

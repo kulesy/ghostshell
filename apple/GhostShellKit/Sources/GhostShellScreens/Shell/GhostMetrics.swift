@@ -18,6 +18,10 @@ struct GhostMetrics {
     var target: CGFloat
     /// A row's menu and fold buttons.
     var button: CGSize
+    /// The space before a row's or heading's text, between its buttons, and after the last one.
+    var inset: CGFloat
+    var gap: CGFloat
+    var end: CGFloat
     /// The size of the status dot.
     var dot: CGFloat
     /// The height of a footer link and the size of its text.
@@ -34,9 +38,9 @@ struct GhostMetrics {
     /// A finger, not a pointer. The page then shows a row's second line and its menu button always, where a pointer gets them as hover text and on hover or choice.
     var touch: Bool
 
-    static let touch = GhostMetrics(rem: 16, row: 52, rowFont: 14, heading: 44, headingFont: 12, countFont: 11, rule: 6, target: 44, button: CGSize(width: 44, height: 44), dot: 8, foot: 44, footFont: 14, field: 48, input: 36,
+    static let touch = GhostMetrics(rem: 16, row: 52, rowFont: 14, heading: 44, headingFont: 12, countFont: 11, rule: 6, target: 44, button: CGSize(width: 44, height: 44), inset: 6, gap: 6, end: 0, dot: 8, foot: 44, footFont: 14, field: 48, input: 36,
                                     sm: GhostRadius.sm, md: GhostRadius.md, lg: GhostRadius.lg, xl: GhostRadius.xl, touch: true)
-    static let pointer = GhostMetrics(rem: 15, row: 28, rowFont: 12.2, heading: 26, headingFont: 11.25, countFont: 11, rule: 4.5, target: 32, button: CGSize(width: 24, height: 24), dot: 6, foot: 36, footFont: 13, field: 28, input: 24,
+    static let pointer = GhostMetrics(rem: 15, row: 28, rowFont: 12.2, heading: 26, headingFont: 11.25, countFont: 11.25, rule: 4.5, target: 32, button: CGSize(width: 18.75, height: 18.75), inset: 7.5, gap: 1.875, end: 1.875, dot: 6, foot: 36, footFont: 13, field: 28, input: 24,
                                       sm: 0.4375 * 15 - 4, md: 0.4375 * 15 - 2, lg: 0.4375 * 15, xl: 0.4375 * 15 + 4, touch: false)
 
     #if os(iOS)

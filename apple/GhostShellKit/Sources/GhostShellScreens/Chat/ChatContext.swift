@@ -36,6 +36,8 @@ final class ChatContext {
 
     @ObservationIgnored private var listeners: [UUID: AsyncStream<SSEEvent>.Continuation] = [:]
     @ObservationIgnored private var stores: [ObjectIdentifier: AnyObject] = [:]
+    /// Where a feature's toast goes: the window's one note.
+    @ObservationIgnored var toasts: ToastCenter?
     @ObservationIgnored var refreshHandler: (@MainActor () -> Void)?
     /// Runs when a message starts to send, so the chat's notice goes as the page's does.
     @ObservationIgnored var sendHandler: (@MainActor () -> Void)?
