@@ -1,6 +1,6 @@
 import Foundation
 
-// Ported from public/ui/banner-rules.js and the banner half of account-rules.js. Change them together.
+// Ported from public/ui/banner-rules.js, the banner half of account-rules.js and the Chrome banner in accounts.js. Change them together.
 
 public enum BannerKind: String, Sendable { case login, out, auto, chrome, update, passkey }
 
@@ -28,7 +28,7 @@ public struct BannerCard: Hashable, Sendable, Identifiable {
     public var id: BannerKind { kind }
 }
 
-/// Whether the progress line draws after the problem. The page shows both, and only its Chrome banner drops the progress under a press's refusal (banners.js:213).
+/// Whether the progress line draws after the problem. The page shows both, and only its Chrome banner drops the progress under a press's refusal (accounts.js:213).
 public func showsProgress(_ card: BannerCard, refused: Bool) -> Bool { !card.progress.isEmpty && !(card.kind == .chrome && refused) }
 
 public let bannerListed = 5

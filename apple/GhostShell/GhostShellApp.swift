@@ -52,10 +52,10 @@ struct GhostShellApp: App {
                 Button("Find") { model.navigator.toggleSearch() }
                     .keyboardShortcut("f")
                     .disabled(model.phase != .signedIn)
-                Button("Accounts") { model.navigator.closeSearch(); model.navigator.show { AccountsScreen() } }
+                Button("Accounts") { model.navigator.closeSearch(); model.navigator.show(page: "accounts") { AccountsScreen() } }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(model.phase != .signedIn)
-                Button("Passkeys") { model.navigator.closeSearch(); model.navigator.show { PasskeysScreen() } }
+                Button("Passkeys") { model.navigator.closeSearch(); model.navigator.show(page: "passkeys") { PasskeysScreen() } }
                     .disabled(model.phase != .signedIn)
             }
             SidebarKeyCommands(model: model)
