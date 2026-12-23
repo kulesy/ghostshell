@@ -37,6 +37,9 @@ jobs:
           package-manager-cache: false
       # Without the shell the page tests skip rather than fail, so a missing install would pass quietly.
       - run: npx --yes playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps chromium-headless-shell
+      # Ubuntu blocks the sandbox Chromium needs to start, so allow it. See https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md.
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm test -- "$SPLIT"
   # Only the files MAC_ONLY in bin/test.mjs lists, because the Mac runner takes about one job at a time.
   macos:
