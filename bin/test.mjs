@@ -21,9 +21,11 @@ const CONCURRENCY = process.env.CI ? 2 : 4;
 // Off macOS these fail, skip or pass without checking anything, so CI runs them on a Mac. A file that isn't listed runs on Linux.
 const MAC_ONLY = [
   'file-audio-page.test.mjs', // reads the macOS system log to prove no sound played
-  'group-tools.test.mjs', // a folder spelled in another case, which needs a filesystem that ignores case
+  'group-session.test.mjs', // a folder spelled in another case, which needs a filesystem that ignores case
+  'group-tools.test.mjs', // the same
   'restart-wait-api.test.mjs', // runs bin/restart.mjs, which drives launchd and exits off macOS
   'restart.test.mjs', // the same
+  'routines.test.mjs', // a folder spelled in another case
   'terminal.test.mjs', // runs each shell it finds, and a Linux runner has no zsh or ksh
   'uploads.test.mjs', // textutil and osascript (PDFKit) read the documents
 ];

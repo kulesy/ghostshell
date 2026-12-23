@@ -131,6 +131,8 @@ export async function launch(chromium) {
     const call = (method, params) => send(method, params, sessionId);
     await call('Runtime.enable');
     await call('Page.enable');
+    // GhostShell runs on a Mac, so the page takes Cmd rather than Ctrl on a Linux runner too.
+    await call('Emulation.setUserAgentOverride', { userAgent, platform: 'MacIntel' });
     // The page keeps the focus whichever tab the browser has in front, so the focus it hands out can be read back.
     await call('Emulation.setFocusEmulationEnabled', { enabled: true });
     await call('Emulation.setDeviceMetricsOverride', phone ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
@@ -296,11 +298,12 @@ export async function launch(chromium) {
     };
   }
 
+  let userAgent;
   try {
-    await Promise.race([
+    ({ userAgent } = await Promise.race([
       send('Browser.getVersion'),
       new Promise((_, reject) => { setTimeout(reject, 15_000, new Error(`The browser ${chromium} did not answer in 15 seconds.`)).unref(); }),
-    ]);
+    ]));
   } catch (error) {
     await close();
     throw error;
