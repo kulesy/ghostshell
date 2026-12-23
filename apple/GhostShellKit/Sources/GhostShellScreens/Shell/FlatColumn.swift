@@ -35,7 +35,7 @@ extension View {
 }
 
 /// A screen's flat rows split by 1px rules. A phone keeps the system list. A Mac draws a scroll view of rows, because a `List` in the detail pane
-/// made the window drop the sidebar's header and footer (rows 11.1a and 11.29a of docs/parity.md).
+/// made the window drop the sidebar's header and footer (https://github.com/kulesy/ghostshell/issues/229).
 struct GhostRows<Item: Identifiable, Row: View>: View {
     let items: [Item]
     /// The server's warning. The Mac scrolls it with the rows and tops them with a rule, as the page does. A phone's screen pins it instead.

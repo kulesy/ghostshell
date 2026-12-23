@@ -151,7 +151,7 @@ struct ScheduledMenu: View {
         if can.edit { Button("Edit", systemImage: "pencil") { model.navigator.show(page: scheduledPage(entry.id)) { ScheduledFormScreen(id: entry.id) } } }
         if can.cancel { Button("Cancel", systemImage: "xmark") { Task { await model.routines.cancel(entry) } }.disabled(entry.running) }
         Button("Delete", systemImage: "trash", role: .destructive) {
-            if let askDelete { askDelete() } else { model.navigator.show { ScheduledScreen(confirmDelete: entry.id) } }
+            if let askDelete { askDelete() } else { model.navigator.show(page: "scheduled") { ScheduledScreen(confirmDelete: entry.id) } }
         }
     }
 }

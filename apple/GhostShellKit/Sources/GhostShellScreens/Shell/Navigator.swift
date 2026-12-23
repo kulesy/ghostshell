@@ -10,7 +10,7 @@ public enum LayerKey: Sendable { case escape, left, right }
 public final class Navigator {
     public private(set) var detail: AnyView?
     public private(set) var selectedSessionID: String?
-    /// Which sidebar entry the screen belongs to ("routines", "scheduled" or "routine:<id>"), so the sidebar marks it as the page does. Nil for the rest.
+    /// Which sidebar entry the screen belongs to ("routines", "scheduled", or a form's name from `routinePage` and `scheduledPage`), so the sidebar marks it as the page does. Nil for the rest.
     public private(set) var page: String?
     /// Where the New session screen on show started, so New session on that screen follows the page's rule. Nil on every other screen.
     public private(set) var newSession: NewSessionStart?
