@@ -470,18 +470,25 @@ public enum OrganiseRules {
     }
 
     /// An existing chat. A group's own chat has an account to show but no pick of its own. Ported from chatAccount in public/ui/account-rules.js. Change them together.
-    public static func chatAccount(_ index: SessionIndex, _ accounts: [Account]?, id: String) -> ChatAccount {
+    /// The label is the account the process runs on, which is not the row's while it finishes a turn or holds a job there. `status` is the chat's.
+    public static func chatAccount(_ index: SessionIndex, _ accounts: [Account]?, id: String, status: ChatStatus? = nil) -> ChatAccount {
         let row = find(index, id)
         let pin = row?.accountPin
         let shown = row ?? index.groups.compactMap(\.session).first { $0.id == id }
         return ChatAccount(offered: row != nil && offersAccountPick(index.features, accounts, pin: pin), pin: pin, overflow: pin != nil ? row?.accountOverflow : nil,
-                           shown: shown?.account, follows: row.map { accountFollows(accounts ?? [], $0) } ?? "")
+                           shown: runningApart(shown, status) ?? shown?.account, follows: row.map { accountFollows(accounts ?? [], $0) } ?? "")
     }
 
     /// A session that has not started: `picked` is its own pick and `group` the group it will start in.
     public static func chatAccount(_ index: SessionIndex, _ accounts: [Account]?, group: String?, picked: String?) -> ChatAccount {
         ChatAccount(offered: offersAccountPick(index.features, accounts, pin: picked), pin: picked, overflow: nil, shown: draftAccount(index, accounts, group: group, pick: picked),
                     follows: accountName(accounts ?? [], draftAccount(index, accounts, group: group, pick: nil)))
+    }
+
+    /// The account a chat's process runs on when that is not the one its row says, or nil. A stopped chat has no process to differ. Ported from runningApart in public/ui/account-rules.js. Change them together.
+    public static func runningApart(_ row: SessionRow?, _ status: ChatStatus?) -> String? {
+        guard let status, status.running, let on = status.account, !on.isEmpty, let to = row?.account, !to.isEmpty, on != to else { return nil }
+        return on
     }
 
     /// The small label before the model: the account's name, shown only when more than one is listed. Ported from accountLabel in public/ui/account-rules.js. Change them together.

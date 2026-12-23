@@ -876,3 +876,52 @@ test('send_session to a session whose pin is signed out words the refusal with n
   assert.equal(refusal, "Refused: that session's account is signed out or no longer listed. Ask the owner to sort it out on the Accounts page.");
   assert.equal(resumes(c, 'kid').length, 0);
 });
+
+// The messages the fake CLI took as content blocks, which is how a note and the owner's words arrive together.
+const blocksTo = c => calls(c).filter(x => Array.isArray(x.user));
+
+test('a chat holding a job on a pinned account that is out of usage moves on its next message once its pin changes, and is told which job stopped', async () => {
+  const c = await open();
+  await pinTo(c, 'session', 'live', 'main');
+  await say(c, 'live', 'hit the usage limit with a job running');
+  await until(async () => (await accountsOf(c)).accounts.find(a => a.id === 'main').out);
+  await until(async () => (await rowOf(c, 'live')).state === 'idle');
+  await pinTo(c, 'session', 'live', 'second');
+  await settled(500);
+  assert.equal(startsOn(c, c.dir), 0, 'a pin change alone leaves the job running');
+
+  await say(c, 'live', 'carry on');
+  await until(() => startsOn(c, c.dir) === 1);
+  await until(() => blocksTo(c).length === 1);
+  const [sent] = blocksTo(c);
+  assert.equal(sent.user.at(-1).text, 'carry on');
+  assert.match(sent.user[0].text, /moved from Main to Second, because Main is out of usage\. Its background job was stopped by the move:\n- Watch the deploy\n/);
+});
+
+test('a pin keeps a job when its pinned account is the one with usage left', async () => {
+  const c = await open();
+  await pinTo(c, 'session', 'live', 'main');
+  await say(c, 'live', 'start a job');
+  await say(c, 'live', 'finish the turn');
+  await until(async () => (await rowOf(c, 'live')).state === 'idle');
+  await pinTo(c, 'session', 'live', 'second');
+  await say(c, 'live', 'carry on');
+  await settled(500);
+  assert.equal(startsOn(c, c.dir), 0, 'Main still has usage, so its process and job stay');
+  assert.equal(blocksTo(c).length, 0);
+  assert.equal(calls(c).filter(x => x.user === 'carry on').length, 1, 'the message went to the old process');
+});
+
+test('a spill to an overflow carries on in the same turn it ends when a background job was held on the account that ran out, and tells the chat', async () => {
+  const c = await open();
+  await pinTo(c, 'session', 'live', 'main', 'second');
+  await say(c, 'live', 'hit the usage limit with a job running');
+  await until(() => startsOn(c, c.dir) === 1);
+  await until(() => blocksTo(c).length === 1);
+  const [sent] = blocksTo(c);
+  assert.equal(sent.user.at(-1).text, 'Continue.');
+  assert.match(sent.user[0].text, /moved from Main to Second, because Main is out of usage\. Its background job was stopped by the move:\n- Watch the deploy\n/);
+  const live = await rowOf(c, 'live');
+  assert.deepEqual([live.account, live.accountSpill], ['second', 'main']);
+  assert.equal(startsOn(c, c.dir), 1, 'a new process on the overflow account carried on');
+});

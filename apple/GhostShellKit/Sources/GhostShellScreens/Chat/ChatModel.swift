@@ -319,7 +319,7 @@ final class ChatModel {
             say(message)
         case .exit:
             (work, turnStart) = (nil, nil)
-        case .approval, .approvalResolved, .hold, .mode, .model, .effort, .fast, .terminal, .other:
+        case .approval, .approvalResolved, .hold, .mode, .model, .effort, .fast, .process, .terminal, .other:
             break
         }
     }

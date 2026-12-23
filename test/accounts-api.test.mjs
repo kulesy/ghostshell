@@ -246,10 +246,11 @@ test('the switch and continue sends "Continue." to the chat under the new accoun
   assert.equal(started.at(-1).configDir, c.dir, 'sent to a process on the new account');
 });
 
-test('the switch and continue sends nothing to a chat whose background job keeps it on the old account', async () => {
+test('the switch and continue sends nothing to a chat whose background job keeps it on an old account that still has usage', async () => {
   const c = await open();
-  await say(c, 'live', 'hit the usage limit with a job running');
-  await until(async () => by(await accountsOf(c), 'main').out);
+  await say(c, 'live', 'start a job');
+  await say(c, 'live', 'finish the turn');
+  await until(async () => by(await accountsOf(c), 'main').chats.some(x => x.id === 'live' && x.state === 'idle'));
   const r = await post(c, '/api/accounts/second/use', { continue: 'live' });
   assert.equal(r.status, 409);
   assert.match(r.body().error, /still running a job on Main/);

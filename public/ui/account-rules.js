@@ -139,9 +139,14 @@ export function draftAccount({ ix, accounts, group, parent, pick }) {
 // Whom "Active account" runs as for a session row: nobody in particular when the session holds its own pin.
 const rowFollows = (accounts, row) => (row.accountPin ? '' : accountName(accounts, row.account));
 
+// The account a chat's process runs on when that is not the one its row says, or null. The row's account is where the next process starts, and a process stays on
+// its own until the chat is idle, so the two differ for a while. `status` is the chat's status, and a chat that is stopped has no process to differ.
+export const runningApart = (row, status) => (status?.running && status.account && row?.account && status.account !== row.account ? status.account : null);
+
 // The line a chat shows while it runs on the overflow of an account that is out of usage, or an empty string. It adds the Chrome limit when the survey proved
-// Chrome is on another account than the one the chat runs on.
-export function spillLine(row, accounts) {
+// Chrome is on another account than the one the chat runs on. Both lines of a pin state the row's account as the running one, so neither shows while the process is elsewhere.
+export function spillLine(row, accounts, status) {
+  if (runningApart(row, status)) return '';
   const from = accountName(accounts, row?.accountSpill);
   const to = accountName(accounts, row?.account);
   if (!from || !to) return '';
@@ -149,9 +154,28 @@ export function spillLine(row, accounts) {
   return `${from} is out of usage, so this session runs on ${to} until ${from} resets.${away ? ` Chrome is on ${away}, so it can't reach Chrome.` : ''}`;
 }
 
+// Why a chat shows one account and runs on another, as one line, or an empty string when the two are the same. A blocked row or a wanted account that is out of usage
+// moves nothing, so only where the chat is says anything. Otherwise it says when the move happens: at the end of the turn, once a card is answered, when a background
+// job ends, or on the next message, which also stops the job when the account the job runs on is out and the other is not.
+export function runningLine(row, status, accounts) {
+  const on = runningApart(row, status);
+  const was = accountName(accounts, on);
+  const to = accountName(accounts, row?.account);
+  if (!on || !was || !to) return '';
+  const stay = `Still on ${was}`;
+  if (row.blocked || accounts.find(a => a.id === row.account)?.out) return `${stay}.`;
+  if (status.pending?.some(p => !p.queued)) return `${stay} until you answer the request, then it moves to ${to}.`;
+  if (status.state !== 'idle') return `${stay} until this turn ends, then it moves to ${to}.`;
+  if (!status.jobs) return `${stay}. Your next message moves it to ${to}.`;
+  const jobs = status.jobs > 1;
+  if (accounts.find(a => a.id === on)?.out) return `${was} is out of usage. Your next message moves this session to ${to} and stops its background ${jobs ? 'jobs' : 'job'}.`;
+  return `${stay} until its background ${jobs ? 'jobs end' : 'job ends'}, then it moves to ${to}.`;
+}
+
 // What the composer shows for a chat: whether it offers the pick, the chat's own pin, the account it runs on (for the label), and whom "Active account" follows.
 // `picked` is a draft's own pick, `group` the group it will start in and `parent` the session it will nest under. A group's own chat has a row for the label but no pick of its own.
-export function chatAccount({ ix, accounts, draft, id, group, parent, picked }) {
+// A chat's label is the account its process runs on, which is not its row's account while it finishes a turn or holds a job there. `status` is the chat's.
+export function chatAccount({ ix, accounts, draft, id, group, parent, picked, status }) {
   if (draft) {
     const pin = picked ?? null;
     return {
@@ -163,7 +187,7 @@ export function chatAccount({ ix, accounts, draft, id, group, parent, picked }) 
   }
   const row = findRow(ix, id);
   const pin = row?.accountPin ?? null;
-  return { offered: !!accounts && !!row && offersPick(ix, accounts, !!pin), pin, overflow: pin ? row.accountOverflow ?? null : null, shown: rowFor(ix, id)?.account ?? null, follows: row ? rowFollows(accounts, row) : '' };
+  return { offered: !!accounts && !!row && offersPick(ix, accounts, !!pin), pin, overflow: pin ? row.accountOverflow ?? null : null, shown: runningApart(rowFor(ix, id), status) ?? rowFor(ix, id)?.account ?? null, follows: row ? rowFollows(accounts, row) : '' };
 }
 
 // The Account item of a menu, or nothing when there is no choice to make or the accounts are not known yet. `follows` is for the first item's value.
@@ -207,8 +231,8 @@ export function accountChoices(accounts, current) {
 
 // The line that stands in for the switch-and-continue button when the session's own pin keeps it where it is, or an empty string when a switch would move it.
 // `from` is where the row's account came from, and 'active' means nothing pins it.
-export function pinnedStay(row, accounts) {
-  if (!row?.accountFrom || row.accountFrom === 'active') return '';
+export function pinnedStay(row, accounts, status) {
+  if (!row?.accountFrom || row.accountFrom === 'active' || runningApart(row, status)) return '';
   return `This session stays on ${accountName(accounts, row.account) || 'its account'} because of a pin, so a switch won't move it. Change the pin to move it.`;
 }
 

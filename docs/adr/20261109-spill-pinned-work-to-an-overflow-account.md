@@ -1,6 +1,6 @@
 # Let a pin name an overflow account that takes its work while the pinned one is out of usage
 
-- Status: Accepted, amended 2026-11-25
+- Status: Accepted, amended 2026-11-25 and 2026-12-21
 - Deciders: Eli
 - Date: 2026-11-09
 - Tags: accounts, cli, layout, usage
@@ -60,7 +60,7 @@ A signed-out pinned account still blocks, overflow or not. Sign-out is not runni
 
 The trigger is the out-of-usage mark that `markUsage` already records, which the CLI's words set when a turn ends on a spent limit. Every limit the CLI reports counts, the 5-hour one included.
 
-When a turn ends out of usage, the CLI has already ended it. If that session now resolves to its overflow, GhostShell stops its idle process and sends "Continue." on the overflow account, the way Switch and continue does. A session that resolves back to the account that ran out, or to an account that is out too, gets no message, so two spent accounts cannot pass a session back and forth.
+When a turn ends out of usage, the CLI has already ended it. If that session now resolves to its overflow, GhostShell stops its idle process and sends "Continue." on the overflow account, the way Switch and continue does. A background job the session held is stopped with the process, and the message names it (amended 2026-12-21, [issue 369](https://github.com/kulesy/ghostshell/issues/369)). A session that resolves back to the account that ran out, or to an account that is out too, gets no message, so two spent accounts cannot pass a session back and forth.
 
 Other chats on the spent account are left alone. A chat mid-turn finishes its turn there, and if it runs out it spills the same way. An idle chat moves at its next message, through the stop that a pin change already uses.
 

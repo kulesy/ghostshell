@@ -30,7 +30,7 @@ import { isSlashCommand, makeUploads, MAX_FILE_BYTES, MAX_FILES, withMentions } 
 import { createOutside, STALE_MS } from './lib/outside.mjs';
 import { createSubagents } from './lib/subagents.mjs';
 import { agentsKey } from './lib/subagent-rules.mjs';
-import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts } from './lib/runner.mjs';
+import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts, useUsage } from './lib/runner.mjs';
 import { listCommands, listModels } from './lib/commands.mjs';
 import { askClaude } from './lib/title-ask.mjs';
 import { makeTitler } from './lib/titler.mjs';
@@ -1262,7 +1262,7 @@ async function heardUsage(id, text, chat) {
   if (!text || !chat || chat.id.startsWith('new-')) return;
   const reset = resetOf(await askPlan(id, chat).catch(() => null));
   if (reset) accountLogins.outUntil(id, reset);
-  // The answer took a moment, so the chat may have been sent to since, which already moved it off `id`. A turn is never cut, and a chat with a job or an approval waiting keeps its process.
+  // The answer took a moment, so the chat may have been sent to since, which already moved it off `id`. A turn is never cut, and a chat with an approval waiting keeps its process. A held job is cut, since `id` is out of usage and the job's process would fail every message.
   if (chat.account !== id || chat.state !== 'idle' || chat.holding()) return;
   const now = accountOfChat(chat);
   if (now.blocked || now.spilled !== id || !accountLogins.isUsable(now.id)) return;
@@ -2301,6 +2301,7 @@ const accountLogins = makeAccountLogins({
 });
 onAuthFailure(accountLogins.authFailed);
 onUsage(heardUsage);
+useUsage({ isOut: id => accountLogins.isOut(id), isUsable: id => accountLogins.isUsable(id), nameOf: id => accounts.find(id)?.name });
 
 // After a switch, whether Chrome's Claude extension is on the new account, and the banner that says to move it when it is not.
 const chromeCheck = makeChromeCheck({
@@ -2456,7 +2457,7 @@ async function accountsApi(req, res, parts) {
     if (!e.status) throw e;
     return refuse(e.status, e.message);
   }
-  // A chat that is busy keeps its process on the old account, so "Continue." would go to the account that is out.
+  // A chat that is busy keeps its process on the old account, so "Continue." would go to the account that is out. A held job is cut only when that account is out of usage.
   const kept = row && getChat(row.id);
   kept?.retire(true);
   // The session's own account, which a pin can keep apart from the one just switched to.

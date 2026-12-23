@@ -26,14 +26,18 @@ struct ChatNotices: View {
         let held = ChatNoticeRules.groupHolds((model.chat.status?.holds ?? []).map { (id: $0.id, from: $0.from, why: $0.cause) })
         let ended = ChatNoticeRules.groupHolds(model.endedHolds.map { (id: $0.id, from: $0.from, why: $0.outcome) })
         let plan = ChatNoticeRules.blockedPlan(blocked)
-        let spill = ChatNoticeRules.spillLine(row, accounts ?? [])
+        let status = model.chat.status
+        let running = ChatNoticeRules.runningLine(row, status, accounts ?? [])
+        let apart = OrganiseRules.runningApart(row, status) != nil
+        let spill = running.isEmpty ? ChatNoticeRules.spillLine(row, accounts ?? [], status) : running
         let shown = !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0 || plan != nil || !spill.isEmpty || !model.notice.isEmpty
         // The tasks sit on a view that always exists, since a modifier on an empty Group never fires and the accounts that fill the spill line would never load.
         VStack(spacing: 0) {
             Color.clear.frame(height: 0).accessibilityHidden(true)
-                .task(id: plan != nil || row?.accountSpill != nil) {
-                    if plan != nil || row?.accountSpill != nil, app.accounts == nil, fetched == nil { fetched = try? await model.chat.client.accounts().accounts }
+                .task(id: plan != nil || row?.accountSpill != nil || apart) {
+                    if plan != nil || row?.accountSpill != nil || apart, app.accounts == nil, fetched == nil { fetched = try? await model.chat.client.accounts().accounts }
                 }
+                .task(id: model.usageOut) { if model.usageOut { await app.loadAccounts() } }
                 .task(id: offersSwitch) {
                     target = nil
                     if offersSwitch { target = try? await model.chat.client.banners().accounts?.out?.to }
@@ -109,7 +113,7 @@ struct ChatNotices: View {
 
     /// Under a turn that ran out of usage: the switch to the account the server picked, or why a switch would not move this chat.
     @ViewBuilder private var switchAction: some View {
-        let stays = ChatNoticeRules.pinnedStay(row, accounts ?? [])
+        let stays = ChatNoticeRules.pinnedStay(row, accounts ?? [], model.chat.status)
         if row?.accountSpill != nil {
             EmptyView()
         } else if !stays.isEmpty {

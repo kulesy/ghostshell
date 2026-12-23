@@ -86,4 +86,69 @@ final class ChatNoticeRulesTests: XCTestCase {
     func testNotSentNamesTheReason() {
         XCTAssertEqual(ChatNoticeRules.notSent("That message is too long for this session."), "Not sent: That message is too long for this session.")
     }
+
+    // A chat whose row says Work while its process still runs on Personal. Mirrors the runningLine cases of test/account-pick-rules.test.mjs.
+    private func pair(personalOut: Bool = false, workOut: Bool = false) throws -> [Account] {
+        let out = #","out":{"text":"You've hit your limit","at":1}"#
+        return try accounts(#"{"accounts":[{"id":"personal","name":"Personal"\#(personalOut ? out : "")},{"id":"work","name":"Work"\#(workOut ? out : "")}]}"#)
+    }
+
+    private func apart(_ patch: (inout ChatStatus) -> Void = { _ in }) -> ChatStatus {
+        var status = ChatStatus(state: .idle, running: true)
+        status.account = "personal"
+        patch(&status)
+        return status
+    }
+
+    func testTheWhyLineSaysWhenAChatMovesInEachStateItCanBeIn() throws {
+        func line(_ patch: (inout ChatStatus) -> Void = { _ in }, _ accounts: [Account]? = nil, row: SessionRow? = nil) throws -> String {
+            ChatNoticeRules.runningLine(row ?? SessionRow(id: "a", account: "work"), apart(patch), try accounts ?? pair())
+        }
+        XCTAssertEqual(try line { $0.state = .working }, "Still on Personal until this turn ends, then it moves to Work.")
+        XCTAssertEqual(try line { $0.state = .waiting; $0.pending = [PendingApproval(requestID: "r", tool: "Bash")] }, "Still on Personal until you answer the request, then it moves to Work.")
+        XCTAssertEqual(try line { $0.state = .working; $0.pending = [PendingApproval(requestID: "r", tool: "Send", queued: true)] }, "Still on Personal until this turn ends, then it moves to Work.", "a queued send is no card")
+        XCTAssertEqual(try line { $0.jobs = 1 }, "Still on Personal until its background job ends, then it moves to Work.")
+        XCTAssertEqual(try line { $0.jobs = 2 }, "Still on Personal until its background jobs end, then it moves to Work.")
+        XCTAssertEqual(try line({ $0.jobs = 1 }, try pair(personalOut: true)), "Personal is out of usage. Your next message moves this session to Work and stops its background job.")
+        XCTAssertEqual(try line({ $0.jobs = 3 }, try pair(personalOut: true)), "Personal is out of usage. Your next message moves this session to Work and stops its background jobs.")
+        XCTAssertEqual(try line { _ in }, "Still on Personal. Your next message moves it to Work.")
+        XCTAssertEqual(try line({ _ in }, try pair(personalOut: true)), "Still on Personal. Your next message moves it to Work.", "no job to stop")
+        // Where nothing moves, only where the chat is is true.
+        XCTAssertEqual(try line({ $0.jobs = 1 }, try pair(personalOut: true, workOut: true)), "Still on Personal.", "the wanted account is out too")
+        XCTAssertEqual(try line({ $0.state = .working }, try pair(workOut: true)), "Still on Personal.")
+        let blocked = try JSONDecoder().decode(SessionRow.self, from: Data(#"{"id":"a","account":"work","blocked":{"reason":"signed-out","from":"session","message":"Out."}}"#.utf8))
+        XCTAssertEqual(try line({ $0.jobs = 1 }, row: blocked), "Still on Personal.", "the row is blocked")
+        // Nothing to say when the two are the same, the chat is stopped or an account is not listed.
+        XCTAssertEqual(try line { $0.account = "work" }, "")
+        XCTAssertEqual(try line { $0.running = false }, "")
+        XCTAssertEqual(try line({ _ in }, try accounts(#"{"accounts":[{"id":"work","name":"Work"}]}"#)), "")
+        XCTAssertEqual(ChatNoticeRules.runningLine(nil, apart(), try pair()), "")
+    }
+
+    func testThePinAndOverflowLinesGiveWayWhileTheProcessIsOnAnotherAccount() throws {
+        let spill = SessionRow(id: "a", account: "work", accountSpill: "personal")
+        var there = apart()
+        there.account = "work"
+        XCTAssertEqual(ChatNoticeRules.spillLine(spill, try pair(), there), "Personal is out of usage, so this session runs on Work until Personal resets.")
+        XCTAssertEqual(ChatNoticeRules.spillLine(spill, try pair(), apart()), "", "an overflow session whose process has not moved yet")
+        let pinned = SessionRow(id: "a", account: "work", accountFrom: "session")
+        XCTAssertTrue(ChatNoticeRules.pinnedStay(pinned, try pair(), there).hasPrefix("This session stays on Work"))
+        XCTAssertEqual(ChatNoticeRules.pinnedStay(pinned, try pair(), apart()), "", "a session pin whose process has not moved yet")
+    }
+
+    func testTheProcessEventAndTheJobsCountAreReadAndAPartialOneBreaksNothing() throws {
+        XCTAssertEqual(ChatEvent(SSEEvent(name: "process", data: #"{"running":true,"account":"personal","jobs":2}"#)), .process(running: true, account: "personal", jobs: 2))
+        XCTAssertEqual(ChatEvent(SSEEvent(name: "process", data: #"{"running":true}"#)), .process(running: true, account: nil, jobs: 0))
+        XCTAssertEqual(ChatEvent(SSEEvent(name: "process", data: #"{"jobs":1}"#)), .other(name: "process"))
+        XCTAssertEqual(ChatEvent(SSEEvent(name: "process", data: "oops")), .other(name: "process"))
+        var status = ChatStatus(state: .working)
+        XCTAssertTrue(status.apply(.process(running: true, account: "personal", jobs: 1)))
+        XCTAssertEqual([status.running, status.account == "personal", status.jobs == 1, status.state == .working], [true, true, true, true])
+        status.apply(.exit)
+        XCTAssertEqual(status.jobs, 0)
+        XCTAssertEqual(try JSONDecoder().decode(ChatStatus.self, from: Data(#"{"state":"idle","jobs":3}"#.utf8)).jobs, 3)
+        XCTAssertEqual(try JSONDecoder().decode(ChatStatus.self, from: Data(#"{"state":"idle"}"#.utf8)).jobs, 0)
+        let queued = try JSONDecoder().decode(PendingApproval.self, from: Data(#"{"requestId":"r","tool":"Send","queued":true}"#.utf8))
+        XCTAssertTrue(queued.queued)
+    }
 }

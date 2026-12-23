@@ -347,9 +347,11 @@ public struct PendingApproval: Hashable, Sendable, Decodable, Identifiable {
     public var suggestions: JSONValue?
     public var always: Bool
     public var at: Double?
+    /// A send from another session that waits for the owner without holding the turn.
+    public var queued: Bool
     public var id: String { requestID }
 
-    private enum Key: String, CodingKey { case requestId, tool, label, input, summary, description, suggestions, always, at }
+    private enum Key: String, CodingKey { case requestId, tool, label, input, summary, description, suggestions, always, at, queued }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         requestID = try c.decode(String.self, forKey: .requestId)
@@ -362,10 +364,11 @@ public struct PendingApproval: Hashable, Sendable, Decodable, Identifiable {
         suggestions = try? c.decode(JSONValue.self, forKey: .suggestions)
         always = (try? c.decode(Bool.self, forKey: .always)) ?? false
         at = try? c.decode(Double.self, forKey: .at)
+        queued = (try? c.decode(Bool.self, forKey: .queued)) ?? false
     }
 
-    public init(requestID: String, tool: String, input: JSONValue = .null, label: String? = nil, summary: String? = nil, description: String? = nil, always: Bool = false) {
-        (self.requestID, self.tool, self.input, self.label, self.summary, self.description, self.always) = (requestID, tool, input, label, summary, description, always)
+    public init(requestID: String, tool: String, input: JSONValue = .null, label: String? = nil, summary: String? = nil, description: String? = nil, always: Bool = false, queued: Bool = false) {
+        (self.requestID, self.tool, self.input, self.label, self.summary, self.description, self.always, self.queued) = (requestID, tool, input, label, summary, description, always, queued)
     }
 }
 
@@ -391,6 +394,8 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
     public var state: ChatState
     public var running: Bool
     public var account: String?
+    /// How many background jobs the process holds, which keep it alive between turns.
+    public var jobs: Int
     public var mode: String?
     public var model: String?
     public var shownModel: String?
@@ -411,15 +416,16 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
     public init(state: ChatState = .idle, running: Bool = false, mode: String? = nil, model: String? = nil, live: String = "", think: ChatThink? = nil,
                 work: ChatWork? = nil, pending: [PendingApproval] = [], holds: [ChatHold] = [], outside: ChatWork? = nil) {
         (self.state, self.running, self.mode, self.model, self.live, self.think, self.work, self.pending, self.holds, self.outside) = (state, running, mode, model, live, think, work, pending, holds, outside)
-        (self.account, self.shownModel, self.effort, self.fast, self.lastError, self.blocked) = (nil, nil, nil, false, nil, nil)
+        (self.account, self.jobs, self.shownModel, self.effort, self.fast, self.lastError, self.blocked) = (nil, 0, nil, nil, false, nil, nil)
     }
 
-    private enum Key: String, CodingKey { case state, running, account, mode, model, shownModel, effort, fast, live, think, work, lastError, pending, holds, blocked, outside }
+    private enum Key: String, CodingKey { case state, running, account, jobs, mode, model, shownModel, effort, fast, live, think, work, lastError, pending, holds, blocked, outside }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         state = (try? c.decode(ChatState.self, forKey: .state)) ?? .idle
         running = (try? c.decode(Bool.self, forKey: .running)) ?? false
         account = try? c.decode(String.self, forKey: .account)
+        jobs = (try? c.decode(Int.self, forKey: .jobs)) ?? 0
         mode = try? c.decode(String.self, forKey: .mode)
         model = try? c.decode(String.self, forKey: .model)
         shownModel = try? c.decode(String.self, forKey: .shownModel)
@@ -495,6 +501,8 @@ public enum ChatEvent: Sendable, Equatable {
     case model(String)
     case effort(String)
     case fast(Bool)
+    /// The process starts or its background jobs change.
+    case process(running: Bool, account: String?, jobs: Int)
     /// `usageOut` is set when the turn failed because the account ran out of usage.
     case turnEnd(error: Bool, message: String?, usageOut: Bool = false)
     case terminal(JSONValue)
@@ -532,6 +540,9 @@ public enum ChatEvent: Sendable, Equatable {
         case "model": return obj()?["model"]?.string.map(ChatEvent.model)
         case "effort": return obj()?["effort"]?.string.map(ChatEvent.effort)
         case "fast": return obj()?["fast"]?.bool.map(ChatEvent.fast)
+        case "process":
+            guard let o = obj(), let running = o["running"]?.bool else { return nil }
+            return .process(running: running, account: o["account"]?.string, jobs: o["jobs"]?.number.map { Int($0) } ?? 0)
         case "turn-end":
             let o = obj()
             let failed: Bool = switch o?["error"] { case .bool(let b)?: b; case .string(let s)?: !s.isEmpty; case .object?: true; default: false }

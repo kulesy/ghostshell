@@ -151,7 +151,7 @@ private extension View {
 /// What the composer shows of the account: the chat's own, or for a new session the one it will start on.
 @MainActor private func accountOf(_ model: ComposerModel, _ app: AppModel) -> OrganiseRules.ChatAccount {
     let index = app.index ?? SessionIndex()
-    if let chat = model.chat { return OrganiseRules.chatAccount(index, app.accounts, id: chat.sessionID) }
+    if let chat = model.chat { return OrganiseRules.chatAccount(index, app.accounts, id: chat.sessionID, status: chat.status) }
     return OrganiseRules.chatAccount(index, app.accounts, group: model.group, picked: model.fresh.account)
 }
 

@@ -148,7 +148,7 @@ export function Composer({ ctrl }) {
   const accounts = useAccounts(ix);
   const draftGroupId = useStore(ctrl.store, st => st.group ?? null);
   const draftParent = useStore(ctrl.store, st => st.parent ?? null);
-  const mine = chatAccount({ ix, accounts, draft, id: ctrl.id, group: draftGroupId, parent: draftParent, picked: s.account ?? null });
+  const mine = chatAccount({ ix, accounts, draft, id: ctrl.id, group: draftGroupId, parent: draftParent, picked: s.account ?? null, status });
   const accountPart = mine.offered
     ? [{ separator: true }, ...accountMenu({ ix, accounts, pin: mine.pin, overflow: mine.overflow, follows: mine.follows, pick: value => pickSetting('account', value), ...(!draft && { pickOverflow: value => pickSetting('overflow', value, mine.pin) }) })]
     : [];

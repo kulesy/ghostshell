@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { IMAGE_TYPES } from '../lib/images.mjs';
 import { noticeFrom } from '../lib/notices.mjs';
+import { sessionMessage } from '../lib/subs.mjs';
 import { completeEnd, indexTranscripts, keepScans, listImages, readAfter, readBefore, readHead, readImage, toolSummary } from '../lib/transcripts.mjs';
 import { threadImages } from '../public/ui/gallery.js';
 import { absorb, prepend } from '../public/ui/thread.js';
@@ -1155,4 +1156,42 @@ test('a saved message gives the same time read live as it does after a reload', 
   const want = [['assistant', said.timestamp], ['user', mine.timestamp]];
   assert.deepEqual(times(readAfter(t, from, '/work', 8000).items), want, 'as it arrives');
   assert.deepEqual(times(itemsOf(t)).slice(1), want, 'on a reload');
+});
+
+// GhostShell's note of a move that stopped background jobs is the first block of the message the owner sent next (see Chat.send).
+const MOVED = sessionMessage('ghostshell', 'GhostShell', 'This session moved from Personal to Work, because Personal is out of usage. Its background job was stopped by the move:\n- Watch the deploy\nStart it again if it is still needed.');
+const text = t => ({ type: 'text', text: t });
+const PICTURE = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } };
+
+test('a note GhostShell put in front of the owner\'s message shows as its own notice, then the owner\'s message with its picture, live and reloaded', () => {
+  const t = file('note-split', [{ ...user([text(MOVED), PICTURE, text('carry on')]), cwd: '/work' }, user([text(MOVED), text('and text only')]), queued([text(MOVED), text('mid-turn')], 'prompt')]);
+  for (const items of readsWith(t)) {
+    assert.deepEqual(items.map(i => [i.kind, i.title || i.text, i.images?.length]), [
+      ['system', 'Message from GhostShell', undefined], ['user', 'carry on', 1],
+      ['system', 'Message from GhostShell', undefined], ['user', 'and text only', undefined],
+      ['system', 'Message from GhostShell', undefined], ['user', 'mid-turn', undefined],
+    ]);
+    assert.match(items[0].text, /^This session moved from Personal to Work.*\n- Watch the deploy\nStart it again/);
+  }
+  assert.equal(readHead(t).title, 'carry on', 'the title comes from the owner\'s words');
+});
+
+test('the note is split off on the block boundary, so another session\'s message in the next block is its own notice and a note alone stays a notice', () => {
+  const peer = sessionMessage('abc', 'Fix the build', 'Please rebase.');
+  const t = file('note-peer', [{ ...user([text(MOVED), text(peer)]), cwd: '/work' }, user([text(MOVED)])]);
+  for (const items of readsWith(t)) {
+    assert.deepEqual(items.map(i => [i.kind, i.title, i.text?.slice(0, 20)]), [
+      ['system', 'Message from GhostShell', 'This session moved f'], ['system', 'Message from Fix the build', 'Please rebase.'],
+      ['system', 'Message from GhostShell', 'This session moved f'],
+    ]);
+  }
+  assert.equal(readHead(file('note-peer-head', [{ ...user([text(MOVED), text('first words')]), cwd: '/work' }])).title, 'first words');
+});
+
+test('a first block that is another session\'s message, or a note followed by text it did not write, is read as it always was', () => {
+  const other = sessionMessage('abc', 'Fix the build', 'Please rebase.');
+  const t = file('note-not', [user([text(other), text('and then me')]), user([text(`${MOVED}\ntext glued on after it`), text('last')])]);
+  const [first, second] = itemsOf(t);
+  assert.deepEqual([first.kind, first.text.endsWith('and then me')], ['user', true], 'joined with the text after it, as before');
+  assert.deepEqual([second.kind, second.text.includes('text glued on after it')], ['user', true], 'a first block that goes on after its closing tag is no note');
 });

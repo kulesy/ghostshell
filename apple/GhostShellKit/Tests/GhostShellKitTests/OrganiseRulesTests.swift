@@ -281,4 +281,19 @@ final class OrganiseRulesTests: XCTestCase {
         XCTAssertEqual(places.map(\.label), ["Release", "Pinned", "Started here"])
         XCTAssertEqual(places[1].place, ParentPlace(group: nil, pinned: true))
     }
+
+    func testTheComposerLabelNamesTheAccountTheProcessRunsOn() throws {
+        let list = try accountList(#"{"accounts":[{"id":"personal","name":"Personal"},{"id":"work","name":"Work","active":true}]}"#)
+        let ix = SessionIndex(started: [SessionRow(id: "a", account: "work")], features: SessionFeatures(accountPins: true))
+        var status = ChatStatus(state: .idle, running: true)
+        status.account = "personal"
+        XCTAssertEqual(OrganiseRules.chatAccount(ix, list, id: "a", status: status).shown, "personal")
+        status.account = "work"
+        XCTAssertEqual(OrganiseRules.chatAccount(ix, list, id: "a", status: status).shown, "work", "running on the row's account")
+        status.account = "personal"
+        status.running = false
+        XCTAssertEqual(OrganiseRules.chatAccount(ix, list, id: "a", status: status).shown, "work", "a stopped chat shows what it will start on")
+        XCTAssertEqual(OrganiseRules.chatAccount(ix, list, id: "a", status: nil).shown, "work", "no status yet")
+        XCTAssertEqual(OrganiseRules.chatAccount(ix, list, group: nil, picked: "work").shown, "work", "a draft")
+    }
 }
