@@ -1887,7 +1887,7 @@ async function routinesFlow(bundle, appearance) {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
     check(await until('routines', () => sees('Weekdays at 07:30') && sees('Off')), 'the Routines page lists the routines');
     await app.both('routines-list');
-    // 11.1a: a List in the detail pane made the window drop the sidebar header and footer. Both have to stay with rows showing.
+    // https://github.com/kulesy/ghostshell/issues/229: a List in the detail pane made the window drop the sidebar header and footer. Both have to stay with rows showing.
     check(app.popupShown(app.projectsToggle()) && app.popupShown(app.accountPopup()), 'the sidebar keeps its header and footer beside the Routines list');
 
     check(app.press('Weekly report', { prefix: true }), 'an idle routine in the sidebar can be pressed');

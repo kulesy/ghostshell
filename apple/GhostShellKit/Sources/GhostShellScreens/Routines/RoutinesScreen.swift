@@ -221,7 +221,7 @@ struct RoutineMenu: View {
         if model.routines.features.routineEdits {
             Button("Edit", systemImage: "pencil") { model.navigator.show(page: routinePage(routine.id)) { RoutineFormScreen(id: routine.id) } }
             Button("Delete", systemImage: "trash", role: .destructive) {
-                if let askDelete { askDelete() } else { model.navigator.show { RoutinesScreen(confirmDelete: routine.id) } }
+                if let askDelete { askDelete() } else { model.navigator.show(page: "routines") { RoutinesScreen(confirmDelete: routine.id) } }
             }
         }
     }

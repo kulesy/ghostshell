@@ -106,9 +106,9 @@ struct IdleRoutineRow: View {
             HStack(spacing: 0) {
                 Button {
                     let id = full.id
-                    if model.routines.features.routineEdits { model.navigator.show(page: routinePage(id)) { RoutineFormScreen(id: id) } } else { model.navigator.show { RoutinesScreen() } }
+                    if model.routines.features.routineEdits { model.navigator.show(page: routinePage(id)) { RoutineFormScreen(id: id) } } else { model.navigator.show(page: "routines") { RoutinesScreen() } }
                 } label: {
-                    QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == "routine:\(full.id)", false))
+                    QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == routinePage(full.id), false))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(full.title), \(words)")

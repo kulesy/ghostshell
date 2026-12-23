@@ -6,7 +6,7 @@ import SwiftUI
 public final class Navigator {
     public private(set) var detail: AnyView?
     public private(set) var selectedSessionID: String?
-    /// Which sidebar entry the screen belongs to ("routines", "scheduled" or "routine:<id>"), so the sidebar marks it as the page does. Nil for the rest.
+    /// Which sidebar entry the screen belongs to ("routines", "scheduled", or a form's name from `routinePage` and `scheduledPage`), so the sidebar marks it as the page does. Nil for the rest.
     public private(set) var page: String?
     /// A layer over the detail pane that the image viewer and the force-restart question use. Each draws and removes only its own, through `raise` and `lower`.
     public private(set) var overlay: AnyView?
