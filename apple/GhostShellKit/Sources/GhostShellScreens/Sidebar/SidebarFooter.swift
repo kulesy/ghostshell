@@ -43,7 +43,7 @@ struct SidebarFooter: View {
                 .foregroundStyle(current ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
                 .padding(.horizontal, Self.metrics.footInset)
                 .frame(minHeight: Self.metrics.foot)
-                .background(current ? Color.ghost.sidebarAccent : .clear, in: GhostShape(GhostRadius.sm))
+                .background(current ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.sm))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
