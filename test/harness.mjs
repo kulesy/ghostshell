@@ -483,6 +483,7 @@ export function swapFile(file, content, mode) {
   fs.writeFileSync(next, content, { mode });
   fs.renameSync(next, file);
 }
+
 // What the fake CLI has logged so far: how it was started, each message and control message it was sent, and when its input closed.
 export const cliCalls = s => (fs.existsSync(s.cliLog) ? fs.readFileSync(s.cliLog, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
 
