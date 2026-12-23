@@ -38,7 +38,7 @@ struct SidebarFooter: View {
     private func footLink(_ title: String, page: String, action: @escaping () -> Void) -> some View {
         let current = macOr(model.navigator.page == page, false)
         return Button(action: action) {
-            Text(title).fixedSize(horizontal: true, vertical: false)
+            Text(title).fixedSize(horizontal: !Self.metrics.touch, vertical: false)
                 .font(.geist(Self.metrics.footFont, weight: .medium, relativeTo: .body))
                 .foregroundStyle(current ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
                 .padding(.horizontal, Self.metrics.footInset)
