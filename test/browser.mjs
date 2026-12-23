@@ -66,7 +66,8 @@ export async function launch(chromium) {
   // Commands go in on fd 3 and replies come out on fd 4, each JSON message ending in a NUL byte. The browser quits when its pipe
   // closes, so a test that dies takes it along.
   // --disable-audio-output, because --mute-audio still starts the speakers for each clip. Playback runs the same, so a test can read its position.
-  const child = spawn(chromium, ['--remote-debugging-pipe', '--disable-audio-output', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--password-store=basic', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  // --blink-settings gives the page a mouse, as Playwright does, because a Linux runner has none and the page would act as on a touch screen.
+  const child = spawn(chromium, ['--remote-debugging-pipe', '--disable-audio-output', '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--password-store=basic', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   const [, , stderr, commands, replies] = child.stdio;
   const waiting = new Map();
   const problemsOf = new Map();
@@ -130,6 +131,8 @@ export async function launch(chromium) {
     const call = (method, params) => send(method, params, sessionId);
     await call('Runtime.enable');
     await call('Page.enable');
+    // GhostShell runs on a Mac, so the page takes Cmd rather than Ctrl on a Linux runner too.
+    await call('Emulation.setUserAgentOverride', { userAgent, platform: 'MacIntel' });
     // The page keeps the focus whichever tab the browser has in front, so the focus it hands out can be read back.
     await call('Emulation.setFocusEmulationEnabled', { enabled: true });
     await call('Emulation.setDeviceMetricsOverride', phone ? { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } : { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
@@ -295,11 +298,12 @@ export async function launch(chromium) {
     };
   }
 
+  let userAgent;
   try {
-    await Promise.race([
+    ({ userAgent } = await Promise.race([
       send('Browser.getVersion'),
       new Promise((_, reject) => { setTimeout(reject, 15_000, new Error(`The browser ${chromium} did not answer in 15 seconds.`)).unref(); }),
-    ]);
+    ]));
   } catch (error) {
     await close();
     throw error;

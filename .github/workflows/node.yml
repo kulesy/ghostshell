@@ -4,7 +4,7 @@ name: Node suite
 # See https://github.com/kulesy/ghostshell/issues/151.
 on:
   push:
-  # Same-repo branches already run on push, so a pull request only runs for a fork (see `if` on the job).
+  # Same-repo branches already run on push, so a pull request only runs for a fork (see `if` on the jobs).
   pull_request:
   workflow_dispatch:
 
@@ -21,12 +21,13 @@ env:
   PLAYWRIGHT_VERSION: 1.65.0
 
 jobs:
-  test:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    # macOS, because some test files use macOS-only features.
-    runs-on: xcode-27
+  linux:
+    if: &not-twice github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
     timeout-minutes: 60
-    steps:
+    env:
+      SPLIT: --not-mac-only
+    steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -35,5 +36,16 @@ jobs:
           node-version: 20
           package-manager-cache: false
       # Without the shell the page tests skip rather than fail, so a missing install would pass quietly.
-      - run: npx --yes playwright@${{ env.PLAYWRIGHT_VERSION }} install chromium-headless-shell
-      - run: npm test
+      - run: npx --yes playwright@${{ env.PLAYWRIGHT_VERSION }} install --with-deps chromium-headless-shell
+      # Ubuntu blocks the sandbox Chromium needs to start, so allow it. See https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md.
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm test -- "$SPLIT"
+  # Only the files MAC_ONLY in bin/test.mjs lists, because the Mac runner takes about one job at a time.
+  macos:
+    if: *not-twice
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      SPLIT: --mac-only
+    steps: *steps
