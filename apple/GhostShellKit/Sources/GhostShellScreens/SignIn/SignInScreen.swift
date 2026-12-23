@@ -31,7 +31,7 @@ public struct SignInScreen: View {
     }
     private var passwordProblem: String? {
         if empty { return "Please fill out this field." }
-        switch failure { case .wrongPassword?, .locked?, .server?, .refused?: failure?.errorDescription; default: nil }
+        return switch failure { case .wrongPassword?, .locked?, .server?, .refused?: failure?.errorDescription; default: nil }
     }
 
     public var body: some View {
