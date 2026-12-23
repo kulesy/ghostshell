@@ -66,7 +66,8 @@ export async function launch(chromium) {
   // Commands go in on fd 3 and replies come out on fd 4, each JSON message ending in a NUL byte. The browser quits when its pipe
   // closes, so a test that dies takes it along.
   // --disable-audio-output, because --mute-audio still starts the speakers for each clip. Playback runs the same, so a test can read its position.
-  const child = spawn(chromium, ['--remote-debugging-pipe', '--disable-audio-output', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--password-store=basic', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  // --blink-settings gives the page a mouse, as Playwright does, because a Linux runner has none and the page would act as on a touch screen.
+  const child = spawn(chromium, ['--remote-debugging-pipe', '--disable-audio-output', '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--password-store=basic', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   const [, , stderr, commands, replies] = child.stdio;
   const waiting = new Map();
   const problemsOf = new Map();
