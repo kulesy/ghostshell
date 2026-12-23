@@ -24,6 +24,7 @@ const MAC_ONLY = [
   'group-tools.test.mjs', // a folder spelled in another case, which needs a filesystem that ignores case
   'restart-wait-api.test.mjs', // runs bin/restart.mjs, which drives launchd and exits off macOS
   'restart.test.mjs', // the same
+  'terminal.test.mjs', // runs each shell it finds, and a Linux runner has no zsh or ksh
   'uploads.test.mjs', // textutil and osascript (PDFKit) read the documents
 ];
 
