@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { as, cliCalls, listen, request, restart, signIn, start, until } from './harness.mjs';
+import { as, cliCalls, listen, request, restart, signIn, start, swapFile, until } from './harness.mjs';
 
 // The fake CLI's models as the page is given them: the ones it lists by id, then the ones it names only by an alias.
 const LIST = [
@@ -99,12 +99,13 @@ test('a CLI that cannot list its models answers 502 with the last line it wrote,
   const { token } = await signIn(s);
   const cli = path.join(s.home, 'claude');
   const working = fs.readFileSync(cli);
-  fs.writeFileSync(cli, '#!/bin/sh\necho "Not signed in." >&2\nexit 1\n');
+  const mode = fs.statSync(cli).mode & 0o777;
+  swapFile(cli, '#!/bin/sh\necho "Not signed in." >&2\nexit 1\n', mode);
   const down = await ask(s, token, { cwd: s.home });
   assert.equal(down.status, 502);
   assert.deepEqual(down.body(), { error: 'Not signed in.' });
 
-  fs.writeFileSync(cli, working);
+  swapFile(cli, working, mode);
   assert.deepEqual((await ask(s, token, { cwd: s.home })).body(), { models: LIST });
 });
 

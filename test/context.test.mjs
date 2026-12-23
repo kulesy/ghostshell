@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lastReply, makeWindows, shapePlan, shapeUsage, transcriptFigure } from '../lib/context.mjs';
-import { as, cliCalls, request, signIn, start, until } from './harness.mjs';
+import { as, cliCalls, request, signIn, start, swapFile, until } from './harness.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-context-test-'));
 let made = 0;
@@ -416,7 +416,7 @@ test('a window is saved only for a model the chat was set to, so a chat on the m
 });
 
 // A CLI that keeps its first count until the model is switched, then answers it with the window of the model it was asked on.
-const holdingCli = s => fs.writeFileSync(path.join(s.home, 'claude'), [
+const holdingCli = s => swapFile(path.join(s.home, 'claude'), [
   '#!/usr/bin/env node',
   "import fs from 'node:fs';",
   "import readline from 'node:readline';",
@@ -443,7 +443,7 @@ const holdingCli = s => fs.writeFileSync(path.join(s.home, 'claude'), [
   '  }',
   '});',
   '',
-].join('\n'), { mode: 0o755 });
+].join('\n'), 0o755);
 
 test('a count that was in flight when the model was switched is not saved for the new model, and the next count is', async () => {
   const s = await start({ claude: true, sessions: [{ id: 'live', title: 'Switches' }] });
