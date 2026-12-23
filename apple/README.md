@@ -68,16 +68,16 @@ A run differs from one on the Mac in these ways:
 2. The Mac shots skip the real Haiku chat, because a runner has no signed-in `claude`. A change to that path is named in the PR as untested locally. A local `npm run apple:shot -- --flow main` waits for the owner's say-so.
 3. The runner image has only the iOS 27 Simulators, and Xcode 27 can't download iOS 18.6. So `iphone.mjs` uses iOS 27.2 by default, the runtime the runner has. A few iPhone UI tests still fail at random on iOS 27, so the iPhone jobs run only when started by hand with `-f iphone=true`. A Mac needs that runtime too (`xcodebuild -downloadPlatform iOS`), or `GS_IOS_RUNTIME` set to one it has, such as `com.apple.CoreSimulator.SimRuntime.iOS-18-6`. The app still has to pass on iOS 18, its deployment target, so a change to the iPhone app is named in the PR as not run on iOS 18. A local `npm run apple:ios-shot` with `GS_IOS_RUNTIME` set to the iOS 18.6 runtime waits for the owner's say-so.
 
-A session finds the newest run for its last commit, waits for it and fetches the screenshots like this. Only a run started with `-f mac=true` has the Mac screenshots, so start that one first (see Pair run):
+A session finds the newest run it started by hand on its last commit, waits for it and fetches the screenshots like this. Only a run started with `-f mac=true` has the Mac screenshots, so start that one first (see Pair run):
 
 ```
-run=$(gh run list --workflow swift.yml --commit "$(git rev-parse HEAD)" --json databaseId,event -q '[.[] | select(.event != "pull_request")][0].databaseId')
+run=$(gh run list --workflow swift.yml --commit "$(git rev-parse HEAD)" --json databaseId,event -q '[.[] | select(.event == "workflow_dispatch")][0].databaseId')
 gh run watch "$run" --exit-status
 gh run view "$run" --log-failed
 gh run download "$run" --name mac-screenshots --dir <folder>
 ```
 
-The filter leaves out the run a same-repo pull request starts, whose jobs all skip. A push that touches none of those paths starts no run, so when the list comes back empty, start one with `gh workflow run swift.yml --ref <branch>` and look again. The iPhone jobs run as set out under iPhone tests below. The iPhone screenshots come down with `gh run download "$run" --pattern 'iphone-screenshots-*' --dir <folder>`. The screenshots then go into the PR body the usual way.
+The filter leaves out the run a same-repo pull request starts, whose jobs all skip, and the run a push starts, which takes no screenshots. To follow a push's run, use `push` in the filter. A push that touches none of those paths starts no run, so when the list comes back empty, start one with `gh workflow run swift.yml --ref <branch>` and look again. The iPhone jobs run as set out under iPhone tests below. The iPhone screenshots come down with `gh run download "$run" --pattern 'iphone-screenshots-*' --dir <folder>`. The screenshots then go into the PR body the usual way.
 
 The workflow's token can only read, and no step reads a secret, so a run from a fork cannot write to the repo. Anyone can download the artifacts of a public repo, so the fixtures hold no real names, paths or addresses.
 
@@ -91,7 +91,7 @@ gh workflow run swift.yml --ref <branch> -f iphone=true -f tests=<name>,<name> -
 
 `device` is `se`, `16pro` or `all`, and `appearance` is `light`, `dark` or `all`. Both default to `all`, so a run of named tests without them still takes four jobs. Choose `se` for a layout that could run out of room, and `dark` for a colour change. The test names are the `func test...` names in `GhostShelliPhoneUITests/GhostShelliPhoneUITests.swift`.
 
-Run the full set once, when the review loop is done, the branch is rebased on main and nothing else is open:
+Run the full set once, when the review loop is done, the Mac shots run has passed if the PR needs one, the branch is rebased on main and nothing else is open:
 
 ```
 gh workflow run swift.yml --ref <branch> -f iphone=true
@@ -99,13 +99,13 @@ gh workflow run swift.yml --ref <branch> -f iphone=true
 
 It runs every test on both devices in both appearances, then the iPhone pair run, and takes about five runner hours. A PR that changes the iPhone app needs this run to pass on its last pushed commit before it merges. The Shipping section of `CLAUDE.md` names the one known failure that is excused. A run with `tests`, `device` or `appearance` set never counts for that. When a test fails at random in it, `gh run rerun "$run" --failed` runs the failed job again in the same run, so the jobs that passed stay passed.
 
-A branch holds one Swift run at a time. Starting either run cancels the one a push started, and runs `build-and-test` again itself. A PR that touches `apple/` also needs the Mac shots before it merges, so add `-f mac=true` to its full run rather than starting a second one. A new push or another run started by hand cancels the full run, so do neither until it ends.
+A branch holds one Swift run at a time. Starting either run cancels the one a push started, and runs `build-and-test` again itself. The Mac shots run (see Pair run) counts too, so let it end before starting the full run. A new push or another run started by hand cancels the full run, so do neither until it ends.
 
 ### Pair run
 
 The `parity` job renders the web page at the Mac window's default (960 by 640) and minimum (640 by 420) size, in light and dark, and pairs each web shot with the Mac shot of the same screen and state. It makes one side-by-side image per pair, with the Mac on the left and the web page on the right, and a `pairs.md` that lists the pairs, the pairs with one side missing and the shots no pair names. `apple/scripts/parity-pairs.json` says which Mac shot goes with which web screen. A new shot on either side shows up in `pairs.md` as unpaired until it has a line there. `docs/parity.md` is the ledger this run feeds.
 
-Start it with `gh workflow run swift.yml --ref <branch> -f mac=true`. A PR that touches `apple/` needs that run to pass on its last pushed commit, once, right before it merges. The Shipping section of `CLAUDE.md` says when. It takes about 70 minutes on top of `build-and-test`. The job runs after `mac-shots` even when a Mac step failed, and a missing or partial Mac shot folder shows as not run in `pairs.md`. Fetch the images with:
+Start it with `gh workflow run swift.yml --ref <branch> -f mac=true`. The Shipping section of `CLAUDE.md` says which PRs need it to pass, and when. It takes about 70 minutes on top of `build-and-test`. The job runs after `mac-shots` even when a Mac step failed, and a missing or partial Mac shot folder shows as not run in `pairs.md`. Fetch the images with:
 
 ```
 gh run download "$run" --name parity-pairs --dir <folder>
