@@ -1337,6 +1337,11 @@ const SCREENS = {
     }, 'phone'],
     ['routines-3-form-top', async (page, ctx) => { await newRoutine(page, ctx); await page.getByLabel('Title', { exact: true }).fill('Phone check'); }, 'phone'],
     ['routines-4-form-bottom', async (page, ctx) => { await newRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
+    ['routines-7b-form-with-note', async (page, ctx) => {
+      await editRoutine(page, ctx);
+      await page.evaluate(() => import('/ui/toast.js').then(m => m.say('Started “Nightly check”.', { action: { label: 'Open', onClick: () => {} } })));
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#routine-form')).paddingBottom !== '0px');
+    }, 'phone'],
     ['routines-8-form-delete', async (page, ctx) => { await editRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
     ['routines-9-delete-question', async (page, ctx) => {
       await editRoutine(page, ctx);
@@ -1345,6 +1350,15 @@ const SCREENS = {
     }, 'phone'],
     ['scheduled-2-form-top', async (page, ctx) => { await newScheduled(page, ctx); await page.getByLabel('Title', { exact: true }).fill('Phone session'); }, 'phone'],
     ['scheduled-3-form-bottom', async (page, ctx) => { await newScheduled(page, ctx); await scrollToEnd(page); }, 'phone'],
+    ['scheduled-3b-form-with-note', async (page, ctx) => {
+      await ctx.go('#/scheduled');
+      await page.getByRole('button', { name: 'Actions for Quarterly review' }).locator('visible=true').first().click();
+      await page.getByRole('menuitem', { name: 'Edit' }).click();
+      await page.getByLabel('Title', { exact: true }).waitFor();
+      await page.evaluate(() => import('/ui/toast.js').then(m => m.say('Started “Quarterly review”.', { action: { label: 'Open', onClick: () => {} } })));
+      await page.waitForFunction(() => getComputedStyle(document.querySelector('#scheduled-form')).paddingBottom !== '0px');
+      await scrollToEnd(page);
+    }, 'phone'],
     ['scheduled-5-delete-question', async (page, ctx) => {
       await ctx.go('#/scheduled');
       await page.getByRole('button', { name: 'Actions for Quarterly review' }).locator('visible=true').first().click();

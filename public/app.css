@@ -753,6 +753,8 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--primary); }
   [data-sonner-toast][data-styled="true"] { width: 100%; }
 }
 
+#routine-form, #scheduled-form { padding-bottom: var(--toast-room, 0px); }
+
 .sections {
   display: flex;
   flex: 1;

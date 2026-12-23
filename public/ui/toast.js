@@ -116,11 +116,23 @@ function Toast({ note, front, paused }) {
 export function ToastHost() {
   const list = useStore(toasts, s => s.list);
   const section = useRef(null);
+  const stack = useRef(null);
   const [near, setNear] = useState({ pointer: false, focus: false });
   const [hidden, setHidden] = useState(document.hidden);
 
   // A toast that goes while the pointer or focus is on it sends no leave event, so the next one would start held.
   useEffect(() => { if (!list.length) setNear({ pointer: false, focus: false }); }, [list.length]);
+
+  // The room the stack takes from the bottom of the screen, which the routine and schedule forms leave under themselves so Save is not beneath a note.
+  const showing = list.length > 0;
+  useEffect(() => {
+    const el = stack.current;
+    if (!el) return;
+    const root = document.documentElement.style;
+    const watch = new ResizeObserver(() => root.setProperty('--toast-room', `${el.offsetHeight + parseFloat(getComputedStyle(el).bottom)}px`));
+    watch.observe(el);
+    return () => { watch.disconnect(); root.removeProperty('--toast-room'); };
+  }, [showing]);
 
   useEffect(() => {
     const onHidden = () => setHidden(document.hidden);
@@ -141,7 +153,7 @@ export function ToastHost() {
 
   return html`<section ref=${section} aria-label="Notifications alt+T" tabindex="-1" aria-live="polite" aria-relevant="additions text" aria-atomic="false">
     ${list.length
-      ? html`<ol data-sonner-toaster="" dir="ltr" tabindex="-1" data-y-position="bottom" data-x-position="right"
+      ? html`<ol ref=${stack} data-sonner-toaster="" dir="ltr" tabindex="-1" data-y-position="bottom" data-x-position="right"
           onPointerEnter=${() => setNear(n => ({ ...n, pointer: true }))} onPointerLeave=${() => setNear(n => ({ ...n, pointer: false }))}
           onFocusIn=${onFocusIn} onFocusOut=${onFocusOut}>
           ${list.map((note, i) => html`<${Toast} key=${note.id} note=${note} front=${i === list.length - 1} paused=${near.pointer || near.focus || hidden} />`)}
