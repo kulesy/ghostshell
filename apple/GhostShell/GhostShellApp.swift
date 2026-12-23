@@ -48,10 +48,10 @@ struct GhostShellApp: App {
                 Button("Projects") { model.toggleProjects() }
                     .keyboardShortcut("b", modifiers: .command)
                     .disabled(model.phase != .signedIn)
-                Button("Accounts") { model.navigator.show { AccountsScreen() } }
+                Button("Accounts") { model.navigator.show(page: "accounts") { AccountsScreen() } }
                     .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(model.phase != .signedIn)
-                Button("Passkeys") { model.navigator.show { PasskeysScreen() } }
+                Button("Passkeys") { model.navigator.show(page: "passkeys") { PasskeysScreen() } }
                     .disabled(model.phase != .signedIn)
             }
         }

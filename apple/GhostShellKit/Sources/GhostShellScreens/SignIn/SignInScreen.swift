@@ -277,6 +277,7 @@ public struct SignInScreen: View {
             case .failed(let error) where error is CancellationError || error is PasskeyAutoFillNotReady:
                 try? await Task.sleep(for: .seconds(error is CancellationError ? 5 : 30))
             case .failed(let error):
+                empty = false
                 failure = error as? GhostShellError ?? .unreachable
                 return
             }
@@ -288,6 +289,7 @@ public struct SignInScreen: View {
         guard !working, !passkeyWorking else { return }
         passkeyWorking = true
         failure = nil
+        empty = false
         focus = nil
         Task {
             do {

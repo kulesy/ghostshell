@@ -26,7 +26,7 @@ public struct SettingsScreen: View {
                     .padding(.top, rem)
                 Text(sendReachNote).ghostMuted(0.8125 * rem).ghostLeading(0.8125 * rem).fixedSize(horizontal: false, vertical: true).padding(.top, rem)
             } else if state.problem.isEmpty {
-                Text("Loading settings").ghostMuted(rem)
+                Text("Loading settings").ghostMuted(macOr(rem, 14))
             }
             if !progress.isEmpty { Text(progress).ghostMuted(0.8125 * rem).padding(.top, 0.5 * rem) }
             if !state.problem.isEmpty { Notice(text: state.problem, size: macOr(0.875 * rem, 14)).padding(.top, macOr(0.85 * rem, 14)) }
@@ -111,6 +111,7 @@ public struct SettingsScreen: View {
         .buttonStyle(.plain)
         // The page fades only the unchosen radios while a save runs, and the words stay at full strength, so the row is not disabled.
         .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityRespondsToUserInteraction(!(state.saving && !chosen))
         .accessibilityFocused($focused, equals: reach)
         #if os(macOS)
         return button.focusable(false)
