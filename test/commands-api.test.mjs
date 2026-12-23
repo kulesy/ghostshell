@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { as, cliCalls, listen, request, swapFile, signIn, start, until } from './harness.mjs';
+import { as, cliCalls, listen, request, signIn, start, swapFile, until } from './harness.mjs';
 
 // The fake CLI's commands as the page is given them: `clear` and `__remote-workflow` are left out.
 const LIST = [

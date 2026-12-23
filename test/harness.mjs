@@ -477,13 +477,13 @@ export async function signIn(s, headers) {
   return { res, cookie, token: tokenIn(cookie) };
 }
 
-// What the fake CLI has logged so far: how it was started, each message and control message it was sent, and when its input closed.
 // Linux refuses to open a script for writing while the server is running it (ETXTBSY), so a stub is swapped by renaming a new file over it.
 export function swapFile(file, content, mode) {
   const next = `${file}.next`;
   fs.writeFileSync(next, content, { mode });
   fs.renameSync(next, file);
 }
+// What the fake CLI has logged so far: how it was started, each message and control message it was sent, and when its input closed.
 export const cliCalls = s => (fs.existsSync(s.cliLog) ? fs.readFileSync(s.cliLog, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
 
 // The `open` calls the stub tool has logged: the arguments of each.
