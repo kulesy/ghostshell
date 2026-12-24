@@ -194,6 +194,17 @@ struct ChipActions: View {
         .task(id: call.id) { await store.load(call.id) }
         .chipCardTasks(store: store, state: state)
     }
+
+    /// The page's button height and colours on the Mac, and its 0.75rem over the buttons less the gap above them.
+    static let button: GhostButtonStyle.Size = macOr(.regular, .compact)
+    static let quiet = macOr(ChatStyle.muted, AnyShapeStyle(Color.secondary))
+    static let stopped = macOr(Color.ghost.destructive, GroupTint.color(.error))
+    static let lift: CGFloat = macOr(8 * GhostMetrics.current.scale, 0)
+
+    /// Why the last press was refused. The page says it over the buttons, in the account line's type.
+    private func refusal(_ problem: String) -> some View {
+        Text(verbatim: problem).font(macOr(ChatStyle.monoSmall, ChatStyle.small)).foregroundStyle(Self.stopped).pageLeading(4.4).accessibilityLabel("Not done: \(problem)")
+    }
 }
 
 /// What a card and a row of the Chips page both keep fresh: the server's home, the accounts while a card names one, and the pins.
@@ -265,17 +276,6 @@ struct ChipButtons: View {
                 if busy, !pageLook { ProgressView().controlSize(.small) }
             }
         }
-    }
-
-    /// The page's button height and colours on the Mac, and its 0.75rem over the buttons less the gap above them.
-    static let button: GhostButtonStyle.Size = macOr(.regular, .compact)
-    static let quiet = macOr(ChatStyle.muted, AnyShapeStyle(Color.secondary))
-    static let stopped = macOr(Color.ghost.destructive, GroupTint.color(.error))
-    static let lift: CGFloat = macOr(8 * GhostMetrics.current.scale, 0)
-
-    /// Why the last press was refused. The page says it over the buttons, in the account line's type.
-    private func refusal(_ problem: String) -> some View {
-        Text(verbatim: problem).font(macOr(ChatStyle.monoSmall, ChatStyle.small)).foregroundStyle(Self.stopped).pageLeading(4.4).accessibilityLabel("Not done: \(problem)")
     }
 }
 
