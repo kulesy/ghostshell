@@ -14,9 +14,10 @@ public struct BannerStack: View {
     @State private var offerProblem = ""
     private enum Offer { case asking, added }
     private var presence = AccountsPresence.shared
+    @FocusState private var forceFocused: Bool
     private let limit: CGFloat
 
-    /// `limit` is the most height the phone's stack may take, so the list keeps its share. The Mac sizes the stack from its column.
+    /// `limit` is the most height the stack may take, so the list keeps its share.
     public init(limit: CGFloat = .infinity) { self.limit = limit }
 
     private var cards: [BannerCard] {
@@ -38,28 +39,29 @@ public struct BannerStack: View {
         Group {
             if !cards.isEmpty {
                 ScrollView {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 0.5 * GhostMetrics.current.rem) {
                         ForEach(cards) { card in
                             BannerCardView(card: card, problem: state.refusal(for: card), busy: state.pending.contains(card.kind) || (card.kind == .update && state.forcing),
-                                           onAction: { act(card) }, onForce: { force() }, onDismiss: { dismiss(card) })
+                                           onAction: { act(card) }, onForce: { force() }, onDismiss: { dismiss(card) }, forceFocus: $forceFocused)
                         }
                     }
-                    .padding(8)
+                    .padding(.horizontal, 0.5 * GhostMetrics.current.rem)
+                    .padding(.bottom, 0.5 * GhostMetrics.current.rem)
+                    // The page's offers have no margin above the first one, and the phone keeps its 8pt.
+                    .padding(.top, macOr(0, 0.5 * GhostMetrics.current.rem))
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                #if os(macOS)
-                .scrollIndicators(.hidden)
-                // The page lets the stack take about half the column, so the cap follows the window.
-                .containerRelativeFrame(.vertical, alignment: .top) { length, _ in min(height, length * 0.5) }
-                #else
+                .flatScrollEdges()
+                // A Mac with a mouse keeps a gutter for a scroll bar that is only hidden, which narrows the cards.
+                .scrollIndicators(macOr(.never, .automatic))
                 .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentSize.height - $0.visibleRect.maxY) } action: { _, left in remaining = left }
                 .frame(height: min(height, limit))
-                #endif
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { shown = $0 }
                 // The page fades the end of a long stack out rather than cutting it with a rule: min(12%, 2.5rem), shrinking to nothing over the last 4rem of scroll (public/app.css:1992, :3374).
                 .overlay(alignment: .bottom) {
-                    let fade = macOr(24, min(shown * 0.12, 40) * min(1, remaining / 64))
+                    let rem = GhostMetrics.current.rem
+                    let fade = min(shown * 0.12, 2.5 * rem) * min(1, remaining / (4 * rem))
                     if height > shown + 1 && fade > 0.5 {
                         LinearGradient(colors: [.clear, Color.ghost.sidebar], startPoint: .top, endPoint: .bottom).frame(height: fade).allowsHitTesting(false)
                     }
@@ -82,7 +84,12 @@ public struct BannerStack: View {
         #if os(macOS)
         // The page asks in its own dialog over the window. A system alert dims only this pane and sits in a narrow card.
         .onChange(of: state.asking != nil) { _, open in
-            if open { model.navigator.raise("force", AnyView(ForceDialog(question: state.asking?.question ?? "", cancel: { state.asking = nil }, confirm: confirmForce))) } else { model.navigator.lower("force") }
+            if open {
+                model.navigator.raise("force", AnyView(ForceDialog(question: state.asking?.question ?? "", cancel: { state.asking = nil }, confirm: confirmForce)))
+            } else {
+                model.navigator.lower("force")
+                forceFocused = true
+            }
         }
         .onDisappear {
             state.asking = nil
@@ -151,32 +158,35 @@ public struct BannerStack: View {
 }
 
 #if os(macOS)
-/// The page's question dialog: a wide card, left aligned, with Cancel and the red action at the right.
+/// The page's question dialog: a wide card, left aligned, with Cancel and the red action at the right. A press outside it answers nothing, as on the page.
 private struct ForceDialog: View {
     let question: String
     let cancel: () -> Void
     let confirm: () -> Void
+    @FocusState private var cancelFocused: Bool
 
     var body: some View {
+        let rem = GhostMetrics.current.rem
         ZStack {
-            Color.black.opacity(0.5).ignoresSafeArea().onTapGesture(perform: cancel)
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Force restart \u{201C}GhostShell\u{201D}?").font(.geist(18, weight: .semibold)).foregroundStyle(Color.ghost.foreground)
-                Text(question).font(.geist(14)).foregroundStyle(Color.ghost.mutedForeground).fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 8) {
+            Color.black.opacity(0.5).ignoresSafeArea().contentShape(Rectangle()).onTapGesture {}.accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Force restart \u{201C}GhostShell\u{201D}?").font(.geist(1.125 * rem, weight: .semibold)).ghostLeading(1.125 * rem, 1.75 / 1.125).foregroundStyle(Color.ghost.foreground)
+                Text(question).font(.geist(0.875 * rem)).ghostLeading(0.875 * rem, 1.25 / 0.875).foregroundStyle(Color.ghost.mutedForeground).fixedSize(horizontal: false, vertical: true).padding(.top, 0.375 * rem)
+                HStack(spacing: 0.5 * rem) {
                     Spacer()
-                    Button("Cancel", action: cancel).buttonStyle(.ghost(.outline)).keyboardShortcut(.cancelAction)
-                    Button("Force restart") { cancel(); confirm() }.buttonStyle(.ghost(.destructive))
+                    Button("Cancel", action: cancel).buttonStyle(.ghost(.outline, size: .offer)).keyboardShortcut(.cancelAction).focused($cancelFocused)
+                    Button("Force restart") { cancel(); confirm() }.buttonStyle(.ghost(.destructive, size: .offer))
                 }
-                .padding(.top, 8)
+                .padding(.top, rem)
             }
-            .padding(24)
-            .frame(maxWidth: 480, alignment: .leading)
-            .background(Color.ghost.popover, in: GhostShape(GhostRadius.xl))
-            .overlay(GhostShape(GhostRadius.xl).strokeBorder(Color.ghost.border, lineWidth: 1))
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-            .padding(24)
+            .padding(1.5 * rem)
+            .frame(maxWidth: 32 * rem, alignment: .leading)
+            .background(Color.ghost.background, in: GhostShape(GhostRadius.lg))
+            .overlay(GhostShape(GhostRadius.lg).strokeBorder(Color.ghost.border, lineWidth: 1))
+            .shadow(color: .black.opacity(0.1), radius: 8, y: 8)
+            .padding(rem)
         }
+        .onAppear { cancelFocused = true }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }

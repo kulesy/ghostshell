@@ -25,10 +25,8 @@ private struct SidebarHost: View {
         ZStack { SidebarList().flatScrollEdges() }
             // The page draws the banners under the logo row (public/ui/sessions-list.js:1403).
             .safeAreaInset(edge: .top, spacing: 0) { BannerStack(limit: stackLimit) }
-            #if os(iOS)
             // Read outside the stack's own inset, so the header, footer and system bars are the chrome and the stack is not.
-            .onGeometryChange(for: CGFloat.self, of: { bannerStackLimit(screen: $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom, chrome: $0.safeAreaInsets.top + $0.safeAreaInsets.bottom) }) { stackLimit = $0 }
-            #endif
+            .onGeometryChange(for: CGFloat.self, of: { bannerStackLimit(screen: $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom, chrome: $0.safeAreaInsets.top + $0.safeAreaInsets.bottom, rem: GhostMetrics.current.rem) }) { stackLimit = $0 }
             .safeAreaInset(edge: .top, spacing: 0) { SidebarHeader() }
             .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
             .background(Color.ghost.sidebar.ignoresSafeArea())
