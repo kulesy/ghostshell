@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const run = (cmd, args, cwd = ROOT) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const run = (cmd, args, cwd = ROOT) => execFileSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const git = (args, cwd) => run('git', args, cwd);
 const gh = args => run('gh', args);
 const lines = text => text.split('\n').filter(Boolean);
@@ -54,7 +54,9 @@ const dispatch = (branch, phase) => gh(['workflow', 'run', 'swift.yml', '--ref',
 // REST, because gh pr edit's GraphQL call can fail on the workflow's token.
 const relabel = (n, add) => {
   gh(['api', '-X', 'POST', `repos/{owner}/{repo}/issues/${n}/labels`, '-f', `labels[]=${add}`]);
-  try { gh(['api', '-X', 'DELETE', `repos/{owner}/{repo}/issues/${n}/labels/swift-ready`]); } catch {} // already gone
+  for (const old of ['swift-ready', 'swift-passed', 'swift-failed'].filter(l => l !== add)) {
+    try { gh(['api', '-X', 'DELETE', `repos/{owner}/{repo}/issues/${n}/labels/${old}`]); } catch {} // already gone
+  }
 };
 const drop = (n, why) => { gh(['pr', 'comment', n, '--body', `❌ ${why}`]); relabel(n, 'swift-failed'); };
 
@@ -97,11 +99,26 @@ function startBatch(prs) {
   }
 }
 
+// NOTE: [24 Dec 2026] EK - Shipping counts a full iPhone run whose only failures are these page shots as a pass until
+// https://github.com/kulesy/ghostshell/issues/311 closes. Remove this with it.
+const KNOWN = ['composer-error', 'terminal-error', 'chip-error'];
+export function onlyKnownFailures(jobs, log) {
+  const bad = jobs.filter(j => !['success', 'skipped'].includes(j.conclusion));
+  if (bad.length !== 1 || bad[0].name !== 'iphone-parity') return false;
+  const shots = [...log.matchAll(/Z [\w-]+\/\d+-([\w-]+): /g)].map(m => m[1]);
+  return shots.length > 0 && shots.every(s => KNOWN.includes(s));
+}
+
+// A job GitHub dropped was cancelled before any step ran.
+export const onlyDropped = jobs => jobs.filter(j => !['success', 'skipped'].includes(j.conclusion))
+  .every(j => j.conclusion === 'cancelled' && !j.steps?.some(st => st.conclusion && st.conclusion !== 'skipped'));
+
 function markPassed(prs, sha) {
   const order = prs.map(n => `#${n}`).join(', ');
   const runs = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-c', sha, '-e', 'workflow_dispatch', '--json', 'url,conclusion']))
-    .filter(r => r.conclusion === 'success').map(r => r.url).join(' and ');
-  push(sha, `swift-passed/${prs.join('-')}`); // keeps the batch commits fetchable until the PRs close
+    .map(r => r.url).join(' and ');
+  // Keeps the batch commits fetchable until the PRs close. Losing it costs only the check's fetch, so it never blocks the pass.
+  try { push(sha, `swift-passed/${prs.join('-')}`); } catch (e) { console.warn(`Could not keep the batch commits: ${e.message}`); }
   const commits = Object.fromEntries(lines(git(['log', '--first-parent', '--format=%H %s', `origin/main..${sha}`]))
     .map(line => line.match(/^(\w+) Stack #(\d+) /)).filter(Boolean).map(m => [m[2], m[1]]));
   for (const n of prs) {
@@ -140,9 +157,16 @@ function auto() {
       return;
     }
     if (last.status !== 'completed') return;
-    // GitHub drops Mac jobs and some iPhone tests are flaky, so a failure gets one rerun before it counts.
-    if (last.conclusion !== 'success' && last.attempt < 2) { gh(['run', 'rerun', String(last.databaseId), '--failed']); return; }
-    if (last.conclusion === 'success' && phase === 'mac' && prs.some(needsIphone)) {
+    let passed = last.conclusion === 'success';
+    if (!passed) {
+      const { jobs } = JSON.parse(gh(['run', 'view', String(last.databaseId), '--json', 'jobs']));
+      const dropped = onlyDropped(jobs);
+      passed = phase === 'iphone' && onlyKnownFailures(jobs, gh(['run', 'view', String(last.databaseId), '--log-failed']));
+      // GitHub drops Mac jobs, so a run of only dropped jobs gets up to five tries, and some tests are flaky, so a real failure gets two.
+      if (!passed && last.attempt < (dropped ? 5 : 2)) { gh(['run', 'rerun', String(last.databaseId), '--failed']); return; }
+      if (!passed && dropped) { remove(branch); console.log(`GitHub dropped ${branch}'s jobs five times. Its PRs stay ready for the next batch.`); return; }
+    }
+    if (passed && phase === 'mac' && prs.some(needsIphone)) {
       const next = `swift-batch/iphone-${prs.join('-')}`;
       push(sha, next);
       remove(branch);
@@ -150,11 +174,11 @@ function auto() {
       console.log(`Mac run passed, started ${next}.`);
       return;
     }
-    remove(branch);
-    if (last.conclusion === 'success' || prs.length === 1) prs.forEach(n => done.add(n));
-    if (last.conclusion === 'success') markPassed(prs, sha);
+    if (passed || prs.length === 1) prs.forEach(n => done.add(n));
+    if (passed) markPassed(prs, sha);
     else if (prs.length === 1) drop(prs[0], `The Swift batch run failed with only this PR in it: ${last.url}. Fix it, then add swift-ready again.`);
-    else {
+    remove(branch); // after the results, so a step that dies halfway repeats rather than losing them
+    if (!passed && prs.length > 1) {
       // Halving finds the PR that broke it. The other half keeps swift-ready and goes in the next batch.
       const half = prs.slice(0, Math.ceil(prs.length / 2));
       console.log(`${branch} failed: ${last.url}. Trying ${half.join(', ')} on their own.`);

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { changedSinceRun, isSwift, parseBatch, swiftPaths } from '../bin/swift-batch.mjs';
+import { changedSinceRun, isSwift, onlyDropped, onlyKnownFailures, parseBatch, swiftPaths } from '../bin/swift-batch.mjs';
 
 const paths = swiftPaths(fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8'));
 
@@ -21,6 +21,21 @@ test('a batch branch name holds its phase and PRs', () => {
   assert.deepEqual(parseBatch('swift-batch/iphone-344-351'), { branch: 'swift-batch/iphone-344-351', phase: 'iphone', prs: ['344', '351'] });
   assert.equal(parseBatch('swift-batch/mac-'), null);
   assert.equal(parseBatch('swift-passed/344-351'), null);
+});
+
+test('a run fails only on the known page shots, or only on jobs GitHub dropped', () => {
+  const ok = { name: 'build-and-test', conclusion: 'success', steps: [{ conclusion: 'success' }] };
+  const parity = { name: 'iphone-parity', conclusion: 'failure', steps: [{ conclusion: 'failure' }] };
+  const line = shot => `iphone-parity\tUNKNOWN STEP\t2026-12-24T10:39:18.4786140Z ${shot}: locator.waitFor: Timeout 15000ms exceeded.`;
+  const known = ['FAILED:', line('composer/4-composer-error'), line('termstates/8-terminal-error'), line('groups/11-chip-error')].join('\n');
+  assert.ok(onlyKnownFailures([ok, parity], known));
+  assert.ok(!onlyKnownFailures([ok, parity], `${known}\n${line('chats/3-chat-empty')}`));
+  assert.ok(!onlyKnownFailures([ok, parity], 'FAILED:'));
+  assert.ok(!onlyKnownFailures([{ ...ok, name: 'iphone-shots (se, light)', conclusion: 'failure' }, parity], known));
+  const dropped = { name: 'mac-shots', conclusion: 'cancelled', steps: [] };
+  assert.ok(onlyDropped([ok, dropped]));
+  assert.ok(!onlyDropped([ok, dropped, parity]));
+  assert.ok(!onlyDropped([{ ...dropped, steps: [{ conclusion: 'success' }, { conclusion: 'cancelled' }] }]));
 });
 
 test('a rebase keeps the run unless main changed one of the PR\'s Swift files', () => {
