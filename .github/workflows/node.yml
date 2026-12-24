@@ -4,8 +4,6 @@ name: Node suite
 # See https://github.com/kulesy/ghostshell/issues/151.
 on:
   push:
-    # A batch branch carries only a Swift run, and each PR on it has its own Node runs. See bin/swift-batch.mjs.
-    branches-ignore: ['swift-batch/**']
   # Same-repo branches already run on push, so a pull request only runs for a fork (see `if` on the jobs).
   pull_request:
   workflow_dispatch:

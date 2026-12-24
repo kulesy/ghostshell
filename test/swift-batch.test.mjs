@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { changedSinceRun, isSwift, swiftPaths } from '../bin/swift-batch.mjs';
+import { changedSinceRun, isSwift, parseBatch, swiftPaths } from '../bin/swift-batch.mjs';
 
 const paths = swiftPaths(fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8'));
 
@@ -15,6 +15,12 @@ test('the Swift files are the Swift workflow push paths', () => {
   assert.ok(!isSwift('applesauce/A.swift', paths));
   assert.ok(!isSwift('ui/app.js', paths));
   assert.throws(() => swiftPaths("on:\n  push:\n    paths:\n      - '**/*.swift'\n"), /only understands/);
+});
+
+test('a batch branch name holds its phase and PRs', () => {
+  assert.deepEqual(parseBatch('swift-batch/iphone-344-351'), { branch: 'swift-batch/iphone-344-351', phase: 'iphone', prs: ['344', '351'] });
+  assert.equal(parseBatch('swift-batch/mac-'), null);
+  assert.equal(parseBatch('swift-passed/344-351'), null);
 });
 
 test('a rebase keeps the run unless main changed one of the PR\'s Swift files', () => {

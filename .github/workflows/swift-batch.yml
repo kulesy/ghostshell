@@ -1,0 +1,47 @@
+name: Swift batch
+
+# Puts the PRs labelled swift-ready on one Swift app run, so nobody starts the Mac shots or the full iPhone run per PR.
+# Each run moves the batch on by one step. See bin/swift-batch.mjs, Shipping in CLAUDE.md and
+# https://github.com/kulesy/ghostshell/issues/407.
+on:
+  pull_request:
+    types: [labeled]
+  workflow_run:
+    workflows: [Swift app]
+    types: [completed]
+  # Backs up the two events above, which a dispatch or rerun by this workflow's token may not raise.
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: swift-batch
+  cancel-in-progress: false
+
+jobs:
+  step:
+    # NOTE: [24 Dec 2026] EK - The token can push, so a fork's PR never runs this. The script also drops fork PRs.
+    if: >-
+      (github.event_name == 'pull_request' && github.event.label.name == 'swift-ready' && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'swift-batch/'))
+      || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: node bin/swift-batch.mjs auto
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
