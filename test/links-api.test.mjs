@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { as, request, signIn, start } from './harness.mjs';
+import { jsonLines } from './json-lines.mjs';
 
 const pr = n => `https://github.com/example-org/example-repo/pull/${n}`;
 const issue = n => `https://github.com/example-org/example-repo/issues/${n}`;
@@ -12,7 +13,7 @@ const issue = n => `https://github.com/example-org/example-repo/issues/${n}`;
 const get = (s, token, route) => request(s, 'GET', route, { headers: as(token) });
 const query = urls => `/api/links?${urls.map(url => `url=${encodeURIComponent(url)}`).join('&')}`;
 const state = (s, value) => fs.writeFileSync(path.join(s.home, 'gh-state.json'), JSON.stringify(value));
-const ghCalls = s => (fs.existsSync(s.ghLog) ? fs.readFileSync(s.ghLog, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
+const ghCalls = s => (fs.existsSync(s.ghLog) ? jsonLines(s.ghLog) : []);
 
 const raw = (extra = {}) => ({
   state: 'OPEN', isDraft: false, reviewDecision: 'APPROVED', mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN',

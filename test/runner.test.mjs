@@ -7,6 +7,7 @@ import path from 'node:path';
 import { listCommands, listModels } from '../lib/commands.mjs';
 import { makeSendReach, SEND_LIMIT } from '../lib/send-reach.mjs';
 import { activeStates, atRest, busyCount, chatFor, jobChats, processChats, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, startChat, sweep, useAccounts, useUsage, wroteSince } from '../lib/runner.mjs';
+import { jsonLines } from './json-lines.mjs';
 
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
@@ -80,7 +81,7 @@ test('Claude is asked for thinking summaries, and what it streams reaches the pa
 
   chat.send('go on', []);
   await until(() => chat.state === 'idle');
-  const asked = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).map(m => m.request).filter(Boolean);
+  const asked = jsonLines(log).map(m => m.request).filter(Boolean);
   assert.deepEqual(asked.find(r => r.subtype === 'set_max_thinking_tokens'), { subtype: 'set_max_thinking_tokens', thinking_display: 'summarized' });
   assert.deepEqual(heard.filter(e => e.type === 'think').map(e => e.data), [{ id: 'msg_1', text: 'Checking the folder.' }, { id: 'msg_1', done: true }]);
   const lastWork = heard.filter(e => e.type === 'work').at(-1).data;
@@ -116,8 +117,8 @@ test('a message is written as images first, then documents, then the text, and a
   chat.send('documents only', [], [pdf]);
   chat.send('  ', [], [pdf]);
   chat.send('pictures only', [picture]);
-  await until(() => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).length === 6);
-  const sent = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+  await until(() => jsonLines(log).length === 6);
+  const sent = jsonLines(log);
   const image = (mediaType, data) => ({ type: 'image', source: { type: 'base64', media_type: mediaType, data } });
   const document = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'CCCC' } };
   assert.deepEqual(sent, [
@@ -317,7 +318,7 @@ test('Always allow is offered and kept for a tool with suggestions but never for
     '});',
     '',
   ].join('\n'), { mode: 0o755 });
-  const answers = mode => fs.readFileSync(path.join(dir, `${mode}.log`), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
+  const answers = mode => jsonLines(path.join(dir, `${mode}.log`))
     .filter(m => m.type === 'control_response').map(m => [m.response.request_id, m.response.response.behavior, m.response.response.updatedPermissions]);
 
   const chat = await startChat({ cwd: dir, mode: 'default', text: 'start', images: [], claude: cli, chrome: true, chips: null });
@@ -428,7 +429,7 @@ const recordingCli = (dir, { models = [], refuse = false, silent = false, report
     '});',
     '',
   ].join('\n'), { mode: 0o755 });
-  const noted = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
+  const noted = () => (fs.existsSync(log) ? jsonLines(log) : []);
   return { cli, started: () => noted().find(e => e.started).started, requests: () => noted().filter(e => e.subtype) };
 };
 
@@ -804,7 +805,7 @@ test('the context count is asked for with the detail wanted, comes back as the C
     '});',
     '',
   ].join('\n'), { mode: 0o755 });
-  const asks = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).request).filter(r => r?.subtype === 'get_context_usage');
+  const asks = () => jsonLines(log).map(m => m.request).filter(r => r?.subtype === 'get_context_usage');
 
   const chat = await startChat({ cwd: dir, mode: 'manual', text: 'start', images: [], claude: cli, chrome: false, chips: null });
   t.after(() => chat.stop());
@@ -1027,7 +1028,7 @@ const groupCli = dir => {
     '});',
     '',
   ].join('\n'), { mode: 0o755 });
-  const noted = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
+  const noted = () => (fs.existsSync(log) ? jsonLines(log) : []);
   return {
     cli,
     starts: () => noted().filter(e => e.started),
@@ -1406,7 +1407,7 @@ function accountCli(dir) {
   ].join('\n'), { mode: 0o755 });
   return cli;
 }
-const startedDirs = dir => fs.readFileSync(path.join(dir, 'started.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).dir);
+const startedDirs = dir => jsonLines(path.join(dir, 'started.log')).map(e => e.dir);
 const asAccount = (id, folder) => ({ id, env: { ...process.env, ...(folder ? { CLAUDE_CONFIG_DIR: folder } : { CLAUDE_CONFIG_DIR: undefined }) } });
 const resetAccount = () => { useAccounts(() => ({ id: 'main', env: process.env })); useUsage({ isOut: () => false, isUsable: () => true, nameOf: id => id }); onUsage(null); retireWhenQuietFor(15_000); };
 
@@ -1623,7 +1624,7 @@ test('the title namer and the folder probe start with the environment they are g
   await askClaude(cli, { env: account => { named.push(account); return env(); } })('name this', { account: 'second' });
   assert.deepEqual(named, ['second']);
   await listCommands(fs.mkdtempSync(path.join(dir, 'f-')), cli, { env });
-  assert.deepEqual(fs.readFileSync(seen, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)), ['/accounts/second', '/accounts/second', '/accounts/second']);
+  assert.deepEqual(jsonLines(seen), ['/accounts/second', '/accounts/second', '/accounts/second']);
 });
 
 // A send that asks does not hold the CLI: it is denied as queued at once and the card keeps the message until the owner answers.
@@ -2142,7 +2143,7 @@ const remoteCli = (dir, { refuse = '', ends = '', outcome = '' } = {}) => {
     '});',
     '',
   ].join('\n'), { mode: 0o755 });
-  const asked = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []);
+  const asked = () => (fs.existsSync(log) ? jsonLines(log) : []);
   return { cli, asked, of: subtype => asked().filter(r => r.subtype === subtype) };
 };
 
@@ -2394,7 +2395,7 @@ function jobCli(dir, { late = false } = {}) {
   ].join('\n'), { mode: 0o755 });
   return cli;
 }
-const usersOf = dir => fs.readFileSync(path.join(dir, 'users.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+const usersOf = dir => jsonLines(path.join(dir, 'users.log'));
 
 let heldCount = 0;
 // A chat that has held a job on account `first`, with the rules now wanting `second`. `out` and `usable` are what the usage facts say of them.

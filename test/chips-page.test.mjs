@@ -118,7 +118,7 @@ test('Dismiss takes the row away and the count in the tab down, without a reload
   const page = await openPage(t, c, '#/chips');
   await page.until(`document.querySelectorAll('.chip-row').length === 4`, 15_000);
   await page.click('.chip-row [data-chip=dismiss]');
-  await page.until(`document.querySelectorAll('.chip-row').length === 3`, 15_000);
+  await page.until(`document.querySelectorAll('.chip-row').length === 3 && document.querySelector('.chips-count').textContent === '3'`, 15_000);
   assert.equal((await tabOf(page)).count, '3');
   assert.equal(await countOf(c), 3);
   assert.deepEqual(await rowsOf(page), ['From Another', 'Older of Live', 'From a gone chat'], 'the group with the newest chip left leads');
@@ -131,7 +131,7 @@ test('Start on a chip of a chat that is gone starts a session, and the row and t
   const gone = `.chip-row[data-chip-row=toolu_3] [data-chip=start]`;
   await page.until(`!!document.querySelector('${gone}')`);
   await page.click(gone);
-  await page.until(`document.querySelectorAll('.chip-row').length === 3`, 15_000);
+  await page.until(`document.querySelectorAll('.chip-row').length === 3 && document.querySelector('.chips-count').textContent === '3'`, 15_000);
   assert.equal((await tabOf(page)).count, '3');
   const ix = (await get(c, '/api/sessions')).body();
   assert.equal(ix.chipCount, 3);

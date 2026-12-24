@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { browserSeen, makeChromeCheck, OPEN_FAILED, RECHECK_MS, WATCH_MS } from '../lib/chrome-check.mjs';
+import { jsonLines } from './json-lines.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-chrome-test-'));
 // Answers as the real server does, by LIST (the text of the answer) and MODE: `exit` leaves after the first answer and `hang` never answers the call.
@@ -32,7 +33,7 @@ async function probe(list, { mode = '', limitMs } = {}) {
   const log = path.join(dir, `log-${++n}`);
   const pid = path.join(dir, `pid-${n}`);
   const got = await browserSeen({ claude: FAKE, env: { LIST: list, MODE: mode, LOG: log, PID: pid }, ...(limitMs && { limitMs }) });
-  return { got, log: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)), pid: Number(fs.readFileSync(pid, 'utf8')) };
+  return { got, log: jsonLines(log), pid: Number(fs.readFileSync(pid, 'utf8')) };
 }
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const gone = async pid => { for (let i = 0; i < 100 && alive(pid); i++) await new Promise(r => setTimeout(r, 20)); return !alive(pid); };
