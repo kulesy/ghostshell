@@ -1,7 +1,8 @@
 name: Node suite
 
 # The Node tests, on every push. `npm test` runs them 2 files at a time, so a run needs far less of the owner's Mac than `node --test` alone.
-# See https://github.com/kulesy/ghostshell/issues/151.
+# The Linux job runs on every push. The Mac job runs only when the branch changes something its tests use (see `changes`).
+# See https://github.com/kulesy/ghostshell/issues/151 and https://github.com/kulesy/ghostshell/issues/412.
 on:
   push:
   # Same-repo branches already run on push, so a pull request only runs for a fork (see `if` on the jobs).
@@ -41,9 +42,52 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm test -- "$SPLIT"
+  # Mac jobs wait hours in GitHub's queue, so a branch that changes only these paths skips the Mac job. No MAC_ONLY test or its helpers reads them.
+  # A branch's changes are counted from where it left main, so a docs-only push after a failed Mac run still runs it again. Any doubt runs the job.
+  changes:
+    if: *not-twice
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.diff.outputs.mac }}
+    steps:
+      # Commits and trees only, and of the files only bin/test.mjs, which holds MAC_ONLY.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: bin/test.mjs
+          sparse-checkout-cone-mode: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          MAIN: ${{ github.event.repository.default_branch }}
+        run: |
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            push) if [ "$GITHUB_REF" = "refs/heads/$MAIN" ]; then base=$BEFORE; else base=$(git merge-base "origin/$MAIN" HEAD || true); fi ;;
+            *) base= ;;
+          esac
+          mac_only=$(sed -n '/^const MAC_ONLY/,/^];/p' bin/test.mjs | grep -oE "'[^']+\.test\.mjs'" | tr -d "'" || true)
+          mac=true
+          if [ -n "$base" ] && [ -n "$mac_only" ] && changed=$(git diff --name-only "$base" HEAD) && [ -n "$changed" ]; then
+            mac=false
+            while read -r file; do
+              case "$file" in
+                apple/*|docs/*|README.md|CLAUDE.md|LICENSE|.gitignore|.github/workflows/swift.yml|.github/workflows/swift-batch.yml|bin/swift-batch.mjs) ;;
+                test/*.test.mjs) grep -qxF "${file#test/}" <<<"$mac_only" && mac=true ;;
+                *) mac=true ;;
+              esac
+            done <<<"$changed"
+          fi
+          echo "Base ${base:-none}, Mac job: $mac"
+          echo "mac=$mac" >> "$GITHUB_OUTPUT"
   # Only the files MAC_ONLY in bin/test.mjs lists, because the Mac runner takes about one job at a time.
   macos:
-    if: *not-twice
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: xcode-27
     timeout-minutes: 60
     env:

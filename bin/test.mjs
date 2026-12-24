@@ -19,6 +19,7 @@ const LOCK = '/tmp/ghostshell-node-test.lock';
 const CONCURRENCY = process.env.CI ? 2 : 4;
 
 // Off macOS these fail, skip or pass without checking anything, so CI runs them on a Mac. A file that isn't listed runs on Linux.
+// NOTE: [25 Dec 2026] EK - The `changes` job in .github/workflows/node.yml reads these names as text, so keep each one in single quotes between the brackets. See https://github.com/kulesy/ghostshell/issues/412.
 const MAC_ONLY = [
   'file-audio-page.test.mjs', // reads the macOS system log to prove no sound played
   'group-session.test.mjs', // a folder spelled in another case, which needs a filesystem that ignores case
