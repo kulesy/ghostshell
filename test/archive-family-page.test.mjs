@@ -77,9 +77,9 @@ const choose = async (page, label) => {
   await page.evaluate(`[...document.querySelectorAll('${MENU} > [role=menuitem]')].find(el => el.querySelector('.menu-text').textContent === ${JSON.stringify(label)}).setAttribute('data-picked', '')`);
   await page.click(`${MENU} [data-picked]`);
 };
-// The note slides in from below the edge, and a click before it is on screen lands on nothing.
+// The note slides in from below the edge, and a click before it stops lands where the button was.
 const undo = async page => {
-  await page.until(`(b => !!b && b.getBoundingClientRect().bottom <= innerHeight)(document.querySelector('${NOTE} [data-action]'))`);
+  await page.until(`!!document.querySelector('${NOTE} [data-action]') && getComputedStyle(document.querySelector('${NOTE}')).transform === 'none'`);
   await page.click(`${NOTE} [data-action]`);
 };
 const startedRunning = async (s, id) => {

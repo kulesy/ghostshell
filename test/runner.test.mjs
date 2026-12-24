@@ -1276,10 +1276,10 @@ test('in an ordinary chat a send to its own tree goes with no card and a send ou
     await slow(() => recorded.answers().some(a => a.request_id === 'ask-send_session'));
     assert.equal(chat.status().pending.length, 0, mode);
     chat.send(`ask send_session ${JSON.stringify({ session_id: 'stranger', message: 'Please rebase\nand push' })}`, []);
-    await slow(() => chat.status().pending.length === 1);
+    const sends = () => recorded.answers().filter(a => a.request_id === 'ask-send_session');
+    await slow(() => chat.status().pending.length === 1 && sends().length === 2);
     const [card] = chat.status().pending;
     assert.deepEqual([card.tool, card.always, card.summary], [SUB_SEND, false, 'to "Elsewhere": Please rebase and push'], mode);
-    const sends = () => recorded.answers().filter(a => a.request_id === 'ask-send_session');
     assert.deepEqual(recorded.answers().filter(a => a.request_id.startsWith('ask-')).map(a => [a.request_id, a.response.behavior]), [['ask-list_sub_sessions', 'allow'], ['ask-read_sub_session', 'allow'], ['ask-send_session', 'allow'], ['ask-send_session', 'deny']], mode);
     assert.equal(sends()[1].response.updatedPermissions, undefined);
     chat.answer('ask-send_session', 'always');
@@ -1840,7 +1840,7 @@ test('a chip session sends to the session that made its chip, the one the chip o
   chat.send(`ask send_session ${JSON.stringify({ session_id: 'stray', message: 'hi' })}`, []);
   chat.send(`ask set_session_title ${JSON.stringify({ session_id: 'maker', title: 'x' })}`, []);
   chat.send(`ask move_session_to_group ${JSON.stringify({ session_id: 'maker', group: 'g1' })}`, []);
-  await slow(() => chat.status().pending.length === 3);
+  await slow(() => chat.status().pending.length === 3 && answerTo(recorded, 'ask-send_session').length === 4);
   assert.deepEqual(answerTo(recorded, 'ask-send_session').map(r => r.behavior), ['allow', 'allow', 'allow', 'deny'], 'only the send is queued');
   assert.deepEqual(answerTo(recorded, 'ask-set_session_title').concat(answerTo(recorded, 'ask-move_session_to_group')), []);
 });
