@@ -42,10 +42,7 @@ struct SidebarHeader: View {
                 .padding(.bottom, 6)
                 .onAppear { focused = true }
             }
-            #if os(macOS)
-            // The iPhone's tab is https://github.com/kulesy/ghostshell/issues/346.
             ChipsTab()
-            #endif
             if let problem = model.index?.problem {
                 // The page's .problem: 14px text on a 1.5 line, 0.6rem by 0.75rem inside, 0.5rem out at the sides and below.
                 Text("\(problem).")

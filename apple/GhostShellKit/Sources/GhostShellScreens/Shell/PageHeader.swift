@@ -2,7 +2,7 @@ import SwiftUI
 
 extension View {
     /// The page's header over a screen. A Mac draws it in the window's toolbar band: an optional back link, the title in Geist semibold and the screen's one
-    /// action, if it has one, as an ink button at the right. A phone keeps the navigation bar's title, its back button and its own plus.
+    /// action, if it has one, as an ink button at the right. A phone keeps the navigation bar's title, its back button and its own plus, with the note beside the title.
     func pageHeader(_ title: String, note: String? = nil, back: String? = nil, goBack: @escaping () -> Void = {}, button: String? = nil, perform: @escaping () -> Void = {}) -> some View {
         #if os(macOS)
         navigationTitle(title)
@@ -11,6 +11,19 @@ extension View {
             .safeAreaInset(edge: .top, spacing: 0) { Rule() }
         #else
         navigationTitle(title)
+            .toolbar {
+                if let note {
+                    ToolbarItem(placement: .principal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(title).font(.geist(17, weight: .semibold)).foregroundStyle(Color.ghost.foreground)
+                            Text(note).font(.geist(13)).foregroundStyle(Color.ghost.mutedForeground)
+                        }
+                        .lineLimit(1)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                    }
+                }
+            }
         #endif
     }
 }
