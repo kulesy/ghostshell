@@ -1,6 +1,7 @@
 name: Swift app
 
 # The Swift builds, tests and most Mac screenshots run here, so a Swift change needs less of the owner's Mac.
+# A push runs only build-and-test. The screenshot and pair jobs run when started by hand, once before merge. See Shipping in CLAUDE.md.
 # See https://github.com/kulesy/ghostshell/issues/138.
 on:
   push:
@@ -18,6 +19,10 @@ on:
       - '.github/workflows/swift.yml'
   workflow_dispatch:
     inputs:
+      mac:
+        description: Also take the Mac screenshots and pair them with the web page
+        type: boolean
+        default: false
       iphone:
         description: Also run the iPhone UI tests, which still have flaky tests on iOS 27
         type: boolean
@@ -41,7 +46,7 @@ on:
         options: [all, light, dark]
         default: all
       flows:
-        description: Also try these Mac flows (comma list, such as files,accounts) in a step that may fail, to get their screenshots from a runner that fails their checks.
+        description: Take the Mac screenshots and also try these Mac flows (comma list, such as files,accounts) in a step that may fail, to get their screenshots from a runner that fails their checks.
         type: string
         default: ''
 
@@ -77,7 +82,7 @@ jobs:
       - run: npm run apple:watch-build -- --release
 
   mac-shots:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    if: (inputs.mac || inputs.flows != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: xcode-27
     timeout-minutes: 90
     steps:
