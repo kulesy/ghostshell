@@ -41,10 +41,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm test -- "$SPLIT"
-  # Only the files MAC_ONLY in bin/test.mjs lists, because the Mac runner takes about one job at a time.
+  # Only the files MAC_ONLY in bin/test.mjs lists, because Mac jobs wait long for a runner. They need macOS but not Xcode 27, so they stay off the xcode-27 queue.
   macos:
     if: *not-twice
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       SPLIT: --mac-only
