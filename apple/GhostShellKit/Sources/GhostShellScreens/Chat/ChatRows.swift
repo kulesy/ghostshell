@@ -354,20 +354,23 @@ private struct ToolItemView: View {
 private struct ChipCard: View {
     @Environment(ChatModel.self) private var model
     let call: ToolCall
+    @State private var dismissed = false
 
     var body: some View {
         let input = call.input
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: ChatStyle.chipGap) {
             Text(verbatim: GroupRules.chipKind(tool: call.name)).font(ChatStyle.small).fontWeight(.medium).foregroundStyle(ChatStyle.muted)
-            Text(verbatim: input["title"]?.string ?? "Untitled task").font(ChatStyle.body).fontWeight(.semibold)
-            if let tldr = input["tldr"]?.string, !tldr.isEmpty { Text(verbatim: tldr).font(ChatStyle.body).foregroundStyle(ChatStyle.muted) }
-            if let prompt = input["prompt"]?.string, !prompt.isEmpty { ToolIO(text: ChatText.clip(prompt, lines: 8), maxHeight: 144).padding(.top, 4) }
+            Text(verbatim: input["title"]?.string ?? "Untitled task").font(ChatStyle.body).fontWeight(.semibold).pageLeading(2.8)
+            if let tldr = input["tldr"]?.string, !tldr.isEmpty { Text(verbatim: tldr).font(ChatStyle.body).foregroundStyle(ChatStyle.muted).pageLeading(1.8) }
+            if let prompt = input["prompt"]?.string, !prompt.isEmpty { ToolIO(text: ChatText.clip(prompt, lines: 8), maxHeight: macOr(144 * GhostMetrics.current.scale, 144)).padding(.top, ChatStyle.chipGap) }
             ChatSlots.chipActions(call, model.chat)
         }
         .padding(ChatStyle.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusCard))
+        .background { GhostCorner(ChatStyle.radiusCard).fill(ChatStyle.card).shadow(color: .black.opacity(macOr(0.1, 0)), radius: 1.5, y: 1) }
         .overlay(GhostCorner(ChatStyle.radiusCard).strokeBorder(ChatStyle.border))
+        .onPreferenceChange(ChipDismissed.self) { [$dismissed] now in $dismissed.wrappedValue = now }
+        .opacity(macOr(dismissed ? 0.6 : 1, 1))
     }
 }
 
