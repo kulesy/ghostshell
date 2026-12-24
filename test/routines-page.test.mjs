@@ -275,7 +275,7 @@ test('the menu of a row has Edit and Delete, Delete asks first with Cancel focus
   const page = await appPage(t, app.origin, { hash: '#/routines' });
   await listed(page);
   await page.click(`${row('scrum')} .routine-more`);
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   assert.deepEqual(await menuOf(page), ['Edit', 'Delete']);
   assert.equal(await page.evaluate(`document.querySelector('${MENU}').getAttribute('aria-label')`), 'Actions for Daily scrum');
   await pick(page, MENU, 'Delete');
@@ -696,8 +696,10 @@ test('a routine with no run has the menu a run has for its routine, from its dot
   assert.deepEqual(await menuOf(page), ['Run now', 'Resume', 'Edit', 'Delete']);
   await pick(page, MENU, 'Resume');
   await page.until(`document.querySelector('a.row[data-idle="paused"] .row-idle')?.textContent === "Hasn't run yet"`);
+  // The page takes no press until the last menu has faded out.
+  await page.until(`!document.querySelector('${MENU}')`);
   await page.click('li:has(> a.row[data-idle="paused"]) > .more');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   await pick(page, MENU, 'Edit');
   await page.until(`location.hash === '#/routines/paused' && document.querySelector('#routine-title')?.value === 'Paused check'`);
   assert.deepEqual(page.problems, []);

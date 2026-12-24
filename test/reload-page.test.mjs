@@ -5,7 +5,6 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { findChromium, launch, notFound } from './browser.mjs';
@@ -25,23 +24,18 @@ after(async () => {
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.test', ...args], { cwd, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' } }).trim();
 
-const freePort = () => new Promise(resolve => {
-  const probe = net.createServer().listen(0, () => { const { port } = probe.address(); probe.close(() => resolve(port)); });
-});
-
-// A server on a checkout at commit A, on a port a restart keeps, and a way to move the checkout to commit B and start the server again.
+// A server on a checkout at commit A, and a way to move the checkout to commit B and start the server again on the same port.
 async function onCommits() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-reload-page-'));
   git(root, 'init', '-q', '-b', 'main');
   fs.writeFileSync(path.join(root, 'server.mjs'), '');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'A');
-  const port = await freePort();
-  const s = await start({ env: { CAPCOM_UPDATE_ROOT: root, PORT: String(port) } });
+  const s = await start({ env: { CAPCOM_UPDATE_ROOT: root } });
   const { token } = await signIn(s);
   const toB = async () => {
     git(root, 'commit', '-q', '--allow-empty', '-m', 'B');
-    return restart(s);
+    return restart(s, { samePort: true });
   };
   return { origin: s.origin, token, toB, a: git(root, 'rev-parse', 'HEAD') };
 }

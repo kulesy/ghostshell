@@ -134,7 +134,7 @@ test('with one account and nothing pinned the menus and the label show no accoun
   const page = await openPage(t, c, '#/s/live');
   await page.until(`!!document.querySelector('#model') && !document.querySelector('#model').disabled`, 15_000);
   await page.click('#model');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   assert.equal((await labels(page)).includes('Account'), false);
   assert.equal(await page.evaluate(`!!document.querySelector('#accountLabel')`), false);
   await page.press('Escape');
@@ -150,7 +150,7 @@ test('with two accounts the model menu, the row menu, the group menu and the pro
   await page.until(`!!document.querySelector('#accountLabel')`, 15_000);
   assert.equal(await page.evaluate(`document.querySelector('#accountLabel').textContent`), 'Main');
   await page.click('#model');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   await openSub(page, 'Account');
   assert.deepEqual(await itemsOf(page, SUB), ['Active account (checked)', 'Main', 'Second']);
   assert.match(await page.evaluate(`document.querySelector('${SUB} .menu-note').textContent`), /^Takes effect at the next start\./);
@@ -233,9 +233,12 @@ test('a refused send shows the notice with its buttons and keeps the text, befor
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.notice-action .btn')].map(b => b.textContent)`), ['Sign in to Second', 'Change the pin']);
   await shot(page, 'blocked-signed-out');
 
-  await page.evaluate(`window.__release()`);
+  // The row the index brings words the notice differently, and that leaves the open menu alone.
+  const refusal = await page.evaluate(`document.querySelector('#blocked').textContent`);
   await page.click('#blockedChange');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
+  await page.evaluate(`window.__release()`);
+  await page.until(`document.querySelector('#blocked').textContent !== ${JSON.stringify(refusal)}`);
   await choose(page, MENU, 'Active account');
   await until(async () => (await rowOf(c, 'live')).accountPin === undefined);
   await page.until(`!document.querySelector('#blocked')`);
@@ -354,7 +357,7 @@ test('a new session picks its account in the composer and sends it', { skip, tim
   const page = await openPage(t, c, '#/new');
   await page.until(`!!document.querySelector('#model') && !document.querySelector('#model').disabled`, 15_000);
   await page.click('#model');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   await openSub(page, 'Account');
   await choose(page, SUB, 'Second');
   await page.until(`!document.querySelector('.menu')`);

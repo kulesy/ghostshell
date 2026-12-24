@@ -161,16 +161,21 @@ async function scenario(name, { chats = ['chat-1'], transcript = 'tool_use' } = 
   const write = reason => fs.writeFileSync(path.join(home, '.claude', 'projects', 'p', 'chat-1.jsonl'),
     `${line('user')}\n${line('assistant', { stop_reason: reason })}\n`);
   write(transcript);
-  const port = await freePort();
   const here = path.join(dir, name);
   fs.mkdirSync(here, { recursive: true });
-  const env = { ...process.env, HOME: home, PORT: String(port), CAPCOM_STATE: state, CAPCOM_LAUNCHCTL: path.join(dir, 'launchctl'),
+  const env = { ...process.env, HOME: home, CAPCOM_STATE: state, CAPCOM_LAUNCHCTL: path.join(dir, 'launchctl'),
     CAPCOM_RESTART_MIN_UPTIME_MS: '0', CAPCOM_RESTART_POLL_MS: '100', WAIT_FILE: path.join(here, 'wait.json'), SEEN_FILE: path.join(here, 'seen') };
   fs.rmSync(path.join(dir, 'pids'), { force: true });
   fs.rmSync(path.join(dir, 'launchctl.log'), { force: true });
-  const server = spawn(process.execPath, [path.join(dir, 'server.mjs'), ...chats], { env, stdio: 'ignore' });
-  live.add(server.pid);
-  assert.ok(await until(() => fs.existsSync(path.join(dir, 'pids'))), 'the fake server listens');
+  const listens = () => fs.existsSync(path.join(dir, 'pids'));
+  // Another process can take the port before the fake server listens on it, and then it exits and the next one gets another port.
+  for (let tries = 0; tries < 10 && !listens(); tries++) {
+    env.PORT = String(await freePort());
+    const server = spawn(process.execPath, [path.join(dir, 'server.mjs'), ...chats], { env, stdio: 'ignore' });
+    live.add(server.pid);
+    await until(() => listens() || server.exitCode !== null);
+  }
+  assert.ok(listens(), 'the fake server listens');
   await sleep(500);
   const restart = (...args) => new Promise(resolve => {
     execFile(process.execPath, [path.join(ROOT, 'bin', 'restart.mjs'), '--foreground', '--label', 'com.example.capcom', ...args], { env, timeout: 30_000 }, (err, stdout, stderr) => {

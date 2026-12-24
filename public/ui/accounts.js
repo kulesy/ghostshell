@@ -267,7 +267,9 @@ export function BlockedNotice({ ctrl }) {
   if (seen.current.refused !== refused) seen.current = { refused, ix };
   const blocked = blockedNow({ row, status, refused, fresh: seen.current.ix === ix });
   const plan = blockedPlan(blocked);
-  useEffect(() => { setProblem(''); setShown(null); }, [blocked?.message]);
+  // The words can change while the block stays the same, and an open menu outlives that.
+  const what = blocked && [blocked.reason, blocked.account?.id, blocked.pin?.kind, blocked.pin?.id].join(' ');
+  useEffect(() => { setProblem(''); setShown(null); }, [what]);
   if (!plan) return null;
 
   const run = async step => {

@@ -157,12 +157,12 @@ test('the menu of a pending row has Start now, Edit, Cancel and Delete, and Dele
   const page = await appPage(t, app.origin, { hash: '#/scheduled' });
   await page.until(`document.querySelectorAll('.routine').length >= 5`);
   await page.click('[data-scheduled="later"] .routine-more');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   assert.deepEqual(await menuOf(page), ['Start now', 'Edit', 'Cancel', 'Delete']);
   await page.press('Escape');
   await page.until(`!document.querySelector('${MENU}')`);
   await page.click('[data-scheduled="missed"] .routine-more');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   assert.deepEqual(await menuOf(page), ['Delete']);
   await pick(page, 'Delete');
   await page.until(`!!document.querySelector('${DIALOG}')`);
@@ -194,7 +194,7 @@ test('the row of a pending entry in Home has the page\'s menu, and Edit opens it
   const page = await appPage(t, app.origin);
   await page.until(`!!document.querySelector('a.row[data-scheduled="soon"]')`);
   await page.click('a.row[data-scheduled="soon"] ~ .more');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   assert.deepEqual(await menuOf(page), ['Start now', 'Edit', 'Cancel', 'Delete']);
   await pick(page, 'Edit');
   await page.until(`location.hash === '#/scheduled/soon' && document.querySelector('#scheduled-title')?.value === 'Look at the R&D doc'`);
@@ -258,7 +258,7 @@ test('Cancel in the row\'s menu keeps the entry as cancelled with no Start now, 
   const page = await appPage(t, app.origin, { hash: '#/scheduled' });
   await page.until(`!!document.querySelector('[data-scheduled="later"]')`);
   await page.click('[data-scheduled="later"] .routine-more');
-  await page.until(`!!document.querySelector('${MENU}')`);
+  await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   await pick(page, 'Cancel');
   await page.until(`document.querySelector('[data-scheduled="later"] .routine-schedule span')?.textContent === 'Cancelled'`);
   assert.equal(saved().find(s => s.id === 'later').status, 'cancelled');
