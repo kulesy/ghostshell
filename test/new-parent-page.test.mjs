@@ -81,6 +81,7 @@ const choose = async (page, label) => {
 // Opens the pick bar's Move menu and chooses New parent session in it, as a click or a tap does.
 const menuLabels = page => page.evaluate(`[...document.querySelectorAll('${MENU} > [role=menuitem] .menu-text')].map(el => el.textContent)`);
 const startParent = async (page, how = 'click') => {
+  await page.still('.pick-new');
   await page[how]('.pick-new');
   await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
   await choose(page, 'New parent session');
@@ -89,9 +90,9 @@ const rightClick = async (page, id) => {
   await page.evaluate(`(a => { const r = a.getBoundingClientRect(); a.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.x + 40, clientY: r.y + r.height / 2 })); })(document.querySelector('${ROW(id)}'))`);
   await page.until(`!!document.querySelector('${MENU}') && document.querySelector('${MENU}').dataset.state === 'open'`);
 };
-// The note slides in from below the edge, and a click before it is on screen lands on nothing.
+// The note slides in from below the edge, and a click sent while it moves lands below the button.
 const undo = async page => {
-  await page.until(`(b => !!b && b.getBoundingClientRect().bottom <= innerHeight)(document.querySelector('${NOTE} [data-action]'))`);
+  await page.still(`${NOTE} [data-action]`);
   await page.click(`${NOTE} [data-action]`);
 };
 
@@ -204,6 +205,7 @@ test('rows in different places ask for one: Create waits for a choice among only
   assert.deepEqual(layoutOf().titles, {});
   await page.evaluate(`(select => { select.value = 'cg-work'; select.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('${FORM} select'))`);
   await page.until(`!document.querySelector('${FORM} [type=submit]').hasAttribute('aria-disabled')`);
+  await page.still(`${FORM} [type=submit]`);
   await page.click(`${FORM} [type=submit]`);
   await page.until(`!document.querySelector('.pick-bar')`);
   const made = Object.keys(layoutOf().titles)[0];
@@ -229,6 +231,7 @@ test('on a phone the form fits the screen and the menu does the whole job', { sk
   assert.ok(box[0] >= 0 && box[1] <= box[2], JSON.stringify(box));
   const create = await page.evaluate(`(r => [r.width, r.height])(document.querySelector('${FORM} [type=submit]').getBoundingClientRect())`);
   assert.ok(create[1] >= 28, JSON.stringify(create));
+  await page.still(`${FORM} [type=submit]`);
   await page.tap(`${FORM} [type=submit]`);
   await page.until(`!document.querySelector('.pick-bar')`);
   assert.equal(Object.keys(layoutOf().titles).length >= 1, true);

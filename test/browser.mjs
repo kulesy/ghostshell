@@ -196,6 +196,13 @@ export async function launch(chromium) {
 
     const centre = selector => evaluate(`(r => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }))(document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect())`);
 
+    // Waits until a click on `selector` would land on it: in the window, not sliding, and not under a menu that is still closing.
+    const still = selector => until(`(el => {
+      if (!el || document.getAnimations().some(a => a.playState === 'running' && a.effect.target.contains(el))) return false;
+      const r = el.getBoundingClientRect();
+      return r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })(document.querySelector(${JSON.stringify(selector)}))`);
+
     async function click(selector) {
       await settled();
       const { x, y } = await centre(selector);
@@ -282,6 +289,7 @@ export async function launch(chromium) {
       reload,
       press,
       insert,
+      still,
       click,
       tap,
       resize,
