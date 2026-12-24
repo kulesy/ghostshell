@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { as, request, signIn, start } from './harness.mjs';
+import { jsonLines } from './json-lines.mjs';
 
 const WORK = '3b1f6c0e-8a2d-4f57-9c14-d27e50a6b8c1';
 const SESSIONS = [
@@ -34,7 +35,7 @@ const raw = (extra = {}) => ({
   reviewRequests: [], author: { login: 'octocat' }, title: 'Fix the thing', ...extra,
 });
 const state = (s, value) => fs.writeFileSync(path.join(s.home, 'gh-state.json'), JSON.stringify(value));
-const ghCalls = s => (fs.existsSync(s.ghLog) ? fs.readFileSync(s.ghLog, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
+const ghCalls = s => (fs.existsSync(s.ghLog) ? jsonLines(s.ghLog) : []);
 
 test('the pulls route is for a signed-in caller who names between 1 and 60 sessions, and anything else is a 400 that names nothing', async () => {
   const { s, token } = await ready();

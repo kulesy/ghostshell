@@ -11,6 +11,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { findChromium, launch, notFound } from './browser.mjs';
 import { as, PASSWORD, request, signIn, start, until } from './harness.mjs';
+import { jsonLines } from './json-lines.mjs';
 
 const pr = n => `https://github.com/example-org/example-repo/pull/${n}`;
 const OK = [{ __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'SUCCESS' }];
@@ -112,7 +113,7 @@ const says = (id, text) => {
   const old = (Date.now() - 600_000) / 1000;
   fs.utimesSync(file, old, old);
 };
-const ghCalls = () => (fs.existsSync(app.ghLog) ? fs.readFileSync(app.ghLog, 'utf8').split('\n').filter(Boolean).length : 0);
+const ghCalls = () => (fs.existsSync(app.ghLog) ? jsonLines(app.ghLog).length : 0);
 const rowsOf = ix => [...ix.pinned, ...ix.groups.flatMap(g => g.sessions), ...ix.started, ...ix.ungrouped, ...ix.other].flatMap(r => [r, ...(r.children ?? [])]);
 
 // The server behind a proxy that logs the requests to api/pulls and api/layout/archive and can leave out features of the list, say a number of the answers

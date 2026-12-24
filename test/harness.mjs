@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writePassword } from '../lib/auth.mjs';
 import { batch, logOf, set } from './leveldb-fixture.mjs';
+import { jsonLines } from './json-lines.mjs';
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 export const PASSWORD = 'a long password for the tests';
@@ -498,24 +499,24 @@ export function swapFile(file, content, mode) {
 }
 
 // What the fake CLI has logged so far: how it was started, each message and control message it was sent, and when its input closed.
-export const cliCalls = s => (fs.existsSync(s.cliLog) ? fs.readFileSync(s.cliLog, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []);
+export const cliCalls = s => (fs.existsSync(s.cliLog) ? jsonLines(s.cliLog) : []);
 
 // The `open` calls the stub tool has logged: the arguments of each.
 export const openCalls = s => {
   const file = path.join(s.home, 'open.log');
-  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+  return fs.existsSync(file) ? jsonLines(file) : [];
 };
 
 // The `claude --claude-in-chrome-mcp` calls the stub CLI has logged: { dir } for each.
 export const chromeCalls = s => {
   const file = path.join(s.home, 'chrome.log');
-  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+  return fs.existsSync(file) ? jsonLines(file) : [];
 };
 
 // The `claude auth` calls the stub CLI has logged: { args, leaked } for each, with the names of any CLAUDE_CODE_ or ANTHROPIC_ variables it was given.
 export const authCalls = s => {
   const file = path.join(s.home, 'auth.log');
-  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : [];
+  return fs.existsSync(file) ? jsonLines(file) : [];
 };
 
 // A viewer of a chat's events, as the page is. `events` fills with { type, data } as they arrive, the first being the chat's status.

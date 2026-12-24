@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { listCommands, listModels, remember, tidy, tidyModels } from '../lib/commands.mjs';
+import { jsonLines } from './json-lines.mjs';
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-commands-test-'));
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -77,7 +78,7 @@ function stubCli() {
   return {
     cli,
     mode: value => fs.writeFileSync(modeFile, value),
-    starts: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []),
+    starts: () => (fs.existsSync(log) ? jsonLines(log) : []),
   };
 }
 
