@@ -220,11 +220,16 @@ function startFixtures(stub, { empty = false, blank = false, group = false, bann
 
 // MARK: Test runs
 
-// The other stubs a test can sign in to, by the name it asks for: files, chip, groups, routines, and organise (a scratch server with seeded sessions).
+// The other stubs a test can sign in to, by the name it asks for: files, chip, the chips* stubs for the Chips page, groups, routines, and organise (a scratch server with seeded sessions).
 async function startStubs() {
   const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://localhost:${server.address().port}`)));
   const files = await startFilesStub();
   const chip = await startChipStub();
+  // The Chips page's stubs. The tests that start, dismiss or empty a list have one each, so what they change never reaches the shots of the full list.
+  const chips = {
+    chipslist: await startChipStub({ list: true }), chipsact: await startChipStub({ list: true }),
+    chipsempty: await startChipStub({ list: true, mode: 'empty' }), chipserror: await startChipStub({ list: true, mode: 'error' }),
+  };
   const groups = await startGroupStub();
   const routines = routinesStub({ accept: true });
   const routinesEmpty = routinesStub({ accept: true, empty: true });
@@ -235,11 +240,12 @@ async function startStubs() {
   // Starting a pinned session adds one for good, so that test has a scratch server of its own, with a CLI that starts sessions.
   const pinned = await startScratch({ fake: true, password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   return {
-    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address, organisepin: pinned.address },
+    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address, organisepin: pinned.address, ...Object.fromEntries(Object.entries(chips).map(([name, stub]) => [name, stub.address])) },
     password: fs.readFileSync(scratch.passwordFile, 'utf8').trim(),
     stop: async () => {
       files.stop();
       chip.stop();
+      for (const stub of Object.values(chips)) stub.stop();
       groups.stop();
       for (const { server } of [routines, routinesEmpty]) { server.closeAllConnections(); server.close(); }
       await Promise.all([scratch.stop(), menus.stop(), select.stop(), pinned.stop()]);
