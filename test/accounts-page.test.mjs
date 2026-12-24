@@ -231,7 +231,8 @@ test('in front of a server that has no accounts, the page shows no link, no pane
   await until(async () => (await accounts(c)).accounts[0].out);
   const old = `const real = window.fetch; window.fetch = async (...a) => { const r = await real(...a); if (String(a[0]) !== 'api/sessions') return r; const j = await r.json(); delete j.features.accounts; return new Response(JSON.stringify(j), { status: r.status }); };`;
   const page = await openPage(t, c, '#/accounts', { before: old });
-  await page.until(`!!document.querySelector('.list-foot .foot-account')`, 15_000);
+  // The Scheduled link and some Account menu items need the session list, which can arrive after the footer.
+  await page.until(`document.querySelectorAll('.list-foot .foot-links a').length === 2`, 15_000);
   await new Promise(done => setTimeout(done, 500));
   await page.click('.list-foot .foot-account');
   await page.until(`!!document.querySelector('.menu [role=menuitem]')`);
@@ -242,7 +243,7 @@ test('in front of a server that has no accounts, the page shows no link, no pane
 test('the footer has Routines, Scheduled and an Account menu that a key opens, and the menu marks the page on screen', { skip, timeout }, async t => {
   const c = await open();
   const page = await openPage(t, c, '#/accounts');
-  await page.until(`document.querySelector('.list-foot .foot-account')?.hasAttribute('data-current')`, 15_000);
+  await page.until(`document.querySelector('.list-foot .foot-account')?.hasAttribute('data-current') && document.querySelectorAll('.list-foot .foot-links a').length === 2`, 15_000);
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.list-foot .foot-links a')].map(a => a.textContent)`), ['Routines', 'Scheduled']);
   await page.evaluate(`document.querySelector('.list-foot .foot-account').focus()`);
   await page.press('ArrowDown');
