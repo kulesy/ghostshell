@@ -7,14 +7,14 @@ struct RoutineHeadingTool: View {
 
     var body: some View {
         if heading.kind == .routines {
-            tool("Manage routines", icon: "calendar.badge.clock", page: "routines") { model.navigator.show(page: "routines") { RoutinesScreen() } }
+            tool("Manage routines", icon: "calendar.badge.clock", current: isRoutinesPage(model.navigator.page)) { model.navigator.show(page: "routines") { RoutinesScreen() } }
         } else if heading.id == "scheduled" {
-            tool("Manage scheduled sessions", icon: "calendar.badge.plus", page: "scheduled") { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
+            tool("Manage scheduled sessions", icon: "calendar.badge.plus", current: isScheduledPage(model.navigator.page)) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
         }
     }
 
-    private func tool(_ label: String, icon: String, page: String, action: @escaping () -> Void) -> some View {
-        let current = macOr(model.navigator.page == page, false)
+    private func tool(_ label: String, icon: String, current shown: Bool, action: @escaping () -> Void) -> some View {
+        let current = macOr(shown, false)
         let size = GhostMetrics.current.button
         return Button(action: action) {
             Image(systemName: icon).font(.system(size: 13)).foregroundStyle(current ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
@@ -70,7 +70,7 @@ private struct ScheduledSidebarRow: View {
         HStack(spacing: 0) {
             Button {
                 let id = entry.id
-                if entry.isPending { model.navigator.show { ScheduledFormScreen(id: id) } } else { model.navigator.show { ScheduledScreen() } }
+                if entry.isPending { model.navigator.show(page: scheduledPage(id)) { ScheduledFormScreen(id: id) } } else { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
             } label: {
                 QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? .orange : nil)
             }
@@ -106,9 +106,9 @@ struct IdleRoutineRow: View {
             HStack(spacing: 0) {
                 Button {
                     let id = full.id
-                    if model.routines.features.routineEdits { model.navigator.show(page: "routine:\(id)") { RoutineFormScreen(id: id) } } else { model.navigator.show { RoutinesScreen() } }
+                    if model.routines.features.routineEdits { model.navigator.show(page: routinePage(id)) { RoutineFormScreen(id: id) } } else { model.navigator.show(page: "routines") { RoutinesScreen() } }
                 } label: {
-                    QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == "routine:\(full.id)", false))
+                    QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == routinePage(full.id), false))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(full.title), \(words)")
@@ -160,7 +160,8 @@ private struct QuietRow: View {
                 HStack(spacing: 8) {
                     Text(title).font(.geist(metrics.rowFont, relativeTo: .body)).foregroundStyle(Color.ghost.sidebarForeground).lineLimit(1)
                     Spacer(minLength: 4)
-                    note
+                    // The page cuts the title and keeps the line in full (`.row-title` has min-width 0, `.row-nest` none).
+                    note.layoutPriority(1)
                 }
             }
         }

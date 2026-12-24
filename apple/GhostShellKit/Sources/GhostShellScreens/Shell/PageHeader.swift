@@ -8,6 +8,9 @@ extension View {
         navigationTitle(title)
             .toolbar(removing: .title)
             .toolbar { PageToolbar(title: title, note: note, back: back, goBack: goBack, button: button, perform: perform) }
+            // The page's header is solid. Left to itself macOS paints it white over a screen that does not scroll and adds its own line over one that does.
+            .toolbarBackground(Color.ghost.background, for: .windowToolbar)
+            .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
             .safeAreaInset(edge: .top, spacing: 0) { Rule() }
         #else
         navigationTitle(title)

@@ -28,7 +28,7 @@ struct ScheduledFormScreen: View {
     }
 
     private func unavailable(_ text: String) -> some View {
-        ListFailure(text: text, button: "Back to scheduled sessions", ruled: false) { model.navigator.show { ScheduledScreen() } }
+        ListFailure(text: text, button: "Back to scheduled sessions", ruled: false) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
     }
 
     private func open() async {
