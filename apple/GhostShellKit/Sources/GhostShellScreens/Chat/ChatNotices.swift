@@ -14,6 +14,13 @@ struct ChatNotices: View {
     @State private var problem = ""
 
     private static let k = GhostMetrics.current.scale
+    /// The page's `.dock .notice-action` sits 0.25rem up under what is above it, and `.holds` leaves 0.75rem under it where a notice leaves 0.5rem. The Mac has them
+    /// from https://github.com/kulesy/ghostshell/issues/295, and the iPhone keeps the spacing it was tuned to.
+    #if os(macOS)
+    private static let lift = 4 * k
+    #else
+    private static let lift: CGFloat = 0
+    #endif
     private var accounts: [Account]? { app.accounts ?? fetched }
     private var row: SessionRow? { ChatNoticeRules.row(app.index, model.chat.sessionID) }
     private var blocked: SessionBlock? {
@@ -44,7 +51,7 @@ struct ChatNotices: View {
                 }
             if shown {
                 VStack(alignment: .leading, spacing: 8) {
-                    if !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0 { holds(held, ended) }
+                    if !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0 { holds(held, ended).padding(.bottom, Self.lift) }
                     if let plan, let blocked { blockedNotice(plan, blocked) }
                     if !spill.isEmpty { hint(spill) }
                     if !model.notice.isEmpty { DockNotice(text: model.notice) }
@@ -91,7 +98,7 @@ struct ChatNotices: View {
         HStack(alignment: .top, spacing: 12) {
             ChatLamp(state: lit ? "waiting" : nil).padding(.top, ChatStyle.noticeLamp).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: title).font(ChatStyle.body).fontWeight(.medium).tracking(ChatStyle.noticeTracking).foregroundStyle(ChatStyle.text)
+                Text(verbatim: title).font(ChatStyle.body).fontWeight(.medium).tracking(ChatStyle.noticeTracking).foregroundStyle(ChatStyle.text).lineBox()
                 Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.muted)
                 if let dismiss {
                     Button("Dismiss") { model.dismissHolds(dismiss) }.buttonStyle(.ghost(.ghost, size: .xs)).padding(.leading, -8).padding(.top, 4)
@@ -108,7 +115,7 @@ struct ChatNotices: View {
     // MARK: The notice and what sits under it
 
     private func hint(_ text: String) -> some View {
-        Text(verbatim: text).font(.geist(13 * Self.k, relativeTo: .footnote)).foregroundStyle(ChatStyle.muted).frame(maxWidth: .infinity, alignment: .leading)
+        Text(verbatim: text).font(.geist(13 * Self.k, relativeTo: .footnote)).foregroundStyle(ChatStyle.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, -Self.lift)
     }
 
     /// Under a turn that ran out of usage: the switch to the account the server picked, or why a switch would not move this chat.
@@ -132,7 +139,7 @@ struct ChatNotices: View {
 
     /// The page's `.notice-action`: buttons that wrap onto the next line when they do not fit.
     private func actions<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        FlowLayout(spacing: 8) { content() }.frame(maxWidth: .infinity, alignment: .leading)
+        FlowLayout(spacing: 8) { content() }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, -Self.lift)
     }
 
     // MARK: A pin that blocks the chat
@@ -192,10 +199,21 @@ struct DockNotice: View {
     private static let k = GhostMetrics.current.scale
 
     var body: some View {
-        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.removed).textSelection(.enabled)
+        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.removed).textSelection(.enabled).lineBox()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(EdgeInsets(top: 11 * Self.k, leading: 17 * Self.k, bottom: 11 * Self.k, trailing: 17 * Self.k))
             .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
             .overlay(GhostCorner(ChatStyle.radiusNotice).strokeBorder(ChatStyle.border))
+    }
+}
+
+private extension View {
+    /// The page's 1.25rem line box, which a one-line title or notice fills and the Mac's text alone does not.
+    @ViewBuilder func lineBox() -> some View {
+        #if os(macOS)
+        frame(minHeight: 20 * GhostMetrics.current.scale)
+        #else
+        self
+        #endif
     }
 }
