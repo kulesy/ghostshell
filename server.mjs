@@ -615,19 +615,52 @@ function runningElsewhere(id, row) {
   return row?.state === 'active';
 }
 
+// What a tool says of a chat its account cannot start. It names no account and no holder.
+const SIGNED_OUT = "Refused: that session's account is signed out or no longer listed. Ask the owner to sort it out on the Accounts page.";
+
 // The same path as a message typed into the session: its chat is resumed if it has no process, and queued behind a running turn. Answers the state it found.
 function sendToSession(row, text) {
   const chat = getChat(row.id);
   if (runningElsewhere(row.id, row)) return 'elsewhere';
   const was = chat?.state ?? 'idle';
-  // A pinned account that is signed out refuses the start. The tool tells the model in words that name no account and no holder, and nothing is queued.
+  // A pinned account that is signed out refuses the start, and nothing is queued.
   try {
     ensureChat(row.id, row).send(text);
   } catch (e) {
-    throw e.blocked ? refusal("Refused: that session's account is signed out or no longer listed. Ask the owner to sort it out on the Accounts page.") : e;
+    throw e.blocked ? refusal(SIGNED_OUT) : e;
   }
   return was;
 }
+
+// The Remote Control switch, as the model menu and set_remote_control both flip it. `refused` is a check that failed, with nothing done.
+// `error` is a switch that did not take, as for a signed out account, and saves nothing. Switching off is always allowed.
+function switchRemote(id, on) {
+  const row = findRow(id);
+  if (!row) return { refused: refuse(404, NO_SESSION) };
+  if (on && row.archived) return { refused: refuse(409, 'That session is archived.') };
+  if (on && runningElsewhere(id, row)) return { refused: refuse(409, 'That session is running in another app.') };
+  const chat = getChat(id) || ensureChat(id, row);
+  try {
+    chat.setRemote(on, () => findRow(id)?.title);
+  } catch (error) {
+    return { chat, error };
+  }
+  savePick(id, { remote: on });
+  return { chat };
+}
+
+// The chat's Remote Control link once it stops connecting, or as it is after `ms`.
+function linkSettled(chat, ms) {
+  return new Promise(resolve => {
+    const done = () => { clearTimeout(timer); chat.listeners.delete(hear); resolve(chat.link); };
+    const hear = ev => { if (ev.type === 'remote' && ev.data.state !== 'connecting') done(); };
+    const timer = setTimeout(done, ms);
+    chat.listeners.add(hear);
+    if (chat.link.state !== 'connecting') done();
+  });
+}
+
+const REMOTE_WAIT_MS = 30_000;
 
 // The rows a chat's tools see for an index, each with the session that made its chip and the batch it was archived with.
 function shapedRows({ rows, groupSessions }) {
@@ -674,6 +707,15 @@ function subCtx(sessionId) {
     summary: (id, cwd) => summaries.get(id, cwd),
     pulls: async rows => (await pullsFor(rows)).lists,
     send: sendToSession,
+    // set_remote_control's switch. Only states and an error leave here, never what the CLI answered, which holds links to the chat.
+    async remote(id, on) {
+      const was = getChat(id)?.link ?? savedRemote(id);
+      const { refused, chat, error } = switchRemote(id, on);
+      if (refused) throw refused;
+      if (error) throw error.blocked ? refusal(SIGNED_OUT) : error;
+      const link = await linkSettled(chat, REMOTE_WAIT_MS);
+      return { was: { on: was.on, state: was.state }, state: link.state, error: link.error };
+    },
     // Only the runner's send check calls these, closed over this chat's own id. No tool gets them.
     reach: () => sendReach.reach(),
     takeSend: () => sendReach.take(sessionId),
@@ -2846,15 +2888,15 @@ async function api(req, res, u) {
     if (action === 'model' ? !MODEL.test(value || '') : action === 'effort' ? !EFFORTS.includes(value) : typeof value !== 'boolean') return send(res, 400, { error: `Unknown ${action}.` });
     const row = findRow(id);
     if (!chat && !row) return send(res, 404, { error: 'No session with that id on this Mac.' });
-    // Remote Control is a saved switch that starts a process, so it needs a session, and one this Mac may start. Switching off is always allowed.
+    // Remote Control is a saved switch that starts a process, so it needs a session, and one this Mac may start.
     if (action === 'remote') {
-      if (!row) return send(res, 404, { error: 'No session with that id on this Mac.' });
-      if (value && row.archived) return send(res, 409, { error: 'That session is archived.' });
-      if (value && runningElsewhere(id, row)) return send(res, 409, { error: 'That session is running in another app.' });
+      const { refused, chat: linking, error } = switchRemote(id, value);
+      if (refused) return send(res, refused.status, { error: refused.message });
+      return send(res, error ? 400 : 200, error ? { error: error.message, status: linking.status() } : linking.status());
     }
     const target = chat || ensureChat(id, row);
     try {
-      await (action === 'model' ? target.setModel(value) : action === 'effort' ? target.setEffort(value) : action === 'fast' ? target.setFast(value) : target.setRemote(value, () => findRow(id)?.title));
+      await (action === 'model' ? target.setModel(value) : action === 'effort' ? target.setEffort(value) : target.setFast(value));
     } catch (e) {
       // The chat's status holds a later pick that went through, which the page would otherwise overwrite with the value it had before this one.
       return send(res, 400, { error: e.message, status: target.status() });

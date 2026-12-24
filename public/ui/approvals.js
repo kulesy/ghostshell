@@ -34,6 +34,7 @@ const LAYOUT_CARDS = {
   mcp__capcom__move_group_to_project: 'Claude wants to move a group to a project',
   mcp__capcom__move_project: 'Claude wants to move a project',
   mcp__capcom__move_routine_to_project: 'Claude wants to move a routine to a project',
+  mcp__capcom__set_remote_control: 'Claude wants to change Remote Control',
   mcp__capcom__use_account: 'Claude wants to switch the active account',
   mcp__capcom__pin_account: 'Claude wants to change an account pin',
 };
