@@ -1,0 +1,72 @@
+// Run with `npm test`. A passed Swift run still counts after a rebase when main touched none of the PR's Swift files.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { changedSinceRun, isSwift, onlyDropped, onlyKnownFailures, parseBatch, swiftPaths } from '../bin/swift-batch.mjs';
+
+const paths = swiftPaths(fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8'));
+
+test('the Swift files are the Swift workflow push paths', () => {
+  assert.ok(paths.includes('apple/**') && paths.includes('package.json'));
+  assert.ok(isSwift('apple/GhostShellKit/A.swift', paths));
+  assert.ok(!isSwift('applesauce/A.swift', paths));
+  assert.ok(!isSwift('ui/app.js', paths));
+  assert.throws(() => swiftPaths("on:\n  push:\n    paths:\n      - '**/*.swift'\n"), /only understands/);
+});
+
+test('a batch branch name holds its phase and PRs', () => {
+  assert.deepEqual(parseBatch('swift-batch/iphone-344-351'), { branch: 'swift-batch/iphone-344-351', phase: 'iphone', prs: ['344', '351'] });
+  assert.equal(parseBatch('swift-batch/mac-'), null);
+  assert.equal(parseBatch('swift-passed/344-351'), null);
+});
+
+test('a run fails only on the known page shots, or only on jobs GitHub dropped', () => {
+  const ok = { name: 'build-and-test', conclusion: 'success', steps: [{ conclusion: 'success' }] };
+  const parity = { name: 'iphone-parity', conclusion: 'failure', steps: [{ conclusion: 'failure' }] };
+  const line = shot => `iphone-parity\tUNKNOWN STEP\t2026-12-24T10:39:18.4786140Z ${shot}: locator.waitFor: Timeout 15000ms exceeded.`;
+  const known = ['FAILED:', line('composer/4-composer-error'), line('termstates/8-terminal-error'), line('groups/11-chip-error')].join('\n');
+  assert.ok(onlyKnownFailures([ok, parity], known));
+  assert.ok(!onlyKnownFailures([ok, parity], `${known}\n${line('chats/3-chat-empty')}`));
+  assert.ok(!onlyKnownFailures([ok, parity], 'FAILED:'));
+  assert.ok(!onlyKnownFailures([{ ...ok, name: 'iphone-shots (se, light)', conclusion: 'failure' }, parity], known));
+  const dropped = { name: 'mac-shots', conclusion: 'cancelled', steps: [] };
+  assert.ok(onlyDropped([ok, dropped]));
+  assert.ok(!onlyDropped([ok, dropped, parity]));
+  assert.ok(!onlyDropped([{ ...dropped, steps: [{ conclusion: 'success' }, { conclusion: 'cancelled' }] }]));
+});
+
+test('a rebase keeps the run unless main changed one of the PR\'s Swift files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-test-'));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' }).trim();
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
+  const commit = (file, text) => { write(file, text); git('add', '.'); git('commit', '-qm', file); };
+
+  git('init', '-qb', 'main');
+  write('apple/B.swift', 'b\n');
+  write('ui/app.js', 'u\n');
+  commit('apple/A.swift', 'a\n\n\n\n\nz\n');
+  git('checkout', '-qb', 'pr');
+  commit('apple/A.swift', 'a pr\n\n\n\n\nz\n');
+  const tested = git('rev-parse', 'HEAD');
+
+  git('checkout', '-q', 'main');
+  commit('apple/B.swift', 'b main\n');
+  commit('ui/app.js', 'u main\n');
+  git('checkout', '-q', 'pr');
+  git('rebase', '-q', 'main');
+  assert.deepEqual(changedSinceRun({ tested, head: 'pr', base: 'main', paths, cwd: dir }), []);
+
+  git('checkout', '-q', 'main');
+  commit('apple/A.swift', 'a\n\n\n\n\nz main\n');
+  git('checkout', '-q', 'pr');
+  git('rebase', '-q', 'main');
+  assert.deepEqual(changedSinceRun({ tested, head: 'pr', base: 'main', paths, cwd: dir }), ['apple/A.swift']);
+
+  commit('apple/A.swift', 'a pr fixed\n\n\n\n\nz main\n');
+  assert.deepEqual(changedSinceRun({ tested: git('rev-parse', 'HEAD~1'), head: 'pr', base: 'main', paths, cwd: dir }), ['apple/A.swift']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

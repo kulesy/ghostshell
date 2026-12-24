@@ -1,0 +1,212 @@
+// Batches the PRs labelled swift-ready onto one Swift app run, and says whether a passed Swift run still counts for a
+// PR after a rebase. See Shipping in CLAUDE.md and https://github.com/kulesy/ghostshell/issues/407.
+//   node bin/swift-batch.mjs auto                  one step of the batch, run by .github/workflows/swift-batch.yml
+//   node bin/swift-batch.mjs check <pr> <commit>   the commit the passed run tested, or the PR's batch commit
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const run = (cmd, args, cwd = ROOT) => execFileSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (args, cwd) => run('git', args, cwd);
+const gh = args => run('gh', args);
+const lines = text => text.split('\n').filter(Boolean);
+
+// The iPhone app's folders, the shared kit and project included. A PR that changes one gets the full iPhone run.
+const IPHONE = ['apple/GhostShelliPhone/', 'apple/GhostShelliPhoneUITests/', 'apple/GhostShellKit/', 'apple/GhostShell.xcodeproj/'];
+
+// The Swift files are the paths that start a Swift app run on push.
+export function swiftPaths(workflow) {
+  const block = workflow.match(/^ {2}push:\n {4}paths:\n((?: {6}- .*\n)+)/m);
+  if (!block) throw new Error('No push paths in .github/workflows/swift.yml');
+  const paths = lines(block[1]).map(line => line.trim().slice(2).replace(/^'|'$/g, ''));
+  const odd = paths.find(p => p.includes('*') && !/^[^*]+\/\*\*$/.test(p));
+  if (odd) throw new Error(`swift-batch only understands exact paths and folder/**, not ${odd}`);
+  return paths;
+}
+
+export const isSwift = (file, paths) => paths.some(p => (p.endsWith('/**') ? file.startsWith(p.slice(0, -2)) : file === p));
+
+// The PR's own Swift files that differ between the tested commit and its head. None means the run still counts.
+export function changedSinceRun({ tested, head, base, paths, cwd = ROOT }) {
+  const mine = new Set(lines(git(['diff', '--name-only', `${base}...${head}`], cwd)).filter(f => isSwift(f, paths)));
+  return lines(git(['diff', '--name-only', tested, head], cwd)).filter(f => mine.has(f));
+}
+
+// A batch branch is swift-batch/<mac|iphone>-<pr>-<pr>..., and its name is the batch's whole state.
+export function parseBatch(branch) {
+  const m = branch.match(/^swift-batch\/(mac|iphone)-(\d+(?:-\d+)*)$/);
+  return m && { branch, phase: m[1], prs: m[2].split('-') };
+}
+
+const fetchPr = n => {
+  git(['fetch', '-q', 'origin', `pull/${n}/head`]);
+  return git(['rev-parse', 'FETCH_HEAD']);
+};
+const filesOf = head => lines(git(['diff', '--name-only', `origin/main...${head}`]));
+const paths = () => swiftPaths(fs.readFileSync(path.join(ROOT, '.github/workflows/swift.yml'), 'utf8'));
+const fail = message => { console.error(message); process.exit(1); };
+const push = (sha, branch) => git(['push', '-q', '--force', 'origin', `${sha}:refs/heads/${branch}`]);
+const remove = branch => git(['push', '-q', 'origin', '--delete', branch]);
+const dispatch = (branch, phase) => gh(['workflow', 'run', 'swift.yml', '--ref', branch, '-f', `${phase}=true`]);
+// REST, because gh pr edit's GraphQL call can fail on the workflow's token.
+const relabel = (n, add) => {
+  gh(['api', '-X', 'POST', `repos/{owner}/{repo}/issues/${n}/labels`, '-f', `labels[]=${add}`]);
+  for (const old of ['swift-ready', 'swift-passed', 'swift-failed'].filter(l => l !== add)) {
+    try { gh(['api', '-X', 'DELETE', `repos/{owner}/{repo}/issues/${n}/labels/${old}`]); } catch {} // already gone
+  }
+};
+const drop = (n, why) => { gh(['pr', 'comment', n, '--body', `❌ ${why}`]); relabel(n, 'swift-failed'); };
+
+// Merges each PR onto main in order and starts the batch's Mac run. A PR that can't go in is dropped with a comment.
+function startBatch(prs) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-'));
+  git(['worktree', 'add', '-q', '--detach', dir, 'origin/main']);
+  const stacked = [];
+  try {
+    for (const n of prs) {
+      const head = fetchPr(n);
+      // The workflow's token can't push a change to a workflow file.
+      const workflows = filesOf(head).filter(f => f.startsWith('.github/workflows/'));
+      if (workflows.length) { drop(n, `This PR changes ${workflows.join(', ')}, so it can't go in a batch and needs its own Swift runs.`); continue; }
+      try {
+        git(['merge', '-q', '--no-ff', '-m', `Stack #${n} at ${head.slice(0, 8)}`, head], dir);
+        stacked.push(n);
+      } catch {
+        const files = lines(git(['diff', '--name-only', '--diff-filter=U'], dir));
+        // The Swift run never reads docs/, so the parity ledgers' usual clashes keep the batch's side and the PR stays in.
+        if (files.length && files.every(f => f.startsWith('docs/'))) {
+          git(['checkout', '--ours', '--', ...files], dir);
+          git(['commit', '-q', '-a', '--no-edit'], dir);
+          stacked.push(n);
+          continue;
+        }
+        try { git(['merge', '--abort'], dir); } catch {}
+        const ahead = stacked.length ? ` or with ${stacked.map(s => `#${s}`).join(', ')}, which went in the batch ahead of it` : '';
+        drop(n, `This PR conflicts with main${ahead}, in ${files.join(', ') || 'its merge'}. Rebase it on main, after those merge, then add swift-ready again.`);
+      }
+    }
+    if (!stacked.length) return false;
+    const branch = `swift-batch/mac-${stacked.join('-')}`;
+    push(git(['rev-parse', 'HEAD'], dir), branch);
+    dispatch(branch, 'mac');
+    console.log(`Started ${branch}.`);
+    return true;
+  } finally {
+    git(['worktree', 'remove', '--force', dir]);
+  }
+}
+
+// NOTE: [24 Dec 2026] EK - Shipping counts a full iPhone run whose only failures are these page shots as a pass until
+// https://github.com/kulesy/ghostshell/issues/311 closes. Remove this with it.
+const KNOWN = ['composer-error', 'terminal-error', 'chip-error'];
+export function onlyKnownFailures(jobs, log) {
+  const bad = jobs.filter(j => !['success', 'skipped'].includes(j.conclusion));
+  if (bad.length !== 1 || bad[0].name !== 'iphone-parity') return false;
+  const shots = [...log.matchAll(/Z [\w-]+\/\d+-([\w-]+): /g)].map(m => m[1]);
+  return shots.length > 0 && shots.every(s => KNOWN.includes(s));
+}
+
+// A job GitHub dropped was cancelled before any step ran.
+export const onlyDropped = jobs => jobs.filter(j => !['success', 'skipped'].includes(j.conclusion))
+  .every(j => j.conclusion === 'cancelled' && !j.steps?.some(st => st.conclusion && st.conclusion !== 'skipped'));
+
+function markPassed(prs, sha) {
+  const order = prs.map(n => `#${n}`).join(', ');
+  const runs = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-c', sha, '-e', 'workflow_dispatch', '--json', 'url,conclusion']))
+    .map(r => r.url).join(' and ');
+  // Keeps the batch commits fetchable until the PRs close. Losing it costs only the check's fetch, so it never blocks the pass.
+  try { push(sha, `swift-passed/${prs.join('-')}`); } catch (e) { console.warn(`Could not keep the batch commits: ${e.message}`); }
+  const commits = Object.fromEntries(lines(git(['log', '--first-parent', '--format=%H %s', `origin/main..${sha}`]))
+    .map(line => line.match(/^(\w+) Stack #(\d+) /)).filter(Boolean).map(m => [m[2], m[1]]));
+  for (const n of prs) {
+    gh(['pr', 'comment', n, '--body', `✅ The Swift batch with ${order} passed: ${runs}.${prs.length > 1 ? ' Merge them in that order.' : ''} `
+      + `This PR's batch commit is ${commits[n]}, so run \`node bin/swift-batch.mjs check ${n} ${commits[n]}\` before merging.`]);
+    relabel(n, 'swift-passed');
+  }
+}
+
+function needsIphone(n) {
+  if (JSON.parse(gh(['pr', 'view', n, '--json', 'labels'])).labels.some(l => l.name === 'swift-iphone')) return true;
+  return filesOf(fetchPr(n)).some(f => IPHONE.some(p => f.startsWith(p)));
+}
+
+// Each step moves the batch on by one event. Nothing waits, so the workflow runs it on each label, each finished
+// Swift run and a schedule, and a missed event costs only time.
+function auto() {
+  git(['fetch', '-q', '--prune', 'origin', 'main', '+refs/heads/swift-batch/*:refs/remotes/origin/swift-batch/*',
+    '+refs/heads/swift-passed/*:refs/remotes/origin/swift-passed/*']);
+  const refs = lines(git(['for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin/swift-batch', 'refs/remotes/origin/swift-passed']));
+  for (const branch of refs.filter(r => r.startsWith('swift-passed/'))) {
+    const open = branch.slice('swift-passed/'.length).split('-').some(n => gh(['pr', 'view', n, '--json', 'state', '-q', '.state']) === 'OPEN');
+    if (!open) remove(branch);
+  }
+
+  const done = new Set();
+  const batch = refs.map(parseBatch).find(Boolean);
+  if (batch) {
+    const { branch, phase, prs } = batch;
+    const sha = git(['rev-parse', `origin/${branch}`]);
+    const [last] = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-c', sha, '-e', 'workflow_dispatch', '-L', '1',
+      '--json', 'databaseId,status,conclusion,attempt,url']));
+    if (!last) {
+      // A dispatch takes a few seconds to show, so only a batch older than five minutes has lost its run.
+      if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) > 300) dispatch(branch, phase);
+      return;
+    }
+    if (last.status !== 'completed') return;
+    let passed = last.conclusion === 'success';
+    if (!passed) {
+      const { jobs } = JSON.parse(gh(['run', 'view', String(last.databaseId), '--json', 'jobs']));
+      const dropped = onlyDropped(jobs);
+      passed = phase === 'iphone' && onlyKnownFailures(jobs, gh(['run', 'view', String(last.databaseId), '--log-failed']));
+      // GitHub drops Mac jobs, so a run of only dropped jobs gets up to five tries, and some tests are flaky, so a real failure gets two.
+      if (!passed && last.attempt < (dropped ? 5 : 2)) { gh(['run', 'rerun', String(last.databaseId), '--failed']); return; }
+      if (!passed && dropped) { remove(branch); console.log(`GitHub dropped ${branch}'s jobs five times. Its PRs stay ready for the next batch.`); return; }
+    }
+    if (passed && phase === 'mac' && prs.some(needsIphone)) {
+      const next = `swift-batch/iphone-${prs.join('-')}`;
+      push(sha, next);
+      remove(branch);
+      dispatch(next, 'iphone');
+      console.log(`Mac run passed, started ${next}.`);
+      return;
+    }
+    if (passed || prs.length === 1) prs.forEach(n => done.add(n));
+    if (passed) markPassed(prs, sha);
+    else if (prs.length === 1) drop(prs[0], `The Swift batch run failed with only this PR in it: ${last.url}. Fix it, then add swift-ready again.`);
+    remove(branch); // after the results, so a step that dies halfway repeats rather than losing them
+    if (!passed && prs.length > 1) {
+      // Halving finds the PR that broke it. The other half keeps swift-ready and goes in the next batch.
+      const half = prs.slice(0, Math.ceil(prs.length / 2));
+      console.log(`${branch} failed: ${last.url}. Trying ${half.join(', ')} on their own.`);
+      if (startBatch(half)) return;
+    }
+  }
+
+  const ready = JSON.parse(gh(['pr', 'list', '--label', 'swift-ready', '--state', 'open', '-L', '100', '--json', 'number,isCrossRepository']))
+    .filter(p => !done.has(String(p.number)));
+  for (const p of ready.filter(p => p.isCrossRepository)) drop(String(p.number), 'Only PRs from branches in this repo go in a Swift batch.');
+  const queue = ready.filter(p => !p.isCrossRepository).map(p => String(p.number)).sort((a, b) => a - b);
+  if (queue.length) startBatch(queue);
+  else console.log('Nothing to batch.');
+}
+
+function check(n, tested) {
+  git(['fetch', '-q', 'origin', 'main']);
+  const head = fetchPr(n);
+  try { git(['cat-file', '-e', `${tested}^{commit}`]); } catch { git(['fetch', '-q', 'origin', tested]); }
+  try { git(['merge-base', '--is-ancestor', 'origin/main', head]); } catch { fail(`#${n} is not rebased on main yet.`); }
+  const files = changedSinceRun({ tested, head, base: 'origin/main', paths: paths() });
+  if (files.length) fail(`#${n} needs a new Swift run. These of its Swift files changed since ${tested.slice(0, 8)}:\n  ${files.join('\n  ')}`);
+  console.log(`The run on ${tested.slice(0, 8)} still counts for #${n}. None of its Swift files changed since.`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [command, ...args] = process.argv.slice(2);
+  if (command === 'auto' && !args.length) auto();
+  else if (command === 'check' && args.length === 2 && /^\d+$/.test(args[0]) && /^[0-9a-f]{7,40}$/.test(args[1])) check(args[0], args[1]);
+  else fail('Usage: node bin/swift-batch.mjs auto\n       node bin/swift-batch.mjs check <pr> <commit>');
+}
