@@ -1,0 +1,51 @@
+// Run with `npm test`. A passed Swift run still counts after a rebase when main touched none of the PR's Swift files.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { changedSinceRun, isSwift, swiftPaths } from '../bin/swift-batch.mjs';
+
+const paths = swiftPaths(fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8'));
+
+test('the Swift files are the Swift workflow push paths', () => {
+  assert.ok(paths.includes('apple/**') && paths.includes('package.json'));
+  assert.ok(isSwift('apple/GhostShellKit/A.swift', paths));
+  assert.ok(!isSwift('applesauce/A.swift', paths));
+  assert.ok(!isSwift('ui/app.js', paths));
+  assert.throws(() => swiftPaths("on:\n  push:\n    paths:\n      - '**/*.swift'\n"), /only understands/);
+});
+
+test('a rebase keeps the run unless main changed one of the PR\'s Swift files', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-test-'));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' }).trim();
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text); };
+  const commit = (file, text) => { write(file, text); git('add', '.'); git('commit', '-qm', file); };
+
+  git('init', '-qb', 'main');
+  write('apple/B.swift', 'b\n');
+  write('ui/app.js', 'u\n');
+  commit('apple/A.swift', 'a\n\n\n\n\nz\n');
+  git('checkout', '-qb', 'pr');
+  commit('apple/A.swift', 'a pr\n\n\n\n\nz\n');
+  const tested = git('rev-parse', 'HEAD');
+
+  git('checkout', '-q', 'main');
+  commit('apple/B.swift', 'b main\n');
+  commit('ui/app.js', 'u main\n');
+  git('checkout', '-q', 'pr');
+  git('rebase', '-q', 'main');
+  assert.deepEqual(changedSinceRun({ tested, head: 'pr', base: 'main', paths, cwd: dir }), []);
+
+  git('checkout', '-q', 'main');
+  commit('apple/A.swift', 'a\n\n\n\n\nz main\n');
+  git('checkout', '-q', 'pr');
+  git('rebase', '-q', 'main');
+  assert.deepEqual(changedSinceRun({ tested, head: 'pr', base: 'main', paths, cwd: dir }), ['apple/A.swift']);
+
+  commit('apple/A.swift', 'a pr fixed\n\n\n\n\nz main\n');
+  assert.deepEqual(changedSinceRun({ tested: git('rev-parse', 'HEAD~1'), head: 'pr', base: 'main', paths, cwd: dir }), ['apple/A.swift']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
