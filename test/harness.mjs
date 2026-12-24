@@ -119,7 +119,7 @@ if (fs.existsSync(path.join(process.env.HOME, 'open-fails'))) process.exit(1);
 const running = [];
 const launches = new WeakMap();
 
-const freePort = () => new Promise(resolve => {
+export const freePort = () => new Promise(resolve => {
   const probe = net.createServer().listen(0, '127.0.0.1', () => {
     const { port } = probe.address();
     probe.close(() => resolve(port));
@@ -400,7 +400,7 @@ export async function start(mac) {
   const state = path.join(home, 'state');
   fs.mkdirSync(state);
   writePassword(state, PASSWORD);
-  const made = mac ? { ...furnish(home, state, mac), ...(mac.gh && furnishGh(home, mac.gh)), autoTitle: !!mac.autoTitle, env: mac.env } : {};
+  const made = mac ? { ...furnish(home, state, mac), ...(mac.gh && furnishGh(home, mac.gh)), autoTitle: !!mac.autoTitle, env: mac.env, nextPort: mac.nextPort } : {};
   return launch(home, state, made);
 }
 
@@ -418,8 +418,20 @@ function furnishBanners(home) {
   return { auth, security, open, updateRoot };
 }
 
-async function launch(home, state, made) {
-  const port = made.env?.PORT ? Number(made.env.PORT) : await freePort();
+// Another process can take a port between `freePort` letting it go and the server listening, so a server that finds its port taken starts again
+// on the next one. With `keep` it waits for that port instead. `nextPort` stands in for `freePort` in a test.
+async function launch(home, state, made, keep = null) {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await launchOn(keep ?? await (made.nextPort ?? freePort)(), home, state, made);
+    } catch (e) {
+      if (tries === 10 || !e.message.includes('EADDRINUSE')) throw e;
+      if (keep) await new Promise(resolve => setTimeout(resolve, 200));
+    }
+  }
+}
+
+async function launchOn(port, home, state, made) {
   const banners = furnishBanners(home);
   const env = {
     ...process.env, HOME: home, PORT: String(port), CAPCOM_STATE: state, CAPCOM_AUTO_TITLE: made.autoTitle ? '1' : '0', CAPCOM_CLAUDE: made.cli ?? banners.auth,
@@ -442,12 +454,13 @@ async function launch(home, state, made) {
   return server;
 }
 
-// Stops the server behind `s`, as launchd does, and starts another on its home and state folder, to test what a restart keeps.
-export async function restart(s) {
+// Stops the server behind `s`, as launchd does, and starts another on its home and state folder, to test what a restart keeps. `samePort` keeps
+// the port too, for a page that stays open across it.
+export async function restart(s, { samePort = false } = {}) {
   const { child, made } = launches.get(s);
   // A server that has already exited sends no exit event, and node --test has no timeout to end the wait.
   if (child.exitCode === null && child.signalCode === null) await new Promise(resolve => { child.once('exit', resolve); child.kill(); });
-  return launch(s.home, s.state, made);
+  return launch(s.home, s.state, made, samePort ? s.port : null);
 }
 
 after(() => { for (const child of running) child.kill(); });
