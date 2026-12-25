@@ -101,6 +101,7 @@ jobs:
         run: npm run apple:shot -- --no-chat --flow main,widgets,approvals,routines,files,accounts,chips,rail --out "$RUNNER_TEMP/shots/mac"
       - if: always() && inputs.flows != ''
         continue-on-error: true
+        timeout-minutes: 30
         env:
           FLOWS: ${{ inputs.flows }}
         run: npm run apple:shot -- --no-chat --flow "$FLOWS" --out "$RUNNER_TEMP/shots/mac"
