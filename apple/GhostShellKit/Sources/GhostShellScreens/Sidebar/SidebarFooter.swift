@@ -7,6 +7,8 @@ struct SidebarFooter: View {
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise
 
+    private static let metrics = GhostMetrics.current
+
     var body: some View {
         VStack(spacing: 0) {
             if model.hasLoaded, model.connection == .unreachable { UnreachableLine() }
@@ -17,7 +19,7 @@ struct SidebarFooter: View {
             // A phone's footer rides up on the keyboard, so it steps aside while a row is being named or it covers that row.
             if !GhostMetrics.current.touch || organise.naming?.inline != true {
                 Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
-                HStack(spacing: 0) {
+                HStack(spacing: Self.metrics.footGap) {
                     footLink("Routines", page: "routines") { model.navigator.show(page: "routines") { RoutinesScreen() } }
                     if model.routines.features.scheduled {
                         footLink("Scheduled", page: "scheduled") { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
@@ -25,7 +27,7 @@ struct SidebarFooter: View {
                     Spacer(minLength: 0)
                     AccountMenu()
                 }
-                .padding(.horizontal, 4)
+                .padding(Self.metrics.footPadding)
             }
         }
         .background(Color.ghost.sidebar)
@@ -36,15 +38,15 @@ struct SidebarFooter: View {
     private func footLink(_ title: String, page: String, action: @escaping () -> Void) -> some View {
         let current = macOr(model.navigator.page == page, false)
         return Button(action: action) {
-            Text(title)
-                .font(.geist(GhostMetrics.current.footFont, weight: .medium, relativeTo: .body))
+            Text(title).fixedSize(horizontal: !Self.metrics.touch, vertical: false)
+                .font(.geist(Self.metrics.footFont, weight: .medium, relativeTo: .body))
                 .foregroundStyle(current ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
-                .padding(.horizontal, 10)
-                .frame(minHeight: GhostMetrics.current.foot)
-                .background(current ? Color.ghost.sidebarAccent : .clear, in: GhostShape(GhostRadius.sm))
+                .padding(.horizontal, Self.metrics.footInset)
+                .frame(minHeight: Self.metrics.foot)
+                .background(current ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.sm))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.plain)
         .accessibilityLabel(title)
     }
 }
@@ -65,13 +67,18 @@ private struct AccountMenu: View {
             Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.signOut() } }
         } label: {
             #if os(macOS)
-            // A Mac borderless menu draws only its label's text and image, so a drawn PageIcon would leave no button.
-            PageIconShape.circleUser.image().foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
+            PageIcon(.circleUser, size: GhostMetrics.current.rem).foregroundStyle(Color.ghost.sidebarMuted)
             #else
             PageIcon(.circleUser).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
             #endif
         }
+        #if os(macOS)
+        // A Mac borderless menu ignores its label's frame and colour, which put the icon too near the edge.
+        .menuStyle(.button)
+        .buttonStyle(.ghost(.ghost, size: .icon)).fixedSize()
+        #else
         .menuStyle(.borderlessButton)
+        #endif
         .menuIndicator(.hidden)
         // A menu opening upward from the footer is reversed by default, which would put Sign out on top.
         .menuOrder(.fixed)
