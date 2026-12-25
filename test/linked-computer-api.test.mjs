@@ -106,6 +106,9 @@ test('a new session under a session of a linked project opens on the computer an
 
 test('Start on a chip of a session, and of a group\'s chat, opens on the computer in the same place', async () => {
   const c = await open();
+  // An open chip says where it starts, and asks for no account or folder of this Mac.
+  const waiting = await chipNow(c, 'toolu_boss');
+  assert.deepEqual([waiting.computer, waiting.accountCard], ['WORK-LAPTOP', undefined]);
   for (const [toolUseId, place] of [['toolu_boss', { parent: 'boss' }], ['toolu_chat', { group: 'cg-work' }]]) {
     const res = await startChip(c, toolUseId);
     assert.equal(res.status, 200, res.text);

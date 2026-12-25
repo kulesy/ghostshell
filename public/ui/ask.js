@@ -8,16 +8,17 @@ import { createStore } from './store.js';
 const asked = createStore({ queue: [] });
 
 // Asks "<action> “<title>”?" with `detail` under it, and calls `run` if the owner confirms. Declining puts the focus on what `back()`
-// gives, or else on what had it. A question asked while another is open waits its turn, and gives the focus back to the same place.
-export function ask({ action, title, detail, run, back }) {
+// gives, or else on what had it, and calls `declined`. A question asked while another is open waits its turn, and gives the focus back
+// to the same place. `heading` words the question its own way, and `calm` draws the action of one that destroys nothing.
+export function ask({ action, title, detail, run, back, heading, calm, declined }) {
   const { queue } = asked.get();
   const from = queue[0]?.from ?? document.activeElement;
-  asked.set({ queue: [...queue, { action, title, detail, run, back, from }] });
+  asked.set({ queue: [...queue, { action, title, detail, run, back, heading, calm, declined, from }] });
 }
 
 const answered = () => asked.set(({ queue }) => ({ queue: queue.slice(1) }));
 
-function Ask({ open, action, title, detail, run, back, from }) {
+function Ask({ open, action, title, detail, run, back, heading, calm, declined, from }) {
   const cancel = useRef(null);
   const done = useRef(false);
 
@@ -28,15 +29,16 @@ function Ask({ open, action, title, detail, run, back, from }) {
     answered();
     return true;
   };
+  const decline = () => { if (settle()) declined?.(); };
 
-  return html`<${Dialog} alert open=${open} labelledBy="ask-title" describedBy="ask-detail" initial=${cancel} restoreTo=${() => back?.() ?? from} onClose=${settle}>
+  return html`<${Dialog} alert open=${open} labelledBy="ask-title" describedBy="ask-detail" initial=${cancel} restoreTo=${() => back?.() ?? from} onClose=${decline}>
     <div data-slot="alert-dialog-header">
-      <h2 id="ask-title" data-slot="alert-dialog-title">${action} “${title}”?</h2>
+      <h2 id="ask-title" data-slot="alert-dialog-title">${heading ?? `${action} “${title}”?`}</h2>
       <p id="ask-detail" data-slot="alert-dialog-description">${detail}</p>
     </div>
     <div data-slot="alert-dialog-footer">
-      <button class="btn" data-variant="outline" type="button" data-slot="alert-dialog-cancel" ref=${cancel} onClick=${settle}>Cancel</button>
-      <button class="btn" data-variant="destructive" type="button" data-slot="alert-dialog-action" onClick=${() => { if (settle()) run(); }}>${action}</button>
+      <button class="btn" data-variant="outline" type="button" data-slot="alert-dialog-cancel" ref=${cancel} onClick=${decline}>Cancel</button>
+      <button class="btn" data-variant=${calm ? null : 'destructive'} type="button" data-slot="alert-dialog-action" onClick=${() => { if (settle()) run(); }}>${action}</button>
     </div>
   <//>`;
 }
