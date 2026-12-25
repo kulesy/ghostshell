@@ -342,7 +342,7 @@ struct MacMoveStrip: View {
 extension OrganiseModel {
     /// Whether a group's heading can be carried: it can be ordered among several, or moved to another view.
     func canGrab(_ group: SessionGroup) -> Bool {
-        GroupDragRules.canGrab(edits: features.groupEdits, count: OrganiseRules.groups(index, view: view).count, targets: OrganiseRules.moveTargets(index.projects, group).count)
+        GroupDragRules.canGrab(edits: features.groupEdits, count: OrganiseRules.groups(index, view: view).count, targets: GroupDragRules.viewTargets(index.projects, view: SidebarOutline.view(group.project, in: index)).count)
     }
 
     #if os(iOS)
@@ -489,7 +489,7 @@ extension OrganiseModel {
 
     /// The last row a group draws: its last session, or the last one nested under it while that family is unfolded.
     func lastShown(of group: SessionGroup, unfolded: (String) -> Bool) -> String? {
-        guard let last = group.sessions.last else { return nil }
+        guard let last = SidebarOutline.titleOrder(group.sessions).last else { return nil }
         return unfolded(last.id) ? (last.children.last?.id ?? last.id) : last.id
     }
 
