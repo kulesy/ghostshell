@@ -63,6 +63,41 @@ private struct Stub: View {
     let kind: String
     var retry: (() -> Void)?
 
+    #if os(macOS)
+    private static let rem = GhostMetrics.current.rem
+
+    /// The page's stub: the chat head with the kind, and the dashed empty state under it.
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("\(kind) session").font(.geist(Self.rem, weight: .bold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
+                .overlay(alignment: .bottom) { Hairline() }
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 1.5 * Self.rem) {
+                VStack(spacing: 0.5 * Self.rem) {
+                    PageIcon(.messageSquare, size: 1.5 * Self.rem).foregroundStyle(Color.ghost.foreground)
+                        .frame(width: 2.5 * Self.rem, height: 2.5 * Self.rem)
+                        .background(Color.ghost.muted, in: GhostShape(GhostRadius.lg))
+                        .padding(.bottom, 0.5 * Self.rem).accessibilityHidden(true)
+                    Text(title).font(.geist(1.125 * Self.rem, weight: .medium)).tracking(-0.025 * 1.125 * Self.rem).foregroundStyle(Color.ghost.foreground)
+                    Text(text).font(.geist(0.875 * Self.rem)).lineSpacing(0.25 * 0.875 * Self.rem).foregroundStyle(Color.ghost.mutedForeground)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 24 * Self.rem)
+                if let retry { Button("Try again", action: retry).buttonStyle(.ghost(.outline)).frame(maxWidth: 24 * Self.rem) }
+            }
+            .padding(1.5 * Self.rem)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(GhostShape(GhostRadius.lg).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+            .padding(0.5 * Self.rem)
+        }
+        .background(Color.ghost.background)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toolbar(removing: .title)
+        .accessibilityElement(children: .contain)
+    }
+    #else
     var body: some View {
         VStack(spacing: 8) {
             Image(systemName: "bubble.left").font(.system(size: 28)).foregroundStyle(.secondary).accessibilityHidden(true)
@@ -74,6 +109,7 @@ private struct Stub: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
     }
+    #endif
 }
 
 /// The chat and the panel. A pane too narrow for both shows one at a time, picked from a bar above them.
@@ -120,7 +156,7 @@ private struct GroupLayout: View {
                 }
                 #endif
                 HStack(spacing: 0) {
-                    if !(narrow && showPanel) { ChatScreen(sessionID: session, title: target.name, groupKind: target.kind) }
+                    if !(narrow && showPanel) { ChatScreen(sessionID: session, title: target.name, groupKind: target.kind, groupID: target.id) }
                     if (showPanel || !narrow), let cards {
                         if !narrow { Divider() }
                         SubSessionsPanel(target: target, chat: session, cards: cards)
