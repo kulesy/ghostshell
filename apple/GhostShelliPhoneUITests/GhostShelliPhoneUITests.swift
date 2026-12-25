@@ -42,18 +42,11 @@ final class GhostShelliPhoneUITests: XCTestCase {
         try? png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(device)-\(appearance).png"))
     }
 
-    /// A new simulator's keyboard introduces sliding to type on first use, and the card covers the screen.
-    private func dismissKeyboardIntro(_ app: XCUIApplication) {
-        let next = app.buttons["Continue"]
-        if next.waitForExistence(timeout: 2) { next.tap() }
-    }
-
     /// The phone's sign-in opens with no field focused, as Safari does, and a tap while the screen settles can miss, so it taps until the field has the keyboard.
     private func focusField(_ field: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let focused = NSPredicate { object, _ in (object as? XCUIElement)?.value(forKey: "hasKeyboardFocus") as? Bool == true }
         for _ in 0..<3 {
             field.tap()
-            dismissKeyboardIntro(app)
             if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 5) == .completed { return }
         }
         XCTFail("The field never took the keyboard\n\(app.debugDescription)", file: file, line: line)
@@ -72,7 +65,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
     private func awaitList(_ app: XCUIApplication, expecting: String = "Fix the flaky upload test") {
         // The list only draws the rows on screen, and a small phone shows few of them.
         let label = app.staticTexts[expecting]
-        for _ in 0..<4 where !label.waitForExistence(timeout: 6) { app.swipeUp() }
+        for _ in 0..<4 {
+            if label.waitForExistence(timeout: 6) { return }
+            app.swipeUp()
+        }
         XCTAssertTrue(label.waitForExistence(timeout: 10), app.debugDescription)
     }
 
@@ -215,7 +211,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(password.waitForExistence(timeout: 15), app.debugDescription)
         let field = app.textFields.firstMatch
         field.tap()
-        dismissKeyboardIntro(app)
         let signIn = app.buttons["Sign in"]
         XCTAssertTrue(signIn.isEnabled, "Sign in is live with nothing typed")
         signIn.tap()
