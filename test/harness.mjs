@@ -8,6 +8,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { serviceFor } from '../lib/accounts.mjs';
 import { writePassword } from '../lib/auth.mjs';
 import { batch, logOf, set } from './leveldb-fixture.mjs';
 import { jsonLines } from './json-lines.mjs';
@@ -492,6 +493,20 @@ export async function restart(s, { samePort = false } = {}) {
 }
 
 after(() => { for (const child of running) child.kill(); });
+
+// Restarts `first` with a second account, Second, signed in beside Main, which stays the active one. Resolves with the server and Second's config folder.
+export async function withSecondAccount(first) {
+  const dir = path.join(first.state, 'accounts', 'second');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(first.state, 'accounts.json'), JSON.stringify({ active: 'main', autoSwitch: false, accounts: [{ id: 'main', name: 'Main' }, { id: 'second', name: 'Second', dir }] }));
+  fs.writeFileSync(path.join(dir, 'auth-state.json'), JSON.stringify({ loggedIn: true, email: 'second@example.com', orgId: 'org-hidden-2', subscriptionType: 'pro' }));
+  fs.writeFileSync(path.join(first.home, `keychain-expiry-${serviceFor(dir)}`), String(Date.now() + 20 * 86_400_000));
+  const s = await restart(first);
+  const { token } = await signIn(s);
+  const listed = async () => (await request(s, 'GET', '/api/accounts', { headers: as(token) })).body().accounts;
+  await until(async () => (await listed()).every(a => a.signedOut || a.email));
+  return { s, token, dir };
+}
 
 export function request(s, method, url, { headers = {}, json, form } = {}) {
   const body = json !== undefined ? JSON.stringify(json) : form !== undefined ? new URLSearchParams(form).toString() : undefined;

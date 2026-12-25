@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sendSession } from '../lib/subs.mjs';
 import { everyRow } from '../public/ui/tree.js';
-import { as, cliCalls, request, setCloud, signIn, start, until } from './harness.mjs';
+import { as, cliCalls, request, setCloud, signIn, start, until, withSecondAccount } from './harness.mjs';
 
 const LAPTOP = { id: 'env_01WorkLaptop0000', label: 'WORK-LAPTOP:app-folder:1a2b' };
 const LINK = { id: LAPTOP.id, name: 'WORK-LAPTOP', folder: 'app-folder', account: 'main' };
@@ -21,11 +21,13 @@ const CHIPS = [
   { toolUseId: 'toolu_boss', sessionId: 'boss', title: 'From a session', prompt: 'Tidy the readme', cwd: '/not/on/this/mac', at: Date.now() },
   { toolUseId: 'toolu_chat', sessionId: CHAT, title: 'From the group chat', prompt: 'Fix the build', at: Date.now() },
 ];
+// With no folder of its own, a session's chip starts in its maker's.
+const BARE = { toolUseId: 'toolu_bare', sessionId: 'boss', title: 'With no folder', prompt: 'begin a session', at: Date.now() };
 
-async function open({ computers = [LAPTOP], env, chips = CHIPS } = {}) {
-  const s = await start({ claude: true, sessions: SESSIONS, groups: GROUPS, layout: { projects: PROJECTS }, chips, env });
-  setCloud(s, { computers });
-  return { s, ...(await signIn(s)) };
+async function open({ computers = [LAPTOP], env, chips = CHIPS, second = false } = {}) {
+  const first = await start({ claude: true, sessions: SESSIONS, groups: GROUPS, layout: { projects: PROJECTS }, chips, env });
+  setCloud(first, { computers });
+  return second ? withSecondAccount(first) : { s: first, ...(await signIn(first)) };
 }
 
 const get = (c, url, headers) => request(c.s, 'GET', url, { headers: { connection: 'close', ...as(c.token), ...headers } });
@@ -39,6 +41,11 @@ const started = c => cliCalls(c.s).filter(x => x.started).map(x => x.started);
 const cloudStarts = c => started(c).filter(args => args.some(a => a.startsWith('--cloud=')));
 const localStarts = c => started(c).filter(args => !args.includes('/remote-env') && !args.some(a => a.startsWith('--cloud=')));
 const argOf = (args, name) => args[args.indexOf(name) + 1];
+const startedIn = (c, dir) => cliCalls(c.s).filter(x => x.started && x.configDir === dir).length;
+const pin = async (c, kind, id, account) => {
+  const res = await post(c, '/api/layout/account', { kind, id, account });
+  assert.equal(res.status, 200, res.text);
+};
 const gone = pid => { try { process.kill(pid, 0); return false; } catch { return true; } };
 
 test('GET /api/computers lists the computers online now, not Anthropic\'s environments, and leaves no process behind', async () => {
@@ -132,9 +139,10 @@ test('a session\'s cards are told which computer they would start on, and no acc
 test('with the computer offline nothing starts, the chip stays open, and `here` starts it on this Mac', async () => {
   const c = await open({ computers: [] });
   const refused = await startChip(c, 'toolu_chat');
-  assert.deepEqual([refused.status, refused.body()], [409, { error: 'WORK-LAPTOP is offline.', offline: { computer: 'WORK-LAPTOP' } }]);
+  const cannot = 'This chip names no folder, and a group\'s session has none of its own. Ask it to suggest the task again with a folder.';
+  assert.deepEqual([refused.status, refused.body()], [409, { error: 'WORK-LAPTOP is offline.', offline: { computer: 'WORK-LAPTOP', cannot } }]);
   const fresh = await newIn(c);
-  assert.deepEqual([fresh.status, fresh.body().offline], [409, { computer: 'WORK-LAPTOP' }]);
+  assert.deepEqual([fresh.status, fresh.body().offline], [409, { computer: 'WORK-LAPTOP', cannot: 'That folder does not exist on this Mac.' }]);
   assert.equal((await chipNow(c, 'toolu_chat')).status, 'open');
   assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
 
@@ -143,6 +151,77 @@ test('with the computer offline nothing starts, the chip stays open, and `here` 
   await until(() => localStarts(c).length === 1, 20_000);
   assert.equal((await rowOf(c, here.body().id)).remote, undefined);
 });
+
+test('a started chip keeps the name of the computer it ran on, and an open one follows the project', async () => {
+  const c = await open();
+  const cards = async () => Object.fromEntries((await get(c, '/api/sessions/boss/chips')).body().chips.map(x => [x.toolUseId, x]));
+  const res = await startChip(c, 'toolu_boss');
+  assert.equal(res.body().chip.computer, 'WORK-LAPTOP', res.text);
+  setCloud(c.s, { computers: [{ id: 'env_01SpareDesktop00', label: 'SPARE-DESKTOP:other-folder:9f0e' }] });
+  assert.equal((await post(c, '/api/layout/runs-on', { id: 'p-linked', computer: 'env_01SpareDesktop00' })).status, 200);
+  assert.equal((await cards()).toolu_boss.computer, 'WORK-LAPTOP');
+  assert.equal((await chipNow(c, 'toolu_chat')).computer, 'SPARE-DESKTOP');
+  assert.equal((await post(c, '/api/layout/runs-on', { id: 'p-linked', computer: null })).status, 200);
+  assert.equal((await cards()).toolu_boss.computer, 'WORK-LAPTOP');
+  assert.equal((await chipNow(c, 'toolu_chat')).computer, undefined);
+});
+
+test('the offline reply names the folder a start on this Mac would use, and that start runs nowhere else', async () => {
+  const c = await open({ computers: [], chips: [...CHIPS, BARE] });
+  const folder = (await rowOf(c, 'boss')).cwd;
+  const offline = { computer: 'WORK-LAPTOP', folder };
+  assert.deepEqual((await startChip(c, 'toolu_bare')).body().offline, offline);
+  assert.equal((await startChip(c, 'toolu_boss')).body().offline.cannot, 'Its folder, /not/on/this/mac, is not on this Mac.');
+  assert.deepEqual((await newIn(c, { cwd: c.s.home })).body().offline, { computer: 'WORK-LAPTOP', folder: c.s.home });
+
+  for (const confirmCwd of [undefined, c.s.home]) {
+    const moved = await startChip(c, 'toolu_bare', { here: true, confirmCwd });
+    assert.deepEqual([moved.status, moved.body().offline], [400, offline], moved.text);
+  }
+  const elsewhere = await newIn(c, { cwd: folder, here: true, confirmCwd: c.s.home });
+  assert.deepEqual([elsewhere.status, elsewhere.body().offline], [409, offline], elsewhere.text);
+  assert.equal(localStarts(c).length, 0);
+
+  const here = await startChip(c, 'toolu_bare', { here: true, confirmCwd: folder });
+  assert.equal(here.status, 200, here.text);
+  assert.equal(here.body().chip.computer, undefined);
+  await until(() => localStarts(c).length === 1, 20_000);
+});
+
+test('with two accounts the offline reply carries the account card, and a start here runs only on the account it showed', async () => {
+  const c = await open({ computers: [], chips: [...CHIPS, BARE], second: true });
+  await pin(c, 'group', 'cg-work', 'second');
+  const folder = (await rowOf(c, 'boss')).cwd;
+  const card = async res => (await res).body().offline.accountCard;
+  const shown = await card(startChip(c, 'toolu_bare'));
+  assert.deepEqual([shown.account, shown.from, shown.fromName], ['second', 'group', 'Work']);
+  assert.equal((await card(newIn(c, { cwd: folder }))).account, 'second');
+
+  await pin(c, 'group', 'cg-work', 'main');
+  const was = { here: true, confirmCwd: folder, account: null, confirmAccount: 'second' };
+  const moved = await startChip(c, 'toolu_bare', was);
+  assert.deepEqual([moved.status, moved.body().offline.accountCard.account], [409, 'main'], moved.text);
+  const fresh = await newIn(c, { cwd: folder, ...was });
+  assert.deepEqual([fresh.status, fresh.body().offline.accountCard.account], [409, 'main'], fresh.text);
+  assert.equal(localStarts(c).length, 0);
+
+  await pin(c, 'group', 'cg-work', 'second');
+  const here = await startChip(c, 'toolu_bare', was);
+  assert.equal(here.status, 200, here.text);
+  await until(() => startedIn(c, c.dir) === 1, 20_000);
+});
+
+for (const [kind, id] of [['group', 'cg-work'], ['project', 'p-linked']]) {
+  test(`a session on this Mac under one on a computer keeps the ${kind}'s account pin`, async () => {
+    const c = await open({ second: true });
+    await pin(c, kind, id, 'second');
+    const parent = (await newIn(c)).body().id;
+    const res = await post(c, '/api/new', { cwd: c.s.home, text: 'begin a session', parent, here: true });
+    assert.equal(res.status, 200, res.text);
+    await until(() => localStarts(c).length === 1, 20_000);
+    assert.equal(startedIn(c, c.dir), 1);
+  });
+}
 
 test('a session that opens anywhere but the computer is an error with its link, keeps no row and leaves the chip open', async () => {
   const c = await open();

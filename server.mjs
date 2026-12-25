@@ -207,6 +207,7 @@ function accountData(index) {
   const stored = routineStore.read().routines;
   const once = make => { let made; return () => (made ??= make()); };
   const started = once(() => new Map(readStarted().map(r => [r.id, r])));
+  const far = once(() => new Set(remoteRows.read().map(r => r.id)));
   const links = once(() => { const fromChips = index?.fromChips ?? chips.links(); const desk = index?.desk ?? loadDesktop(cfg.desktopDir); return id => linkOf(own, fromChips, desk, id); });
   const byId = list => Object.fromEntries(list.map(item => [item.id, item]));
   const routines = byId(stored);
@@ -224,12 +225,14 @@ function accountData(index) {
     groups,
     projects,
     anyPin: Object.keys(own.accounts).length > 0 || [...own.groups, ...own.projects, ...stored].some(item => item.account),
-    // A group's chat takes its group's pin. A session is known when it has a transcript or Capcom started it.
+    elsewhere: id => far().has(id),
+    // A group's chat takes its group's pin. A session is known when it has a transcript or Capcom started it, or it is on a linked computer,
+    // where what nests under it on this Mac still follows its pins.
     facts(id) {
       const group = own.groups.find(g => g.session === id);
       if (group) return { pin: own.accounts[id], overflow: own.overflow?.[id], group: group.id };
       const t = transcriptFor(id);
-      if (!t && !started().has(id)) return null;
+      if (!t && !started().has(id) && !far().has(id)) return null;
       return { pin: own.accounts[id], overflow: own.overflow?.[id], routine: routineOf(id, t), group: own.assignments[id], parent: links()(id) };
     },
     // The words for where a pin came from, from names already in the stores.
@@ -655,13 +658,13 @@ async function startLinked(key, runsOn, { title, prompt }) {
   }
 }
 
-// Sends what `start` resolves with, or its refusal.
-async function answerLinked(res, start) {
+// Sends what `start` resolves with, or its refusal. An offline one says what `onMac` would use, for the page to ask about.
+async function answerLinked(res, start, onMac) {
   try {
     return send(res, 200, await start());
   } catch (e) {
     if (!e.status) throw e;
-    return send(res, e.status, { error: e.message, ...(e.offline && { offline: e.offline }) });
+    return send(res, e.status, { error: e.message, ...(e.offline && { offline: { ...e.offline, ...onMac?.() } }) });
   }
 }
 
@@ -795,7 +798,7 @@ function subCtx(sessionId) {
         const d = accountData();
         if (!d.anyPin) return { changes: false };
         const picked = typeof group === 'string' ? groupNamed(group, groupList(), '').group : null;
-        const facts = typeof id === 'string' && d.facts(id);
+        const facts = typeof id === 'string' && !d.elsewhere(id) && d.facts(id);
         if (!picked || !facts) return { changes: true };
         const was = accountFor({ id, ...facts }, d);
         const now = accountFor({ id, ...facts, group: picked.id, parent: null }, d);
@@ -839,7 +842,7 @@ function subCtx(sessionId) {
         const project = placeOf(this, all, here).project !== placeOf(this, all, { ...here, parent: null }).project;
         const d = accountData();
         if (!d.anyPin) return { changes: project, project };
-        const facts = d.facts(id);
+        const facts = !d.elsewhere(id) && d.facts(id);
         if (!facts) return { changes: true };
         const below = Object.keys(keepFamily(id, live)).length;
         const account = accountChange(accountFor({ id, ...facts }, d), accountFor({ id, ...facts, group: row.group, parent: null }, d), below);
@@ -921,17 +924,30 @@ function chipLanding(chip, sessionId, rowOf = findRow, live) {
 function chipAccountCard(chip, sessionId, rowOf = findRow, d = accountData(), live) {
   if (accounts.list().length < 2) return null;
   try {
-    const { group, parent } = chipLanding(chip, sessionId, rowOf, live);
-    const { got, blocked } = settle({ group, parent }, d);
-    // Whoever holds the pin, which a pin reached through the session it opens under still names, so the card says the group or project and not that session.
-    const from = got.from === 'active' ? 'active' : got.pin?.kind ?? got.from;
-    const fromName = got.pin ? d.nameOf(got.pin.kind, got.pin.id) : '';
-    // What each listed account would give if the chip named it, so a pick that spills is worded before Start and confirmed as it will run.
-    const choices = Object.fromEntries(accounts.list().map(a => { const r = settle({ pin: a.id, group, parent }, d).got; return [a.id, { account: r.account, ...(r.spilled && { spill: r.spilled }) }]; }));
-    return { account: got.account, from, ...(fromName && { fromName }), ...(got.spilled && { spill: got.spilled }), ...(got.overflow && { overflow: got.overflow }), ...(blocked && { blocked: withWords(blocked) }), choices };
+    return placeAccountCard(chipLanding(chip, sessionId, rowOf, live), d);
   } catch {
     return null;
   }
+}
+
+// The account card of the place a session starts in.
+function placeAccountCard({ group, parent }, d) {
+  const { got, blocked } = settle({ group, parent }, d);
+  // Whoever holds the pin, which a pin reached through the session it opens under still names, so the card says the group or project and not that session.
+  const from = got.from === 'active' ? 'active' : got.pin?.kind ?? got.from;
+  const fromName = got.pin ? d.nameOf(got.pin.kind, got.pin.id) : '';
+  // What each listed account would give if the chip named it, so a pick that spills is worded before Start and confirmed as it will run.
+  const choices = Object.fromEntries(accounts.list().map(a => { const r = settle({ pin: a.id, group, parent }, d).got; return [a.id, { account: r.account, ...(r.spilled && { spill: r.spilled }) }]; }));
+  return { account: got.account, from, ...(fromName && { fromName }), ...(got.spilled && { spill: got.spilled }), ...(got.overflow && { overflow: got.overflow }), ...(blocked && { blocked: withWords(blocked) }), choices };
+}
+
+// What a start on this Mac would use, for the question asked when the linked computer is offline: the folder, and with more than one account listed the account
+// card a chip of this Mac carries and the account the chip names. With one, `cannot` says why a pin would stop it.
+function onThisMac(folder, place, named) {
+  const d = accountData();
+  if (accounts.list().length > 1) return { folder, ...(named && { account: named }), accountCard: placeAccountCard(place, d) };
+  const { blocked } = settle({ group: place.group, parent: place.parent }, d);
+  return blocked ? { cannot: blockedMessage(blocked) } : { folder };
 }
 
 // An open chip with its card's account words, or the computer it starts on, which signs in by itself. A chip that is started or dismissed has neither.
@@ -1566,7 +1582,7 @@ function accessOf(subs, id) {
   const account = (() => {
     try {
       const d = accountData();
-      const facts = d.anyPin && d.facts(id);
+      const facts = d.anyPin && !d.elsewhere(id) && d.facts(id);
       return { anyPin: d.anyPin, got: facts ? accountFor({ id, ...facts }, d) : null };
     } catch {
       return null;
@@ -2636,7 +2652,7 @@ async function api(req, res, u) {
     return send(res, 200, { folders: [home, ...[...seen.keys()].filter(f => f !== home)].slice(0, 25) });
   }
   if (req.method === 'POST' && u.pathname === '/api/new') {
-    const { cwd, text, mode, model, effort, fast, group, parent, account, here, images: sent, files: listed } = JSON.parse(await readBody(req, MAX_BODY_BYTES) || '{}');
+    const { cwd, confirmCwd, confirmAccount, text, mode, model, effort, fast, group, parent, account, here, images: sent, files: listed } = JSON.parse(await readBody(req, MAX_BODY_BYTES) || '{}');
     // A pin, or a group or parent that picks the account, decides which subscription the session spends.
     if ((account != null || group != null || parent != null) && !strictOrigin(req)) return send(res, 403, { error: 'Cross-site request refused.' });
     const { images, error } = readImages(sent);
@@ -2657,10 +2673,17 @@ async function api(req, res, u) {
     }
     const home = root ? null : group ?? null;
     // A session opened on a computer has no folder here, and `here` is the owner taking it on this Mac instead.
-    const runsOn = here === true ? null : linkedComputer({ group: home, parent: root });
-    const rootRow = root && !runsOn ? findRow(root) : null;
-    const folder = !root ? cwd ?? process.env.HOME : rootRow?.remote ? cwd || process.env.HOME : rootRow?.cwd;
-    if (!runsOn && (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory())) return send(res, 400, { error: 'That folder does not exist on this Mac.' });
+    const linked = linkedComputer({ group: home, parent: root });
+    const runsOn = here === true ? null : linked;
+    const macFolder = () => {
+      if (!root) return cwd ?? process.env.HOME;
+      const row = findRow(root);
+      return row?.remote ? cwd || process.env.HOME : row?.cwd;
+    };
+    const isFolder = at => !!at && fs.existsSync(at) && fs.statSync(at).isDirectory();
+    const noFolder = 'That folder does not exist on this Mac.';
+    const folder = runsOn ? null : macFolder();
+    if (!runsOn && !isFolder(folder)) return send(res, 400, { error: noFolder });
     if (!text?.trim() && !images.length && !files.length) return send(res, 400, { error: 'Write the first message.' });
     if (model && !MODEL.test(model)) return send(res, 400, { error: 'Unknown model.' });
     if (effort && !EFFORTS.includes(effort)) return send(res, 400, { error: 'Unknown effort level.' });
@@ -2681,7 +2704,16 @@ async function api(req, res, u) {
     };
     if (runsOn) {
       if (images.length || files.length) return send(res, 400, { error: `Attachments cannot be sent to ${runsOn.name}. Take them out and try again.` });
-      return answerLinked(res, async () => placed(await startLinked(JSON.stringify([home, root, text]), runsOn, { prompt: text })));
+      return answerLinked(res, async () => placed(await startLinked(JSON.stringify([home, root, text]), runsOn, { prompt: text })), () => {
+        const at = macFolder();
+        return isFolder(at) ? onThisMac(at, { group: home, parent: root }) : { cannot: noFolder };
+      });
+    }
+    // A start brought here from the offline question runs only where, and on the account, that question named.
+    if (here === true) {
+      const moved = (confirmCwd !== undefined && confirmCwd !== folder)
+        || (confirmAccount !== undefined && settle({ pin: account ?? null, group: home, parent: root }, accountData()).got.account !== confirmAccount);
+      if (moved) return send(res, 409, { error: 'The folder or account this would start with has changed. Start it again.', ...(linked && { offline: { computer: linked.name, ...onThisMac(folder, { group: home, parent: root }) } }) });
     }
     const chosen = MODES.includes(mode) ? mode : desktopSettings({ cwd: folder }).mode;
     const id = await newSession({ cwd: folder, text: text || '', images, documents, files, mode: chosen, model, effort, fast, group: home, parent: root, account: account ?? null });
@@ -2769,33 +2801,44 @@ async function api(req, res, u) {
     // section's chip pins it or leaves it loose, as that section's own chat would. A group the chip names wins over both, and the session is
     // unlinked so it stands in that group on its own. See docs/adr/20261027-chips-name-their-group.md.
     // A group deleted while the session started leaves it loose, never nested where the chip did not ask for it.
-    const taken = (id, nestUnder) => {
+    const taken = (id, nestUnder, computer) => {
       if (named) placeStarted(id, named, { unlink: true }) || placeStarted(id, null, { unlink: true });
       else if (groupId) placeStarted(id, groupId);
-      const started = chips.put({ ...known, toolUseId, sessionId: known?.sessionId || sessionId, title: known?.title || title, tldr: known?.tldr || tldr, ...(model && { model }), ...(effort && { effort }), ...(nestUnder && { nestUnder }), status: 'started', startedId: id });
+      const started = chips.put({ ...known, toolUseId, sessionId: known?.sessionId || sessionId, title: known?.title || title, tldr: known?.tldr || tldr, ...(model && { model }), ...(effort && { effort }), ...(nestUnder && { nestUnder }), ...(computer && { computer }), status: 'started', startedId: id });
       return { id, chip: withOpensIn(started, findRow(started.sessionId)) };
     };
+    const home = from?.cwd;
+    // The folder a start on this Mac uses, or its refusal, with `cannot` where the offline question needs other words.
+    const macStart = () => {
+      // A group's session has no folder to fall back on: its own is private, and a chip must never start there.
+      const folder = known?.cwd || cwd || (groupId ? '' : home);
+      if (groupId && !folder) return { status: 400, error: `This chip names no folder, and a ${section ? 'section' : 'group'}'s session has none of its own. Ask it to suggest the task again with a folder.` };
+      if (!text || !folder || !fs.existsSync(folder)) return { status: 400, error: 'This chip has no prompt or folder to start from.', cannot: folder && `Its folder, ${folder}, is not on this Mac.` };
+      if (!groupId) return { folder, start: folder };
+      try {
+        return { folder, start: workFolder(folder, cfg.stateDir) };
+      } catch (e) {
+        return { status: e.refusal ? 400 : 500, error: e.refusal ? e.message : 'Could not check that folder.' };
+      }
+    };
+    const linked = chipComputer(known, sessionId);
+    const macWould = () => {
+      const mac = macStart();
+      return mac.error ? { cannot: mac.cannot || mac.error } : onThisMac(mac.folder, chipLanding(known, sessionId), known?.account);
+    };
     // Neither the folder nor the account on the card is used on a linked computer, so neither is checked. A refusal leaves the chip open and sends none back.
-    const runsOn = body.here === true ? null : chipComputer(known, sessionId);
+    const runsOn = body.here === true ? null : linked;
     if (runsOn) {
       if (!text) return send(res, 400, { error: 'This chip has no prompt to start from.' });
       const { nestUnder } = chipLanding(known, sessionId);
-      return answerLinked(res, async () => taken(await startLinked(toolUseId, runsOn, { title: known?.title || title, prompt: text }), nestUnder));
+      return answerLinked(res, async () => taken(await startLinked(toolUseId, runsOn, { title: known?.title || title, prompt: text }), nestUnder, runsOn.name), macWould);
     }
-    const home = from?.cwd;
-    // A group's session has no folder to fall back on: its own is private, and a chip must never start there.
-    const folder = known?.cwd || cwd || (groupId ? '' : home);
-    if (groupId && !folder) return send(res, 400, { error: `This chip names no folder, and a ${section ? 'section' : 'group'}'s session has none of its own. Ask it to suggest the task again with a folder.` });
-    if (!text || !folder || !fs.existsSync(folder)) return send(res, 400, { error: 'This chip has no prompt or folder to start from.' });
-    let start = folder;
-    if (groupId) {
-      try {
-        start = workFolder(folder, cfg.stateDir);
-      } catch (e) {
-        return send(res, e.refusal ? 400 : 500, { error: e.refusal ? e.message : 'Could not check that folder.' });
-      }
-    }
-    if ((groupId || folder !== home) && confirmCwd !== folder) return send(res, 400, { error: `This chip starts in ${folder}. Check the folder on the card, then press Start again.` });
+    const mac = macStart();
+    if (mac.error) return send(res, mac.status, { error: mac.error });
+    const { folder, start } = mac;
+    // A start brought here from the offline question was shown its folder and account there, so a refusal over either asks again with both as they are now.
+    const askAgain = () => body.here === true && linked && { offline: { computer: linked.name, ...macWould() } };
+    if ((groupId || folder !== home || body.here === true) && confirmCwd !== folder) return send(res, 400, { error: `This chip starts in ${folder}. Check the folder on the card, then press Start again.`, ...askAgain() });
     // A chip the server stored with a parent opens under that session's family root, if it can still hold sessions. A chip from a sub session starts its session
     // beside it, under the sub session's parent. A chip naming a group is unlinked anyway.
     let landing;
@@ -2808,7 +2851,7 @@ async function api(req, res, u) {
     const { nestUnder } = landing;
     await readChipAccount(body, landing);
     const picked = chipAccountPick(known, body, landing);
-    if (picked.refused) return send(res, picked.refused.status, { error: picked.refused.error, ...(picked.refused.chip && { chip: picked.refused.chip }) });
+    if (picked.refused) return send(res, picked.refused.status, { error: picked.refused.error, ...(picked.refused.chip && { chip: picked.refused.chip }), ...askAgain() });
     const id = await newSession({ cwd: start, text, title: known?.title || title, model, effort, group: landing.group, parent: landing.parent, account: picked.account });
     return send(res, 200, taken(id, nestUnder));
   }
