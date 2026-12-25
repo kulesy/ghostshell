@@ -23,6 +23,7 @@ const MAC_ONLY = [
   'file-audio-page.test.mjs', // reads the macOS system log to prove no sound played
   'group-session.test.mjs', // a folder spelled in another case, which needs a filesystem that ignores case
   'group-tools.test.mjs', // the same
+  'linked-computer-script.test.mjs', // the real `script` wrapper, whose arguments differ on Linux
   'restart-wait-api.test.mjs', // runs bin/restart.mjs, which drives launchd and exits off macOS
   'restart.test.mjs', // the same
   'routines.test.mjs', // a folder spelled in another case

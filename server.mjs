@@ -17,7 +17,7 @@ import { descendantsOf } from './public/ui/sub-rules.js';
 import { frozenFolders, linksOf, MAX_TEXT_BYTES, previewFile, saveFile, serveFile } from './lib/files.mjs';
 import { makeGroupUpdates, makeUpdateStore, pullsOf, scaled } from './lib/group-updates.mjs';
 import { chipRefusal, ensureGroupDir, groupDir, guideFor, rankRules, refusal, workFolder } from './lib/groups.mjs';
-import { MAX_TITLE, makeLayout, nameOf } from './lib/layout.mjs';
+import { MAX_TITLE, cleanName, makeLayout, nameOf } from './lib/layout.mjs';
 import { makeMarks } from './lib/marks.mjs';
 import { inChipFamily, inOwnTree, pendingLines, projectOf, reachOf } from './lib/subs.mjs';
 import { makeSummaries } from './lib/summaries.mjs';
@@ -32,6 +32,7 @@ import { createSubagents } from './lib/subagents.mjs';
 import { agentsKey } from './lib/subagent-rules.mjs';
 import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts, useUsage } from './lib/runner.mjs';
 import { listCommands, listModels } from './lib/commands.mjs';
+import { attaches, makeComputers, makeRemoteRows, runsElsewhere } from './lib/computers.mjs';
 import { askClaude } from './lib/title-ask.mjs';
 import { makeTitler } from './lib/titler.mjs';
 import { makeAuth, overHttps, sessionCookie } from './lib/auth.mjs';
@@ -74,6 +75,8 @@ const sendReach = makeSendReach(cfg.stateDir, { warn: console.error });
 // The environment an account's processes start with. An id nobody lists gets the active account's, which only a probe or a title ask can reach, since no turn runs on it.
 const envOfAccount = id => accounts.envFor(accounts.find(id) ?? accounts.active);
 useAccounts(chat => accountOfChat(chat));
+const computers = makeComputers({ stateDir: cfg.stateDir, claude: cfg.claude, accounts, signedOut: account => accountLogins.state(account).signedOut, script: cfg.script, listMs: cfg.computerListMs, startMs: cfg.computerStartMs });
+const remoteRows = makeRemoteRows(cfg.stateDir);
 retireWhenQuietFor(cfg.retireQuietMs);
 const summaries = makeSummaries({ transcriptFor });
 const pulls = makePulls({ transcriptFor, gh: cfg.gh });
@@ -318,6 +321,7 @@ function accountRows(index) {
   if (!many && !d.anyPin) return;
   const states = accountStates();
   for (const r of [...index.rows.values(), ...index.groupSessions.values()]) {
+    if (r.remote) continue;
     const settled = settle({ id: r.id, ...d.facts(r.id) }, d, states);
     const { got } = settled;
     const blocked = withWords(settled.blocked);
@@ -367,6 +371,11 @@ function buildIndex({ archived = false, whole = false } = {}) {
   // until the owner writes in it, and stays until then.
   for (const s of started.values()) {
     if (!rows.has(s.id) && (s.booked || now - s.at < 10 * 60_000)) rows.set(s.id, { id: s.id, title: s.title || UNTITLED, cwd: s.cwd, branch: '', archived: false, lastActivityAt: s.at, sortAt: Math.max(s.at, edgeOf(s.id)), createdAt: s.at, routine: s.routine || null, source: 'capcom', state: stateOf(s.id, s.booked ? 0 : s.at) });
+  }
+
+  // A session on a linked computer has no transcript or folder here, only its address on claude.ai.
+  for (const s of remoteRows.read()) {
+    rows.set(s.id, { id: s.id, title: s.title || UNTITLED, cwd: '', branch: '', archived: false, lastActivityAt: s.at, sortAt: Math.max(s.at, edgeOf(s.id)), createdAt: s.at, routine: null, source: 'capcom', state: 'idle', remote: { url: s.url, computer: s.computer } });
   }
 
   // Projects, groups and pins are Capcom's own and cover every session, whichever app started it. A group that is gone leaves its
@@ -467,7 +476,7 @@ function buildIndex({ archived = false, whole = false } = {}) {
   return {
     station: cfg.station,
     problem: [desk.problem, own.problem].filter(Boolean).join('. ') || null,
-    projects: own.projects.map(({ id, name, account, overflow }) => ({ id, name, ...(account && { account }), ...(account && overflow && { overflow }) })),
+    projects: own.projects.map(({ id, name, account, overflow, runsOn }) => ({ id, name, ...(account && { account }), ...(account && overflow && { overflow }), ...(runsOn && { runsOn }) })),
     // The project each routine belongs to, by routine id. A routine whose project is gone is on Home, so it is left out here, as a group's is.
     routineProjects: Object.fromEntries(Object.entries(own.routineProjects ?? {}).filter(([, project]) => projectIds.has(project))),
     pinned,
@@ -598,6 +607,65 @@ async function newSession({ cwd, text, images = [], documents = [], files = [], 
   if (!routine) titler.start(chat, { title, first: titleText(text.trim()) || files.map(f => f.name).join(', ') });
   if (cfg.desktopHandoff && !routine && !oneOff) afterTurn(chat, () => handOff(chat.id));
   return chat.id;
+}
+
+// ---- sessions on a linked computer ---------------------------------------------------------------
+
+// The computer a new session's place is linked to, through its group's project or else its parent's, or null for this Mac.
+function linkedComputer({ group, parent }) {
+  const { projects, groups, routineProjects = {} } = layout.read();
+  if (!projects.some(p => p.runsOn)) return null;
+  let project = groups.find(g => g.id === group)?.project;
+  if (!group && parent) {
+    const rows = [...buildIndex({ archived: true }).rows.values()];
+    const row = rows.find(r => r.id === parent);
+    if (row) project = projectOf({ routineProject: id => routineProjects[id] }, groups, rows, row);
+  }
+  return projects.find(p => p.id === project)?.runsOn ?? null;
+}
+
+// A chip whose place cannot be worked out answers null, so Start says why as it does for this Mac.
+function chipComputer(chip, sessionId) {
+  if (!layout.read().projects.some(p => p.runsOn)) return null;
+  let landing;
+  try {
+    landing = chipLanding(chip, sessionId);
+  } catch {
+    return null;
+  }
+  return linkedComputer(landing);
+}
+
+// The starts under way, so a second press of the same one opens nothing.
+const linkedStarts = new Set();
+
+// Opens a session on `runsOn` and keeps its row, answering the row's id. An offline computer is refused before anything starts.
+async function startLinked(key, runsOn, { title, prompt }) {
+  if (attaches(prompt)) throw refuse(400, 'A message that is only a session id or a claude.ai address cannot start a session.');
+  if (linkedStarts.has(key)) throw refuse(409, 'That session is already starting.');
+  linkedStarts.add(key);
+  try {
+    const { computers: online, failed, asked } = await computers.list(runsOn.account);
+    if (!asked) throw refuse(409, `The account ${runsOn.name} is on is signed out or no longer listed. Sign it in, or link the project again.`);
+    if (failed.length) throw refuse(502, `Could not ask claude.ai whether ${runsOn.name} is online. ${failed[0].error}`);
+    const computer = online.find(c => c.id === runsOn.id);
+    if (!computer) throw Object.assign(refuse(409, `${runsOn.name} is offline.`), { offline: { computer: runsOn.name } });
+    const name = [...cleanName(title || titleText(prompt.trim()))].slice(0, MAX_TITLE).join('') || 'New session';
+    const url = await computers.start({ computer, title: name, prompt });
+    return remoteRows.add({ url, title: name, computer: computer.name, folder: computer.folder }).id;
+  } finally {
+    linkedStarts.delete(key);
+  }
+}
+
+// Sends what `start` resolves with, or its refusal.
+async function answerLinked(res, start) {
+  try {
+    return send(res, 200, await start());
+  } catch (e) {
+    if (!e.status) throw e;
+    return send(res, e.status, { error: e.message, ...(e.offline && { offline: e.offline }) });
+  }
 }
 
 // ---- sub sessions --------------------------------------------------------------------------------
@@ -1149,7 +1217,13 @@ function loginPage(message = '') {
   return page('login.html').replace('{{message}}', message);
 }
 
+// No chat on this Mac is started, configured or read for a session on a linked computer.
+function keepElsewhere(row) {
+  if (row?.remote) throw refuse(409, runsElsewhere(row.remote));
+}
+
 function ensureChat(id, row, { mode } = {}) {
+  keepElsewhere(row);
   const groupId = row?.groupSession;
   const section = groupId && sectionById(groupId);
   // A group's or section's session starts on what a new session in its folder would, and has its tools and standing instructions.
@@ -1828,7 +1902,7 @@ async function activate(id) {
 }
 
 async function setPin(kind, id, account, overflow) {
-  if (kind === 'session') editableRow(id);
+  if (kind === 'session') keepElsewhere(editableRow(id));
   // Clearing the pin clears the overflow, so a stray overflow in that body is not checked.
   for (const wanted of account === null ? [] : [account, overflow].filter(Boolean)) await signedInAccount(wanted);
   layout.setAccount(kind, id, account, account === null ? undefined : overflow);
@@ -1900,6 +1974,26 @@ async function pinAccount(req, res) {
   return send(res, 200, { kind, id, account, ...(overflow !== undefined && account !== null && { overflow }) });
 }
 
+// Links a project to a computer that is online now, or unlinks it with null. Only the id comes from the request.
+async function pinComputer(req, res) {
+  if (!strictOrigin(req)) return send(res, 403, { error: 'Cross-site request refused.' });
+  const body = await readJson(req, 10_000);
+  if (!body) return send(res, 400, { error: 'Send a JSON body.' });
+  if (!auth.check(req)) return send(res, 401, { error: 'Signed out.' });
+  const { id, computer } = body;
+  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) return send(res, 400, { error: 'Which project?' });
+  if (computer !== null && (typeof computer !== 'string' || !computer)) return send(res, 400, { error: 'Name a computer, or null for this Mac.' });
+  const picked = computer && (await computers.list()).computers.find(c => c.id === computer);
+  if (computer && !picked) return send(res, 409, { error: 'That computer is not online now.' });
+  // A new password can land while the computers are being listed.
+  if (!auth.check(req)) return send(res, 401, { error: 'Signed out.' });
+  try {
+    return send(res, 200, { id, runsOn: layout.setRunsOn(id, picked).runsOn ?? null });
+  } catch (e) {
+    return send(res, e.status || 500, { error: e.message });
+  }
+}
+
 // What the CLI lists under `key` for a session or a folder, named in the body as `id` or `cwd`. A chat with a process answers from its own
 // reply, and anything else from a probe of its folder.
 async function askLists(req, res, key, list) {
@@ -1915,6 +2009,7 @@ async function askLists(req, res, key, list) {
     if (known) return send(res, 200, { [key]: known });
     const row = findRow(id);
     if (!row) return send(res, 404, { error: NO_SESSION });
+    if (row.remote) return send(res, 409, { error: runsElsewhere(row.remote) });
     folder = row.cwd && fs.existsSync(row.cwd) ? row.cwd : os.homedir();
     env = envOfAccount(accountOfSession(id).id);
   } else if (cwd === undefined) {
@@ -2448,6 +2543,7 @@ async function accountsApi(req, res, parts) {
   if (parts[3] !== 'use') return refuse(404, 'Not found');
   const row = body.continue === undefined ? null : typeof body.continue === 'string' && /^[\w-]+$/.test(body.continue) ? findRow(body.continue) : null;
   if (body.continue !== undefined && !row) return refuse(404, NO_SESSION);
+  if (row?.remote) return refuse(409, runsElsewhere(row.remote));
   // A pinned session stays where its pin puts it, so a switch cannot carry it on, and the active account is left alone.
   const pinned = row && accountOfSession(row.id);
   if (pinned && pinned.from !== 'active' && pinned.id !== account.id) return refuse(409, `This session stays on ${accounts.find(pinned.id)?.name ?? 'its account'} because of a pin, so a switch won't move it. Change the pin to move it.`);
@@ -2510,7 +2606,7 @@ async function api(req, res, u) {
       delete r.sortKey;
     }
     // Tells a page which of these a server knows, which an older one cannot say: group sessions, sessions for the built-in sections, deleting and ordering groups, adding, editing and deleting routines, routines that run a prompt file, the group a routine can be given for a heading in Home, one-off scheduled sessions, sub session summaries, the status of the pull requests a session works on, the status of the pull requests and issues a reply links to, and the ranked updates a group's chat gets, with the typing ping that holds them back, and the helpers a session started, and a new parent for several sessions, the banners for the sign-in and for updates, and moving or nesting several sessions in one write, and giving a routine a project.
-    return send(res, 200, { ...index, chipCount: openChips().length, commit: await updates.commit(), features: { chips: true, groupSessions: true, sectionSessions: true, groupEdits: true, projectOrder: true, groupRename: true, routineEdits: true, routineFiles: true, scheduled: true, subStatus: true, pullStatus: true, linkStatus: true, groupUpdates: true, subagents: true, newParent: true, banners: true, accounts: true, accountPins: true, many: true, routineHeadings: true, routineProjects: true, sendReach: true } });
+    return send(res, 200, { ...index, chipCount: openChips().length, commit: await updates.commit(), features: { chips: true, groupSessions: true, sectionSessions: true, groupEdits: true, projectOrder: true, groupRename: true, routineEdits: true, routineFiles: true, scheduled: true, subStatus: true, pullStatus: true, linkStatus: true, groupUpdates: true, subagents: true, newParent: true, banners: true, accounts: true, accountPins: true, many: true, routineHeadings: true, routineProjects: true, sendReach: true, linkedComputers: true } });
   }
   if (req.method === 'GET' && u.pathname === '/api/summaries') return summariesApi(res, u);
   if (req.method === 'GET' && u.pathname === '/api/pulls') return pullsApi(res, u);
@@ -2540,7 +2636,7 @@ async function api(req, res, u) {
     return send(res, 200, { folders: [home, ...[...seen.keys()].filter(f => f !== home)].slice(0, 25) });
   }
   if (req.method === 'POST' && u.pathname === '/api/new') {
-    const { cwd, text, mode, model, effort, fast, group, parent, account, images: sent, files: listed } = JSON.parse(await readBody(req, MAX_BODY_BYTES) || '{}');
+    const { cwd, text, mode, model, effort, fast, group, parent, account, here, images: sent, files: listed } = JSON.parse(await readBody(req, MAX_BODY_BYTES) || '{}');
     // A pin, or a group or parent that picks the account, decides which subscription the session spends.
     if ((account != null || group != null || parent != null) && !strictOrigin(req)) return send(res, 403, { error: 'Cross-site request refused.' });
     const { images, error } = readImages(sent);
@@ -2559,27 +2655,38 @@ async function api(req, res, u) {
         return send(res, e.status, { error: e.message });
       }
     }
-    const folder = root ? findRow(root)?.cwd : cwd ?? process.env.HOME;
-    if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) return send(res, 400, { error: 'That folder does not exist on this Mac.' });
+    const home = root ? null : group ?? null;
+    // A session opened on a computer has no folder here, and `here` is the owner taking it on this Mac instead.
+    const runsOn = here === true ? null : linkedComputer({ group: home, parent: root });
+    const rootRow = root && !runsOn ? findRow(root) : null;
+    const folder = !root ? cwd ?? process.env.HOME : rootRow?.remote ? cwd || process.env.HOME : rootRow?.cwd;
+    if (!runsOn && (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory())) return send(res, 400, { error: 'That folder does not exist on this Mac.' });
     if (!text?.trim() && !images.length && !files.length) return send(res, 400, { error: 'Write the first message.' });
     if (model && !MODEL.test(model)) return send(res, 400, { error: 'Unknown model.' });
     if (effort && !EFFORTS.includes(effort)) return send(res, 400, { error: 'Unknown effort level.' });
     if (fast !== undefined && typeof fast !== 'boolean') return send(res, 400, { error: 'Unknown fast mode.' });
     if (group != null && !groupList().some(g => g.id === group)) return send(res, 400, { error: 'Unknown group.' });
     if (account != null && (typeof account !== 'string' || !accounts.find(account))) return send(res, 400, { error: 'Unknown account.' });
-    const chosen = MODES.includes(mode) ? mode : desktopSettings({ cwd: folder }).mode;
-    const home = root ? null : group ?? null;
-    const id = await newSession({ cwd: folder, text: text || '', images, documents, files, mode: chosen, model, effort, fast, group: home, parent: root, account: account ?? null });
-    if (home) placeStarted(id, home);
-    uploads.record(id, files);
-    if (!root) return send(res, 200, { id });
-    try {
-      layout.nest(id, root);
-    } catch (e) {
-      console.error(`Could not nest ${id} under ${root}: ${e.message}`);
-      return send(res, 200, { id, notNested: true });
+    // Where the new session goes once it has an id, and what the reply says.
+    const placed = id => {
+      if (home) placeStarted(id, home);
+      if (!root) return { id };
+      try {
+        layout.nest(id, root);
+      } catch (e) {
+        console.error(`Could not nest ${id} under ${root}: ${e.message}`);
+        return { id, notNested: true };
+      }
+      return { id };
+    };
+    if (runsOn) {
+      if (images.length || files.length) return send(res, 400, { error: `Attachments cannot be sent to ${runsOn.name}. Take them out and try again.` });
+      return answerLinked(res, async () => placed(await startLinked(JSON.stringify([home, root, text]), runsOn, { prompt: text })));
     }
-    return send(res, 200, { id });
+    const chosen = MODES.includes(mode) ? mode : desktopSettings({ cwd: folder }).mode;
+    const id = await newSession({ cwd: folder, text: text || '', images, documents, files, mode: chosen, model, effort, fast, group: home, parent: root, account: account ?? null });
+    uploads.record(id, files);
+    return send(res, 200, placed(id));
   }
   if (u.pathname === '/api/uploads') return uploadsApi(req, res);
   // POSTs, so a page on another site can never start a CLI through them (the same-origin check covers POSTs only).
@@ -2591,6 +2698,13 @@ async function api(req, res, u) {
   if (req.method === 'POST' && u.pathname === '/api/layout/rename') return editLayout(req, res, (id, body) => ({ title: CHANGES.rename(id, body.title) }));
   if (req.method === 'POST' && u.pathname === '/api/layout/archive') return editLayout(req, res, (id, body) => CHANGES.archived(id, body.archived, body.stop));
   if (req.method === 'POST' && u.pathname === '/api/layout/account') return pinAccount(req, res);
+  if (req.method === 'POST' && u.pathname === '/api/layout/runs-on') return pinComputer(req, res);
+  // Asking starts a CLI, so a page on another site cannot do it by sending the browser here.
+  if (req.method === 'GET' && u.pathname === '/api/computers') {
+    if ((req.headers['sec-fetch-site'] ?? 'same-origin') !== 'same-origin') return send(res, 403, { error: 'Cross-site request refused.' });
+    const { computers: online, failed } = await computers.list();
+    return send(res, 200, { computers: online, failed });
+  }
   if (req.method === 'POST' && STRUCTURE.has(u.pathname)) return editStructure(req, res, STRUCTURE.get(u.pathname));
   // Every open chip of every session, newest first, each as the per-session list draws it plus the session that made it. A maker with no row but a transcript
   // (idle past otherDays) keeps its title from the transcript, and one with neither is flagged `makerGone`.
@@ -2651,6 +2765,23 @@ async function api(req, res, u) {
     const section = groupId && sectionById(groupId);
     // A card is drawn from a transcript, so the chat's tool is not the only place a section that cannot hold a new session is refused.
     if (section && !section.place) return send(res, 400, { error: chipRefusal(section) });
+    // A group's session is out of every list, so a session its chip starts would show at the top level. It goes into the group instead, and a
+    // section's chip pins it or leaves it loose, as that section's own chat would. A group the chip names wins over both, and the session is
+    // unlinked so it stands in that group on its own. See docs/adr/20261027-chips-name-their-group.md.
+    // A group deleted while the session started leaves it loose, never nested where the chip did not ask for it.
+    const taken = (id, nestUnder) => {
+      if (named) placeStarted(id, named, { unlink: true }) || placeStarted(id, null, { unlink: true });
+      else if (groupId) placeStarted(id, groupId);
+      const started = chips.put({ ...known, toolUseId, sessionId: known?.sessionId || sessionId, title: known?.title || title, tldr: known?.tldr || tldr, ...(model && { model }), ...(effort && { effort }), ...(nestUnder && { nestUnder }), status: 'started', startedId: id });
+      return { id, chip: withOpensIn(started, findRow(started.sessionId)) };
+    };
+    // Neither the folder nor the account on the card is used on a linked computer, so neither is checked. A refusal leaves the chip open and sends none back.
+    const runsOn = body.here === true ? null : chipComputer(known, sessionId);
+    if (runsOn) {
+      if (!text) return send(res, 400, { error: 'This chip has no prompt to start from.' });
+      const { nestUnder } = chipLanding(known, sessionId);
+      return answerLinked(res, async () => taken(await startLinked(toolUseId, runsOn, { title: known?.title || title, prompt: text }), nestUnder));
+    }
     const home = from?.cwd;
     // A group's session has no folder to fall back on: its own is private, and a chip must never start there.
     const folder = known?.cwd || cwd || (groupId ? '' : home);
@@ -2679,14 +2810,7 @@ async function api(req, res, u) {
     const picked = chipAccountPick(known, body, landing);
     if (picked.refused) return send(res, picked.refused.status, { error: picked.refused.error, ...(picked.refused.chip && { chip: picked.refused.chip }) });
     const id = await newSession({ cwd: start, text, title: known?.title || title, model, effort, group: landing.group, parent: landing.parent, account: picked.account });
-    // A group's session is out of every list, so a session its chip starts would show at the top level. It goes into the group instead, and a
-    // section's chip pins it or leaves it loose, as that section's own chat would. A group the chip names wins over both, and the session is
-    // unlinked so it stands in that group on its own. See docs/adr/20261027-chips-name-their-group.md.
-    // A group deleted while the session started leaves it loose, never nested where the chip did not ask for it.
-    if (named) placeStarted(id, named, { unlink: true }) || placeStarted(id, null, { unlink: true });
-    else if (groupId) placeStarted(id, groupId);
-    const started = chips.put({ ...known, toolUseId, sessionId: known?.sessionId || sessionId, title: known?.title || title, tldr: known?.tldr || tldr, ...(model && { model }), ...(effort && { effort }), ...(nestUnder && { nestUnder }), status: 'started', startedId: id });
-    return send(res, 200, { id, chip: withOpensIn(started, findRow(started.sessionId)) });
+    return send(res, 200, taken(id, nestUnder));
   }
   const booking = /^\/api\/groups\/([\w-]+)\/session$/.exec(u.pathname);
   if (req.method === 'POST' && booking) {
@@ -2700,6 +2824,8 @@ async function api(req, res, u) {
   const id = parts[2];
   if (!/^[\w-]+$/.test(id)) return send(res, 400, { error: 'Bad session id' });
   const action = parts[3];
+  const remote = req.method !== 'GET' && remoteRows.read().find(r => r.id === id);
+  if (remote) return send(res, 409, { error: runsElsewhere(remote) });
   if (action === 'terminal') return terminalApi(req, res, id, parts.slice(4));
   if (req.method === 'GET' && action === 'subagents') return subagentApi(res, id, parts.slice(4));
   if (req.method === 'GET' && action === 'messages') {

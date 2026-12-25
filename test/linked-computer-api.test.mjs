@@ -1,0 +1,209 @@
+// Run with `npm test`. A project linked to a computer, over HTTP against the real server and the fake CLI of test/harness.mjs, which draws the
+// /remote-env menu and answers --cloud: what starts there, what is refused, and that no chat ever starts on this Mac for such a session.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { sendSession } from '../lib/subs.mjs';
+import { everyRow } from '../public/ui/tree.js';
+import { as, cliCalls, request, setCloud, signIn, start, until } from './harness.mjs';
+
+const LAPTOP = { id: 'env_01WorkLaptop0000', label: 'WORK-LAPTOP:app-folder:1a2b' };
+const LINK = { id: LAPTOP.id, name: 'WORK-LAPTOP', folder: 'app-folder', account: 'main' };
+const CHAT = '3b1f6c0e-8a2d-4f57-9c14-d27e50a6b8c1';
+const PROJECTS = [{ id: 'p-linked', name: 'Linked', runsOn: LINK }, { id: 'p-here', name: 'Here' }];
+const GROUPS = [{ id: 'cg-work', name: 'Work', project: 'p-linked', session: CHAT }, { id: 'cg-home', name: 'Home work', project: 'p-here' }];
+const SESSIONS = [
+  { id: 'boss', title: 'Boss', folder: 'work', group: 'cg-work', ago: 3 },
+  { id: CHAT, title: 'Talk about the work', source: 'cli', group: 'cg-work', ago: 1 },
+];
+const CHIPS = [
+  { toolUseId: 'toolu_boss', sessionId: 'boss', title: 'From a session', prompt: 'Tidy the readme', cwd: '/not/on/this/mac', at: Date.now() },
+  { toolUseId: 'toolu_chat', sessionId: CHAT, title: 'From the group chat', prompt: 'Fix the build', at: Date.now() },
+];
+
+async function open({ computers = [LAPTOP], env, chips = CHIPS } = {}) {
+  const s = await start({ claude: true, sessions: SESSIONS, groups: GROUPS, layout: { projects: PROJECTS }, chips, env });
+  setCloud(s, { computers });
+  return { s, ...(await signIn(s)) };
+}
+
+const get = (c, url, headers) => request(c.s, 'GET', url, { headers: { connection: 'close', ...as(c.token), ...headers } });
+const post = (c, url, json, headers = { origin: c.s.origin }) => request(c.s, 'POST', url, { headers: { connection: 'close', ...as(c.token), ...headers }, json });
+const newIn = (c, more) => post(c, '/api/new', { cwd: '/not/on/this/mac', text: 'Add a health check', group: 'cg-work', ...more });
+const startChip = (c, toolUseId, more) => post(c, '/api/chips/start', { sessionId: toolUseId === 'toolu_chat' ? CHAT : 'boss', toolUseId, ...more });
+const index = async c => (await get(c, '/api/sessions')).body();
+const rowOf = async (c, id) => everyRow(await index(c)).find(r => r.id === id);
+const chipNow = async (c, id) => (await get(c, '/api/chips')).body().chips.find(x => x.toolUseId === id);
+const started = c => cliCalls(c.s).filter(x => x.started).map(x => x.started);
+const cloudStarts = c => started(c).filter(args => args.some(a => a.startsWith('--cloud=')));
+const localStarts = c => started(c).filter(args => !args.includes('/remote-env') && !args.some(a => a.startsWith('--cloud=')));
+const argOf = (args, name) => args[args.indexOf(name) + 1];
+const gone = pid => { try { process.kill(pid, 0); return false; } catch { return true; } };
+
+test('GET /api/computers lists the computers online now, not Anthropic\'s environments, and leaves no process behind', async () => {
+  const c = await open({ computers: [LAPTOP, { id: 'env_01SpareDesktop00', label: 'SPARE-DESKTOP:other folder:9f0e' }, { id: 'env_01AnotherCloud00', label: 'Cloud 1' }] });
+  const res = await get(c, '/api/computers', { 'sec-fetch-site': 'same-origin' });
+  assert.equal(res.status, 200, res.text);
+  assert.deepEqual(res.body(), { computers: [LINK, { id: 'env_01SpareDesktop00', name: 'SPARE-DESKTOP', folder: 'other folder', account: 'main' }], failed: [] });
+  const [menu] = started(c);
+  assert.equal(argOf(menu, '--setting-sources'), '');
+  assert.ok(menu.includes('--strict-mcp-config'));
+  await until(() => cliCalls(c.s).filter(x => x.pid).every(x => gone(x.pid)), 8000);
+});
+
+test('a page on another site cannot list the computers', async () => {
+  const c = await open();
+  assert.equal((await get(c, '/api/computers', { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal(started(c).length, 0);
+});
+
+test('a menu that never draws is reported for its account', async () => {
+  const c = await open({ env: { CAPCOM_COMPUTER_LIST_MS: '2000' } });
+  setCloud(c.s, { menu: 'trust' });
+  const res = await get(c, '/api/computers');
+  assert.deepEqual(res.body().computers, []);
+  assert.match(res.body().failed[0].error, /trust/);
+});
+
+test('a project is linked to an online computer by id alone, shows it in the index and can be unlinked', async () => {
+  const c = await open();
+  const link = (body, headers) => post(c, '/api/layout/runs-on', body, headers);
+  assert.equal((await link({ id: 'p-here', computer: LAPTOP.id }, {})).status, 403);
+  assert.equal((await link({ id: 'p-here', computer: 'env_01NotOnline0000' })).status, 409);
+  assert.equal((await link({ id: 'p-gone', computer: LAPTOP.id })).status, 404);
+  const made = await link({ id: 'p-here', computer: LAPTOP.id, name: 'Made up', folder: '/made/up', account: 'other' });
+  assert.deepEqual([made.status, made.body()], [200, { id: 'p-here', runsOn: LINK }]);
+  assert.deepEqual((await index(c)).projects.find(p => p.id === 'p-here').runsOn, LINK);
+  assert.deepEqual((await link({ id: 'p-here', computer: null })).body(), { id: 'p-here', runsOn: null });
+  assert.equal((await index(c)).projects.find(p => p.id === 'p-here').runsOn, undefined);
+});
+
+test('a new session in a linked project\'s group opens on the computer and nothing starts on this Mac', async () => {
+  const c = await open();
+  const res = await newIn(c, { text: '-v is a prompt, not a flag\nwith a second line' });
+  assert.equal(res.status, 200, res.text);
+  const [args, ...more] = cloudStarts(c);
+  assert.equal(more.length, 0);
+  assert.equal(args[0], '--cloud=-v is a prompt, not a flag\nwith a second line');
+  assert.deepEqual(JSON.parse(argOf(args, '--settings')), { remote: { defaultEnvironmentId: LAPTOP.id } });
+  assert.equal(argOf(args, '--permission-mode'), 'default');
+  assert.ok(!fs.existsSync(path.dirname(argOf(args, '--debug-file'))), 'the debug log is removed');
+  const row = await rowOf(c, res.body().id);
+  assert.equal(row.group, 'cg-work');
+  assert.equal(row.remote.computer, 'WORK-LAPTOP');
+  assert.match(row.remote.url, /^https:\/\/claude\.ai\/code\/session_\w+$/);
+  assert.equal(localStarts(c).length, 0, 'no chat started on this Mac');
+});
+
+test('a new session under a session of a linked project opens on the computer and nests under it', async () => {
+  const c = await open();
+  const res = await post(c, '/api/new', { text: 'Add a health check', parent: 'boss' });
+  assert.equal(res.status, 200, res.text);
+  assert.equal((await rowOf(c, res.body().id)).parent, 'boss');
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [1, 0]);
+});
+
+test('Start on a chip of a session, and of a group\'s chat, opens on the computer in the same place', async () => {
+  const c = await open();
+  for (const [toolUseId, place] of [['toolu_boss', { parent: 'boss' }], ['toolu_chat', { group: 'cg-work' }]]) {
+    const res = await startChip(c, toolUseId);
+    assert.equal(res.status, 200, res.text);
+    assert.equal(res.body().chip.status, 'started');
+    const row = await rowOf(c, res.body().id);
+    for (const [key, value] of Object.entries(place)) assert.equal(row[key], value, toolUseId);
+    assert.equal(row.remote.computer, 'WORK-LAPTOP');
+  }
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [2, 0]);
+});
+
+test('with the computer offline nothing starts, the chip stays open, and `here` starts it on this Mac', async () => {
+  const c = await open({ computers: [] });
+  const refused = await startChip(c, 'toolu_chat');
+  assert.deepEqual([refused.status, refused.body()], [409, { error: 'WORK-LAPTOP is offline.', offline: { computer: 'WORK-LAPTOP' } }]);
+  const fresh = await newIn(c);
+  assert.deepEqual([fresh.status, fresh.body().offline], [409, { computer: 'WORK-LAPTOP' }]);
+  assert.equal((await chipNow(c, 'toolu_chat')).status, 'open');
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
+
+  const here = await newIn(c, { cwd: c.s.home, text: 'begin a session', here: true });
+  assert.equal(here.status, 200, here.text);
+  await until(() => localStarts(c).length === 1, 20_000);
+  assert.equal((await rowOf(c, here.body().id)).remote, undefined);
+});
+
+test('a session that opens anywhere but the computer is an error with its link, keeps no row and leaves the chip open', async () => {
+  const c = await open();
+  for (const [how, error] of [['cloud', /did not open on WORK-LAPTOP.*https:\/\/claude\.ai\/code\/session_/], ['other', /did not open on WORK-LAPTOP/], ['nolog', /could not tell/], ['fail', /The fake refused/]]) {
+    setCloud(c.s, { computers: [LAPTOP], start: how });
+    const res = await startChip(c, 'toolu_boss');
+    assert.equal(res.status, 502, res.text);
+    assert.match(res.body().error, error, how);
+    assert.equal(res.body().chip, undefined);
+  }
+  assert.equal((await chipNow(c, 'toolu_boss')).status, 'open');
+  assert.equal(everyRow(await index(c)).filter(r => r.remote).length, 0);
+  assert.equal(localStarts(c).length, 0);
+});
+
+test('a start that never answers says the session may have opened', async () => {
+  const c = await open({ env: { CAPCOM_COMPUTER_START_MS: '4000' } });
+  setCloud(c.s, { computers: [LAPTOP], start: 'hang' });
+  const res = await newIn(c);
+  assert.equal(res.status, 504, res.text);
+  assert.match(res.body().error, /may have opened.*claude\.ai/);
+  await until(() => cliCalls(c.s).filter(x => x.pid).every(x => gone(x.pid)), 8000);
+});
+
+test('a second press while a start is under way opens nothing', async () => {
+  const c = await open();
+  setCloud(c.s, { computers: [LAPTOP], wait: 1000 });
+  for (const press of [() => newIn(c), () => startChip(c, 'toolu_boss')]) {
+    const before = cloudStarts(c).length;
+    const answers = await Promise.all([press(), press()]);
+    assert.deepEqual(answers.map(a => a.status).sort(), [200, 409]);
+    assert.equal(cloudStarts(c).length, before + 1);
+  }
+});
+
+test('attachments and a message that is only a session id or claude.ai address are refused', async () => {
+  const c = await open();
+  const image = { mediaType: 'image/png', data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' };
+  const attached = await newIn(c, { images: [image] });
+  assert.equal(attached.status, 400, attached.text);
+  assert.match(attached.body().error, /Attachments cannot be sent to WORK-LAPTOP/);
+  for (const text of ['session_01abc', ' https://claude.ai/code/session_01abc ', CHAT]) {
+    const res = await newIn(c, { text });
+    assert.equal(res.status, 400, text);
+  }
+  assert.equal(cloudStarts(c).length, 0);
+});
+
+test('every way to talk to or set up a chat refuses a session on a computer, and the list still renames, moves and archives it', async () => {
+  const c = await open();
+  const { id } = (await newIn(c)).body();
+  const where = /runs on WORK-LAPTOP\. Open it on claude\.ai: https:\/\/claude\.ai\/code\/session_/;
+  for (const [url, body] of [['send', { text: 'hello' }], ['mode', { mode: 'plan' }], ['model', { model: 'opus' }], ['stop', {}], ['remote', { enabled: true }], ['terminal', {}]]) {
+    const res = await post(c, `/api/sessions/${id}/${url}`, body);
+    assert.equal(res.status, 409, `${url}: ${res.text}`);
+    assert.match(res.body().error, where);
+  }
+  const pinned = await post(c, '/api/layout/account', { kind: 'session', id, account: null });
+  assert.equal(pinned.status, 409, pinned.text);
+  const commands = await post(c, '/api/commands', { id });
+  assert.equal(commands.status, 409, commands.text);
+
+  assert.equal((await post(c, '/api/layout/rename', { id, title: 'Renamed' })).status, 200);
+  assert.equal((await rowOf(c, id)).title, 'Renamed');
+  assert.equal((await post(c, '/api/layout/move', { id, group: 'cg-home' })).status, 200);
+  assert.equal((await rowOf(c, id)).group, 'cg-home');
+  assert.equal((await post(c, '/api/layout/archive', { id, archived: true })).status, 200);
+  assert.equal((await index(c)).pinned.length, 0);
+  assert.equal(localStarts(c).length, 0);
+});
+
+test('send_session refuses a session on a computer and says to use SendMessage', () => {
+  const rows = [{ id: 'me' }, { id: 'far', remote: { url: 'https://claude.ai/code/session_1', computer: 'WORK-LAPTOP' } }];
+  const subs = { lookup: () => ({ self: rows[0], rows }), send: () => assert.fail('it was sent') };
+  assert.throws(() => sendSession({ session_id: 'far', message: 'Please rebase' }, subs), /runs on WORK-LAPTOP.*SendMessage/);
+});

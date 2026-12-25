@@ -247,6 +247,33 @@ function furnish(home, state, { sessions = [], groups = [], layout = {}, claude 
     "const transcriptOf = id => (fs.existsSync(projects) ? fs.readdirSync(projects).map(d => path.join(projects, d, `${id}.jsonl`)).find(f => fs.existsSync(f)) : undefined);",
     // The real CLI exits at once when --session-id names a session that already has a transcript (checked on CLI 2.1.309).
     "if (namedId && transcriptOf(namedId)) { process.stderr.write(`Error: Session ID ${namedId} is already in use.\\n`); process.exit(1); }",
+    // `/remote-env` and `--cloud` answer from cloud.json in the account's config folder, or else in the home. See setCloud.
+    "const cloudFlag = process.argv.find(a => a.startsWith('--cloud='));",
+    "if (process.argv.includes('/remote-env') || cloudFlag) {",
+    `  const file = [process.env.CLAUDE_CONFIG_DIR && path.join(process.env.CLAUDE_CONFIG_DIR, 'cloud.json'), ${JSON.stringify(path.join(home, 'cloud.json'))}].find(f => f && fs.existsSync(f));`,
+    "  const cloud = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};",
+    "  note({ pid: process.pid });",
+    "  if (!cloudFlag) {",
+    // The real menu moves the cursor where a space would be, and stays up until it is killed.
+    "    const rows = [{ id: 'env_01AnthropicCloud', label: 'Default' }, ...(cloud.computers ?? [])];",
+    "    const menu = rows.map((r, i) => `\\x1b[3G${i ? ' ' : '❯'}\\x1b[1C${r.label.replaceAll(' ', '\\x1b[1C')}\\x1b[3C\\x1b[2m${r.id}\\x1b[22m`).join('\\r\\n');",
+    "    if (cloud.menu === 'trust') process.stdout.write('Do you trust this folder?\\r\\n');",
+    "    else if (cloud.menu !== 'hang') process.stdout.write(`\\x1b[2J\\x1b[HSelect\\x1b[1Cremote\\x1b[1Cenvironment\\r\\n${menu}\\r\\n`);",
+    "    setInterval(() => {}, 1000);",
+    "  } else {",
+    "    const asked = JSON.parse(process.argv[process.argv.indexOf('--settings') + 1]).remote.defaultEnvironmentId;",
+    "    await new Promise(resolve => setTimeout(resolve, cloud.wait ?? 0));",
+    "    if (cloud.start === 'hang') setInterval(() => {}, 1000);",
+    "    else if (cloud.start === 'fail') { process.stderr.write('The fake refused to open it.\\n'); process.exit(1); }",
+    "    else {",
+    "      const kind = cloud.start === 'cloud' ? 'anthropic_cloud' : 'bridge';",
+    "      const where = cloud.start === 'cloud' || cloud.start === 'other' ? 'env_01SomewhereElse' : asked;",
+    "      if (cloud.start !== 'nolog') fs.writeFileSync(process.argv[process.argv.indexOf('--debug-file') + 1], `[debug] created session: environment_kind=${kind} environment_id=${where}\\n`);",
+    "      process.stdout.write(`Created a remote session.\\r\\nView:\\x1b[1Chttps://claude.ai/code/session_fake${process.pid}?from=cli&m=0\\r\\n`, () => process.exit(0));",
+    "    }",
+    "  }",
+    "  await new Promise(() => {});",
+    "}",
     "const held = [];",
     "let begun = false;",
     // A title ask is a one-shot process with plain text on stdin and a JSON answer. It answers 'Fake - generated title' and logs what it was sent as `titled`.
@@ -405,8 +432,8 @@ export async function start(mac) {
   return launch(home, state, made);
 }
 
-// Every server gets a stub keychain tool, a CLI that answers `auth`, and a scratch folder for the checkout it would update, so no test reads the
-// real keychain, runs the real claude or fetches the real repository. A session that asks for a fake CLI has that one answer `auth` too.
+// Every server gets a stub keychain tool, a CLI that answers `auth`, no terminal wrapper, and a scratch folder for the checkout it would update,
+// so no test reads the real keychain, runs the real claude or fetches the real repository. A session that asks for a fake CLI has that one answer `auth` too.
 function furnishBanners(home) {
   const auth = path.join(home, 'claude-auth.cjs');
   const security = path.join(home, 'security');
@@ -436,7 +463,7 @@ async function launchOn(port, home, state, made) {
   const banners = furnishBanners(home);
   const env = {
     ...process.env, HOME: home, PORT: String(port), CAPCOM_STATE: state, CAPCOM_AUTO_TITLE: made.autoTitle ? '1' : '0', CAPCOM_CLAUDE: made.cli ?? banners.auth,
-    CAPCOM_SECURITY: banners.security, CAPCOM_OPEN: banners.open, CAPCOM_UPDATE_ROOT: banners.updateRoot, CAPCOM_RETIRE_QUIET_MS: '300', CAPCOM_SURVEY_DELAY_MS: '2000000000', ...(made.gh && { CAPCOM_GH: made.gh }), ...made.env,
+    CAPCOM_SECURITY: banners.security, CAPCOM_OPEN: banners.open, CAPCOM_UPDATE_ROOT: banners.updateRoot, CAPCOM_RETIRE_QUIET_MS: '300', CAPCOM_SURVEY_DELAY_MS: '2000000000', CAPCOM_SCRIPT: '', ...(made.gh && { CAPCOM_GH: made.gh }), ...made.env,
   };
   // The first account is the CLI's own sign-in, so a folder from the machine running the tests would point it away from the home.
   if (!made.env?.CLAUDE_CONFIG_DIR) delete env.CLAUDE_CONFIG_DIR;
@@ -500,6 +527,10 @@ export function swapFile(file, content, mode) {
 
 // What the fake CLI has logged so far: how it was started, each message and control message it was sent, and when its input closed.
 export const cliCalls = s => (fs.existsSync(s.cliLog) ? jsonLines(s.cliLog) : []);
+
+// What the fake CLI says about computers: `computers` as { id, label } online now, `menu` 'hang' or 'trust', `start` 'cloud', 'other', 'nolog',
+// 'hang' or 'fail' for a start that goes wrong, and `wait` in ms before a start answers. `dir` is an account's config folder, or the home.
+export const setCloud = (s, cloud, dir = s.home) => fs.writeFileSync(path.join(dir, 'cloud.json'), JSON.stringify(cloud));
 
 // The `open` calls the stub tool has logged: the arguments of each.
 export const openCalls = s => {
