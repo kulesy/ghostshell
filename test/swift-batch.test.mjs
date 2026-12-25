@@ -5,9 +5,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { changedSinceRun, isSwift, onlyDropped, onlyKnownFailures, parseBatch, swiftPaths } from '../bin/swift-batch.mjs';
+import { NEXT_STEP_JOB, changedSinceRun, isSwift, onlyDropped, onlyKnownFailures, parseBatch, swiftPaths } from '../bin/swift-batch.mjs';
 
-const paths = swiftPaths(fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8'));
+const workflow = fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8');
+const paths = swiftPaths(workflow);
 
 test('the Swift files are the Swift workflow push paths', () => {
   assert.ok(paths.includes('apple/**') && paths.includes('package.json'));
@@ -15,6 +16,13 @@ test('the Swift files are the Swift workflow push paths', () => {
   assert.ok(!isSwift('applesauce/A.swift', paths));
   assert.ok(!isSwift('ui/app.js', paths));
   assert.throws(() => swiftPaths("on:\n  push:\n    paths:\n      - '**/*.swift'\n"), /only understands/);
+});
+
+test("the Swift run's last job waits for every other job before it starts the next batch step", () => {
+  const jobs = [...workflow.slice(workflow.indexOf('\njobs:\n')).matchAll(/^ {2}([\w-]+):$/gm)].map(m => m[1]);
+  assert.equal(jobs.at(-1), NEXT_STEP_JOB);
+  const needs = workflow.match(new RegExp(`^ {2}${NEXT_STEP_JOB}:\\n {4}needs: \\[(.*)\\]$`, 'm'));
+  assert.deepEqual(needs[1].split(', ').sort(), jobs.slice(0, -1).sort());
 });
 
 test('a batch branch name holds its phase and PRs', () => {

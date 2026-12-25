@@ -61,6 +61,7 @@ const relabel = (n, add) => {
 const drop = (n, why) => { gh(['pr', 'comment', n, '--body', `❌ ${why}`]); relabel(n, 'swift-failed'); };
 
 // Merges each PR onto main in order and starts the batch's Mac run. A PR that can't go in is dropped with a comment.
+// Returns the PRs that went in.
 function startBatch(prs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-'));
   git(['worktree', 'add', '-q', '--detach', dir, 'origin/main']);
@@ -88,12 +89,12 @@ function startBatch(prs) {
         drop(n, `This PR conflicts with main${ahead}, in ${files.join(', ') || 'its merge'}. Rebase it on main, after those merge, then add swift-ready again.`);
       }
     }
-    if (!stacked.length) return false;
+    if (!stacked.length) return stacked;
     const branch = `swift-batch/mac-${stacked.join('-')}`;
     push(git(['rev-parse', 'HEAD'], dir), branch);
     dispatch(branch, 'mac');
     console.log(`Started ${branch}.`);
-    return true;
+    return stacked;
   } finally {
     git(['worktree', 'remove', '--force', dir]);
   }
@@ -133,7 +134,69 @@ function needsIphone(n) {
   return filesOf(fetchPr(n)).some(f => IPHONE.some(p => f.startsWith(p)));
 }
 
-// Each step moves the batch on by one event. Nothing waits, so the workflow runs it on each label, each finished
+// NOTE: [25 Dec 2026] EK - The id of the last job in .github/workflows/swift.yml, which starts the next step while its
+// own run still shows as running. Renaming it there makes each step skip a finished batch until the schedule runs.
+export const NEXT_STEP_JOB = 'next-batch-step';
+const RUN_FIELDS = 'databaseId,status,conclusion,attempt,url';
+
+// Waits up to three minutes for a run whose only unfinished job is the one that started this step.
+function settle(last) {
+  for (let i = 0; i < 18 && last.status !== 'completed'; i++) {
+    const { jobs } = JSON.parse(gh(['run', 'view', String(last.databaseId), '--json', 'jobs']));
+    if (jobs.some(j => j.name !== NEXT_STEP_JOB && j.status !== 'completed')) break;
+    run('sleep', ['10']);
+    last = JSON.parse(gh(['run', 'view', String(last.databaseId), '--json', RUN_FIELDS]));
+  }
+  return last;
+}
+
+// Moves one batch on by one event. Returns the PRs it finished with, and the batches still running afterwards.
+function advance({ branch, phase, prs }) {
+  const still = { done: [], running: [{ phase, prs }] };
+  const sha = git(['rev-parse', `origin/${branch}`]);
+  let [last] = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-c', sha, '-e', 'workflow_dispatch', '-L', '1',
+    '--json', RUN_FIELDS]));
+  if (!last) {
+    // A dispatch takes a few seconds to show, so only a batch older than five minutes has lost its run.
+    if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) > 300) dispatch(branch, phase);
+    return still;
+  }
+  last = settle(last);
+  if (last.status !== 'completed') return still;
+  let passed = last.conclusion === 'success';
+  if (!passed) {
+    const { jobs } = JSON.parse(gh(['run', 'view', String(last.databaseId), '--json', 'jobs']));
+    const dropped = onlyDropped(jobs);
+    passed = phase === 'iphone' && onlyKnownFailures(jobs, gh(['run', 'view', String(last.databaseId), '--log-failed']));
+    // GitHub drops Mac jobs, so a run of only dropped jobs gets up to five tries, and some tests are flaky, so a real failure gets two.
+    if (!passed && last.attempt < (dropped ? 5 : 2)) { gh(['run', 'rerun', String(last.databaseId), '--failed']); return still; }
+    if (!passed && dropped) {
+      remove(branch);
+      console.log(`GitHub dropped ${branch}'s jobs five times. Its PRs stay ready for the next batch.`);
+      return { done: [], running: [] };
+    }
+  }
+  if (passed && phase === 'mac' && prs.some(needsIphone)) {
+    const next = `swift-batch/iphone-${prs.join('-')}`;
+    push(sha, next);
+    remove(branch);
+    dispatch(next, 'iphone');
+    console.log(`Mac run passed, started ${next}.`);
+    return { done: [], running: [{ phase: 'iphone', prs }] };
+  }
+  const done = passed || prs.length === 1 ? prs : [];
+  if (passed) markPassed(prs, sha);
+  else if (prs.length === 1) drop(prs[0], `The Swift batch run failed with only this PR in it: ${last.url}. Fix it, then add swift-ready again.`);
+  remove(branch); // after the results, so a step that dies halfway repeats rather than losing them
+  if (passed || prs.length === 1) return { done, running: [] };
+  // Halving finds the PR that broke it. The other half keeps swift-ready and goes in the next batch.
+  const half = prs.slice(0, Math.ceil(prs.length / 2));
+  console.log(`${branch} failed: ${last.url}. Trying ${half.join(', ')} on their own.`);
+  const stacked = startBatch(half);
+  return { done, running: stacked.length ? [{ phase: 'mac', prs: stacked }] : [] };
+}
+
+// Each step moves every batch on by one event. Nothing waits, so the workflow runs it on each label, each finished
 // Swift run and a schedule, and a missed event costs only time.
 function auto() {
   git(['fetch', '-q', '--prune', 'origin', 'main', '+refs/heads/swift-batch/*:refs/remotes/origin/swift-batch/*',
@@ -144,50 +207,14 @@ function auto() {
     if (!open) remove(branch);
   }
 
-  const done = new Set();
-  const batch = refs.map(parseBatch).find(Boolean);
-  if (batch) {
-    const { branch, phase, prs } = batch;
-    const sha = git(['rev-parse', `origin/${branch}`]);
-    const [last] = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-c', sha, '-e', 'workflow_dispatch', '-L', '1',
-      '--json', 'databaseId,status,conclusion,attempt,url']));
-    if (!last) {
-      // A dispatch takes a few seconds to show, so only a batch older than five minutes has lost its run.
-      if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) > 300) dispatch(branch, phase);
-      return;
-    }
-    if (last.status !== 'completed') return;
-    let passed = last.conclusion === 'success';
-    if (!passed) {
-      const { jobs } = JSON.parse(gh(['run', 'view', String(last.databaseId), '--json', 'jobs']));
-      const dropped = onlyDropped(jobs);
-      passed = phase === 'iphone' && onlyKnownFailures(jobs, gh(['run', 'view', String(last.databaseId), '--log-failed']));
-      // GitHub drops Mac jobs, so a run of only dropped jobs gets up to five tries, and some tests are flaky, so a real failure gets two.
-      if (!passed && last.attempt < (dropped ? 5 : 2)) { gh(['run', 'rerun', String(last.databaseId), '--failed']); return; }
-      if (!passed && dropped) { remove(branch); console.log(`GitHub dropped ${branch}'s jobs five times. Its PRs stay ready for the next batch.`); return; }
-    }
-    if (passed && phase === 'mac' && prs.some(needsIphone)) {
-      const next = `swift-batch/iphone-${prs.join('-')}`;
-      push(sha, next);
-      remove(branch);
-      dispatch(next, 'iphone');
-      console.log(`Mac run passed, started ${next}.`);
-      return;
-    }
-    if (passed || prs.length === 1) prs.forEach(n => done.add(n));
-    if (passed) markPassed(prs, sha);
-    else if (prs.length === 1) drop(prs[0], `The Swift batch run failed with only this PR in it: ${last.url}. Fix it, then add swift-ready again.`);
-    remove(branch); // after the results, so a step that dies halfway repeats rather than losing them
-    if (!passed && prs.length > 1) {
-      // Halving finds the PR that broke it. The other half keeps swift-ready and goes in the next batch.
-      const half = prs.slice(0, Math.ceil(prs.length / 2));
-      console.log(`${branch} failed: ${last.url}. Trying ${half.join(', ')} on their own.`);
-      if (startBatch(half)) return;
-    }
-  }
-
+  const results = refs.map(parseBatch).filter(Boolean).map(advance);
+  const running = results.flatMap(r => r.running);
+  // One Mac batch at a time, so a long iPhone run holds up only its own PRs. Each batch stacks on main, and a
+  // session's check after its rebase catches a PR whose Swift files another batch changed.
+  if (running.some(b => b.phase === 'mac')) return;
+  const skip = new Set([...results.flatMap(r => r.done), ...running.flatMap(b => b.prs)]);
   const ready = JSON.parse(gh(['pr', 'list', '--label', 'swift-ready', '--state', 'open', '-L', '100', '--json', 'number,isCrossRepository']))
-    .filter(p => !done.has(String(p.number)));
+    .filter(p => !skip.has(String(p.number)));
   for (const p of ready.filter(p => p.isCrossRepository)) drop(String(p.number), 'Only PRs from branches in this repo go in a Swift batch.');
   const queue = ready.filter(p => !p.isCrossRepository).map(p => String(p.number)).sort((a, b) => a - b);
   if (queue.length) startBatch(queue);
