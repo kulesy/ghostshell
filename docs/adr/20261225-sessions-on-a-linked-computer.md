@@ -36,7 +36,7 @@ Chosen option: "`claude /remote-env` and `claude --cloud`, through `script`", be
 - **Checking.** When the environment is not there, the CLI opens a session in Anthropic's cloud and exits 0. So GhostShell lists first and refuses when the computer is offline, and then reads the CLI's debug log for `created session: environment_kind=bridge environment_id=<id>`. Anything else is an error that carries the link, no row is kept and a chip stays open. The log goes to a private temporary folder and is removed.
 - **Folder.** `--cloud` uploads the repo it is run in, so both commands run in `computers/` in the state folder, which is in no repo.
 - **Rows.** A started session is a row in `remote-sessions.json` with its address, title, computer and folder. It has no transcript and no chat on this Mac, so every route that would start, message, configure or read a chat for it refuses and gives the address.
-- **What stays here.** Routines, scheduled sessions and a group's own chat run on this Mac. When the computer is offline, the page asks before it starts anything here.
+- **What stays here.** Routines, scheduled sessions and a group's own chat run on this Mac. When the computer is offline, the page asks before it starts anything here. The server's refusal says which folder a start on this Mac would use, and with more than one account which account, or why this Mac cannot start it. The question names them, the start posts them back, and the server refuses when either has changed, so the page asks again.
 
 ### Why `script`, which the terminal panel does without
 
@@ -48,7 +48,7 @@ Chosen option: "`claude /remote-env` and `claude --cloud`, through `script`", be
 - ✅ No dependency, and nothing changes for a project that is not linked.
 - ❌ GhostShell cannot read, message or tell the state of a session on another computer. The row is a link.
 - ❌ A computer that goes offline between the list and the start still leaves one cloud session behind, which GhostShell reports with its link and cannot prevent.
-- ❌ The session starts with that computer's defaults. The model, effort, mode and folder chosen on this Mac are not sent, and attachments are refused.
+- ❌ The model, effort, mode and folder chosen on this Mac are not sent, and attachments are refused. GhostShell asks for prompting mode with `--permission-mode default` and leaves the model and effort to the computer. We have not checked that the computer keeps that mode.
 - ❌ A CLI update can break it, because none of the screen or log text is a promised interface:
 
 | What changes | What the owner sees |
