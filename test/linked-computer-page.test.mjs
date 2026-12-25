@@ -34,8 +34,8 @@ const SESSIONS = [{ id: CHAT, title: 'Talk about the work', source: 'cli', group
 // The folder is used only when the chip is started on this Mac, and the fake CLI begins a session on these words.
 const CHIPS = [{ toolUseId: 'toolu_chat', sessionId: CHAT, title: 'From the group chat', prompt: 'begin a session', cwd: os.tmpdir(), at: Date.now() }];
 
-async function open({ computers = [LAPTOP], chips = CHIPS, second = false } = {}) {
-  const first = await start({ claude: true, sessions: SESSIONS, groups: GROUPS, layout: { projects: PROJECTS }, chips });
+async function open({ computers = [LAPTOP], chips = CHIPS, second = false, sessions = SESSIONS } = {}) {
+  const first = await start({ claude: true, sessions, groups: GROUPS, layout: { projects: PROJECTS }, chips });
   setCloud(first, { computers });
   return second ? withSecondAccount(first) : { s: first, ...(await signIn(first)) };
 }
@@ -163,6 +163,43 @@ test('a session on the computer has a row that opens claude.ai, and its page has
   assert.deepEqual(panel, { title: 'This session runs on WORK-LAPTOP', href: link.href, box: false, subs: false });
   await shot(page, 'panel');
   assert.equal(localStarts(c).length, 0);
+});
+
+test('a group panel shows a session on the computer with no state and no Reply, a link to claude.ai and a working Archive', { skip, timeout }, async t => {
+  const here = '7c2d9a14-5b3e-4c81-a9f0-2e6b8d4c1a75';
+  const c = await open({ sessions: [...SESSIONS, { id: here, title: 'Fix the login page', source: 'cli', group: 'cg-work', ago: 2 }] });
+  const made = await request(c.s, 'POST', '/api/new', { headers: { connection: 'close', origin: c.s.origin, ...as(c.token) }, json: { text: 'Add a health check', group: 'cg-work' } });
+  assert.equal(made.status, 200, made.text);
+  const { id } = made.body();
+  const page = await openPage(t, c, `#/s/${CHAT}`);
+  await page.until(`!!document.querySelector('#subsButton')`, 15_000);
+  if (!(await page.evaluate(`!!document.querySelector('.subs [data-sub-card]')`))) await page.click('#subsButton');
+  const card = `document.querySelector('[data-sub-card="${id}"]').closest('.sub-card')`;
+  await page.until(`!!document.querySelector('[data-sub-card="${id}"]') && !!document.querySelector('[data-sub-card="${here}"]')`, 15_000);
+  const far = await page.evaluate(`(card => ({
+    title: (a => [a.getAttribute('href'), a.target, a.rel, a.textContent])(card.querySelector('.sub-title')),
+    open: (a => a && [a.textContent, a.getAttribute('href'), a.target, a.rel])(card.querySelector('.sub-acts a')),
+    pill: card.querySelector('.sub-pill').textContent,
+    part: card.closest('.status-part').querySelector('h3').textContent,
+    buttons: [...card.querySelectorAll('button')].map(b => b.textContent),
+    lines: card.querySelectorAll('.sub-next, .sub-said, .sub-pull').length,
+  }))(${card})`);
+  const { href } = { href: far.title[0] };
+  assert.match(href, /^https:\/\/claude\.ai\/code\/session_\w+$/);
+  assert.deepEqual(far, {
+    title: [href, '_blank', 'noopener noreferrer', 'Add a health check'],
+    open: ['Open on claude.ai', href, '_blank', 'noopener noreferrer'],
+    pill: 'Runs on WORK-LAPTOP',
+    part: 'On another computer (1)',
+    buttons: ['Archive'],
+    lines: 0,
+  });
+  assert.equal(await page.evaluate(`!!document.querySelector('[data-reply-card="${here}"]')`), true, 'a session here keeps Reply');
+  await page.until(`!!document.querySelector('[data-sub-card="${here}"]').closest('.sub-card').querySelector('.sub-next')`, 15_000);
+  await shot(page, 'panel-linked');
+
+  await page.click(`[data-archive-card="${id}"]`);
+  await page.until(`!document.querySelector('[data-sub-card="${id}"]')`, 15_000);
 });
 
 test('a new session for an offline computer asks first, keeps the words on Cancel and starts here when told to', { skip, timeout }, async t => {
