@@ -1248,7 +1248,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     func testPicturesOpenInTheViewer() throws {
         let app = openFilesChat()
-        let tile = live(app, "View image 1 of 5, from a tool")
+        let tile = live(app, "View image 1 of 5, from browser")
         XCTAssertTrue(tile.waitForExistence(timeout: 10), app.debugDescription)
         tile.tap()
         XCTAssertTrue(app.buttons["Next image"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
