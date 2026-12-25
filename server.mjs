@@ -636,6 +636,15 @@ function chipComputer(chip, sessionId, rowOf, live) {
   return linkedComputer(landing, rowOf);
 }
 
+// Refuses a start when the computer the page showed, null for this Mac, is no longer where it would run: a project's link can change under a page that
+// has not redrawn. One that posts none is not checked, nor is a start the offline question brought to this Mac.
+function computerRefusal(shown, here, linked, next) {
+  if (shown === undefined) return null;
+  if (shown !== null && typeof shown !== 'string') return { status: 400, error: 'Unknown computer.' };
+  if (here === true || shown === (linked?.name ?? null)) return null;
+  return { status: 409, error: `This now starts on ${linked?.name ?? 'this Mac'}, so nothing was started. ${next}`, moved: true };
+}
+
 // The starts under way, so a second press of the same one opens nothing.
 const linkedStarts = new Set();
 
@@ -2652,7 +2661,7 @@ async function api(req, res, u) {
     return send(res, 200, { folders: [home, ...[...seen.keys()].filter(f => f !== home)].slice(0, 25) });
   }
   if (req.method === 'POST' && u.pathname === '/api/new') {
-    const { cwd, confirmCwd, confirmAccount, text, mode, model, effort, fast, group, parent, account, here, images: sent, files: listed } = JSON.parse(await readBody(req, MAX_BODY_BYTES) || '{}');
+    const { cwd, confirmCwd, confirmAccount, text, mode, model, effort, fast, group, parent, account, here, confirmComputer, images: sent, files: listed } = JSON.parse(await readBody(req, MAX_BODY_BYTES) || '{}');
     // A pin, or a group or parent that picks the account, decides which subscription the session spends.
     if ((account != null || group != null || parent != null) && !strictOrigin(req)) return send(res, 403, { error: 'Cross-site request refused.' });
     const { images, error } = readImages(sent);
@@ -2674,6 +2683,11 @@ async function api(req, res, u) {
     const home = root ? null : group ?? null;
     // A session opened on a computer has no folder here, and `here` is the owner taking it on this Mac instead.
     const linked = linkedComputer({ group: home, parent: root });
+    const moved = computerRefusal(confirmComputer, here, linked, 'Check where it starts, then send it again.');
+    if (moved) {
+      const { status, ...why } = moved;
+      return send(res, status, why);
+    }
     const runsOn = here === true ? null : linked;
     const macFolder = () => {
       if (!root) return cwd ?? process.env.HOME;
@@ -2822,6 +2836,12 @@ async function api(req, res, u) {
       }
     };
     const linked = chipComputer(known, sessionId);
+    const moved = computerRefusal(body.confirmComputer, body.here, linked, 'Check the card, then press Start again.');
+    if (moved) {
+      // The card redraws from the chip as it is now. One with none stored has its page load the session's defaults again.
+      const { status, ...why } = moved;
+      return send(res, status, { ...why, ...(why.moved && known && { chip: withAccountCard(withOpensIn(known, maker())) }) });
+    }
     const macWould = () => {
       const mac = macStart();
       return mac.error ? { cannot: mac.cannot || mac.error } : onThisMac(mac.folder, chipLanding(known, sessionId), known?.account);

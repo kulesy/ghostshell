@@ -298,7 +298,7 @@ test('a mode and a model picked before the draft moved to a computer are not pos
 
 // A card in the chat for each way one is drawn: from a stored chip, and from the transcript alone, by GhostShell's own tool and by Desktop's.
 const CARDS = [['toolu_chat', 'mcp__capcom__spawn_task'], ['toolu_bare', 'mcp__capcom__spawn_task'], ['toolu_desk', 'mcp__ccd_session__spawn_task']];
-const plant = c => fs.appendFileSync(path.join(c.s.home, '.claude', 'projects', '-test-folder', `${CHAT}.jsonl`), CARDS.map(([id, name]) => `${JSON.stringify({ type: 'assistant', message: { id: `m-${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name, input: { title: 'Follow up', prompt: 'begin a session', model: 'opus', effort: 'high' } }] } })}\n`).join(''));
+const plant = (c, more) => fs.appendFileSync(path.join(c.s.home, '.claude', 'projects', '-test-folder', `${CHAT}.jsonl`), CARDS.map(([id, name]) => `${JSON.stringify({ type: 'assistant', message: { id: `m-${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name, input: { title: 'Follow up', prompt: 'begin a session', model: 'opus', effort: 'high', ...more } }] } })}\n`).join(''));
 const cardWords = page => page.evaluate(`[...document.querySelectorAll('.chip-card')].map(card => card.querySelector('.chip-folder').textContent)`);
 
 test('cards and chip rows name the computer and no model or effort, and Start on a card reaches it', { skip, timeout }, async t => {
@@ -383,4 +383,101 @@ test('a chip this Mac cannot start gets no button to start it here', { skip, tim
   await answered(page);
   assert.equal(await page.evaluate(`document.querySelectorAll('.chip-row').length`), 1);
   assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
+});
+
+// Keeps a list as it is now until a press is sent: a page that has not redrawn since a project's link changed somewhere else.
+const holdStill = (page, list) => page.evaluate(`(async () => { const real = window.fetch; const kept = await (await real('${list}')).text(); let held = true; window.fetch = (url, init) => { if (/^api\\/(new$|chips\\/)/.test(String(url))) held = false; return held && String(url) === '${list}' ? Promise.resolve(new Response(kept)) : real(url, init); }; })()`);
+const says = (page, selector, words) => page.until(`[...document.querySelectorAll('${selector}')].some(el => el.textContent.includes(${JSON.stringify(words)}))`, 20_000);
+const AGAIN = 'so nothing was started. Check the card, then press Start again.';
+
+test('a chip row that showed a computer since unlinked starts nothing, redraws with the folder and account, and starts on the second press', { skip, timeout }, async t => {
+  const c = await open({ second: true });
+  await pin(c, 'cg-work', 'second');
+  const page = await openPage(t, c, '#/chips');
+  await page.until(`document.querySelector('.chip-row-meta')?.textContent === 'Starts on WORK-LAPTOP'`, 15_000);
+  await holdStill(page, 'api/chips');
+  await link(c, 'p-linked', null);
+  await page.click(PRESS);
+  await says(page, '[data-sonner-toast]', `This now starts on this Mac, ${AGAIN}`);
+  await page.until(`document.querySelector('.chip-row-meta')?.textContent === ${JSON.stringify(`Starts in ${os.tmpdir()}`)}`, 20_000);
+  await says(page, '.chip-row', 'Starts on Second, pinned to the group Work.');
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
+  await shot(page, 'moved-row');
+
+  await page.until(`document.querySelector('${PRESS}')?.disabled === false`, 20_000);
+  await page.click(PRESS);
+  await until(() => startedIn(c, c.dir) === 1, 20_000);
+  assert.equal(cloudStarts(c).length, 0);
+});
+
+test('a card in a chat starts only on the computer it showed, stored or not, in both directions', { skip, timeout }, async t => {
+  const c = await open();
+  // The group's chat has no folder of its own, so a card there starts on this Mac only with one named.
+  plant(c, { cwd: os.tmpdir() });
+  await link(c, 'p-linked', null);
+  const page = await openPage(t, c, `#/s/${CHAT}`);
+  const drawn = start => page.until(`[...document.querySelectorAll('.chip-card .chip-folder:not(.chip-opens)')].filter(p => p.textContent.startsWith('${start}')).length === 3`, 20_000);
+  const button = id => `[data-chip=start][data-tool=${id}]`;
+  const pressCard = async id => {
+    await page.until(`document.querySelector('${button(id)}')?.disabled === false`, 20_000);
+    await page.click(button(id));
+  };
+  await drawn('Starts in ');
+
+  // The stored chip's card shows this Mac, and the project is linked since.
+  await holdStill(page, `api/sessions/${CHAT}/chips`);
+  await link(c, 'p-linked', LAPTOP.id);
+  await pressCard('toolu_chat');
+  await says(page, '#notice', `This now starts on WORK-LAPTOP, ${AGAIN}`);
+  await drawn('Starts on WORK-LAPTOP');
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
+  await pressCard('toolu_chat');
+  await until(() => cloudStarts(c).length === 1, 20_000);
+
+  // A card with no stored chip shows the computer, and the project is unlinked since.
+  await holdStill(page, `api/sessions/${CHAT}/chips`);
+  await link(c, 'p-linked', null);
+  await pressCard('toolu_bare');
+  await says(page, '#notice', `This now starts on this Mac, ${AGAIN}`);
+  await page.until(`document.querySelector('${button('toolu_bare')}').closest('.chip-card').querySelector('.chip-folder').textContent.startsWith('Starts in ')`, 20_000);
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [1, 0]);
+  await page.evaluate(`document.querySelector('${button('toolu_bare')}').closest('.chip-card').scrollIntoView({ block: 'center' })`);
+  await shot(page, 'moved-card');
+  await pressCard('toolu_bare');
+  await until(() => localStarts(c).length === 1, 20_000);
+  assert.equal(cloudStarts(c).length, 1);
+});
+
+test('a draft that showed another computer keeps the words, redraws and sends on the second press', { skip, timeout }, async t => {
+  const c = await open();
+  const page = await openPage(t, c, '#/new/cg-work');
+  const send = async () => {
+    await page.until(`document.querySelector('#send')?.disabled === false`, 20_000);
+    await page.click('#send');
+  };
+  const refused = async (where, starts) => {
+    await holdStill(page, 'api/sessions');
+    await link(c, 'p-linked', starts);
+    await type(page, 'begin a session');
+    await send();
+    await says(page, '#notice', `This now starts on ${where}, so nothing was started. Check where it starts, then send it again.`);
+    assert.equal(await page.evaluate(`document.querySelector('#text').value`), 'begin a session');
+  };
+
+  await meta(page, 'Starts on WORK-LAPTOP in app-folder');
+  await refused('this Mac', null);
+  await meta(page, 'Starts Claude Code in ');
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
+  await send();
+  await page.until(`location.hash.startsWith('#/s/')`, 20_000);
+  await until(() => localStarts(c).length === 1, 20_000);
+
+  await page.evaluate(`location.hash = '#/new/cg-work'`);
+  await meta(page, 'Starts Claude Code in ');
+  await refused('WORK-LAPTOP', LAPTOP.id);
+  await meta(page, 'Starts on WORK-LAPTOP in app-folder');
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 1]);
+  await send();
+  await until(() => cloudStarts(c).length === 1, 20_000);
+  assert.equal(localStarts(c).length, 1);
 });

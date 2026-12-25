@@ -15,8 +15,9 @@ import { say } from './toast.js';
 
 function ChipRow({ chip, refresh }) {
   const folder = chip.cwd || '';
-  const run = async (action, at, account) => {
+  const run = async (action, at, account, computer) => {
     const done = await postChip(action, chip, at, account, {
+      computer,
       keep: (saved, conflict) => { if (conflict) return refresh(); say(action === 'start' ? `Started “${chip.title}”.` : `Dismissed “${chip.title}”.`, saved?.startedId ? { action: { label: 'Open', onClick: () => { location.hash = `#/s/${encodeURIComponent(saved.startedId)}`; } } } : undefined); },
       refresh,
       notice: text => say(text, { problem: true }),

@@ -5,8 +5,9 @@ import { ChipAccountActions } from './chip-account.js';
 import { useStore } from './hooks.js';
 import { html, useEffect, useState } from './html.js';
 
-// `run(action, folder, account)` is what a press does, and resolves as postChip does. `fallback` is the account card for a chip the server has not stored.
-export function useChipCard({ chip, fallback, folder, run }) {
+// `run(action, folder, account, computer)` is what a press does, and resolves as postChip does. `fallback` is the account card for a chip the server has not
+// stored, and `computer` is the one the card says it starts on.
+export function useChipCard({ chip, fallback, folder, computer = chip?.computer, run }) {
   const [busy, setBusy] = useState('');
   const [pick, setPick] = useState(undefined);
   const [problem, setProblem] = useState('');
@@ -21,7 +22,7 @@ export function useChipCard({ chip, fallback, folder, run }) {
   const act = async action => {
     setBusy(action);
     setProblem('');
-    const done = await run(action, folder, action === 'start' ? line?.post : undefined);
+    const done = await run(action, folder, action === 'start' ? line?.post : undefined, computer ?? null);
     if (done !== true) setBusy('');
     if (typeof done === 'string') setProblem(done);
   };

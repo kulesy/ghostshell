@@ -328,3 +328,67 @@ test('no tool or group update says a session on a computer is idle, done or fini
   assert.ok(update.includes(`- "Add a health check" [far]: runs on WORK-LAPTOP, state not known here, ${url}.\n`), update);
   honest(update.slice(0, update.indexOf('Rank these')));
 });
+
+test('a chip pressed on a card that showed another computer starts nothing and sends the chip back as it is now', async () => {
+  const c = await open({ chips: [...CHIPS, BARE] });
+  const cwd = (await rowOf(c, 'boss')).cwd;
+  const shown = { cwd, confirmCwd: cwd };
+
+  // The card showed this Mac, and the project is linked.
+  const toLaptop = await startChip(c, 'toolu_chat', { ...shown, confirmComputer: null });
+  assert.equal(toLaptop.status, 409, toLaptop.text);
+  const { chip, ...said } = toLaptop.body();
+  assert.deepEqual(said, { error: 'This now starts on WORK-LAPTOP, so nothing was started. Check the card, then press Start again.', moved: true });
+  assert.deepEqual([chip.status, chip.computer, chip.opensIn, chip.accountCard], ['open', 'WORK-LAPTOP', 'Opens in Work', undefined]);
+
+  // The card showed the computer, and the project is unlinked.
+  assert.equal((await post(c, '/api/layout/runs-on', { id: 'p-linked', computer: null })).status, 200);
+  const toMac = await startChip(c, 'toolu_chat', { ...shown, confirmComputer: 'WORK-LAPTOP' });
+  assert.equal(toMac.status, 409, toMac.text);
+  assert.equal(toMac.body().error, 'This now starts on this Mac, so nothing was started. Check the card, then press Start again.');
+  assert.deepEqual([toMac.body().chip.status, toMac.body().chip.computer, toMac.body().chip.opensIn], ['open', undefined, 'Opens in Work']);
+
+  // A card with no stored chip has none to send back.
+  const unstored = await startChip(c, 'toolu_unstored', { ...shown, title: 'Unstored', prompt: 'begin a session', confirmComputer: 'WORK-LAPTOP' });
+  assert.deepEqual([unstored.status, unstored.body().moved, unstored.body().chip], [409, true, undefined]);
+
+  for (const confirmComputer of [5, {}, ['WORK-LAPTOP'], true]) assert.equal((await startChip(c, 'toolu_chat', { ...shown, confirmComputer })).status, 400, JSON.stringify(confirmComputer));
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
+  assert.equal((await chipNow(c, 'toolu_chat')).status, 'open');
+
+  const matching = await startChip(c, 'toolu_bare', { ...shown, confirmComputer: null });
+  assert.equal(matching.status, 200, matching.text);
+  await until(() => localStarts(c).length === 1);
+  assert.equal(cloudStarts(c).length, 0);
+});
+
+test('a chip starts on the computer its card showed, and a card that says nothing is not checked', async () => {
+  const c = await open({ chips: [...CHIPS, BARE] });
+  const matching = await startChip(c, 'toolu_chat', { confirmComputer: 'WORK-LAPTOP' });
+  assert.equal(matching.status, 200, matching.text);
+  assert.equal(cloudStarts(c).length, 1);
+
+  assert.equal((await post(c, '/api/layout/runs-on', { id: 'p-linked', computer: null })).status, 200);
+  const cwd = (await rowOf(c, 'boss')).cwd;
+  const unsaid = await startChip(c, 'toolu_bare', { confirmCwd: cwd });
+  assert.equal(unsaid.status, 200, unsaid.text);
+  await until(() => localStarts(c).length === 1);
+});
+
+test('a new session from a draft that showed another computer starts nothing', async () => {
+  const c = await open();
+  const cwd = (await rowOf(c, 'boss')).cwd;
+  const toLaptop = await newIn(c, { cwd, confirmComputer: null });
+  assert.deepEqual([toLaptop.status, toLaptop.body()], [409, { error: 'This now starts on WORK-LAPTOP, so nothing was started. Check where it starts, then send it again.', moved: true }]);
+
+  assert.equal((await post(c, '/api/layout/runs-on', { id: 'p-linked', computer: null })).status, 200);
+  const toMac = await newIn(c, { cwd, confirmComputer: 'WORK-LAPTOP' });
+  assert.deepEqual([toMac.status, toMac.body().error], [409, 'This now starts on this Mac, so nothing was started. Check where it starts, then send it again.']);
+  for (const confirmComputer of [5, {}, ['WORK-LAPTOP']]) assert.equal((await newIn(c, { cwd, confirmComputer })).status, 400, JSON.stringify(confirmComputer));
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
+
+  const matching = await newIn(c, { cwd, text: 'begin a session', confirmComputer: null });
+  assert.equal(matching.status, 200, matching.text);
+  await until(() => localStarts(c).length === 1);
+  assert.equal(cloudStarts(c).length, 0);
+});
