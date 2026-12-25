@@ -55,7 +55,7 @@ const endedByChat = new Map();
 const OPEN_FAILED = 'Could not open this session: ';
 
 // `toast` shows a note on the screen. The page passes it in so this file loads without the page's components.
-export function createChat({ id = null, draft = false, row = null, refreshIndex, pins = () => false, toast = () => {} }) {
+export function createChat({ id = null, draft = false, row = null, refreshIndex, pins = () => false, toast = () => {}, offline = async () => false }) {
   const first = !draft && startedHere?.id === id ? startedHere : null;
   if (first) startedHere = null;
   // Until a new session starts, the box holds its settings here; the ones left alone follow the home folder's defaults.
@@ -65,7 +65,7 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     status: draft ? { state: 'idle', pending: [], mode: null, model: null, shownModel: null, effort: null, fast: false } : null,
     live: '', think: null, work: null, turnStart: 0, outside: null, outsideStart: 0, agents: null, holdsEnded: endedByChat.get(id) || [],
     group: null, parent: null, folder: HOME, sending: first ? [{ text: first.text, images: first.images, files: first.files }] : [], notice: '', refused: null, usageOut: false, starting: false, loadingEarlier: false,
-    session: row && { title: row.title, cwd: row.cwd, branch: row.branch, routine: row.routine },
+    session: row && { title: row.title, cwd: row.cwd, branch: row.branch, routine: row.routine, remote: row.remote },
     jump: 0, earlierSeq: 0, context: null,
   });
   const state = store.get;
@@ -149,7 +149,8 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
       return;
     }
     await load();
-    if (!closed) connect();
+    // A session on a linked computer has no chat on this Mac to follow.
+    if (!closed && !state().session?.remote) connect();
   }
 
   // The event stream is already connected, so a retry only asks for the history again.
@@ -410,6 +411,7 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     keep: c => store.set(s => ({ chips: new Map(s.chips).set(tool.id, c) })),
     refresh: refreshIndex,
     notice,
+    offline,
   });
 
   // Pins `at` ({ kind, id }) to an account or clears it. The notice for a pin that blocked this chat goes, and a refusal throws for the caller to show.
@@ -493,16 +495,18 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
   }
 
   // The first message goes to the new session; the page follows once the list knows about it.
-  async function startNew(text, images, onCreated, files = []) {
+  // `here` starts on this Mac a session whose project is linked to a computer that is offline.
+  async function startNew(text, images, onCreated, files = [], here = false) {
     if (state().starting) return;
     const s = state().status;
     const { group, parent, folder } = state();
     store.set({ starting: true, notice: '' });
+    let goHere = false;
     // The server places the session in its group when it starts it, so the group's pin applies to its first turn. Pinned is a section and is pinned after.
     const joins = group && !pinsOnStart(group) && pins();
     try {
       const { id: created, notNested } = await api('api/new', {
-        cwd: folder, ...(parent && { parent }), text, ...(s.mode && { mode: s.mode }), ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }),
+        cwd: folder, ...(parent && { parent }), text, ...(s.mode && { mode: s.mode }), ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }), ...(here && { here }),
         ...(touched.has('account') && s.account && { account: s.account }), ...(joins && { group }),
         ...(touched.has('model') && { model: s.shownModel }), ...(touched.has('effort') && { effort: s.effort }), ...(touched.has('fast') && { fast: s.fast }),
       });
@@ -519,10 +523,13 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
       if (notNested) toast('Started the session, but could not nest it under its parent.', { problem: true });
       if (notPlaced) toast(`Started the session, but could not ${pinning ? 'pin it' : 'put it in the group'}: ${notPlaced.message}`, { problem: true });
     } catch (err) {
-      notice(err.message);
+      if (err.data?.offline) goHere = await offline(err.data.offline.computer);
+      else notice(err.message);
     } finally {
       if (!closed) store.set({ starting: false });
     }
+    // The box still holds the words, because nothing was started.
+    if (goHere) return startNew(text, images, onCreated, files, true);
   }
 
   // Where the page loads an image from, given the ref the transcript put on it.

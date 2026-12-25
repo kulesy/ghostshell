@@ -17,6 +17,7 @@ import { shortcut } from './shortcuts.js';
 // A sub-menu can also have `find(query)`, which returns the items it lists for the words typed, and `findLabel`, what its search box is
 // called. The box sits at the top of the sub-menu and keeps the focus, and the arrows light an item in the list with Enter picking it.
 // The list is a listbox of options, so assistive technology reads the lit item as the selected one.
+// A sub-menu can also have `onOpen()`, which runs each time it opens, for items that are read only then.
 
 // Whether the last input was a key. A menu opened by a key lights its first item, and one opened by a pointer lights none.
 let keyboard = false;
@@ -62,6 +63,8 @@ export const icons = {
   keyRound: ['M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z', 'M16.5 7.5h.01'],
   slidersHorizontal: ['M10 5H3', 'M12 19H3', 'M14 3v4', 'M16 17v4', 'M21 12h-9', 'M21 19h-5', 'M21 5h-7', 'M8 10v4', 'M8 12H3'],
   logOut: ['m16 17 5-5-5-5', 'M21 12H9', 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'],
+  laptop: ['M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z', 'M20.054 15.987H3.946'],
+  externalLink: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
   calendarPlus: ['M8 2v4', 'M16 2v4', 'M21 13V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8', 'M3 10h18', 'M16 19h6', 'M19 16v6'],
 };
 
@@ -241,6 +244,8 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
   }, [sub?.at]);
 
   useEffect(() => () => { clearTimeout(typed.current.timer); clearTimeout(wait.current); }, []);
+
+  useEffect(() => { if (sub) flat[sub.at]?.onOpen?.(); }, [sub?.at]);
 
   // The item a key lit scrolls into view, under the search box. One the pointer lit is already under the pointer.
   useLayoutEffect(() => {

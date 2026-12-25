@@ -3,14 +3,17 @@ import { api } from './api.js';
 
 // Posts Start or Dismiss for a chip, with the folder and account the owner checked. `keep(chip, conflict)` takes the chip the server settled, and `conflict` is true when
 // it was already settled somewhere else. Resolves true when the chip has moved on, false when the press failed after `notice` said why, and the server's words when it
-// refused the account posted, which the card shows itself.
-export async function postChip(action, { sessionId, toolUseId, title, tldr, prompt, cwd, model, effort }, folder, account, { keep, refresh, notice }) {
+// refused the account posted, which the card shows itself. When the linked computer is offline, `offline(computer)` asks whether to start on this Mac instead.
+export async function postChip(action, chip, folder, account, hooks) {
+  const { sessionId, toolUseId, title, tldr, prompt, cwd, model, effort } = chip;
+  const { keep, refresh, notice, offline, here } = hooks;
   try {
-    const r = await api(`api/chips/${action}`, { sessionId, toolUseId, title, tldr, prompt, cwd, confirmCwd: folder, model, effort, ...account });
+    const r = await api(`api/chips/${action}`, { sessionId, toolUseId, title, tldr, prompt, cwd, confirmCwd: folder, model, effort, ...account, ...(here && { here }) });
     keep(r.chip, false);
     refresh();
     return true;
   } catch (err) {
+    if (err.data?.offline && offline) return (await offline(err.data.offline.computer)) ? postChip(action, chip, folder, account, { ...hooks, here: true }) : false;
     if (err.data?.chip) { keep(err.data.chip, true); return err.data.chip.status === 'open' ? err.message : true; }
     if (account) return err.message;
     notice(err.message);

@@ -612,28 +612,25 @@ async function newSession({ cwd, text, images = [], documents = [], files = [], 
 // ---- sessions on a linked computer ---------------------------------------------------------------
 
 // The computer a new session's place is linked to, through its group's project or else its parent's, or null for this Mac.
-function linkedComputer({ group, parent }) {
+function linkedComputer({ group, parent }, rowOf = findRow) {
   const { projects, groups, routineProjects = {} } = layout.read();
   if (!projects.some(p => p.runsOn)) return null;
   let project = groups.find(g => g.id === group)?.project;
-  if (!group && parent) {
-    const rows = [...buildIndex({ archived: true }).rows.values()];
-    const row = rows.find(r => r.id === parent);
-    if (row) project = projectOf({ routineProject: id => routineProjects[id] }, groups, rows, row);
-  }
+  const row = !group && parent && rowOf(parent);
+  if (row) project = projectOf({ routineProject: id => routineProjects[id] }, groups, [rowOf(row.parent)].filter(Boolean), row);
   return projects.find(p => p.id === project)?.runsOn ?? null;
 }
 
 // A chip whose place cannot be worked out answers null, so Start says why as it does for this Mac.
-function chipComputer(chip, sessionId) {
+function chipComputer(chip, sessionId, rowOf, live) {
   if (!layout.read().projects.some(p => p.runsOn)) return null;
   let landing;
   try {
-    landing = chipLanding(chip, sessionId);
+    landing = chipLanding(chip, sessionId, rowOf, live);
   } catch {
     return null;
   }
-  return linkedComputer(landing);
+  return linkedComputer(landing, rowOf);
 }
 
 // The starts under way, so a second press of the same one opens nothing.
@@ -937,9 +934,12 @@ function chipAccountCard(chip, sessionId, rowOf = findRow, d = accountData(), li
   }
 }
 
-// An open chip with its card's account words. A chip that is started or dismissed has none.
+// An open chip with its card's account words, or the computer it starts on, which signs in by itself. A chip that is started or dismissed has neither.
 function withAccountCard(chip, rowOf = findRow, d, live) {
-  const card = chip.status === 'open' && chipAccountCard(chip, chip.sessionId, rowOf, d, live);
+  if (chip.status !== 'open') return chip;
+  const computer = chipComputer(chip, chip.sessionId, rowOf, live)?.name;
+  if (computer) return { ...chip, computer };
+  const card = chipAccountCard(chip, chip.sessionId, rowOf, d, live);
   return card ? { ...chip, accountCard: card } : chip;
 }
 
@@ -2832,7 +2832,7 @@ async function api(req, res, u) {
     const row = findRow(id);
     const connectors = loadDesktop(cfg.desktopDir).connectors.get(id) || {};
     // fileLinks and terminal tell the page that those routes exist, so a page newer than this server draws nothing that would 404.
-    return send(res, 200, { ...readMessages(id, u.searchParams), fileLinks: true, terminal: !row?.groupSession, session: row && { id, title: row.title, cwd: row.cwd, branch: row.branch, source: row.source, routine: row.routine, connectors } });
+    return send(res, 200, { ...readMessages(id, u.searchParams), fileLinks: true, terminal: !row?.groupSession && !row?.remote, session: row && { id, title: row.title, cwd: row.cwd, branch: row.branch, source: row.source, routine: row.routine, connectors, ...(row.remote && { remote: row.remote }) } });
   }
   if (req.method === 'GET' && action === 'events') return events(req, res, id);
   if (req.method === 'GET' && action === 'chips') {
@@ -2842,7 +2842,7 @@ async function api(req, res, u) {
     // A card with no stored chip (Desktop's, or one the transcript draws) gets the default for the session it was made in.
     let liveIndex;
     const live = () => liveIndex ??= buildIndex();
-    const accountDefault = chipAccountCard(null, id, rowOf, d, live);
+    const accountDefault = !chipComputer(null, id, rowOf, live) && chipAccountCard(null, id, rowOf, d, live);
     return send(res, 200, { chips: chips.forSession(id).map(c => withAccountCard(withOpensIn(c, rowOf(id), rowOf), rowOf, d, live)), ...(accountDefault && { accountDefault }) });
   }
   if (req.method === 'GET' && action === 'forms') return send(res, 200, { forms: forms.forSession(id) });

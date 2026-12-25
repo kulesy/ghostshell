@@ -1319,6 +1319,12 @@ body[data-scroll-locked] {
   .row-nest.row-idle { grid-area: nest; margin-left: 0.5rem; }
 }
 
+.row-nest.row-remote { display: flex; align-items: center; gap: 0.25rem; min-width: 0; max-width: 9rem; }
+
+.row-remote > svg { flex: none; width: 0.75rem; height: 0.75rem; }
+
+.row-computer { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 .row .row-idle[data-tone="problem"] { color: var(--destructive); }
 
 .row .row-idle[data-tone="warning"] { color: var(--warning-foreground); }
