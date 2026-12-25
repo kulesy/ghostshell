@@ -55,13 +55,13 @@ const endedByChat = new Map();
 const OPEN_FAILED = 'Could not open this session: ';
 
 // `toast` shows a note on the screen. The page passes it in so this file loads without the page's components.
-export function createChat({ id = null, draft = false, row = null, refreshIndex, pins = () => false, toast = () => {}, offline = async () => false }) {
+export function createChat({ id = null, draft = false, row = null, refreshIndex, pins = () => false, toast = () => {}, offline = async () => false, linked = () => false }) {
   const first = !draft && startedHere?.id === id ? startedHere : null;
   if (first) startedHere = null;
   // Until a new session starts, the box holds its settings here; the ones left alone follow the home folder's defaults.
   const touched = draft ? new Set() : null;
   const store = createStore({
-    items: [], orphans: new Map(), chips: new Map(), forms: new Map(), accountDefault: null, start: 0, end: 0, hasEarlier: false, loaded: false, failed: false, fileLinks: false, terminal: false,
+    items: [], orphans: new Map(), chips: new Map(), forms: new Map(), accountDefault: null, computerDefault: null, start: 0, end: 0, hasEarlier: false, loaded: false, failed: false, fileLinks: false, terminal: false,
     status: draft ? { state: 'idle', pending: [], mode: null, model: null, shownModel: null, effort: null, fast: false } : null,
     live: '', think: null, work: null, turnStart: 0, outside: null, outsideStart: 0, agents: null, holdsEnded: endedByChat.get(id) || [],
     group: null, parent: null, folder: HOME, sending: first ? [{ text: first.text, images: first.images, files: first.files }] : [], notice: '', refused: null, usageOut: false, starting: false, loadingEarlier: false,
@@ -92,8 +92,8 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
 
   async function loadChips() {
     try {
-      const { chips, accountDefault } = await api(`api/sessions/${enc(id)}/chips`);
-      return { chips: new Map(chips.map(ch => [ch.toolUseId, ch])), accountDefault: accountDefault ?? null };
+      const { chips, accountDefault, computerDefault } = await api(`api/sessions/${enc(id)}/chips`);
+      return { chips: new Map(chips.map(ch => [ch.toolUseId, ch])), accountDefault: accountDefault ?? null, computerDefault: computerDefault ?? null };
     } catch { return null; }
   }
 
@@ -504,11 +504,15 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     let goHere = false;
     // The server places the session in its group when it starts it, so the group's pin applies to its first turn. Pinned is a section and is pinned after.
     const joins = group && !pinsOnStart(group) && pins();
+    // A linked computer takes none of the picks, and a start brought back to this Mac takes this Mac's defaults, so neither posts any.
+    const picks = here || linked(group, parent) ? {} : {
+      ...(s.mode && { mode: s.mode }), ...(touched.has('account') && s.account && { account: s.account }),
+      ...(touched.has('model') && { model: s.shownModel }), ...(touched.has('effort') && { effort: s.effort }), ...(touched.has('fast') && { fast: s.fast }),
+    };
     try {
       const { id: created, notNested } = await api('api/new', {
-        cwd: folder, ...(parent && { parent }), text, ...(s.mode && { mode: s.mode }), ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }), ...(here && { here }),
-        ...(touched.has('account') && s.account && { account: s.account }), ...(joins && { group }),
-        ...(touched.has('model') && { model: s.shownModel }), ...(touched.has('effort') && { effort: s.effort }), ...(touched.has('fast') && { fast: s.fast }),
+        cwd: folder, ...(parent && { parent }), text, ...picks, ...(joins && { group }), ...(here && { here }),
+        ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }),
       });
       onCreated();
       let notPlaced = null;

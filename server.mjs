@@ -2839,11 +2839,12 @@ async function api(req, res, u) {
     const index = buildIndex({ archived: true });
     const rowOf = rowId => index.rows.get(rowId) || index.groupSessions.get(rowId) || null;
     const d = accountData(index);
-    // A card with no stored chip (Desktop's, or one the transcript draws) gets the default for the session it was made in.
+    // A card with no stored chip (Desktop's, or one the transcript draws) gets the default for the session it was made in: its linked computer, or else its account.
     let liveIndex;
     const live = () => liveIndex ??= buildIndex();
-    const accountDefault = !chipComputer(null, id, rowOf, live) && chipAccountCard(null, id, rowOf, d, live);
-    return send(res, 200, { chips: chips.forSession(id).map(c => withAccountCard(withOpensIn(c, rowOf(id), rowOf), rowOf, d, live)), ...(accountDefault && { accountDefault }) });
+    const computerDefault = chipComputer(null, id, rowOf, live)?.name;
+    const accountDefault = !computerDefault && chipAccountCard(null, id, rowOf, d, live);
+    return send(res, 200, { chips: chips.forSession(id).map(c => withAccountCard(withOpensIn(c, rowOf(id), rowOf), rowOf, d, live)), ...(computerDefault && { computerDefault }), ...(accountDefault && { accountDefault }) });
   }
   if (req.method === 'GET' && action === 'forms') return send(res, 200, { forms: forms.forSession(id) });
   // The pictures of the whole chat as items with refs and no bytes, for the viewer to count and step through.

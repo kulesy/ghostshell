@@ -97,21 +97,23 @@ const ToolGroup = memo(function ToolGroup({ rows, imageUrl, onImage, connectors,
 }, (a, b) => a.imageUrl === b.imageUrl && a.onImage === b.onImage && a.connectors === b.connectors && a.running === b.running && a.fileUrl === b.fileUrl && sameRows(a.rows, b.rows));
 
 // A chip from Capcom's own tool or from Desktop's, so chips in resumed Desktop sessions can be started here too.
-function ChipCard({ t, chip, cwd, onChip, fallback }) {
+function ChipCard({ t, chip, cwd, onChip, fallback, computer: byDefault }) {
   const i = t.input || {};
   const folder = chip?.cwd || i.cwd || cwd || '';
   const model = chip?.model || i.model;
   const effort = chip?.effort || i.effort;
+  // A card with no stored chip takes the computer its session's project is linked to.
+  const computer = chip ? chip.computer : byDefault;
   const k = useChipCard({ chip, fallback, folder, run: (action, at, account) => onChip(action, t, at, account) });
   return html`<li class="chip-card" data-status=${k.status} data-model=${model || undefined} data-effort=${effort || undefined}>
     <p class="chip-kind">Suggested task${t.name.startsWith('mcp__capcom__') ? '' : ' from Desktop'}</p>
     <h4>${i.title || 'Untitled task'}</h4>
     ${i.tldr ? html`<p>${i.tldr}</p>` : null}
     <pre class="tool-io chip-prompt">${pre(clip(i.prompt || '', 8))}</pre>
-    <p class="chip-folder">${chip?.computer ? `Starts on ${chip.computer}` : `Starts in ${tilde(folder, HOME) || 'the session folder'}`}${model ? ` on ${modelName(model)}` : ''}${effort ? ` at ${effortName(effort)} effort` : ''}</p>
+    <p class="chip-folder">${computer ? `Starts on ${computer}` : `Starts in ${tilde(folder, HOME) || 'the session folder'}${model ? ` on ${modelName(model)}` : ''}${effort ? ` at ${effortName(effort)} effort` : ''}`}</p>
     ${chip?.opensIn ? html`<p class="chip-folder chip-opens">${chip.opensIn}</p>` : null}
     ${k.line ? html`<${ChipAccountLine} line=${k.line} problem=${k.problem} />` : null}
-    <div class="chip-actions"><${ChipButtons} id=${t.id} chip=${chip} folder=${folder} k=${k} /></div></li>`;
+    <div class="chip-actions"><${ChipButtons} id=${t.id} chip=${chip} folder=${folder} k=${k} computer=${computer} /></div></li>`;
 }
 
 // The files and pictures in a message. Each picture opens in the viewer. One from the transcript loads from its address, and one still being sent from the page's own copy.
@@ -150,7 +152,7 @@ function Quoted({ quote }) {
 }
 
 // Row never reads `today`. It is here so a new day redraws the rows, whose times `sentAt` works out against the date.
-const sameRow = (a, b) => a.chip === b.chip && a.form === b.form && a.onForm === b.onForm && a.cwd === b.cwd && a.fallback === b.fallback && a.onChip === b.onChip && a.imageUrl === b.imageUrl && a.onImage === b.onImage && a.connectors === b.connectors && a.onPrompt === b.onPrompt && a.running === b.running && a.fileUrl === b.fileUrl
+const sameRow = (a, b) => a.chip === b.chip && a.form === b.form && a.onForm === b.onForm && a.cwd === b.cwd && a.fallback === b.fallback && a.computer === b.computer && a.onChip === b.onChip && a.imageUrl === b.imageUrl && a.onImage === b.onImage && a.connectors === b.connectors && a.onPrompt === b.onPrompt && a.running === b.running && a.fileUrl === b.fileUrl
   && a.term === b.term && a.terminal === b.terminal && a.today === b.today
   && (a.item === b.item || (a.item.kind === 'group' && b.item.kind === 'group' && sameRows(a.item.rows, b.item.rows)));
 
@@ -159,14 +161,14 @@ const timeOf = i => sentAt(i.at) || undefined;
 
 export const isChip = i => i.kind === 'tool' && /__spawn_task$/.test(i.name);
 
-export const Row = memo(function Row({ item: i, chip, form, onForm, cwd, fallback, onChip, imageUrl, onImage, connectors, onPrompt, running, fileUrl, term, terminal }) {
+export const Row = memo(function Row({ item: i, chip, form, onForm, cwd, fallback, computer, onChip, imageUrl, onImage, connectors, onPrompt, running, fileUrl, term, terminal }) {
   if (i.kind === 'user') {
     const { quotes, text } = splitQuotes(i.text);
     return html`<li class=${`msg user${i.sending ? ' sending' : ''}`} data-time=${timeOf(i)}>${i.images?.length || i.files?.length ? html`<${Thumbs} images=${i.images} files=${i.files} url=${imageUrl} onOpen=${onImage} />` : null}${quotes.map((q, n) => html`<${Quoted} key=${n} quote=${q} />`)}${text ? html`<div class="bubble">${lf(text)}</div>` : null}</li>`;
   }
   if (i.kind === 'assistant') return html`<li class="msg claude" data-time=${timeOf(i)} dangerouslySetInnerHTML=${{ __html: md(i.text, fileUrl) }}></li>`;
   if (i.kind === 'tool') {
-    if (/__spawn_task$/.test(i.name)) return html`<${ChipCard} t=${i} chip=${chip} cwd=${cwd} fallback=${fallback} onChip=${onChip} />`;
+    if (/__spawn_task$/.test(i.name)) return html`<${ChipCard} t=${i} chip=${chip} cwd=${cwd} fallback=${fallback} computer=${computer} onChip=${onChip} />`;
     if (/__mark_chapter$/.test(i.name)) return html`<li class="chapter"><span>${i.input?.title || 'Chapter'}</span></li>`;
     if (/__show_widget$/.test(i.name) && i.input?.widget_code) return html`<${Widget} t=${i} onPrompt=${onPrompt} />`;
     if (isForm(i) && form) return html`<${AskForm} form=${form} onForm=${onForm} />`;

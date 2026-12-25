@@ -34,13 +34,17 @@ const SESSIONS = [{ id: CHAT, title: 'Talk about the work', source: 'cli', group
 // The folder is used only when the chip is started on this Mac, and the fake CLI begins a session on these words.
 const CHIPS = [{ toolUseId: 'toolu_chat', sessionId: CHAT, title: 'From the group chat', prompt: 'begin a session', cwd: os.tmpdir(), at: Date.now() }];
 
-async function open({ computers = [LAPTOP] } = {}) {
-  const s = await start({ claude: true, sessions: SESSIONS, groups: GROUPS, layout: { projects: PROJECTS }, chips: CHIPS });
+async function open({ computers = [LAPTOP], chips = CHIPS } = {}) {
+  const s = await start({ claude: true, sessions: SESSIONS, groups: GROUPS, layout: { projects: PROJECTS }, chips });
   setCloud(s, { computers });
   return { s, ...(await signIn(s)) };
 }
 
 const index = async c => (await request(c.s, 'GET', '/api/sessions', { headers: as(c.token) })).body();
+const link = async (c, id, computer) => {
+  const res = await request(c.s, 'POST', '/api/layout/runs-on', { headers: { connection: 'close', origin: c.s.origin, ...as(c.token) }, json: { id, computer } });
+  assert.equal(res.status, 200, res.text);
+};
 const started = c => cliCalls(c.s).filter(x => x.started).map(x => x.started);
 const cloudStarts = c => started(c).filter(args => args.some(a => a.startsWith('--cloud=')));
 const localStarts = c => started(c).filter(args => !args.includes('/remote-env') && !args.some(a => a.startsWith('--cloud=')));
@@ -198,4 +202,82 @@ test('a chip for an offline computer stays open on Cancel and starts here when t
   await page.until(`!document.querySelector('.chip-row')`, 20_000);
   await until(() => localStarts(c).length === 1, 20_000);
   assert.equal(cloudStarts(c).length, 0);
+});
+
+// The composer's controls that pick something for a chat on this Mac.
+const controls = page => page.evaluate(`['.composer-bar', '#mode', '#model'].filter(s => document.querySelector(s))`);
+const meta = (page, words) => page.until(`document.querySelector('#meta')?.textContent.startsWith(${JSON.stringify(words)})`, 20_000);
+
+test('a draft for a linked project has none of the controls the computer ignores, at either width', { skip, timeout }, async t => {
+  const c = await open();
+  const page = await openPage(t, c, '#/new/cg-work');
+  await meta(page, 'Starts on WORK-LAPTOP in app-folder');
+  for (const [width, height] of [[1280, 860], [390, 844]]) {
+    await page.resize(width, height);
+    assert.deepEqual(await controls(page), [], `linked at ${width}`);
+  }
+  await page.resize(...(process.env.CAPCOM_SHOT_PHONE ? [390, 844] : [1280, 860]));
+  await shot(page, 'draft');
+
+  await page.evaluate(`location.hash = '#/new/cg-home'`);
+  await page.until(`!!document.querySelector('#model')`, 15_000);
+  for (const [width, height] of [[1280, 860], [390, 844]]) {
+    await page.resize(width, height);
+    assert.deepEqual(await controls(page), ['.composer-bar', '#mode', '#model'], `unlinked at ${width}`);
+  }
+});
+
+test('a mode and a model picked before the draft moved to a computer are not posted, here or there', { skip, timeout }, async t => {
+  const c = await open();
+  const page = await openPage(t, c, '#/new/cg-home');
+  await page.until(`!!document.querySelector('#model') && !document.querySelector('#model').disabled`, 15_000);
+  await page.evaluate(`(el => { el.value = 'plan'; el.dispatchEvent(new Event('change', { bubbles: true })); })(document.querySelector('#mode'))`);
+  await page.click('#model');
+  await choose(page, MENU, 'Haiku 5.5');
+  await page.until(`document.querySelector('#mode').value === 'plan' && document.querySelector('#model').textContent.includes('Haiku')`);
+  await page.evaluate(`(() => { window.__sent = []; const real = window.fetch; window.fetch = (url, init) => { if (String(url) === 'api/new') window.__sent.push(JSON.parse(init.body)); return real(url, init); }; })()`);
+
+  await link(c, 'p-here', LAPTOP.id);
+  setCloud(c.s, { computers: [] });
+  await meta(page, 'Starts on WORK-LAPTOP');
+  await type(page, 'begin a session');
+  await page.click('#send');
+  await asked(page);
+  await page.click('[data-slot=alert-dialog-action]');
+  await page.until(`location.hash.startsWith('#/s/')`, 20_000);
+  const sent = await page.evaluate(`window.__sent`);
+  assert.deepEqual(sent.map(body => body.here ?? false), [false, true]);
+  for (const body of sent) assert.deepEqual(['mode', 'model', 'effort', 'fast', 'account'].filter(key => key in body), []);
+});
+
+// A card in the chat for each way one is drawn: from a stored chip, and from the transcript alone, by GhostShell's own tool and by Desktop's.
+const CARDS = [['toolu_chat', 'mcp__capcom__spawn_task'], ['toolu_bare', 'mcp__capcom__spawn_task'], ['toolu_desk', 'mcp__ccd_session__spawn_task']];
+const plant = c => fs.appendFileSync(path.join(c.s.home, '.claude', 'projects', '-test-folder', `${CHAT}.jsonl`), CARDS.map(([id, name]) => `${JSON.stringify({ type: 'assistant', message: { id: `m-${id}`, role: 'assistant', content: [{ type: 'tool_use', id, name, input: { title: 'Follow up', prompt: 'begin a session', model: 'opus', effort: 'high' } }] } })}\n`).join(''));
+const cardWords = page => page.evaluate(`[...document.querySelectorAll('.chip-card')].map(card => card.querySelector('.chip-folder').textContent)`);
+
+test('cards and chip rows name the computer and no model or effort, and Start on a card reaches it', { skip, timeout }, async t => {
+  const c = await open({ chips: CHIPS.map(chip => ({ ...chip, model: 'opus', effort: 'high' })) });
+  plant(c);
+  const page = await openPage(t, c, '#/chips');
+  await page.until(`!!document.querySelector('.chip-row-meta')`, 15_000);
+  assert.equal(await page.evaluate(`document.querySelector('.chip-row-meta').textContent`), 'Starts on WORK-LAPTOP');
+
+  await page.evaluate(`location.hash = ${JSON.stringify(`#/s/${CHAT}`)}`);
+  await page.until(`[...document.querySelectorAll('.chip-card .chip-folder')].filter(p => p.textContent.startsWith('Starts on ')).length === 3`, 20_000);
+  assert.deepEqual(await cardWords(page), Array(3).fill('Starts on WORK-LAPTOP'));
+  await shot(page, 'chip');
+
+  await page.click('[data-chip=start][data-tool=toolu_desk]');
+  await until(() => cloudStarts(c).length === 1, 20_000);
+  await page.until(`[...document.querySelectorAll('.chip-card')][2].textContent.includes('Open the session')`, 20_000);
+  assert.equal(localStarts(c).length, 0);
+
+  // Unlinked, both say the folder, the model and the effort again.
+  await link(c, 'p-linked', null);
+  const words = /^Starts in .+ on Opus.* at High effort$/;
+  await page.until(`document.querySelector('.chip-card .chip-folder').textContent.startsWith('Starts in ')`, 20_000);
+  for (const line of (await cardWords(page)).slice(0, 2)) assert.match(line, words);
+  await page.evaluate(`location.hash = '#/chips'`);
+  await page.until(`document.querySelector('.chip-row-meta')?.textContent.startsWith('Starts in ')`, 20_000);
+  assert.match(await page.evaluate(`document.querySelector('.chip-row-meta').textContent`), words);
 });

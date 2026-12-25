@@ -120,6 +120,15 @@ test('Start on a chip of a session, and of a group\'s chat, opens on the compute
   assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [2, 0]);
 });
 
+test('a session\'s cards are told which computer they would start on, and no account of this Mac', async () => {
+  const c = await open();
+  const cards = async () => (await get(c, `/api/sessions/${CHAT}/chips`)).body();
+  const linked = await cards();
+  assert.deepEqual([linked.computerDefault, linked.accountDefault], ['WORK-LAPTOP', undefined]);
+  assert.equal((await post(c, '/api/layout/runs-on', { id: 'p-linked', computer: null })).status, 200);
+  assert.equal((await cards()).computerDefault, undefined);
+});
+
 test('with the computer offline nothing starts, the chip stays open, and `here` starts it on this Mac', async () => {
   const c = await open({ computers: [] });
   const refused = await startChip(c, 'toolu_chat');

@@ -3,6 +3,7 @@ import { useAccounts } from './account-list.js';
 import { accountLabel, accountMenu, chatAccount } from './account-rules.js';
 import { hintFor, matching, pick, typedCommand } from './command-rules.js';
 import { SlashMenu, useCommands, useModels } from './commands.js';
+import { draftComputer } from './computers.js';
 import { ContextMeter } from './context.js';
 import { attach, attachedTo, attachments, clearAttached, detach, detachFile, draftText, NEW, pastedFiles, quoted, removeQuote, setAttached, setDraftText, uploads, whileSending } from './draft.js';
 import { HOME } from './env.js';
@@ -156,6 +157,8 @@ export function Composer({ ctrl }) {
   const remotePart = !draft && s.remote ? [{ separator: true }, ...remoteMenu({ remote: s.remote, pick: pickSetting })] : [];
   const modelItems = shown ? [...modelMenu({ model, effort: s.effort, fast: s.fast, listed: models, error: modelsError, pick: pickSetting }), ...remotePart, ...accountPart] : null;
   const remote = !draft && isRemote(s.remote);
+  // A linked computer takes none of the settings below the box, so a draft that starts on one shows none.
+  const elsewhere = useStore(sessionIndex, st => draft && !!draftComputer(st.ix, draftGroupId, draftParent));
 
   // Sizing an untouched empty box would round its natural height down, so it waits for the first text.
   const typedOnce = useRef(false);
@@ -350,7 +353,7 @@ export function Composer({ ctrl }) {
       </div>
       ${terminal && !draft ? html`<p class="bang-hint" id="bang-hint" hidden=${!bang}>Runs in ${session?.cwd ? tilde(session.cwd, HOME) : 'the session folder'}. Claude sees the result.</p><span class="sr" role="status">${bang ? 'Command mode. Enter runs the command.' : ''}</span>` : null}
     </div>
-    <div class="composer-bar">
+    ${elsewhere ? null : html`<div class="composer-bar">
       <div class="composer-left">
         <${Pick} id="mode" label="Permission mode" empty="Mode" value=${s.mode} options=${MODES} disabled=${!status} onChange=${ctrl.setMode} />
       </div>
@@ -363,6 +366,6 @@ export function Composer({ ctrl }) {
         <${ContextMeter} ctrl=${ctrl} />
       </div>
     </div>
-    <${Menu} menu=${shown && { ...shown, label: 'Model and effort', items: modelItems }} onClose=${() => setShown(null)} />
+    <${Menu} menu=${shown && { ...shown, label: 'Model and effort', items: modelItems }} onClose=${() => setShown(null)} />`}
   </form>`;
 }
