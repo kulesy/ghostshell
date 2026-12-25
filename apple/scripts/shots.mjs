@@ -2034,7 +2034,7 @@ async function filesFlow(bundle, appearance) {
   // The Mac's file panel fills the chat pane, so it is closed before the next link in the chat can be pressed.
   let panel = false;
   const follow = async link => {
-    if (panel) { app.press('Close'); await sleep(600); panel = false; }
+    if (panel) { app.press('Close panel'); await sleep(600); panel = false; }
     // A link in a row the thread has not drawn is not in the tree, so the thread is stepped from the top to the end until the link shows.
     let at = -1;
     const found = await until(link, () => app.clickLink(link) || (app.scrollChat(Math.min(1, (at += 1) * 0.1)), false), 20);
@@ -2116,7 +2116,7 @@ async function filesFlow(bundle, appearance) {
     check(!app.hasText('Cannot open this file'), 'a missing file is a note in the panel, not an alert');
 
     // The notes the panel draws for an empty file, a long log cut short and a file past the size limit. Written blind: no Mac run has shot these yet.
-    if (panel) { app.press('Close'); await sleep(600); panel = false; }
+    if (panel) { app.press('Close panel'); await sleep(600); panel = false; }
     app.chooseRow(rowOf(stub, 'notes'));
     check(await until('notes chat', () => app.hasText('That is everything it left.'), 20), 'the notes chat shows its last line');
     await sleep(800);
@@ -2130,14 +2130,14 @@ async function filesFlow(bundle, appearance) {
     await sleep(600);
     await app.both('file-too-large');
 
-    if (panel) { app.press('Close'); await sleep(600); panel = false; }
+    if (panel) { app.press('Close panel'); await sleep(600); panel = false; }
     app.chooseRow(rowOf(stub, 'files'));
     check(await until('files chat again', () => app.hasText('All five match the notes.'), 20), 'the files chat shows its last message again');
     await sleep(800);
 
     // A save after the file changed on disk meets the server's 409.
     await opens('a markdown file again', 'NOTES.md:14', 'Upload notes');
-    check(app.press('Edit'), 'a markdown file can be edited');
+    check(app.press('Edit file'), 'a markdown file can be edited');
     await sleep(800);
     await app.shot(`10-file-editing-${appearance}-default`);
     check(app.focusFileText(), 'the editor takes the text');
