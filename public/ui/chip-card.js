@@ -28,11 +28,11 @@ export function useChipCard({ chip, fallback, folder, run }) {
   return { status, card, line, accounts, busy, problem: problem || failure, setPick, setProblem, act };
 }
 
-export function ChipButtons({ id, chip, folder, k }) {
+export function ChipButtons({ id, chip, folder, k, computer = chip?.computer }) {
   const { status, card, line, accounts, busy, setPick, setProblem, act } = k;
   if (status === 'started') return html`<a class="btn" data-variant="outline" href=${`#/s/${encodeURIComponent(chip.startedId)}`}>Open the session</a>`;
   if (status === 'dismissed') return html`<span class="quiet">Dismissed</span>`;
-  return html`<button class="btn" type="button" data-chip="start" data-tool=${id} data-folder=${folder} disabled=${busy === 'start' || (line && !line.ok)} onClick=${() => act('start')}>${busy === 'start' && chip?.computer ? 'Starting' : 'Start session'}</button>
+  return html`<button class="btn" type="button" data-chip="start" data-tool=${id} data-folder=${folder} disabled=${busy === 'start' || (line && !line.ok)} onClick=${() => act('start')}>${busy === 'start' && computer ? 'Starting' : 'Start session'}</button>
          ${line ? html`<${ChipAccountActions} line=${line} card=${card} accounts=${accounts} tool=${id} onPick=${setPick} onProblem=${setProblem} />` : null}
          <button class="btn" data-variant="ghost" type="button" data-chip="dismiss" data-tool=${id} disabled=${busy === 'dismiss'} onClick=${() => act('dismiss')}>Dismiss</button>`;
 }

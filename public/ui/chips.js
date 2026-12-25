@@ -29,7 +29,7 @@ function ChipRow({ chip, refresh }) {
     <div class="chip-row-info">
       <div class="chip-row-head"><h4 class="chip-row-title">${chip.title || 'Untitled task'}</h4><span class="chip-row-age">${ageWords(chip.at)}</span></div>
       ${chip.tldr ? html`<p class="chip-row-tldr">${chip.tldr}</p>` : null}
-      <p class="chip-row-meta">${chip.computer ? `Starts on ${chip.computer}` : `Starts in ${tilde(folder, HOME) || 'the session folder'}`}${chip.model ? ` on ${modelName(chip.model)}` : ''}${chip.effort ? ` at ${effortName(chip.effort)} effort` : ''}</p>
+      <p class="chip-row-meta">${chip.computer ? `Starts on ${chip.computer}` : `Starts in ${tilde(folder, HOME) || 'the session folder'}${chip.model ? ` on ${modelName(chip.model)}` : ''}${chip.effort ? ` at ${effortName(chip.effort)} effort` : ''}`}</p>
       ${chip.opensIn ? html`<p class="chip-row-meta">${opensWords(chip.opensIn)}</p>` : null}
       ${k.line ? html`<${ChipAccountLine} line=${k.line} problem=${k.problem} />` : null}
       ${chip.prompt ? html`<details class="chip-row-prompt"><summary>Prompt</summary><pre class="tool-io chip-prompt">${pre(clip(chip.prompt, 60))}</pre></details>` : null}
