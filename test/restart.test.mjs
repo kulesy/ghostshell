@@ -177,16 +177,21 @@ async function scenario(name, { chats = ['chat-1'], transcript = 'tool_use' } = 
   }
   assert.ok(listens(), 'the fake server listens');
   await sleep(500);
+  let heard = '';
   const restart = (...args) => new Promise(resolve => {
-    execFile(process.execPath, [path.join(ROOT, 'bin', 'restart.mjs'), '--foreground', '--label', 'com.example.capcom', ...args], { env, timeout: 30_000 }, (err, stdout, stderr) => {
+    const child = execFile(process.execPath, [path.join(ROOT, 'bin', 'restart.mjs'), '--foreground', '--label', 'com.example.capcom', ...args], { env, timeout: 30_000 }, (err, stdout, stderr) => {
       resolve({ code: err ? err.code : 0, out: stdout + stderr });
     });
+    child.stdout.on('data', text => { heard += text; });
   });
+  // The script logs a reason to wait once it has polled, however long a busy Mac takes to start it.
+  const logs = pattern => until(() => pattern.test(heard));
   const calls = () => (fs.existsSync(path.join(dir, 'launchctl.log')) ? fs.readFileSync(path.join(dir, 'launchctl.log'), 'utf8').trim().split('\n') : []);
   const pids = () => fs.readFileSync(path.join(dir, 'pids'), 'utf8').trim().split('\n').map(Number);
-  const setWait = answer => fs.writeFileSync(env.WAIT_FILE, JSON.stringify(answer));
+  // Renamed into place, because the fake server reads this file on each poll and stops on half an answer.
+  const setWait = answer => { fs.writeFileSync(`${env.WAIT_FILE}.new`, JSON.stringify(answer)); fs.renameSync(`${env.WAIT_FILE}.new`, env.WAIT_FILE); };
   const seen = () => (fs.existsSync(env.SEEN_FILE) ? fs.readFileSync(env.SEEN_FILE, 'utf8').trim().split('\n') : []);
-  return { env, restart, calls, write, setWait, seen, state, pids, track: () => pids().forEach(p => live.add(p)) };
+  return { env, restart, logs, calls, write, setWait, seen, state, pids, track: () => pids().forEach(p => live.add(p)) };
 }
 const kickstart = `kickstart -k gui/${process.getuid()}/com.example.capcom`;
 
@@ -210,7 +215,8 @@ test('the label is the launchd job whose pid is the server or its parent', () =>
 test('a busy chat is waited for, and the service restarts once when its transcript shows end_turn', async () => {
   const s = await scenario('flip');
   const done = s.restart();
-  await sleep(1000);
+  assert.ok(await s.logs(/\(mid-turn\)/), 'the script is polling');
+  await sleep(500);
   assert.deepEqual(s.calls(), [], 'nothing is restarted while the chat is mid-turn');
   s.write('end_turn');
   const { code, out } = await done;
@@ -284,6 +290,7 @@ test('--now --take-over beside a waiting worker tells it to go now, and the one 
   const s = await scenario('takeover');
   const waiter = s.restart('--wait', '5');
   assert.ok(await until(() => fs.existsSync(path.join(s.state, 'restart.lock'))), 'the worker holds the lock');
+  assert.ok(await s.logs(/\(mid-turn\)/), 'the worker is polling');
   await sleep(500);
   assert.deepEqual(s.calls(), [], 'the worker waits while the chat is mid-turn');
   const forced = await s.restart('--now', '--take-over');
@@ -304,6 +311,7 @@ test('plain --now beside a waiting worker refuses and leaves it waiting', async 
   const second = await s.restart('--now');
   assert.equal(second.code, 1);
   assert.match(second.out, /already under way/);
+  assert.ok(await s.logs(/\(mid-turn\)/), 'the worker is polling');
   await sleep(500);
   assert.deepEqual(s.calls(), [], 'the worker is still waiting');
   s.write('end_turn');
@@ -434,14 +442,16 @@ test('a chat with a background job holds the restart, and the log names it, tell
   const s = await scenario('job');
   s.setWait({ chats: { 'chat-1': { jobs: 0, title: 'Deploy' } } });
   const done = s.restart('--wait', '5');
-  await sleep(1000);
+  assert.ok(await s.logs(/"Deploy" \(mid-turn\)/), 'the turn is logged');
+  await sleep(500);
   assert.deepEqual(s.calls(), [], 'mid-turn by the transcript, whatever the server says');
   s.setWait({ chats: { 'chat-1': { jobs: 1, title: 'Deploy' } } });
   s.write('end_turn');
-  await sleep(1000);
+  assert.ok(await s.logs(/"Deploy" \(1 background job\)/), 'the job is logged');
+  await sleep(500);
   assert.deepEqual(s.calls(), [], 'the job holds the restart');
   s.setWait({ chats: { 'chat-1': { jobs: 2, title: 'Deploy' } } });
-  await sleep(500);
+  assert.ok(await s.logs(/"Deploy" \(2 background jobs\)/), 'the second job is logged');
   s.setWait({ chats: { 'chat-1': { jobs: 0, title: 'Deploy' } } });
   const { code, out } = await done;
   s.track();
