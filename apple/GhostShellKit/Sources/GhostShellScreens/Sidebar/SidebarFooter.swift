@@ -55,7 +55,8 @@ private struct FootLink: View {
     var body: some View {
         let lit = hovering && !current
         Button(action: action) {
-            Text(title).fixedSize(horizontal: !Self.metrics.touch, vertical: false)
+            // At the largest text sizes the words shrink, so they never break mid-word.
+            Text(title).lineLimit(1).minimumScaleFactor(0.5).fixedSize(horizontal: !Self.metrics.touch, vertical: false)
                 .font(.geist(Self.metrics.footFont, weight: .medium, relativeTo: .body))
                 .foregroundStyle(current ? Color.ghost.sidebarForeground : lit ? Color.ghost.accentForeground : Color.ghost.sidebarMuted)
                 .padding(.horizontal, Self.metrics.footInset)
