@@ -190,6 +190,7 @@ const SETS = {
   composercommandsfail: () => SETS.composer('commandsfail'),
   composerlimits: () => SETS.composer('limits'),
   composerupload: () => SETS.composer('uploadheld'),
+  composernewheld: () => SETS.composer('newheld'),
   async banners() {
     const stub = await startChatStub();
     const fixtures = accountsFixture();
@@ -357,6 +358,15 @@ const chatScreen = (id, text, after = async () => {}) => async (page, ctx) => {
 // The prompt box's states. `openModels` opens the model button's menu.
 const COMPOSER_WAIT = 'I renamed it in 4 files';
 const openModels = async page => { await page.locator('#model').click(); await page.getByText('More models').waitFor({ timeout: 15_000 }); };
+// Selects the long reply from its first paragraph to its fourth, as a drag does.
+const selectParagraphs = page => page.evaluate(() => {
+  const paragraphs = [...document.querySelectorAll('.transcript p')].filter(p => /^(First|Fourth),/.test(p.textContent));
+  const range = document.createRange();
+  range.setStart(paragraphs[0].firstChild, 0);
+  range.setEnd(paragraphs[1].lastChild, paragraphs[1].lastChild.length);
+  document.getSelection().removeAllRanges();
+  document.getSelection().addRange(range);
+});
 // A file of `bytes` bytes in a folder of its own, for the upload limits.
 const fileOf = (name, bytes) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-page-composer-'));
@@ -649,15 +659,12 @@ const SCREENS = {
       await page.locator('#text').press('Enter');
       await page.locator('#notice:not([hidden])').waitFor({ timeout: 15_000 });
     })],
+    ['4-quote-button', chatScreen('longreply', 'Fourth, publish the notes.', async page => {
+      await selectParagraphs(page);
+      await page.locator('button[data-tip="Add to your message"]').waitFor({ timeout: 15_000 });
+    })],
     ['4-quote-chip', chatScreen('longreply', 'Fourth, publish the notes.', async page => {
-      await page.evaluate(() => {
-        const paragraphs = [...document.querySelectorAll('.transcript p')].filter(p => /^(First|Fourth),/.test(p.textContent));
-        const range = document.createRange();
-        range.setStart(paragraphs[0].firstChild, 0);
-        range.setEnd(paragraphs[1].lastChild, paragraphs[1].lastChild.length);
-        document.getSelection().removeAllRanges();
-        document.getSelection().addRange(range);
-      });
+      await selectParagraphs(page);
       await page.locator('button[data-tip="Add to your message"]').click({ timeout: 15_000 });
       await page.locator('ul.quotes li.quote').waitFor({ timeout: 15_000 });
     })],
@@ -715,6 +722,15 @@ const SCREENS = {
       await page.getByRole('button', { name: 'Remove release-notes.txt' }).waitFor({ timeout: 15_000 });
       await sleep(600);
     })],
+  ],
+  composernewheld: [
+    ['4-starting', async (page, ctx) => {
+      await ctx.go('#/new');
+      await page.locator('#text').fill('Add a dark mode toggle');
+      await page.locator('#send').click();
+      await page.locator('#send[data-act=starting]').waitFor({ timeout: 15_000 });
+      await sleep(600);
+    }],
   ],
   termstates: [
     ['8-terminal-empty', terminalScreen('termempty', 'Commands start in')],
@@ -1073,6 +1089,8 @@ const SCREENS = {
   chatmore: [
     ['6-chat-quotes', chatScreen('quotes', 'The second read is left over from the old retry loop', async page => { await page.getByText('What does the rest of this log say?').scrollIntoViewIfNeeded(); })],
     ['6-chat-dividers', chatScreen('dividers', 'Starting on the release notes now.')],
+    ['6-chat-rename-pencil', chatScreen('dividers', 'Starting on the release notes now.', async page => { await page.locator('.chat-name').hover(); await sleep(400); })],
+    ['6-chat-rename-field', chatScreen('dividers', 'Starting on the release notes now.', async page => { await page.locator('button.chat-rename').click(); await page.locator('.chat-name input').waitFor({ timeout: 15_000 }); await sleep(400); })],
     ['6-chat-failed', async (page, ctx) => { await ctx.go('#/s/broken'); await page.getByText('Could not open this chat.').waitFor({ timeout: 15_000 }); }],
     ['7-approval-capcom', chatScreen('ask-capcom', 'Claude wants to start a session in this group')],
     ['7-approval-tools', chatScreen('ask-tools', 'Read wants to open')],

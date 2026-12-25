@@ -605,6 +605,24 @@ class App {
       }
     });
   }
+  // Drags the mouse from the start of the first static text containing `from` to the end of the first containing `to`, which takes the focus like keys().
+  async dragText(from, to) {
+    const first = this.find(n => n.role === 'AXStaticText' && String(n.value ?? '').includes(from) && n.pos && n.size);
+    const last = this.find(n => n.role === 'AXStaticText' && String(n.value ?? '').includes(to) && n.pos && n.size);
+    if (!first || !last) return false;
+    return withLock(KEYS_LOCK, async () => {
+      this.keying = true;
+      try {
+        const r = this.run('drag', String(first.pos[0] + 1), String(first.pos[1] + 8), String(last.pos[0] + last.size[0] - 1), String(last.pos[1] + last.size[1] - 6));
+        await sleep(800);
+        const frontNow = Number(spawnSync(AX, ['front'], { encoding: 'utf8', timeout: 10_000 }).stdout.trim());
+        console.log(`     drag: front was ${r.was}, handed back ${r.gaveBack} times${r.hid ? ', hid and showed the app' : ''}, then ${r.front}, and ${frontNow === this.pid ? 'the app' : 'another app'} after a pause`);
+        return r.ok === true;
+      } finally {
+        this.keying = false;
+      }
+    });
+  }
   // SwiftUI puts a button's label in its description, its help or its title depending on the style, so all three are read.
   buttonsLike(part) {
     return this.findAll(node => ['AXButton', 'AXMenuButton', 'AXPopUpButton'].includes(node.role) && [node.desc, node.help, node.title].some(text => text?.includes(part)));
@@ -824,6 +842,19 @@ async function chatsMoreFlow(bundle, appearance) {
     check(await until('dividers', () => app.hasText('Starting on the release notes now.'), 20), 'a chat with dividers shows its last reply');
     await sleep(800);
     await app.both('chat-dividers');
+    // The pencil shows on hover or keyboard focus, so focus stands in for the hover the harness cannot make.
+    const pencil = app.buttonsLike('Rename session')[0];
+    check(!!pencil && app.set(pencil, 'AXFocused', true), 'the chat header has a Rename session pencil that takes focus');
+    await sleep(500);
+    await app.both('chat-rename-pencil');
+    check(app.press('Rename session'), 'the pencil opens the title field');
+    const titleField = () => app.find(node => node.role === 'AXTextField' && !!node.value);
+    check(await until('title field', () => !!titleField()), 'the header title turns into a field holding the title');
+    await sleep(500);
+    await app.both('chat-rename-field');
+    // The app sits behind the runner, so its window never gives the field the focus SwiftUI asks for, and the check hands it over.
+    check(app.set(titleField(), 'AXFocused', true) && await until('field focused', () => !!titleField()?.focused, 5), 'the title field takes the focus');
+    check((await app.keysQuiet('escape')).ok === true && await until('title closed', () => !titleField()), 'Escape closes the title field');
     app.chooseRow(rowOf(stub, 'broken'));
     check(await until('failed', () => app.tree().some(node => [node.value, node.desc, node.title].some(text => String(text ?? '').includes('Could not open this chat'))), 20), 'a thread that fails to load says so');
     await sleep(800);
@@ -1039,7 +1070,7 @@ async function widgetsMoreFlow(bundle, appearance) {
 
 // The composer, against the chat stub: quoting, attachments, the slash menu, an error, Stop, the pickers and the New Session screen.
 async function composerFlow(bundle, appearance) {
-  const stub = await startChatStub();
+  const stub = await startChatStub({ extra: ['longreply'] });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gs-composer-'));
   makePng(path.join(dir, 'screenshot.png'));
   fs.writeFileSync(path.join(dir, 'release-notes.txt'), 'Release notes for 4.2\n');
@@ -1114,6 +1145,24 @@ async function composerFlow(bundle, appearance) {
     check(/^> /m.test(sent.text) && sent.text.includes('From the session "Plan the release notes":') && sent.text.endsWith('Thanks, that is all'), 'the quotes lead the text');
     check(app.composerText() === '', 'the box is empty after a send');
 
+    // A drag from the first paragraph of a long reply to the fourth offers Quote, and the chip then holds the words between.
+    app.chooseRow(rowOf(stub, 'longreply'));
+    check(await until('long reply', () => app.hasText('Fourth, publish the notes.'), 20), 'the long reply opens');
+    await sleep(800);
+    check(await app.dragText('First, bump the version', 'Fourth, publish the notes.'), 'a drag runs from the first paragraph to the fourth');
+    check(await until('quote button', () => app.hasButtonLike('Add to your message'), 10), 'the Quote button comes up beside the selection');
+    await app.both('select-quote');
+    const quoteButton = app.buttonsLike('Add to your message')[0];
+    check(quoteButton && app.act(quoteButton), 'the Quote button is pressed');
+    check(await until('selection chip', () => app.hasButtonLike('Remove quote'), 10), 'the quote becomes a chip');
+    await sleep(600);
+    await app.both('select-quote-chip');
+    app.setComposer('Use these');
+    check(app.press('Send'), 'Send is pressed with the selection quoted');
+    check(await until('selection sent', () => stub.calls.send.length === 3, 10), 'the quoted selection is sent');
+    const picked = stub.calls.send[2]?.text ?? '';
+    check(['First, bump the version in package.json.', 'Second, run the tests', 'Third, tag the commit', 'Fourth, publish the notes.'].every(part => picked.includes(part)), 'the quote holds the words from every paragraph the drag crossed');
+
     // Pickers.
     const items = app.buttonMenuItems('Model: ');
     if (!check(items.includes('Haiku 5.5'), 'the model menu lists the models')) { console.log(items); app.dump(); }
@@ -1152,7 +1201,7 @@ async function composerFlow(bundle, appearance) {
     await sleep(1000);
     await app.both('new-session');
     app.setComposer('Add a dark mode toggle');
-    check(app.press('Start session'), 'Start session is pressed');
+    check(app.press('Send'), 'Send is pressed on the new session');
     check(await until('started', () => stub.calls.created.length === 1, 10), 'Start session starts the session');
     check(stub.calls.created[0].cwd.length > 0 && stub.calls.created[0].model === undefined, 'the new session sends a folder and no unchanged model');
     check(await until('opened', () => !app.hasText('Starts Claude Code in') || app.hasText('Add a dark mode toggle'), 10), 'the new session opens');
@@ -1196,6 +1245,16 @@ async function composerStatesFlow(bundle, appearance) {
     check(await until('chip', () => app.hasButtonLike('Remove release-notes.txt'), 10), 'a file that is still uploading shows its chip');
     await sleep(600);
     await app.both('upload-held');
+  });
+  await withStub('newheld', async app => {
+    check(app.menu('File', 'New Session') || app.press('New Session'), 'New Session is opened');
+    check(await until('new screen', () => app.hasText('Starts Claude Code in'), 10), 'New Session opens');
+    check(await until('hint', () => app.composerText() === '' && app.hasText('Say what Claude should do'), 10), 'the new session page shows its hint');
+    app.setComposer('Add a dark mode toggle');
+    check(app.press('Send'), 'Send is pressed on the new session');
+    check(await until('starting', () => app.hasButtonLike('Starting'), 10), 'the send button reads Starting while the session starts');
+    await sleep(600);
+    await app.both('starting');
   });
   await withStub('limits', async app => {
     app.attachFile(path.join(dir, 'server.log'));

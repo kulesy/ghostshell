@@ -36,19 +36,15 @@ struct ChatThreadView: View {
     var body: some View {
         switch model.phase {
         case .loading:
-            VStack(spacing: 10) {
-                ProgressView()
-                Text("Opening this chat").foregroundStyle(ChatStyle.muted)
+            LoadState {
+                ShellSpin(size: 1.5 * GhostMetrics.current.rem).foregroundStyle(Color.ghost.foreground)
+                Text("Opening this chat")
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .combine)
-        case .failed(let message):
-            ContentUnavailableView {
-                Label("Could not open this chat", systemImage: "exclamationmark.bubble")
-            } description: {
-                Text(verbatim: message)
-            } actions: {
-                Button("Try again") { Task { await model.retry() } }
+        case .failed:
+            LoadState {
+                Text("Could not open this chat.")
+                Button("Try again") { Task { await model.retry() } }.buttonStyle(.ghost(.outline))
             }
         case .loaded:
             thread
@@ -93,17 +89,20 @@ struct ChatThreadView: View {
                         ChatRowView(row: row, opened: model.opened, running: isRunning(row, last: n == rows.count - 1), fileLinks: model.chat.fileLinks,
                                     connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : 20))
                             .equatable()
+                            .threadRowIndex(n)
                             .threadRow()
                     }
-                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRow() }
-                    LiveArea().padding(.top, 20).threadRow()
+                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRowIndex(rows.count).threadRow() }
+                    LiveArea().padding(.top, 20).threadRowIndex(rows.count + 1).threadRow()
                 }
                 .scrollTargetLayout()
                 .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
                 .padding(.vertical, ChatStyle.threadInset)
                 .frame(width: geo.size.width)
+                .threadContent()
                 .chatText()
             }
+            .threadSelecting(position: $position)
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
@@ -184,6 +183,22 @@ struct ChatThreadView: View {
             default: false
             }
         }
+    }
+}
+
+/// The page's `.load-state`: its words and button centred near the top of an empty thread, on the page background.
+private struct LoadState<Content: View>: View {
+    @ViewBuilder let content: Content
+    private let rem = GhostMetrics.current.rem
+
+    var body: some View {
+        VStack(spacing: 0.75 * rem) { content }
+            .font(.system(size: 0.875 * rem)).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.center)
+            .frame(maxWidth: ChatStyle.column)
+            .padding(.vertical, 3 * rem).padding(.horizontal, 1.5 * rem)
+            .padding(.top, rem)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Color.ghost.background.ignoresSafeArea())
     }
 }
 

@@ -38,7 +38,7 @@ private struct ItemView: View {
         switch item.body {
         case .user(let message): UserMessageView(item: item, message: message, opened: opened)
         case .assistant(_, let text): AssistantMessageView(item: item, text: text)
-        case .thinking(_, let text): ThinkRow(item: item, text: text, open: opened.contains(item.key))
+        case .thinking(_, let text): ThinkRow(key: item.key, text: text, open: opened.contains(item.key))
         case .tool(let call): ToolItemView(item: item, call: call, opened: opened, connectors: connectors)
         case .result, .other: EmptyView()
         case .system(let notice): SystemNoticeView(key: item.key, notice: notice, open: opened.contains(item.key))
@@ -89,6 +89,7 @@ struct UserMessageView: View {
                 BubbleWidth() {
                     Text(verbatim: body)
                         .font(ChatStyle.body).lineSpacing(ChatStyle.lineSpacing)
+                        .threadLeaf(verbatim: body, spacing: ChatStyle.lineSpacing)
                         .selectableMarkdown()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(ChatStyle.bubblePadding)
@@ -228,22 +229,25 @@ private struct DisclosureLine<Lead: View, Trail: View>: View {
     }
 }
 
+/// A Thought in the thread, and the live one while it is being written, which stays open until it ends.
 struct ThinkRow: View {
     @Environment(ChatModel.self) private var model
-    let item: ChatItem
+    let key: String
+    var name = "Thought"
     let text: String
     let open: Bool
+    var toggles = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            DisclosureLine(open: open, chevron: false, toggle: { model.toggle(item.key) }) {
-                Text("Thought").fontWeight(.medium)
+            DisclosureLine(open: open, chevron: false, toggle: { if toggles { model.toggle(key) } }) {
+                Text(name).fontWeight(.medium)
             } trail: {
                 Text(verbatim: ChatText.preview(text)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             }
             if open {
-                MarkdownView(blocks: model.blocks(key: item.key, text: text), face: ChatStyle.bodyFace)
-                    .foregroundStyle(ChatStyle.muted).textSelection(.enabled)
+                MarkdownView(blocks: model.blocks(key: key, text: text), face: ChatStyle.bodyFace)
+                    .foregroundStyle(ChatStyle.muted).selectable()
                     .railed(padding: 12)
                     .padding(.leading, ChatStyle.thinkIndent).padding(.trailing, 8).padding(.bottom, ChatStyle.thinkBottom)
             }
@@ -260,12 +264,14 @@ struct ToolIO: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            Text(verbatim: text).font(command ? ChatStyle.commandMono : ChatStyle.monoSmall).lineSpacing(command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing).textSelection(.enabled)
+            Text(verbatim: text).font(command ? ChatStyle.commandMono : ChatStyle.monoSmall).lineSpacing(command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing)
+                .threadLeaf(verbatim: text, spacing: command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing, native: true)
                 .padding(.vertical, command ? ChatStyle.commandHalfLeading : 0)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(ChatStyle.ioPadding)
         }
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
+        .threadClipped()
         .background(ChatStyle.well, in: GhostCorner(ChatStyle.radiusInner))
     }
 }
@@ -411,7 +417,7 @@ struct ToolGroupView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(group.rows) { item in
                         switch item.body {
-                        case .thinking(_, let text): ThinkRow(item: item, text: text, open: opened.contains(item.key))
+                        case .thinking(_, let text): ThinkRow(key: item.key, text: text, open: opened.contains(item.key))
                         case .tool(let call): ToolRowView(call: call, open: opened.contains(call.id), connectors: connectors)
                         default: EmptyView()
                         }
@@ -446,7 +452,8 @@ private struct SystemNoticeView: View {
                     .foregroundStyle(failed ? AnyShapeStyle(ChatStyle.removed) : ChatStyle.text)
                 if let text = notice.text, !text.isEmpty {
                     Text(verbatim: ChatText.lf(text)).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing)
-                        .foregroundStyle(failed ? AnyShapeStyle(ChatStyle.removed.opacity(0.9)) : ChatStyle.muted).textSelection(.enabled)
+                        .foregroundStyle(failed ? AnyShapeStyle(ChatStyle.removed.opacity(0.9)) : ChatStyle.muted)
+                        .threadLeaf(verbatim: ChatText.lf(text), spacing: ChatStyle.noticeLineSpacing, native: true)
                 }
                 if let output = notice.output, !output.isEmpty { ToolIO(text: ChatText.clip(output, lines: 500, characters: 50_000), maxHeight: 144) }
                 if !notice.details.isEmpty {
@@ -459,7 +466,7 @@ private struct SystemNoticeView: View {
                             ForEach(Array(notice.details.enumerated()), id: \.offset) { _, detail in
                                 GridRow {
                                     Text(verbatim: detail.label).foregroundStyle(ChatStyle.muted)
-                                    Text(verbatim: ChatText.lf(detail.value)).font(ChatStyle.detailValue).textSelection(.enabled)
+                                    Text(verbatim: ChatText.lf(detail.value)).font(ChatStyle.detailValue).threadLeaf(verbatim: ChatText.lf(detail.value), native: true)
                                 }
                             }
                         }
@@ -483,7 +490,7 @@ private struct BashRunView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("!").font(ChatStyle.monoSmall).fontWeight(.bold).foregroundStyle(ChatStyle.muted)
-                Text(verbatim: run.command).font(ChatStyle.monoSmall).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: run.command).font(ChatStyle.monoSmall).threadLeaf(verbatim: run.command, native: true).frame(maxWidth: .infinity, alignment: .leading)
                 Button("Copy command", systemImage: "doc.on.doc") { ChatLinks.copy(run.command) }
                     .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(ChatStyle.muted).help("Copy command")
             }
