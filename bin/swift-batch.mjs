@@ -115,12 +115,17 @@ const failed = jobs => jobs.filter(j => !['success', 'skipped'].includes(j.concl
 const wasDropped = j => j.conclusion === 'cancelled' && !j.steps?.some(st => st.conclusion && st.conclusion !== 'skipped');
 export const onlyDropped = jobs => failed(jobs).every(wasDropped);
 
-// Takes each attempt's jobs, oldest first. GitHub drops Mac jobs, so a dropped job gets another try, and some tests are
-// flaky, so a job that ran and failed gets one rerun. Counting runs per job keeps a dropped attempt from using that up.
+// NOTE: [25 Dec 2026] EK - Mirrors the single-job needs: lines in .github/workflows/swift.yml. A parity job fails whenever
+// its shots do, so that failure doesn't use up its own rerun.
+export const NEEDS = { parity: 'mac-shots', 'iphone-parity': 'iphone-shots' };
+
+// Takes each attempt's jobs, oldest first. A job that ran and failed gets one rerun, because some tests are flaky, and a
+// job GitHub dropped gets another try. A job that failed twice fails the run, so nothing reruns beside it.
 export function rerunsFailed(attempts) {
   if (attempts.length >= 5) return false;
-  const runs = name => attempts.filter(jobs => jobs.some(j => j.name === name && j.conclusion !== 'skipped' && !wasDropped(j))).length;
-  return failed(attempts.at(-1)).some(j => wasDropped(j) || runs(j.name) < 2);
+  const failures = name => attempts.filter(jobs => failed(jobs).some(j => j.name === name && !wasDropped(j))
+    && !failed(jobs).some(up => up.name.split(' (')[0] === NEEDS[name])).length;
+  return failed(attempts.at(-1)).every(j => wasDropped(j) || failures(j.name) < 2);
 }
 
 function markPassed(prs, sha) {
