@@ -36,17 +36,36 @@ struct SidebarFooter: View {
     }
 
     private func footLink(_ title: String, page: String, action: @escaping () -> Void) -> some View {
-        let current = macOr(model.navigator.page == page, false)
-        return Button(action: action) {
-            Text(title).fixedSize(horizontal: !Self.metrics.touch, vertical: false)
+        FootLink(title: title, current: macOr(model.navigator.page == page, false), action: action)
+    }
+}
+
+/// The page's ghost button hover, `.btn[data-variant="ghost"]` in `public/app.css`, which dark mixes to half the accent.
+private func hoverFill(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color.ghost.accent.opacity(0.5) : Color.ghost.accent }
+
+private struct FootLink: View {
+    let title: String
+    let current: Bool
+    let action: () -> Void
+    @State private var hovering = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let metrics = GhostMetrics.current
+
+    var body: some View {
+        let lit = hovering && !current
+        Button(action: action) {
+            // At the largest text sizes the words shrink, so they never break mid-word.
+            Text(title).lineLimit(1).minimumScaleFactor(0.5).fixedSize(horizontal: !Self.metrics.touch, vertical: false)
                 .font(.geist(Self.metrics.footFont, weight: .medium, relativeTo: .body))
-                .foregroundStyle(current ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
+                .foregroundStyle(current ? Color.ghost.sidebarForeground : lit ? Color.ghost.accentForeground : Color.ghost.sidebarMuted)
                 .padding(.horizontal, Self.metrics.footInset)
                 .frame(minHeight: Self.metrics.foot)
-                .background(current ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.sm))
+                .background(current ? Color.ghost.accent : lit ? hoverFill(colorScheme) : .clear, in: GhostShape(GhostRadius.sm))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .accessibilityLabel(title)
     }
 }
@@ -54,6 +73,8 @@ struct SidebarFooter: View {
 /// The circle-user button: Accounts, Passkeys, Settings, the notification switch and Sign out, which the Mac's toolbar held before.
 private struct AccountMenu: View {
     @Environment(AppModel.self) private var model
+    @State private var hovering = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Menu {
@@ -67,7 +88,7 @@ private struct AccountMenu: View {
             Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.signOut() } }
         } label: {
             #if os(macOS)
-            PageIcon(.circleUser, size: GhostMetrics.current.rem).foregroundStyle(Color.ghost.sidebarMuted)
+            PageIcon(.circleUser, size: GhostMetrics.current.rem).foregroundStyle(hovering ? Color.ghost.accentForeground : Color.ghost.sidebarMuted)
             #else
             PageIcon(.circleUser).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
             #endif
@@ -76,6 +97,8 @@ private struct AccountMenu: View {
         // A Mac borderless menu ignores its label's frame and colour, which put the icon too near the edge.
         .menuStyle(.button)
         .buttonStyle(.ghost(.ghost, size: .icon)).fixedSize()
+        .background(hovering ? hoverFill(colorScheme) : .clear, in: GhostShape(GhostRadius.md))
+        .onHover { hovering = $0 }
         #else
         .menuStyle(.borderlessButton)
         #endif
