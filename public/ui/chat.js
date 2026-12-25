@@ -184,7 +184,7 @@ function Notice({ ctrl }) {
 export const ChatPane = memo(function ChatPane({ id, row, title, refreshIndex, meta, aside, group = null, parent = null, beside = null, rename }) {
   const held = useRef(null);
   const pane = useRef(null);
-  if (!held.current) held.current = createChat({ id, draft: id === null, row, refreshIndex, pins: () => supportsPins(sessionIndex.get().ix), toast, offline: askHere, linked: (g, p) => !!draftComputer(sessionIndex.get().ix, g, p) });
+  if (!held.current) held.current = createChat({ id, draft: id === null, row, refreshIndex, pins: () => supportsPins(sessionIndex.get().ix), toast, offline: askHere });
   const ctrl = held.current;
   const named = useStore(ctrl.store, s => s.session?.title);
   const terminal = useStore(ctrl.store, s => s.terminal);

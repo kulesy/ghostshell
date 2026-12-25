@@ -104,7 +104,7 @@ function ChipCard({ t, chip, cwd, onChip, fallback, computer: byDefault }) {
   const effort = chip?.effort || i.effort;
   // A card with no stored chip takes the computer its session's project is linked to.
   const computer = chip ? chip.computer : byDefault;
-  const k = useChipCard({ chip, fallback, folder, run: (action, at, account) => onChip(action, t, at, account) });
+  const k = useChipCard({ chip, fallback, folder, computer, run: (action, at, account, shown) => onChip(action, t, at, account, shown) });
   return html`<li class="chip-card" data-status=${k.status} data-model=${model || undefined} data-effort=${effort || undefined}>
     <p class="chip-kind">Suggested task${t.name.startsWith('mcp__capcom__') ? '' : ' from Desktop'}</p>
     <h4>${i.title || 'Untitled task'}</h4>

@@ -158,7 +158,9 @@ export function Composer({ ctrl }) {
   const modelItems = shown ? [...modelMenu({ model, effort: s.effort, fast: s.fast, listed: models, error: modelsError, pick: pickSetting }), ...remotePart, ...accountPart] : null;
   const remote = !draft && isRemote(s.remote);
   // A linked computer takes none of the settings below the box, so a draft that starts on one shows none.
-  const elsewhere = useStore(sessionIndex, st => draft && !!draftComputer(st.ix, draftGroupId, draftParent));
+  // Its name goes with the first message, so the server can refuse a start anywhere else.
+  const startsOn = useStore(sessionIndex, st => (draft ? draftComputer(st.ix, draftGroupId, draftParent)?.name ?? null : null));
+  const elsewhere = !!startsOn;
 
   // Sizing an untouched empty box would round its natural height down, so it waits for the first text.
   const typedOnce = useRef(false);
@@ -266,7 +268,7 @@ export function Composer({ ctrl }) {
     if ((!t && !sent.length && !sentFiles.length && !sentQuotes.length) || busy || sentFiles.some(f => f.uploading)) return;
     const { message, kept } = messageFor(sentQuotes, t, ctrl.id);
     const clear = () => { setText(''); clearAttached(key); quoted.set({ quotes: kept }); };
-    if (draft) { ctrl.startNew(message, sent, clear, sentFiles); return; }
+    if (draft) { ctrl.startNew(message, sent, clear, sentFiles, startsOn); return; }
     clear();
     if (!(await whileSending(() => ctrl.send(message, sent, s.mode, sentFiles)))) { setText(t); setAttached(key, { images: sent, files: sentFiles }); quoted.set({ quotes: sentQuotes }); }
   };
