@@ -110,9 +110,18 @@ export function onlyKnownFailures(jobs, log) {
   return shots.length > 0 && shots.every(s => KNOWN.includes(s));
 }
 
+const failed = jobs => jobs.filter(j => !['success', 'skipped'].includes(j.conclusion));
 // A job GitHub dropped was cancelled before any step ran.
-export const onlyDropped = jobs => jobs.filter(j => !['success', 'skipped'].includes(j.conclusion))
-  .every(j => j.conclusion === 'cancelled' && !j.steps?.some(st => st.conclusion && st.conclusion !== 'skipped'));
+const wasDropped = j => j.conclusion === 'cancelled' && !j.steps?.some(st => st.conclusion && st.conclusion !== 'skipped');
+export const onlyDropped = jobs => failed(jobs).every(wasDropped);
+
+// Takes each attempt's jobs, oldest first. GitHub drops Mac jobs, so a dropped job gets another try, and some tests are
+// flaky, so a job that ran and failed gets one rerun. Counting runs per job keeps a dropped attempt from using that up.
+export function rerunsFailed(attempts) {
+  if (attempts.length >= 5) return false;
+  const runs = name => attempts.filter(jobs => jobs.some(j => j.name === name && j.conclusion !== 'skipped' && !wasDropped(j))).length;
+  return failed(attempts.at(-1)).some(j => wasDropped(j) || runs(j.name) < 2);
+}
 
 function markPassed(prs, sha) {
   const order = prs.map(n => `#${n}`).join(', ');
@@ -165,12 +174,12 @@ function advance({ branch, phase, prs }) {
   if (last.status !== 'completed') return still;
   let passed = last.conclusion === 'success';
   if (!passed) {
-    const { jobs } = JSON.parse(gh(['run', 'view', String(last.databaseId), '--json', 'jobs']));
-    const dropped = onlyDropped(jobs);
+    const attempts = Array.from({ length: last.attempt }, (_, i) =>
+      JSON.parse(gh(['api', `repos/{owner}/{repo}/actions/runs/${last.databaseId}/attempts/${i + 1}/jobs?per_page=100`])).jobs);
+    const jobs = attempts.at(-1);
     passed = phase === 'iphone' && onlyKnownFailures(jobs, gh(['run', 'view', String(last.databaseId), '--log-failed']));
-    // GitHub drops Mac jobs, so a run of only dropped jobs gets up to five tries, and some tests are flaky, so a real failure gets two.
-    if (!passed && last.attempt < (dropped ? 5 : 2)) { gh(['run', 'rerun', String(last.databaseId), '--failed']); return still; }
-    if (!passed && dropped) {
+    if (!passed && rerunsFailed(attempts)) { gh(['run', 'rerun', String(last.databaseId), '--failed']); return still; }
+    if (!passed && onlyDropped(jobs)) {
       remove(branch);
       console.log(`GitHub dropped ${branch}'s jobs five times. Its PRs stay ready for the next batch.`);
       return { done: [], running: [] };
