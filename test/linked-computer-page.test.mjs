@@ -210,7 +210,7 @@ test('a new session for an offline computer asks first, keeps the words on Cance
   await type(page, 'begin a session');
   await page.click('#send');
   await asked(page);
-  assert.equal(await question(page), 'Nothing was started. Start this session on this Mac instead, in ~?');
+  assert.equal(await question(page), 'Nothing was started. Start this session on this Mac instead, in your home folder?');
   await shot(page, 'offline');
   await page.click('[data-slot=alert-dialog-cancel]');
   await answered(page);
