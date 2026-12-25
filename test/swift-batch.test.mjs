@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEXT_STEP_JOB, changedSinceRun, isSwift, onlyDropped, onlyKnownFailures, parseBatch, swiftPaths } from '../bin/swift-batch.mjs';
+import { NEEDS, NEXT_STEP_JOB, changedSinceRun, isSwift, onlyDropped, onlyKnownFailures, parseBatch, rerunsFailed, swiftPaths } from '../bin/swift-batch.mjs';
 
 const workflow = fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8');
 const paths = swiftPaths(workflow);
@@ -47,6 +47,30 @@ test('a run fails only on the known page shots, or only on jobs GitHub dropped',
   assert.ok(onlyDropped([ok, dropped]));
   assert.ok(!onlyDropped([ok, dropped, parity]));
   assert.ok(!onlyDropped([{ ...dropped, steps: [{ conclusion: 'success' }, { conclusion: 'cancelled' }] }]));
+});
+
+test('each failed job gets one rerun, and a job GitHub dropped gets another try', () => {
+  const job = (name, conclusion) => ({ name, conclusion, steps: conclusion === 'cancelled' ? [] : [{ conclusion }] });
+  const ok = job('build-and-test', 'success');
+  // https://github.com/kulesy/ghostshell/actions/runs/51720187293, where 16pro dark first ran on attempt 3.
+  const first = [ok, job('iphone-shots (se, dark)', 'failure'), job('iphone-shots (16pro, dark)', 'cancelled')];
+  const second = [ok, job('iphone-shots (se, dark)', 'cancelled'), job('iphone-shots (16pro, dark)', 'cancelled')];
+  const third = [ok, job('iphone-shots (se, dark)', 'failure'), job('iphone-shots (16pro, dark)', 'failure')];
+  assert.ok(rerunsFailed([first]));
+  assert.ok(rerunsFailed([first, second]));
+  assert.ok(!rerunsFailed([first, second, third]), 'se dark failed twice, so the run fails');
+  const late = [ok, job('iphone-shots (16pro, dark)', 'failure')];
+  assert.ok(rerunsFailed([first, second, late]), '16pro dark failed once, on attempt 3');
+  const parity = conclusion => job('iphone-parity', conclusion);
+  assert.ok(rerunsFailed([[...second, parity('failure')], [...late, parity('failure')]]), 'parity failed only beside its shots');
+  assert.ok(!rerunsFailed([[ok, parity('failure')], [ok, parity('failure')]]));
+  const twice = [ok, job('iphone-shots (se, dark)', 'failure')];
+  assert.ok(!rerunsFailed([twice, twice]));
+  assert.ok(!rerunsFailed([twice, second, twice]));
+  assert.ok(rerunsFailed([second, second, second, second]));
+  assert.ok(!rerunsFailed([second, second, second, second, second]));
+  const needs = Object.fromEntries([...workflow.matchAll(/^ {2}([\w-]+):\n {4}needs: ([\w-]+)$/gm)].map(m => [m[1], m[2]]));
+  assert.deepEqual(NEEDS, needs);
 });
 
 test('a rebase keeps the run unless main changed one of the PR\'s Swift files', () => {
