@@ -5,6 +5,7 @@
 // summaries route fails), replystates (a reply that loads, fails or is empty), sendok (a reply that goes), archivefail (an archive the server refuses),
 // edits (a server with groupEdits, so the heading has its menu) and workingedits (edits with the group's chat working).
 import http from 'node:http';
+import { openEvents } from './sse.mjs';
 
 const HOUR = 3_600_000;
 const iso = at => new Date(at).toISOString();
@@ -106,7 +107,7 @@ export async function startGroupStub(variant = '') {
           session: { id: 'gchat', title: 'Release', cwd: '/Users/me/Projects/site', branch: 'main', connectors: {} } });
       }
       if (m?.[1] === 'events') {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        openEvents(res);
         return void res.write(`event: status\ndata: ${JSON.stringify({ state: working ? 'working' : 'idle', running: true, model: 'claude-sonnet-5-5', mode: 'default', live: '' })}\n\n`);
       }
       return json(res, {}, 404);
