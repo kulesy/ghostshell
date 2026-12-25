@@ -334,7 +334,7 @@ test('a new routine is saved with what was typed, the page goes back to the list
   await type(page, '#routine-title', 'Evening look');
   await type(page, '#routine-cron', '15 18 * * *');
   await type(page, '#routine-cwd', app.work);
-  await type(page, '#routine-model', 'claude-haiku-5-5');
+  await type(page, '#routine-model', 'haiku');
   await type(page, '#routine-prompt', 'Look at the evening notes.');
   await page.until(`document.querySelectorAll('.routine-fires span').length === 4`);
   await press(page, '.routine-buttons button[type=submit]');

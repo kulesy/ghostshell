@@ -44,7 +44,9 @@ final class ComposerStore {
     private(set) var attachments: [String: [Attachment]] = [:]
     private(set) var quotes: [Quote] = []
     private(set) var commandLists: [String: (at: Date, list: [SlashCommand])] = [:]
-    private(set) var modelLists: [String: [ListedModel]] = [:]
+    private(set) var modelLists: [String: (at: Date, list: [ListedModel])] = [:]
+    /// The last models any chat or folder got, so the names stay put while another's list loads or fails to.
+    private(set) var lastModels: [ListedModel]?
     private(set) var limitsKnown = false
     private(set) var limits: UploadLimits?
     @ObservationIgnored private var texts = DraftTexts(.standard)
@@ -60,6 +62,7 @@ final class ComposerStore {
         quotes = []
         commandLists = [:]
         modelLists = [:]
+        lastModels = nil
         (limitsKnown, limits) = (false, nil)
     }
 
@@ -67,6 +70,7 @@ final class ComposerStore {
     func resetServerCaches() {
         commandLists = [:]
         modelLists = [:]
+        lastModels = nil
         (limitsKnown, limits) = (false, nil)
     }
 
@@ -91,7 +95,10 @@ final class ComposerStore {
     // MARK: Lists the server answers
 
     func store(commands: [SlashCommand], for key: String) { commandLists[key] = (Date(), commands) }
-    func store(models: [ListedModel], for key: String) { modelLists[key] = models }
+    func store(models: [ListedModel], for key: String) {
+        modelLists[key] = (Date(), models)
+        if !models.isEmpty { lastModels = models }
+    }
 
     // MARK: Attachments
 

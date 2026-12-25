@@ -109,7 +109,7 @@ final class ComposerModel {
     var shownModel: String? { chat != nil ? (status?.shownModel ?? status?.model) : fresh.model }
     var effort: String? { chat != nil ? status?.effort : fresh.effort }
     var fast: Bool { chat != nil ? status?.fast ?? false : fresh.fast }
-    var listedModels: [ListedModel]? { store.modelLists[listKey ?? ""] }
+    var listedModels: [ListedModel]? { store.modelLists[listKey ?? ""]?.list ?? store.lastModels }
     var takesFast: Bool { ComposerOptions.takesFast(shownModel, listed: listedModels) }
 
     // MARK: The slash list
@@ -138,7 +138,8 @@ final class ComposerModel {
     }
 
     func loadModels() async {
-        guard let key = listKey, let target, store.modelLists[key] == nil else { return }
+        guard let key = listKey, let target else { return }
+        if let held = store.modelLists[key], Date().timeIntervalSince(held.at) < 60 { return }
         if let list = try? await client.models(target) { store.store(models: list, for: key) }
     }
 

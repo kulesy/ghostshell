@@ -111,10 +111,41 @@ final class ComposerOptionsTests: XCTestCase {
         XCTAssertTrue(ComposerOptions.takesFast("claude-haiku-5-5", listed: listed))
     }
 
-    func testMoreModelsStartWithTheLongOneAndSkipTheMainFour() {
-        let listed = [ListedModel(id: "claude-opus-5-5", label: "x"), ListedModel(id: "claude-sonnet-4-5", label: "Sonnet 4.5")]
-        XCTAssertEqual(ComposerOptions.moreModels(listed: listed).map(\.id), ["claude-opus-5-5[1m]", "claude-sonnet-4-5"])
-        XCTAssertEqual(ComposerOptions.moreModels(listed: nil).map(\.id), ["claude-opus-5-5[1m]"])
+    /// A CLI list: the main models by alias, a new one among them, then an older one.
+    private let cli = [
+        ListedModel(id: "claude-opus-6-0", label: "Opus 6.0", alias: "opus"),
+        ListedModel(id: "claude-haiku-5-5", label: "Haiku 5.5", alias: "haiku"),
+        ListedModel(id: "claude-opus-5-5", label: "Opus 5.5", fast: true),
+    ]
+
+    func testTheMainModelsAreTheListsOwn() {
+        XCTAssertEqual(ComposerOptions.mainModels(listed: cli).map(\.id), ["claude-opus-6-0", "claude-haiku-5-5"])
+        XCTAssertEqual(ComposerOptions.moreModels(listed: cli).map(\.id), ["claude-opus-6-0[1m]", "claude-opus-5-5"])
+        XCTAssertEqual(ComposerOptions.longModel(listed: cli)?.label, "Opus 6.0 (1M)")
+        XCTAssertNil(ComposerOptions.longModel(listed: [cli[1]]))
+    }
+
+    func testTheAliasesStandInWithoutAList() {
+        let without: [[ListedModel]?] = [nil, [], [ListedModel(id: "claude-sonnet-4-5", label: "Sonnet 4.5")]]
+        for listed in without {
+            XCTAssertEqual(ComposerOptions.mainModels(listed: listed).map(\.id), ["opus", "fable", "sonnet", "haiku"])
+            XCTAssertEqual(ComposerOptions.moreModels(listed: listed).first?.id, "opus[1m]")
+        }
+    }
+
+    func testAnAliasIsTheModelItStandsFor() {
+        XCTAssertEqual(ComposerOptions.resolve("opus", listed: cli), "claude-opus-6-0")
+        XCTAssertEqual(ComposerOptions.resolve("opus[1m]", listed: cli), "claude-opus-6-0[1m]")
+        XCTAssertEqual(ComposerOptions.resolve("default", listed: cli), "default")
+        XCTAssertEqual(ComposerOptions.resolve("opus", listed: nil), "opus")
+        XCTAssertEqual(ComposerOptions.modelName("opus", listed: cli), "Opus 6.0")
+        XCTAssertEqual(ComposerOptions.modelName("opus[1m]", listed: cli), "Opus 6.0 (1M)")
+        XCTAssertFalse(ComposerOptions.takesFast("opus", listed: cli))
+    }
+
+    func testAModelNoRowHoldsGetsOne() {
+        XCTAssertEqual(ComposerOptions.moreModels(listed: cli, current: "claude-opus-4-1").last?.label, "Opus 4.1")
+        XCTAssertEqual(ComposerOptions.moreModels(listed: cli, current: "opus").count, 2)
     }
 
     func testNames() {
