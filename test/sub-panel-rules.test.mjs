@@ -76,7 +76,7 @@ test('lines fall in the part of the tab that the most urgent session in them bel
   const lines = linesOf(index(), 'top', NOW);
   assert.deepEqual(lines.map(n => partOf(n, NOW)), ['needs', 'idle']);
   const parts = partsOf(lines, NOW);
-  assert.deepEqual(Object.fromEntries(Object.entries(parts).map(([key, nodes]) => [key, ids(nodes.map(n => n.row))])), { needs: ['kid'], working: [], recent: [], idle: ['quiet'] });
+  assert.deepEqual(Object.fromEntries(Object.entries(parts).map(([key, nodes]) => [key, ids(nodes.map(n => n.row))])), { needs: ['kid'], working: [], recent: [], idle: ['quiet'], elsewhere: [] });
   const group = partsOf(linesOf(index(), WORK, NOW), NOW);
   assert.deepEqual([group.needs, group.working].map(nodes => ids(nodes.map(n => n.row))), [['w1'], ['w2']], 'a family is judged by its most urgent session');
 });
@@ -114,7 +114,7 @@ test('a session whose mark is awaiting needs you as one that waits does, in its 
   asked.ungrouped[0].children = [row('ask', 'top', 'idle', MINUTE, { dot: 'awaiting' }), row('calm', 'top', 'idle', 2 * MINUTE)];
   const lines = linesOf(asked, 'top', NOW);
   assert.deepEqual(lines.map(n => [n.row.id, partOf(n, NOW)]), [['ask', 'needs'], ['calm', 'recent']]);
-  assert.deepEqual(Object.values(partsOf(lines, NOW)).map(nodes => ids(nodes.map(n => n.row))), [['ask'], [], ['calm'], []]);
+  assert.deepEqual(Object.values(partsOf(lines, NOW)).map(nodes => ids(nodes.map(n => n.row))), [['ask'], [], ['calm'], [], []]);
   assert.equal(summaryLine(asked, 'top', NOW), '2 sub sessions, 1 waiting on you');
   assert.deepEqual(subsStatus(asked, 'top', NOW), { total: 2, needs: 1 });
   assert.equal(subsButtonName(subsStatus(asked, 'top', NOW)), 'Sub sessions: 2, 1 waiting on you');
@@ -392,4 +392,16 @@ test('leaving out the set, or giving an empty one, changes nothing', () => {
   }
   const ix = index();
   assert.equal(linesOf(ix, 'top', NOW, new Set())[0].row, ix.ungrouped[0].children[0], 'the rows are the index\'s own');
+});
+
+test('a session on another computer has a part of its own that names the computer, with no state and nothing to do next', () => {
+  const far = row('far', 'top', 'idle', MINUTE, { remote: { computer: 'WORK-LAPTOP', url: 'https://claude.ai/code/session_1' } });
+  assert.equal(partOf({ row: far, subs: [] }, NOW), 'elsewhere');
+  assert.deepEqual(ids(partsOf([{ row: far, subs: [] }], NOW).elsewhere.map(n => n.row)), ['far']);
+  assert.deepEqual(pillOf(far), { label: 'Runs on WORK-LAPTOP', tone: 'idle' });
+  assert.equal(nextStep(far, { line: '', pending: [], ask: '' }, null), null);
+  const ix = { ...index(), groups: [], ungrouped: [row('top', null, 'idle', MINUTE, { children: [far] })] };
+  assert.equal(summaryLine(ix, 'top', NOW), '1 sub session, 1 on another computer');
+  // A session here keeps its own part when the one under it is on a computer.
+  assert.equal(partOf({ row: row('top', null, 'idle', MINUTE), subs: [{ row: far, subs: [] }] }, NOW), 'recent');
 });

@@ -4,7 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sendSession } from '../lib/subs.mjs';
+import { listGroupSessions, readGroupSession } from '../lib/groups.mjs';
+import { snapshotOf, updateText } from '../lib/group-updates.mjs';
+import { findSessions } from '../lib/layout-tools.mjs';
+import { listSubSessions, readSubSession, sendSession } from '../lib/subs.mjs';
 import { everyRow } from '../public/ui/tree.js';
 import { as, cliCalls, request, setCloud, signIn, start, until, withSecondAccount } from './harness.mjs';
 
@@ -273,7 +276,7 @@ test('attachments and a message that is only a session id or claude.ai address a
 test('every way to talk to or set up a chat refuses a session on a computer, and the list still renames, moves and archives it', async () => {
   const c = await open();
   const { id } = (await newIn(c)).body();
-  const where = /runs on WORK-LAPTOP\. Open it on claude\.ai: https:\/\/claude\.ai\/code\/session_/;
+  const where = /runs on WORK-LAPTOP, so its state is not known here\. Open it on claude\.ai: https:\/\/claude\.ai\/code\/session_/;
   for (const [url, body] of [['send', { text: 'hello' }], ['mode', { mode: 'plan' }], ['model', { model: 'opus' }], ['stop', {}], ['remote', { enabled: true }], ['terminal', {}]]) {
     const res = await post(c, `/api/sessions/${id}/${url}`, body);
     assert.equal(res.status, 409, `${url}: ${res.text}`);
@@ -297,4 +300,31 @@ test('send_session refuses a session on a computer and says to use SendMessage',
   const rows = [{ id: 'me' }, { id: 'far', remote: { url: 'https://claude.ai/code/session_1', computer: 'WORK-LAPTOP' } }];
   const subs = { lookup: () => ({ self: rows[0], rows }), send: () => assert.fail('it was sent') };
   assert.throws(() => sendSession({ session_id: 'far', message: 'Please rebase' }, subs), /runs on WORK-LAPTOP.*SendMessage/);
+});
+
+test('no tool or group update says a session on a computer is idle, done or finished, and each gives its computer and address', () => {
+  const now = Date.parse('2026-12-25T06:00:00.000Z');
+  const url = 'https://claude.ai/code/session_1';
+  const me = { id: 'me', title: 'Boss', state: 'idle', dot: null, cwd: '/work', lastActivityAt: now - 60_000 };
+  const far = { id: 'far', title: 'Add a health check', parent: 'me', state: 'idle', dot: null, cwd: '', remote: { computer: 'WORK-LAPTOP', url }, createdAt: now - 120_000, lastActivityAt: now - 120_000 };
+  const subs = { lookup: () => ({ self: me, rows: [me, far] }), pending: () => [], summary: () => null };
+  const group = { lookup: () => ({ name: 'Work', members: [far] }), pending: () => [] };
+  const line = `- Add a health check [far] · runs on WORK-LAPTOP, state not known here · ${url} · started 2026-12-25T05:58:00.000Z (2 minutes ago)`;
+  const honest = text => assert.doesNotMatch(text, /\b(idle|done|finished|active|no folder|working)\b/i, text);
+
+  const under = listSubSessions({}, subs, now);
+  assert.equal(under, `Session "Boss": 1 sub session (1 on another computer)\n\n${line}`);
+  honest(under);
+  const members = listGroupSessions({}, group, now);
+  assert.equal(members, `Group "Work": 1 session\n\nOn another computer (1)\n${line}`);
+  honest(members);
+  const found = findSessions({ query: 'health' }, subs, [], now);
+  assert.ok(found.endsWith(line), found);
+  honest(found);
+  for (const read of [() => readSubSession({ session_id: 'far' }, subs), () => readGroupSession({ session_id: 'far' }, group), () => sendSession({ session_id: 'far', message: 'Please rebase' }, subs)]) {
+    assert.throws(read, e => e.message.includes(`runs on WORK-LAPTOP, so its state is not known here. Open it on claude.ai: ${url}`));
+  }
+  const update = updateText({ name: 'Work', now, changes: [], members: [snapshotOf(far, {}, now)] });
+  assert.ok(update.includes(`- "Add a health check" [far]: runs on WORK-LAPTOP, state not known here, ${url}.\n`), update);
+  honest(update.slice(0, update.indexOf('Rank these')));
 });
