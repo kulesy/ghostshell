@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findChromium, launch, notFound } from './browser.mjs';
-import { as, cliCalls, PASSWORD, request, setCloud, signIn, start, until } from './harness.mjs';
+import { as, cliCalls, PASSWORD, request, setCloud, signIn, start, until, withSecondAccount } from './harness.mjs';
 
 const chromium = findChromium();
 const skip = chromium ? false : notFound();
@@ -34,10 +34,10 @@ const SESSIONS = [{ id: CHAT, title: 'Talk about the work', source: 'cli', group
 // The folder is used only when the chip is started on this Mac, and the fake CLI begins a session on these words.
 const CHIPS = [{ toolUseId: 'toolu_chat', sessionId: CHAT, title: 'From the group chat', prompt: 'begin a session', cwd: os.tmpdir(), at: Date.now() }];
 
-async function open({ computers = [LAPTOP], chips = CHIPS } = {}) {
-  const s = await start({ claude: true, sessions: SESSIONS, groups: GROUPS, layout: { projects: PROJECTS }, chips });
-  setCloud(s, { computers });
-  return { s, ...(await signIn(s)) };
+async function open({ computers = [LAPTOP], chips = CHIPS, second = false } = {}) {
+  const first = await start({ claude: true, sessions: SESSIONS, groups: GROUPS, layout: { projects: PROJECTS }, chips });
+  setCloud(first, { computers });
+  return second ? withSecondAccount(first) : { s: first, ...(await signIn(first)) };
 }
 
 const index = async c => (await request(c.s, 'GET', '/api/sessions', { headers: as(c.token) })).body();
@@ -48,6 +48,11 @@ const link = async (c, id, computer) => {
 const started = c => cliCalls(c.s).filter(x => x.started).map(x => x.started);
 const cloudStarts = c => started(c).filter(args => args.some(a => a.startsWith('--cloud=')));
 const localStarts = c => started(c).filter(args => !args.includes('/remote-env') && !args.some(a => a.startsWith('--cloud=')));
+const startedIn = (c, dir) => cliCalls(c.s).filter(x => x.started && x.configDir === dir).length;
+const pin = async (c, id, account) => {
+  const res = await request(c.s, 'POST', '/api/layout/account', { headers: { connection: 'close', origin: c.s.origin, ...as(c.token) }, json: { kind: 'group', id, account } });
+  assert.equal(res.status, 200, res.text);
+};
 
 async function shot(page, name) {
   if (!process.env.CAPCOM_SHOTS) return;
@@ -110,6 +115,7 @@ const openRunsOn = async (page, project) => {
 };
 const type = (page, text) => page.evaluate(`(el => { el.focus(); el.value = ${JSON.stringify(text)}; el.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('#text'))`);
 const asked = page => page.until(`document.querySelector('#ask-title')?.textContent === 'WORK-LAPTOP is offline'`, 20_000);
+const question = page => page.evaluate(`document.querySelector('#ask-detail').textContent`);
 const answered = page => page.until(`!document.querySelector('#ask-title')`);
 
 test('the project menu lists this Mac and the computers online, and links the project to the one picked', { skip, timeout }, async t => {
@@ -167,6 +173,7 @@ test('a new session for an offline computer asks first, keeps the words on Cance
   await type(page, 'begin a session');
   await page.click('#send');
   await asked(page);
+  assert.equal(await question(page), 'Nothing was started. Start this session on this Mac instead, in ~?');
   await shot(page, 'offline');
   await page.click('[data-slot=alert-dialog-cancel]');
   await answered(page);
@@ -190,6 +197,8 @@ test('a chip for an offline computer stays open on Cancel and starts here when t
   assert.match(await page.evaluate(`document.querySelector('.chip-row-meta').textContent`), /^Starts on WORK-LAPTOP/);
   await page.click(press);
   await asked(page);
+  assert.equal(await question(page), `Nothing was started. Start this session on this Mac instead, in ${os.tmpdir()}?`);
+  await shot(page, 'offline-chip');
   await page.click('[data-slot=alert-dialog-cancel]');
   await answered(page);
   assert.equal(await page.evaluate(`document.querySelectorAll('.chip-row').length`), 1);
@@ -271,13 +280,70 @@ test('cards and chip rows name the computer and no model or effort, and Start on
   await until(() => cloudStarts(c).length === 1, 20_000);
   await page.until(`[...document.querySelectorAll('.chip-card')][2].textContent.includes('Open the session')`, 20_000);
   assert.equal(localStarts(c).length, 0);
+  assert.equal((await cardWords(page))[2], 'Started on WORK-LAPTOP');
+  await page.evaluate(`document.querySelectorAll('.chip-card')[2].scrollIntoView({ block: 'center' })`);
+  await shot(page, 'started');
 
-  // Unlinked, both say the folder, the model and the effort again.
+  // Unlinked, both open ones say the folder, the model and the effort again, and the started one still says where it ran.
   await link(c, 'p-linked', null);
   const words = /^Starts in .+ on Opus.* at High effort$/;
   await page.until(`document.querySelector('.chip-card .chip-folder').textContent.startsWith('Starts in ')`, 20_000);
   for (const line of (await cardWords(page)).slice(0, 2)) assert.match(line, words);
+  await page.reload();
+  await page.until(`document.querySelectorAll('.chip-card').length === 3 && document.querySelector('.chip-card .chip-folder').textContent.startsWith('Starts in ')`, 20_000);
+  assert.equal((await cardWords(page))[2], 'Started on WORK-LAPTOP');
   await page.evaluate(`location.hash = '#/chips'`);
   await page.until(`document.querySelector('.chip-row-meta')?.textContent.startsWith('Starts in ')`, 20_000);
   assert.match(await page.evaluate(`document.querySelector('.chip-row-meta').textContent`), words);
+});
+
+// Start on the chips page, which is where each of these questions is asked from.
+const PRESS = '.chip-row[data-chip-row=toolu_chat] [data-chip=start]';
+const press = async page => {
+  await page.until(`document.querySelector('${PRESS}')?.disabled === false`, 20_000);
+  await page.click(PRESS);
+  await asked(page);
+};
+
+test('the question names the account, asks again when it changes and starts on the one it showed', { skip, timeout }, async t => {
+  const c = await open({ computers: [], second: true });
+  await pin(c, 'cg-work', 'second');
+  const page = await openPage(t, c, '#/chips');
+  await press(page);
+  assert.equal(await question(page), `Nothing was started. Start this session on this Mac instead, in ${os.tmpdir()}? Starts on Second, pinned to the group Work.`);
+  await shot(page, 'offline-two-accounts');
+
+  await pin(c, 'cg-work', 'main');
+  await page.click('[data-slot=alert-dialog-action]');
+  await page.until(`document.querySelector('#ask-detail')?.textContent.startsWith('The folder or account changed')`, 20_000);
+  assert.equal(await question(page), `The folder or account changed, so nothing was started. Start this session on this Mac instead, in ${os.tmpdir()}? Starts on Main, pinned to the group Work.`);
+  assert.equal(localStarts(c).length, 0);
+
+  await page.click('[data-slot=alert-dialog-action]');
+  await page.until(`!document.querySelector('.chip-row')`, 20_000);
+  await until(() => localStarts(c).length === 1, 20_000);
+  assert.equal(startedIn(c, c.dir), 0);
+});
+
+test('a chip that names an account starts here on that account', { skip, timeout }, async t => {
+  const c = await open({ computers: [], second: true, chips: CHIPS.map(chip => ({ ...chip, account: 'second' })) });
+  const page = await openPage(t, c, '#/chips');
+  await press(page);
+  assert.equal(await question(page), `Nothing was started. Start this session on this Mac instead, in ${os.tmpdir()}? Starts on Second, chosen by this chip.`);
+  await page.click('[data-slot=alert-dialog-action]');
+  await page.until(`!document.querySelector('.chip-row')`, 20_000);
+  await until(() => startedIn(c, c.dir) === 1, 20_000);
+});
+
+test('a chip this Mac cannot start gets no button to start it here', { skip, timeout }, async t => {
+  const c = await open({ computers: [], chips: CHIPS.map(({ cwd, ...chip }) => chip) });
+  const page = await openPage(t, c, '#/chips');
+  await press(page);
+  assert.match(await question(page), /^Nothing was started, and it can't start on this Mac\. This chip names no folder/);
+  assert.equal(await page.evaluate(`document.querySelector('[data-slot=alert-dialog-action]')`), null);
+  assert.equal(await page.evaluate(`document.querySelector('[data-slot=alert-dialog-cancel]').textContent`), 'Close');
+  await page.click('[data-slot=alert-dialog-cancel]');
+  await answered(page);
+  assert.equal(await page.evaluate(`document.querySelectorAll('.chip-row').length`), 1);
+  assert.deepEqual([cloudStarts(c).length, localStarts(c).length], [0, 0]);
 });

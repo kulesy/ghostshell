@@ -1,6 +1,10 @@
 // The computers a project's sessions can run on: the project menu's list of them, and the question asked when the linked one is offline.
+import { chipAccount } from './account-rules.js';
+import { accountList, loadAccounts } from './account-store.js';
 import { api } from './api.js';
 import { ask } from './ask.js';
+import { HOME } from './env.js';
+import { tilde } from './format.js';
 import { icons } from './menu.js';
 import { createStore } from './store.js';
 import { rootOf } from './tree.js';
@@ -58,12 +62,24 @@ export function runsOnItem(project, { computers, failed }, pick) {
   };
 }
 
-// Resolves true when the owner wants a start run on this Mac, asked when the linked computer is not online.
-export const askHere = computer => new Promise(resolve => ask({
-  heading: `${computer} is offline`,
-  detail: 'Nothing was started. Start this session on this Mac instead?',
-  action: 'Start on this Mac',
-  calm: true,
-  run: () => resolve(true),
-  declined: () => resolve(false),
-}));
+// Asked when the linked computer is not online. It names what a start on this Mac would use, and resolves with that for the start to post, or null to start nothing.
+// `mac` is the server's `offline`: the `folder`, with more than one account the `accountCard` and the chip's `account`, or `cannot` with why this Mac cannot
+// start it. `changed` says an earlier answer no longer holds.
+export async function askHere({ computer, folder, account, accountCard, cannot }, changed = false) {
+  let line = null;
+  if (accountCard) {
+    await loadAccounts(true);
+    line = chipAccount({ card: accountCard, accounts: accountList.get().accounts, named: account ?? null });
+  }
+  const why = cannot || (line && !line.ok ? (line.state === 'signedOut' ? `${line.name} is signed out. Sign it in first.` : 'The account it would start on is no longer listed.') : '');
+  const lead = changed ? 'The folder or account changed, so nothing was started.' : 'Nothing was started.';
+  return new Promise(resolve => ask({
+    heading: `${computer} is offline`,
+    detail: why ? `Nothing was started, and it can't start on this Mac. ${why}`
+      : [lead, `Start this session on this Mac instead, in ${tilde(folder, HOME)}?`, line?.line, line?.replaces].filter(Boolean).join(' '),
+    action: why ? null : 'Start on this Mac',
+    calm: true,
+    run: () => resolve({ folder, account: line?.post }),
+    declined: () => resolve(null),
+  }));
+}

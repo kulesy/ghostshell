@@ -9,7 +9,8 @@ const asked = createStore({ queue: [] });
 
 // Asks "<action> “<title>”?" with `detail` under it, and calls `run` if the owner confirms. Declining puts the focus on what `back()`
 // gives, or else on what had it, and calls `declined`. A question asked while another is open waits its turn, and gives the focus back
-// to the same place. `heading` words the question its own way, and `calm` draws the action of one that destroys nothing.
+// to the same place. `heading` words the question its own way, and `calm` draws the action of one that destroys nothing. With no
+// `action` there is nothing to confirm, and the one button closes it.
 export function ask({ action, title, detail, run, back, heading, calm, declined }) {
   const { queue } = asked.get();
   const from = queue[0]?.from ?? document.activeElement;
@@ -37,8 +38,8 @@ function Ask({ open, action, title, detail, run, back, heading, calm, declined, 
       <p id="ask-detail" data-slot="alert-dialog-description">${detail}</p>
     </div>
     <div data-slot="alert-dialog-footer">
-      <button class="btn" data-variant="outline" type="button" data-slot="alert-dialog-cancel" ref=${cancel} onClick=${decline}>Cancel</button>
-      <button class="btn" data-variant=${calm ? null : 'destructive'} type="button" data-slot="alert-dialog-action" onClick=${() => { if (settle()) run(); }}>${action}</button>
+      <button class="btn" data-variant="outline" type="button" data-slot="alert-dialog-cancel" ref=${cancel} onClick=${decline}>${action ? 'Cancel' : 'Close'}</button>
+      ${action ? html`<button class="btn" data-variant=${calm ? null : 'destructive'} type="button" data-slot="alert-dialog-action" onClick=${() => { if (settle()) run(); }}>${action}</button>` : null}
     </div>
   <//>`;
 }

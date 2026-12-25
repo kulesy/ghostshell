@@ -3,7 +3,8 @@ import { api } from './api.js';
 
 // Posts Start or Dismiss for a chip, with the folder and account the owner checked. `keep(chip, conflict)` takes the chip the server settled, and `conflict` is true when
 // it was already settled somewhere else. Resolves true when the chip has moved on, false when the press failed after `notice` said why, and the server's words when it
-// refused the account posted, which the card shows itself. When the linked computer is offline, `offline(computer)` asks whether to start on this Mac instead.
+// refused the account posted, which the card shows itself. When the linked computer is offline, `offline(mac, changed)` asks whether to start on this Mac
+// instead, and resolves with the folder and account it showed, which are what the retry posts.
 export async function postChip(action, chip, folder, account, hooks) {
   const { sessionId, toolUseId, title, tldr, prompt, cwd, model, effort } = chip;
   const { keep, refresh, notice, offline, here } = hooks;
@@ -13,9 +14,15 @@ export async function postChip(action, chip, folder, account, hooks) {
     refresh();
     return true;
   } catch (err) {
-    if (err.data?.offline && offline) return (await offline(err.data.offline.computer)) ? postChip(action, chip, folder, account, { ...hooks, here: true }) : false;
-    if (err.data?.chip) { keep(err.data.chip, true); return err.data.chip.status === 'open' ? err.message : true; }
-    if (account) return err.message;
+    const { offline: mac, chip: settled } = err.data ?? {};
+    if (settled) keep(settled, true);
+    if (mac && offline) {
+      const use = await offline(mac, !!here);
+      return use ? postChip(action, chip, use.folder, use.account, { ...hooks, here: true }) : false;
+    }
+    if (settled && settled.status !== 'open') return true;
+    // A card for a linked computer shows no account line to put the words under, so a start brought here says them in a notice.
+    if ((settled || account) && !here) return err.message;
     notice(err.message);
     return false;
   }

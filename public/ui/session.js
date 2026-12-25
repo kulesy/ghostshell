@@ -55,7 +55,7 @@ const endedByChat = new Map();
 const OPEN_FAILED = 'Could not open this session: ';
 
 // `toast` shows a note on the screen. The page passes it in so this file loads without the page's components.
-export function createChat({ id = null, draft = false, row = null, refreshIndex, pins = () => false, toast = () => {}, offline = async () => false, linked = () => false }) {
+export function createChat({ id = null, draft = false, row = null, refreshIndex, pins = () => false, toast = () => {}, offline = async () => null, linked = () => false }) {
   const first = !draft && startedHere?.id === id ? startedHere : null;
   if (first) startedHere = null;
   // Until a new session starts, the box holds its settings here; the ones left alone follow the home folder's defaults.
@@ -495,23 +495,23 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
   }
 
   // The first message goes to the new session; the page follows once the list knows about it.
-  // `here` starts on this Mac a session whose project is linked to a computer that is offline.
-  async function startNew(text, images, onCreated, files = [], here = false) {
+  // `mac` is what the offline question named, for a session whose project is linked to a computer and that starts on this Mac instead.
+  async function startNew(text, images, onCreated, files = [], mac = null) {
     if (state().starting) return;
     const s = state().status;
     const { group, parent, folder } = state();
     store.set({ starting: true, notice: '' });
-    let goHere = false;
+    let goHere = null;
     // The server places the session in its group when it starts it, so the group's pin applies to its first turn. Pinned is a section and is pinned after.
     const joins = group && !pinsOnStart(group) && pins();
     // A linked computer takes none of the picks, and a start brought back to this Mac takes this Mac's defaults, so neither posts any.
-    const picks = here || linked(group, parent) ? {} : {
+    const picks = mac || linked(group, parent) ? {} : {
       ...(s.mode && { mode: s.mode }), ...(touched.has('account') && s.account && { account: s.account }),
       ...(touched.has('model') && { model: s.shownModel }), ...(touched.has('effort') && { effort: s.effort }), ...(touched.has('fast') && { fast: s.fast }),
     };
     try {
       const { id: created, notNested } = await api('api/new', {
-        cwd: folder, ...(parent && { parent }), text, ...picks, ...(joins && { group }), ...(here && { here }),
+        cwd: mac?.folder ?? folder, ...(parent && { parent }), text, ...picks, ...(joins && { group }), ...(mac && { here: true, confirmCwd: mac.folder, ...mac.account }),
         ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }),
       });
       onCreated();
@@ -527,13 +527,13 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
       if (notNested) toast('Started the session, but could not nest it under its parent.', { problem: true });
       if (notPlaced) toast(`Started the session, but could not ${pinning ? 'pin it' : 'put it in the group'}: ${notPlaced.message}`, { problem: true });
     } catch (err) {
-      if (err.data?.offline) goHere = await offline(err.data.offline.computer);
+      if (err.data?.offline) goHere = await offline(err.data.offline, !!mac);
       else notice(err.message);
     } finally {
       if (!closed) store.set({ starting: false });
     }
     // The box still holds the words, because nothing was started.
-    if (goHere) return startNew(text, images, onCreated, files, true);
+    if (goHere) return startNew(text, images, onCreated, files, goHere);
   }
 
   // Where the page loads an image from, given the ref the transcript put on it.

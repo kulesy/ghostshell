@@ -110,7 +110,7 @@ function ChipCard({ t, chip, cwd, onChip, fallback, computer: byDefault }) {
     <h4>${i.title || 'Untitled task'}</h4>
     ${i.tldr ? html`<p>${i.tldr}</p>` : null}
     <pre class="tool-io chip-prompt">${pre(clip(i.prompt || '', 8))}</pre>
-    <p class="chip-folder">${computer ? `Starts on ${computer}` : `Starts in ${tilde(folder, HOME) || 'the session folder'}${model ? ` on ${modelName(model)}` : ''}${effort ? ` at ${effortName(effort)} effort` : ''}`}</p>
+    <p class="chip-folder">${computer ? `${chip?.status === 'started' ? 'Started' : 'Starts'} on ${computer}` : `Starts in ${tilde(folder, HOME) || 'the session folder'}${model ? ` on ${modelName(model)}` : ''}${effort ? ` at ${effortName(effort)} effort` : ''}`}</p>
     ${chip?.opensIn ? html`<p class="chip-folder chip-opens">${chip.opensIn}</p>` : null}
     ${k.line ? html`<${ChipAccountLine} line=${k.line} problem=${k.problem} />` : null}
     <div class="chip-actions"><${ChipButtons} id=${t.id} chip=${chip} folder=${folder} k=${k} computer=${computer} /></div></li>`;
