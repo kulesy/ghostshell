@@ -238,6 +238,12 @@ struct ComposerHost: View {
         let model = ComposerModel.of(chat) { [app] in await app.refreshIndex() }
         ComposerView(model: model, autofocus: true)
             .onChange(of: model.text) { _, text in draftTyped?(!text.isEmpty) }
+        #if os(macOS)
+            .onAppear {
+                chat.focusComposer = { model.requestFocus() }
+                model.typingOffered = { [app] in GroupRules.typingOffered(app.index, chat: chat.sessionID) }
+            }
+        #endif
     }
 }
 

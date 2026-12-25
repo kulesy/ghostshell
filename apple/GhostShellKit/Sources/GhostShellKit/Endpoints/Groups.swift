@@ -341,6 +341,11 @@ extension GhostShellClient {
 
     public func dismissChip(_ chip: ChipRequest) async throws -> ChipResult { try await post("api/chips/dismiss", json: body(chip)) }
 
+    /// Tells the server the owner is typing in a group's chat, so it holds back a ranked update for a while.
+    public func typing(in sessionID: String) async throws {
+        try await send("api/sessions/\(try pathID(sessionID))/typing", json: Empty())
+    }
+
     // NOTE: [8 Nov 2026] EK - Folds into `sendMessage` once https://github.com/kulesy/ghostshell/pull/106 lands, which sends this same body.
     // A reply with no mode is queued behind a card the session is waiting on, so the server says nothing of that here.
     /// Sends `text` to a session as the owner's next message.

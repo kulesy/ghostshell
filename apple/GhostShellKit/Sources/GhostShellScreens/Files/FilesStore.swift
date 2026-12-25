@@ -183,6 +183,10 @@ final class FilesStore {
         #endif
         edit = nil
         player.stop()
+        #if os(macOS)
+        // As the page's `closeFile`: the file goes, so its tab goes and nothing is left to show again.
+        file = nil
+        #endif
         chat?.filePanelOpen = false
     }
 

@@ -12,7 +12,7 @@ private struct ScrollMetrics: Equatable, Sendable {
     var container: CGFloat = 0
 }
 
-/// The terminal: the commands run for this chat as blocks with their output, and the line that runs the next one. On the Mac it covers the chat pane.
+/// The terminal: the commands run for this chat as blocks with their output, and the line that runs the next one. On the Mac it is a tab of the side panel.
 struct TerminalPanel: View {
     let chat: ChatContext
     private let store: TerminalStore
@@ -29,7 +29,9 @@ struct TerminalPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if os(iOS)
             header
+            #endif
             runs
             if !state.error.isEmpty { errorLine }
             TerminalInput(chat: chat, store: store)
@@ -47,13 +49,15 @@ struct TerminalPanel: View {
 
     // MARK: Parts
 
-    /// The page's panel head: the Terminal tab, then clear and close. A phone draws it over the chat's own header.
+    #if os(iOS)
+    /// The page's panel head: the Terminal tab, then clear and close. A phone draws it over the chat's own header, and the Mac's side panel draws its own.
     private var header: some View {
         PanelHead(tabs: [.terminal], selected: PanelTab.terminal.id, close: { chat.terminalOpen = false }) {
             PanelHeadButton(label: "Clear finished commands", symbol: "trash") { Task { await store.clear() } }
                 .disabled(state.runs.allSatisfy(\.running))
         }
     }
+    #endif
 
     /// The page's toast: a popover-coloured card at the foot of the panel.
     private func toastView(_ words: String) -> some View {
