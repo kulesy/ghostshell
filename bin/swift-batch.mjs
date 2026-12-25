@@ -209,8 +209,9 @@ function auto() {
 
   const results = refs.map(parseBatch).filter(Boolean).map(advance);
   const running = results.flatMap(r => r.running);
-  // One Mac batch at a time, so a long iPhone run holds up only its own PRs. Each batch stacks on main, and a
-  // session's check after its rebase catches a PR whose Swift files another batch changed.
+  // One new Mac batch at a time, so a long iPhone run holds up only its own PRs. A halved batch restarts anyway, to keep
+  // its halving. Each batch stacks on main, and a session's check after its rebase catches a PR whose Swift files another
+  // batch changed.
   if (running.some(b => b.phase === 'mac')) return;
   const skip = new Set([...results.flatMap(r => r.done), ...running.flatMap(b => b.prs)]);
   const ready = JSON.parse(gh(['pr', 'list', '--label', 'swift-ready', '--state', 'open', '-L', '100', '--json', 'number,isCrossRepository']))

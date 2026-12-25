@@ -23,6 +23,9 @@ test("the Swift run's last job waits for every other job before it starts the ne
   assert.equal(jobs.at(-1), NEXT_STEP_JOB);
   const needs = workflow.match(new RegExp(`^ {2}${NEXT_STEP_JOB}:\\n {4}needs: \\[(.*)\\]$`, 'm'));
   assert.deepEqual(needs[1].split(', ').sort(), jobs.slice(0, -1).sort());
+  // GitHub shows a job's name in place of its id, so a name would hide it from the step that waits for it.
+  const block = workflow.slice(workflow.indexOf(`\n  ${NEXT_STEP_JOB}:\n`));
+  assert.doesNotMatch(block, /^ {4}name:/m);
 });
 
 test('a batch branch name holds its phase and PRs', () => {
