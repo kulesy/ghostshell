@@ -12,6 +12,7 @@ export const BUCKETS = [
   { key: 'working', label: 'Working' },
   { key: 'recent', label: 'Recent activity' },
   { key: 'idle', label: 'Idle' },
+  { key: 'elsewhere', label: 'On another computer' },
   { key: 'archived', label: 'Archived' },
 ];
 
@@ -21,6 +22,8 @@ export const membersOf = group => withKids(group.sessions);
 // A session needs the owner while it waits on an approval, and when its mark says it is awaiting, as a Desktop session's does after a turn that ended in a question.
 export function bucketOf(row, now = Date.now()) {
   if (row.archived) return 'archived';
+  // A row for a session on another computer is filled in as idle, but nothing here knows its state.
+  if (row.remote) return 'elsewhere';
   if (row.state === 'waiting' || row.dot === 'awaiting') return 'needs';
   if (row.state === 'working') return 'working';
   return row.state === 'active' || now - row.lastActivityAt < RECENT_MS ? 'recent' : 'idle';

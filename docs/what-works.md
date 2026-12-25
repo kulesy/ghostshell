@@ -6,6 +6,7 @@ A GhostShell chat is a headless Claude Code process ([how it works](how-it-works
 | --- | --- | --- |
 | Remote Control | Works, with the switch in the model menu | 22 Dec 2026, CLI 2.1.354 |
 | Messages to your sessions on other machines | Works while Remote Control is on | 22 Dec 2026, CLI 2.1.354 |
+| Starting a session on another computer | Works for a project linked to it | 25 Dec 2026, CLI 2.1.358 |
 | Approving a held message | Works, one message at a time | 22 Dec 2026, CLI 2.1.354 |
 | Slash commands | Most work, a few need a terminal | 22 Dec 2026, CLI 2.1.354 |
 | Desktop-only tools | Not available | 22 Dec 2026, CLI 2.1.354 |
@@ -44,6 +45,17 @@ The CLI does not report whether a session on another machine read your message. 
 ### Replies to a chat in Bypass permissions
 
 The CLI holds a message when one chat bypasses permission prompts and the other asks for them. A GhostShell chat in Bypass permissions therefore holds most replies from another machine. The reply shows as a card with Allow and Deny, and Claude sees it once you press Allow ([held messages](chat.md#held-messages)).
+
+## Sessions on another computer
+
+A project can be linked to a computer, so its new sessions run there. Start on a chip, a new session and a spawn from a group's chat all open on that computer, in the folder it was started in, and each tool call is approved in the session, not on this Mac.
+
+1. On the other computer, run `claude remote-control` in the folder the work is in, signed in to one of the claude.ai accounts GhostShell has. Leave it running.
+2. In GhostShell, open the project's menu and pick the computer under Runs on.
+
+The session's row opens claude.ai, and that is where you read it and reply. GhostShell cannot read it, message it or tell whether it is working. A chat here can still message it by name while Remote Control is on ([above](#messages-to-another-machine)). When the computer is offline, nothing starts until you choose to start on this Mac. Routines, scheduled sessions and a group's own chat always run on this Mac.
+
+Anthropic does not document this route, so a CLI update can break it ([the record](adr/20261225-sessions-on-a-linked-computer.md) says what you would see).
 
 ## Slash commands
 
