@@ -76,7 +76,7 @@ export async function askHere({ computer, folder, account, accountCard, cannot }
   return new Promise(resolve => ask({
     heading: `${computer} is offline`,
     detail: why ? `Nothing was started, and it can't start on this Mac. ${why}`
-      : [lead, `Start this session on this Mac instead, in ${tilde(folder, HOME)}?`, line?.line, line?.replaces].filter(Boolean).join(' '),
+      : [lead, `Start this session on this Mac instead, in ${folder === HOME ? 'your home folder' : tilde(folder, HOME)}?`, line?.line, line?.replaces].filter(Boolean).join(' '),
     action: why ? null : 'Start on this Mac',
     calm: true,
     run: () => resolve({ folder, account: line?.post }),
