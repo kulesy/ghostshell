@@ -9,7 +9,8 @@ on:
   workflow_run:
     workflows: [Swift app]
     types: [completed]
-  # Backs up the two events above, which a dispatch or rerun by this workflow's token may not raise.
+  # A run this workflow's token dispatched or reran raises no workflow_run, so its last job dispatches this workflow
+  # instead. GitHub runs this schedule far less often than it says, so it is only a last resort.
   schedule:
     - cron: '*/20 * * * *'
   workflow_dispatch:
@@ -20,10 +21,6 @@ permissions:
   issues: write
   pull-requests: write
 
-concurrency:
-  group: swift-batch
-  cancel-in-progress: false
-
 jobs:
   step:
     # NOTE: [24 Dec 2026] EK - The token can push, so a fork's PR never runs this. The script also drops fork PRs.
@@ -31,6 +28,10 @@ jobs:
       (github.event_name == 'pull_request' && github.event.label.name == 'swift-ready' && github.event.pull_request.head.repo.full_name == github.repository)
       || (github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'swift-batch/') && github.event.workflow_run.head_repository.full_name == github.repository)
       || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    # On the job, so the skipped runs that each other branch's Swift run starts never replace a waiting step.
+    concurrency:
+      group: swift-batch
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

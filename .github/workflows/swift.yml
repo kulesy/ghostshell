@@ -281,3 +281,20 @@ jobs:
           name: iphone-web-screenshots
           path: ${{ runner.temp }}/shots/iphone-web
           retention-days: 14
+
+  # Starts the Swift batch's next step, because GitHub starts no workflow_run for a run this repo's token dispatched.
+  # NOTE: [25 Dec 2026] EK - bin/swift-batch.mjs waits for this job by its id, so rename both together.
+  # Only a dispatch on a batch branch gets the write token, and a fork can never start one. See https://github.com/kulesy/ghostshell/issues/422.
+  next-batch-step:
+    needs: [build-and-test, mac-shots, parity, iphone-shots, watch-shots, iphone-parity]
+    if: always() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/swift-batch/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      # A failed dispatch leaves the schedule to move the batch on, and must not fail the batch's run.
+      - continue-on-error: true
+        run: gh workflow run swift-batch.yml --ref main -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
