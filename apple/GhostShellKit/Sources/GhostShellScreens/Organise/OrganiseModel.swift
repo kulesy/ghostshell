@@ -60,8 +60,20 @@ final class OrganiseModel {
         var places: [ParentPlaceOption]
     }
 
+    /// The search list that Move to or Nest under opens on a Mac, for a session row or for the pick bar. Only the view `anchor` names presents it.
+    struct Finding: Identifiable, Equatable {
+        enum Kind: Equatable { case places, nest }
+        enum Subject: Equatable { case one(String), many([String]) }
+        enum Anchor: Hashable, Sendable { case line(UUID), bar }
+        let id = UUID()
+        var kind: Kind
+        var subject: Subject
+        var anchor: Anchor
+    }
+
     var note: Note?
     var making: Making?
+    var finding: Finding?
     /// What a drag in progress carries: sessions or a group's heading. A drag that ends away from every target leaves it set until the next one or the strip's wait is over.
     var carrying: [String] = []
     var carryingGroup: String?
@@ -354,6 +366,33 @@ final class OrganiseModel {
     /// A menu or drop on a row outside the selection ends it, as in Finder.
     private func endSelection(unless id: String) {
         if let state, state.selection.count > 1, !state.selection.contains(id) { state.selection = [] }
+    }
+
+    /// The places a finding's Move to lists, read from the index each time so the list follows the sidebar.
+    func places(_ finding: Finding) -> [PlaceEntry] {
+        switch finding.subject {
+        case .one(let id): OrganiseRules.find(index, id).map { OrganiseRules.rowPlaces(index, $0) } ?? []
+        case .many(let ids): OrganiseRules.manyTargets(index, OrganiseRules.carried(index, ids))
+        }
+    }
+
+    /// The sessions a finding's Nest under lists.
+    func parents(_ finding: Finding) -> [SessionRow] {
+        switch finding.subject {
+        case .one(let id): OrganiseRules.find(index, id).map { OrganiseRules.nestTargets(index, $0) } ?? []
+        case .many(let ids): OrganiseRules.manyNestTargets(index, ids)
+        }
+    }
+
+    /// Closes the finding, then moves or nests to `pick`: a section id for Move to, a session id for Nest under.
+    func choose(_ finding: Finding, _ pick: String) {
+        self.finding = nil
+        switch (finding.kind, finding.subject) {
+        case (.places, .one(let id)): if let row = OrganiseRules.find(index, id) { place(row, section: pick) }
+        case (.places, .many(let ids)): moveMany(ids, section: pick)
+        case (.nest, .one(let id)): if let row = OrganiseRules.find(index, id) { nest(row, under: pick) }
+        case (.nest, .many(let ids)): nestMany(ids, under: pick)
+        }
     }
 
     func clearSelection() {
