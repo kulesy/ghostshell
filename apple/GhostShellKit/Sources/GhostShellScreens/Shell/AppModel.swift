@@ -76,6 +76,8 @@ public final class AppModel {
     public func toggleProjects() { rail.toggle() }
     /// The rail covers the list as a sheet.
     public var projectsSheetOpen: Bool { rail.sheet && !rail.wide }
+    /// An organising question, such as deleting a project, is up in its alert.
+    public var organiseAskOpen: Bool { organise?.asking != nil }
 
     /// Reads the saved token once. A token opens the window, otherwise sign-in. The Keychain read happens inside the client, off the main actor.
     public func start() async {

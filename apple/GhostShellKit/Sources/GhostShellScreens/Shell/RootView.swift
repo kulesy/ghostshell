@@ -86,10 +86,12 @@ public struct RootView: View {
         // NOTE: [18 Nov 2026] EK - A chat pane asks for more than 640pt less the sidebar, and the split then runs wider than the window and off both its edges.
         NoMinimumWidth { pane }
             .overlay { if let layer = model.navigator.overlay { layer } }
-            // The page's sheet overlay, 50% black. The sheet is in the sidebar column, so this covers the pane beside it.
+            // The page's sheet overlay, 50% black. The sheet is in the sidebar column, so this covers the pane beside it and its title bar.
             .overlay {
                 if model.rail.sheet && !model.rail.wide {
-                    Color.black.opacity(0.5).contentShape(Rectangle()).onTapGesture { model.organise?.saveRailName(); model.rail.closeSheet() }.accessibilityHidden(true)
+                    let close = { model.organise?.saveRailName(); model.rail.closeSheet() }
+                    Color.black.opacity(0.5).contentShape(Rectangle()).onTapGesture { close() }.accessibilityHidden(true)
+                        .background(TitleBarScrim(color: NSColor.black.withAlphaComponent(0.5), onClick: close))
                 }
             }
         #else

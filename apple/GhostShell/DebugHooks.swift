@@ -44,6 +44,7 @@ enum DebugHooks {
         let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"))
         model.ignoresOcclusion = shotDir != nil
         ShotWatcher.listCovered = { [weak model] in model?.projectsSheetOpen == true }
+        ShotWatcher.listDimmed = { [weak model] in model?.organiseAskOpen == true }
         return model
     }
 }
@@ -82,6 +83,15 @@ enum ShotWatcher {
     private static var timer: Timer?
     /// The projects sheet hides the list, so its rows must not be laid over the picture.
     static var listCovered: () -> Bool = { false }
+    /// An alert dims the list with the rest of the window, so the rows laid over the picture need the dim again.
+    static var listDimmed: () -> Bool = { false }
+
+    // Matches the system alert's dim in the CI shots on macOS 27.
+    private static func alertDim(_ appearance: NSAppearance) -> NSColor {
+        let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let grey: CGFloat = dark ? 20 / 255 : 174 / 255
+        return NSColor(srgbRed: grey, green: grey, blue: grey, alpha: dark ? 0.57 : 0.63)
+    }
 
     static func start(folder: URL) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -186,6 +196,10 @@ enum ShotWatcher {
             NSBezierPath(rect: list.area).addClip()
             for (image, rect) in list.rows { image.draw(in: rect) }
             NSGraphicsContext.restoreGraphicsState()
+            if listDimmed() {
+                alertDim(view.effectiveAppearance).setFill()
+                list.area.fill(using: .sourceOver)
+            }
         }
         for (image, rect) in pieces { image.draw(in: rect) }
         picture.unlockFocus()

@@ -77,6 +77,8 @@ extension View {
     func sidebarToggle(open: Bool) -> some View {
         foregroundStyle(open ? Color.ghost.accentForeground : Color.ghost.sidebarForeground)
             .sidebarIconTouch()
+            // The page's `icon-sm` is 2rem wide, which puts the glyph 14.5pt from the edge.
+            .frame(width: 2 * GhostMetrics.current.rem)
             .background {
                 if open { GhostShape(GhostRadius.md).fill(Color.ghost.accent).frame(width: 2 * GhostMetrics.current.rem, height: 2 * GhostMetrics.current.rem) }
             }
