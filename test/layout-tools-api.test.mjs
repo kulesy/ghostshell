@@ -610,7 +610,11 @@ test('by default every send outside the family asks, one within it goes, and an 
   for (const to of ['mate', 'far', 'nest', ALPHA]) assert.equal(await askSend(s, token, 'me', to), 'card', to);
   assert.equal(fs.existsSync(reachFile(s)), false, 'nothing was counted');
   assert.equal((await post(s, token, '/api/sessions/me/approve', { requestId: 'perm-send_session', decision: 'allow' })).status, 200);
-  await until(() => delivered(s).length === 1);
+  // The approval writes two session messages, the delivery and GhostShell's note to the sender, so each is waited for by what it says.
+  const texts = () => delivered(s).map(c => c.user);
+  const note = `<session-message from="ghostshell" from-name="GhostShell">\nThe owner approved your queued message to session ${ALPHA}. It was delivered.\n</session-message>`;
+  await until(() => texts().includes(note) && texts().some(t => t.startsWith('<session-message from="me"')));
+  assert.deepEqual(texts().filter(t => t !== note), ['<session-message from="me" from-name="Me (another session)">\nhello\n</session-message>'], 'delivered once');
   assert.equal(fs.existsSync(reachFile(s)), false, 'an approved card is not counted');
 });
 
