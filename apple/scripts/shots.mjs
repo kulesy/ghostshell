@@ -26,6 +26,7 @@ import { routinesStub } from './routines-fixtures.mjs';
 import { settingsFixture } from './settings-fixtures.mjs';
 import { marksData, startSidebarStub } from './sidebar-fixtures.mjs';
 import { copyTranscript, startScratch, TEST_CWD } from './test-server.mjs';
+import { openEvents } from './sse.mjs';
 
 const argv = process.argv.slice(2);
 const option = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? '' : undefined);
@@ -1627,7 +1628,7 @@ async function accountsFlow(bundle, appearance) {
       if (pathname.endsWith('/plan')) return send(res, { limits });
       // The same mode, model and effort as the page's shot of this chat, so the row under the box is laid against it with its real words.
       if (pathname.endsWith('/events')) {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        openEvents(res);
         return void res.write(`event: status\ndata: ${JSON.stringify({ state: 'idle', running: true, model: 'claude-sonnet-5-5', effort: 'high', mode: 'manual', live: '' })}\n\n`);
       }
       return send(res, { ungrouped: rows, features: { sendReach: true, accountPins: true, accounts: true } });
