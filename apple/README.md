@@ -194,7 +194,7 @@ The server for these runs is `node server.mjs` with its own state folder, home f
 
 ### Screenshots
 
-Screen capture permission is off for scripted runs. A Debug build therefore draws its own window into a PNG when a script writes `request.txt` into the folder named by `-GSShotDir`. `shots.mjs` does this for each state, in light and dark, at the default window size (960 by 640) and the minimum (640 by 420).
+Screen capture permission is off for scripted runs. A Debug build therefore draws its own window into a PNG when a script writes `request.txt` into the folder named by `-GSShotDir`. `shots.mjs` does this for each state, in light and dark, at the default window size (960 by 640) and the minimum (640 by 420). It writes each request file whole under a temporary name and renames it in, because the app polls the file and could read one cut short. A picture missing after the app said ok fails that one shot, with the folder's files in the log, and the run carries on.
 
 A session takes these shots from the `Swift app` workflow's artifacts and does not run this method on the Mac. The rest of this section describes the run itself.
 
