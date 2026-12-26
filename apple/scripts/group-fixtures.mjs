@@ -100,12 +100,14 @@ export async function startGroupStub(variant = '') {
       }
       if (/^\/api\/sessions\/s-[^/]+\/send$/.test(pathname)) return variant === 'sendok' ? json(res, {}) : json(res, { error: 'That session is busy with another reply.' }, 409);
       if (pathname === '/api/layout/archive') return variant === 'archivefail' ? json(res, { error: 'That session could not be archived.' }, 500) : json(res, { id: JSON.parse(body).id, archived: true, stopped: false });
-      const m = /^\/api\/sessions\/gchat\/(messages|events)$/.exec(pathname);
-      if (m?.[1] === 'messages') {
-        return json(res, { items, start: 0, end: items.length * 100, hasEarlier: false, reset: false, fileLinks: false, terminal: false,
-          session: { id: 'gchat', title: 'Release', cwd: '/Users/me/Projects/site', branch: 'main', connectors: {} } });
+      // s-fam is a plain session with one under it, for the chat head's Sub sessions button.
+      const m = /^\/api\/sessions\/(gchat|s-fam)\/(messages|events)$/.exec(pathname);
+      if (m?.[2] === 'messages') {
+        const shown = m[1] === 'gchat' ? items : items.slice(0, 2);
+        return json(res, { items: shown, start: 0, end: shown.length * 100, hasEarlier: false, reset: false, fileLinks: false, terminal: false,
+          session: { id: m[1], title: m[1] === 'gchat' ? 'Release' : 'Ship the release', cwd: '/Users/me/Projects/site', branch: 'main', connectors: {} } });
       }
-      if (m?.[1] === 'events') {
+      if (m?.[2] === 'events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
         return void res.write(`event: status\ndata: ${JSON.stringify({ state: working ? 'working' : 'idle', running: true, model: 'claude-sonnet-5-5', mode: 'default', live: '' })}\n\n`);
       }

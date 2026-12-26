@@ -93,15 +93,17 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: 20), "The chat \(title) did not show \(text)\n\(app.debugDescription)")
     }
 
-    /// The content scrolls under the bars: a chat's nav bar and composer, and the list's header and footer.
+    /// The content scrolls under the bars: a chat's header and composer, and the list's header and footer.
     /// The test runner still counts an element under one as hittable and the tap is lost, so the element is dragged into the open area between them.
     private func clearOfTheBars(_ app: XCUIApplication, _ element: XCUIElement) {
         let height = app.windows.firstMatch.frame.height
         let bar = app.navigationBars.firstMatch
         let header = app.buttons["New"].firstMatch
+        // A chat's own header ends a padding below its line of mono.
+        let meta = app.staticTexts["chat-meta"].firstMatch
         // The list's problem line sits over the first rows under the header, so it counts as a bar too.
         let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Desktop groups unavailable'")).firstMatch
-        let top = max(bar.exists ? bar.frame.maxY : 0, header.exists ? header.frame.maxY : 0, problem.exists ? problem.frame.maxY : 0) + 8
+        let top = max(bar.exists ? bar.frame.maxY : 0, meta.exists ? meta.frame.maxY + 10 : 0, header.exists ? header.frame.maxY : 0, problem.exists ? problem.frame.maxY : 0) + 8
         // A chat's thread ends where the composer starts, and the list's footer takes about the last 110pt.
         let thread = app.scrollViews["Messages"].firstMatch
         let bottom = min(height * 0.8, thread.exists ? thread.frame.maxY - 8 : height)
@@ -122,9 +124,30 @@ final class GhostShelliPhoneUITests: XCTestCase {
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
     }
 
+    /// A chat's header has its own Back, in place of the system bar the other pages keep.
     private func back(_ app: XCUIApplication) {
-        let bar = app.navigationBars.firstMatch
-        bar.buttons.firstMatch.tap()
+        let own = app.buttons["Back to sessions"].firstMatch
+        if own.exists { own.tap() } else { app.navigationBars.firstMatch.buttons.firstMatch.tap() }
+    }
+
+    /// Whether the chat header's Back can be pressed, which it cannot while something fills the screen over the chat.
+    private func canGoBack(_ app: XCUIApplication) -> Bool {
+        let own = app.buttons["Back to sessions"].firstMatch
+        return own.exists && own.isHittable
+    }
+
+    private func swipeFromTheLeftEdge(_ app: XCUIApplication) {
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+    }
+
+    private func chatTitle(_ app: XCUIApplication, _ text: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "identifier == 'chat-title' AND label == %@", text)).firstMatch
+    }
+
+    /// The chat header's Sub sessions button, whose name goes on to count them.
+    private func subSessions(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sub sessions:'")).firstMatch
     }
 
     /// Controls are at least 44pt tall and wide enough to hit. Checked on the controls the app draws, not on a widget's own web buttons.
@@ -198,7 +221,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         open(app, "Fix the flaky upload test", expecting: "Thanks. Can you add a note to the changelog?")
         shot("03-chat-rich")
-        assertTouchable(app.navigationBars.firstMatch.buttons.firstMatch, "Back")
+        assertTouchable(app.buttons["Back to sessions"].firstMatch, "Back to sessions")
         for _ in 0..<3 { app.swipeDown() }
         shot("04-chat-scrolled")
         back(app)
@@ -206,6 +229,99 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // The same session opens again, which only works when Back cleared the navigator.
         open(app, "Fix the flaky upload test", expecting: "Thanks. Can you add a note to the changelog?")
+    }
+
+    // MARK: The chat's header
+
+    /// The chat draws the page's head in place of the system bar: its own Back, and the swipe from the left edge still goes back.
+    func testChatHeaderGoesBackByItsLinkAndByTheEdgeSwipe() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Fix the flaky upload test", expecting: "Thanks. Can you add a note to the changelog?")
+        XCTAssertTrue(chatTitle(app, "Fix the flaky upload test").exists, "The header names the chat\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["chat-meta"].firstMatch.exists, "The header has its line of mono\n\(app.debugDescription)")
+        app.buttons["Back to sessions"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Account"].waitForExistence(timeout: 10), "Back returns to the list")
+
+        open(app, "Check the build output", expecting: "Run the upload test and show me what the build says.")
+        app.buttons["Terminal"].firstMatch.tap()
+        let close = app.buttons["Close panel"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 15), app.debugDescription)
+        swipeFromTheLeftEdge(app)
+        XCTAssertFalse(app.buttons["Account"].waitForExistence(timeout: 3), "The swipe is off while the terminal covers the chat\n\(app.debugDescription)")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), app.debugDescription)
+        swipeFromTheLeftEdge(app)
+        XCTAssertTrue(app.buttons["Account"].waitForExistence(timeout: 10), "A swipe from the left edge returns to the list\n\(app.debugDescription)")
+    }
+
+    func testChatHeaderShowsATerminalButtonOnlyForAChatWithATerminal() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Rename the export helper", expecting: "I renamed it in 4 files and updated the two tests that imported it.")
+        XCTAssertFalse(app.buttons["Terminal"].exists, "A chat with no terminal has no button for one\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Subagents,'")).firstMatch.exists, "A chat with no subagents has no robot")
+        back(app)
+        open(app, "Check the build output", expecting: "Run the upload test and show me what the build says.")
+        XCTAssertTrue(app.buttons["Terminal"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+    }
+
+    /// The pencil renames in place, and the archive button archives with an Undo, as the page's head does. Both are put back, so later tests see the seeded list.
+    func testChatHeaderRenamesAndArchives() throws {
+        let app = organiseApp()
+        let title = "Check the nightly build"
+        let renamed = "Nightly build, renamed"
+        func openRow(_ name: String) {
+            let line = reveal(app, rowStarting(app, name))
+            clearOfTheBars(app, line)
+            line.tap()
+            XCTAssertTrue(chatTitle(app, name).waitForExistence(timeout: 20), "The chat \(name) did not open\n\(app.debugDescription)")
+        }
+        func rename(to name: String) {
+            let pencil = app.buttons["Rename session"].firstMatch
+            assertTouchable(pencil, "Rename session")
+            pencil.tap()
+            let field = app.textFields["Session name"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "The title becomes a field\n\(app.debugDescription)")
+            // The old name is selected a beat after the field takes focus, so typing replaces it.
+            sleep(1)
+            field.typeText(name + "\n")
+            XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Return saves\n\(app.debugDescription)")
+            XCTAssertTrue(chatTitle(app, name).waitForExistence(timeout: 10), "The header has the new name\n\(app.debugDescription)")
+        }
+        openRow(title)
+        rename(to: renamed)
+        back(app)
+        openRow(renamed)
+        rename(to: title)
+
+        let archive = app.buttons["Archive"].firstMatch
+        assertTouchable(archive, "Archive")
+        archive.tap()
+        // As on the page, the chat gives way to the next one and the note offers Undo.
+        let undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "An archive offers Undo\n\(app.debugDescription)")
+        XCTAssertTrue(chatTitle(app, title).waitForNonExistence(timeout: 10), "The archived chat closes\n\(app.debugDescription)")
+        undo.tap()
+        if app.buttons["Back to sessions"].firstMatch.waitForExistence(timeout: 5) { back(app) }
+        XCTAssertTrue(reveal(app, rowStarting(app, title)).exists, "Undo puts the session back\n\(app.debugDescription)")
+    }
+
+    /// A session with sessions under it has the list-tree button, which opens the page's panel over the chat.
+    func testChatHeaderOpensTheSubSessionsUnderAPlainSession() throws {
+        let app = launch(stub: "groups")
+        signIn(app, expecting: "A session outside the group")
+        let line = reveal(app, rowStarting(app, "Ship the release"))
+        clearOfTheBars(app, line)
+        line.tap()
+        let button = subSessions(app)
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "The head offers Sub sessions\n\(app.debugDescription)")
+        assertTouchable(button, "Sub sessions")
+        button.tap()
+        XCTAssertTrue(app.buttons["Details of Check the build"].firstMatch.waitForExistence(timeout: 10), "The panel lists the session under this one\n\(app.debugDescription)")
+        XCTAssertFalse(canGoBack(app), "The panel covers the chat's header")
+        app.buttons["Close panel"].firstMatch.tap()
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "Closing the panel returns to the chat\n\(app.debugDescription)")
     }
 
     /// The page leaves Sign in live with nothing typed and the browser sends the person to the password field. The app does the same and sends nothing.
@@ -307,18 +423,19 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 messages from Release notes are held"].firstMatch.exists, "A held message has no Dismiss and stays")
     }
 
-    /// The chat's Subagents strip opens the page's subagent cards in a sheet on the phone. A running card opens to its steps and a finished one to its reply.
+    /// The head's robot opens the page's subagent cards in a sheet on the phone. A running card opens to its steps and a finished one to its reply.
     func testSubagentCardsOpenToTheirStepsAndReply() throws {
         let app = launch()
         signIn(app)
         open(app, "Check the release steps", expecting: "I started three helpers. One is still running.")
-        let strip = app.buttons["agent-strip"].firstMatch
-        XCTAssertTrue(strip.waitForExistence(timeout: 20), "The chat shows its Subagents strip\n\(app.debugDescription)")
-        strip.tap()
+        let robot = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Subagents,'")).firstMatch
+        XCTAssertTrue(robot.waitForExistence(timeout: 20), "The head shows the robot\n\(app.debugDescription)")
+        assertTouchable(robot, "Subagents")
+        robot.tap()
         func card(_ title: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "identifier == 'agent-card' AND label CONTAINS %@", title)).firstMatch
         }
-        XCTAssertTrue(app.navigationBars["Subagents"].waitForExistence(timeout: 10), "The strip opens the Subagents sheet\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars["Subagents"].waitForExistence(timeout: 10), "The robot opens the Subagents sheet\n\(app.debugDescription)")
         // A card below the sheet's fold is dragged up by the left margin, which belongs to the sheet's own scroll and not to a card's step list.
         func revealInSheet(_ element: XCUIElement) {
             for _ in 0..<4 where !element.isHittable {
@@ -353,9 +470,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let card = app.descendants(matching: .any)["form-card"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 20), "The chat draws the form\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["form-skip"].firstMatch.exists, "The form offers Skip")
-        // The thread opens scrolled to its end, so the card's header sits above the screen. It is dragged down the margin, clear of the nav bar, for the shot.
+        // The thread opens scrolled to its end, so the card's header sits above the screen. It is dragged down the margin, clear of the chat's header, for the shot.
         let header = app.staticTexts["Form from Claude"].firstMatch
-        let top = app.navigationBars.firstMatch.frame.maxY + 8
+        let top = app.staticTexts["chat-meta"].firstMatch.frame.maxY + 18
         for _ in 0..<8 where !header.exists || header.frame.minY < top {
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.3)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.8)))
         }
@@ -596,6 +713,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let meta = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Starts Claude Code in'")).firstMatch
         XCTAssertTrue(meta.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(app.staticTexts["Say what Claude should do. Your first message starts the session."].firstMatch.exists, "The page's hint shows\n\(app.debugDescription)")
+        XCTAssertTrue(chatTitle(app, "New session").exists, "The draft has the chat's header\n\(app.debugDescription)")
+        assertTouchable(app.buttons["Back to sessions"].firstMatch, "Back to sessions")
         XCTAssertFalse(app.textFields["Folder"].exists, "There is no folder field")
         XCTAssertFalse(app.buttons["Recent folders"].exists, "There is no Recent folders menu")
         XCTAssertLessThanOrEqual(meta.frame.maxX, XCUIScreen.main.screenshot().image.size.width, "The meta line fits the screen")
@@ -663,7 +782,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(stop.exists, "Stop command is on the running block\n\(app.debugDescription)")
         assertFrame(stop, "Stop command", least: CGSize(width: 44, height: 24))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == 'Stop command'")).count, 1, "Stop is on the run's block only")
-        XCTAssertFalse(app.navigationBars.firstMatch.buttons["Back"].exists, "The panel's own head covers the chat's, so there is no Back")
+        XCTAssertFalse(canGoBack(app), "The panel's own head covers the chat's, so there is no Back")
         XCTAssertFalse(app.buttons["Escape"].exists, "Esc is left out of the key row")
         shot("terminal-1-running")
 
@@ -1078,7 +1197,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         openFile(app, line: "Notes: NOTES.md:14", header: "NOTES.md")
         XCTAssertTrue(contains(app, "The upload test fails about one run in five").waitForExistence(timeout: 10), "The markdown is rendered\n\(app.debugDescription)")
         for name in ["Edit file", "Show rendered", "Open in new tab", "Download", "Close file"] { assertTouchable(app.buttons[name].firstMatch, name) }
-        XCTAssertFalse(app.buttons["Back"].firstMatch.exists, "The panel draws its own strip, so the navigation bar has no Back\n\(app.debugDescription)")
+        XCTAssertFalse(canGoBack(app), "The panel draws its own strip over the chat's header, so there is no Back\n\(app.debugDescription)")
         shot("files-2-markdown")
         // The strip's X puts the panel away for the chat and Show file brings it back.
         app.buttons["Close panel"].firstMatch.tap()
@@ -1086,7 +1205,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         app.buttons["Show file"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Close file"].firstMatch.waitForExistence(timeout: 5), "Show file brings the panel back")
         app.buttons["Close file"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Show file"].firstMatch.waitForExistence(timeout: 5), "The toolbar can bring the file back")
+        XCTAssertTrue(app.buttons["Show file"].firstMatch.waitForExistence(timeout: 5), "The head can bring the file back")
 
         openFile(app, line: "The server: server.js:42", header: "server.js")
         XCTAssertTrue(contains(app, "const RETRIES = 5;").waitForExistence(timeout: 10), "The text file shows its linked line\n\(app.debugDescription)")
@@ -1169,7 +1288,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         sleep(1)
         shot("files-10-viewer")
         for name in ["Previous image", "Next image", "Open in new tab", "Close"] { assertTouchable(app.buttons[name].firstMatch, name) }
-        XCTAssertFalse(app.navigationBars.firstMatch.isHittable, "The viewer covers the chat's own bar, so it fills the screen")
+        XCTAssertFalse(canGoBack(app), "The viewer covers the chat's header, so it fills the screen")
         app.buttons["Next image"].firstMatch.tap()
         sleep(1)
         shot("files-11-viewer-next")
@@ -1269,7 +1388,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let icon = headingIcon(app)
         XCTAssertTrue(icon.waitForExistence(timeout: 5), "The heading's chat icon is a button\n\(app.debugDescription)")
         icon.tap()
-        XCTAssertTrue(app.buttons["Sub sessions"].firstMatch.waitForExistence(timeout: 15), "The group chat opens\n\(app.debugDescription)")
+        XCTAssertTrue(subSessions(app).waitForExistence(timeout: 15), "The group chat opens\n\(app.debugDescription)")
     }
 
     func testAGroupHeadingOpensItsChatFromTheIcon() throws {
@@ -1284,6 +1403,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         signIn(app, expecting: "A session outside the group")
         shot("groups-1-sidebar")
         openGroupChat(app)
+        XCTAssertTrue(chatTitle(app, "Release").exists, "The head names the group\n\(app.debugDescription)")
+        XCTAssertTrue(app.staticTexts["chat-meta"].firstMatch.label.hasPrefix("Group session"), app.debugDescription)
         sleep(2)
         // A long chat opens scrolled to its end, which once left it 16pt left. 16 and 17 are the thread inset and the card's padding.
         let title = app.staticTexts["Tidy the release scripts"].firstMatch
@@ -1299,11 +1420,15 @@ final class GhostShelliPhoneUITests: XCTestCase {
         sleep(2)
         shot("groups-3-chip-start")
 
-        app.buttons["Sub sessions"].firstMatch.tap()
+        subSessions(app).tap()
         let reply = app.buttons["Reply to Draft the release notes"].firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 10), app.debugDescription)
         sleep(1)
         shot("groups-4-sub-sessions")
+        // The panel covers the chat, so the swipe from the left edge must not leave the whole group.
+        swipeFromTheLeftEdge(app)
+        sleep(1)
+        XCTAssertTrue(reply.exists, "The swipe left the panel up\n\(app.debugDescription)")
         let details = app.buttons["Details of Draft the release notes"].firstMatch
         assertTouchable(reply, "Reply")
         assertTouchable(details, "Details")

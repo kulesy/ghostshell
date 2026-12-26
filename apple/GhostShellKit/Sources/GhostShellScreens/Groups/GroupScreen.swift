@@ -58,12 +58,27 @@ struct GroupScreen: View {
 
 /// A pane with no chat in it: why, and a way to try again.
 private struct Stub: View {
+    #if os(iOS)
+    @Environment(AppModel.self) private var app
+    #endif
     let title: String
     let text: String
     let kind: String
     var retry: (() -> Void)?
 
     var body: some View {
+        #if os(iOS)
+        // As the page does, the pane has the chat's head, with the kind for a title and no tools.
+        VStack(spacing: 0) {
+            PhoneHeader(goBack: { app.navigator.clear() }) { PhoneTitle(text: "\(kind) session", identifier: "chat-title") } tools: { EmptyView() }
+            notice
+        }
+        #else
+        notice
+        #endif
+    }
+
+    private var notice: some View {
         VStack(spacing: 8) {
             Image(systemName: "bubble.left").font(.system(size: 28)).foregroundStyle(.secondary).accessibilityHidden(true)
             Text(title).font(.headline)
@@ -96,84 +111,77 @@ private struct GroupLayout: View {
 
     var body: some View {
         GeometryReader { box in
-            let narrow = box.size.width < Self.both
-            VStack(spacing: 0) {
-                #if os(iOS)
-                let picker = false
-                #else
-                let picker = narrow
-                #endif
-                if picker {
-                    Picker("Show", selection: $showPanel) {
-                        Text("Chat").tag(false)
-                        Text("Sub sessions").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .padding(8)
-                    Divider()
-                }
-                #if os(iOS)
-                if covers && showPanel {
-                    SubSessionsHeader { showPanel = false }
-                    Divider()
-                }
-                #endif
-                HStack(spacing: 0) {
-                    if !(narrow && showPanel) { ChatScreen(sessionID: session, title: target.name, groupKind: target.kind) }
-                    if (showPanel || !narrow), let cards {
-                        if !narrow { Divider() }
-                        SubSessionsPanel(target: target, chat: session, cards: cards)
-                            .frame(width: narrow ? nil : Self.panelWidth)
-                            .frame(maxWidth: narrow ? .infinity : Self.panelWidth)
-                    }
-                }
-            }
+            column(narrow: box.size.width < Self.both)
         }
         #if os(iOS)
         .onGeometryChange(for: Bool.self) { $0.size.width < Self.both } action: { narrowPane = $0 }
-        // A phone's bar holds the button for the panel, so the Chat and Sub sessions switch is gone from the body.
-        // The panel has the page's own header instead of the bar, so the bar steps aside while it shows.
-        .toolbar {
-            if covers {
-                ToolbarItem(placement: .topBarTrailing) { SubSessionsButton(count: target.sessions.count) { showPanel = true } }
+        #endif
+        .onAppear { if cards == nil { cards = GroupCards.of(app) } }
+    }
+
+    private func column(narrow: Bool) -> some View {
+        VStack(spacing: 0) {
+            top(narrow: narrow)
+            HStack(spacing: 0) {
+                if !(narrow && showPanel) { chat }
+                if showPanel || !narrow { panel(narrow: narrow) }
             }
         }
-        .toolbar(covers && showPanel ? .hidden : .automatic, for: .navigationBar)
+    }
+
+    /// What sits above both: the Mac's picker in a narrow pane, or on a phone the head of a panel that covers the chat.
+    @ViewBuilder private func top(narrow: Bool) -> some View {
+        #if os(iOS)
+        if covers && showPanel {
+            // The panel has the page's own head in place of the chat's.
+            SubSessionsHeader { showPanel = false }
+                .toolbar(.hidden, for: .navigationBar)
+                .swipeBackOff()
+            Divider()
+        }
+        #else
+        if narrow {
+            Picker("Show", selection: $showPanel) {
+                Text("Chat").tag(false)
+                Text("Sub sessions").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(8)
+            Divider()
+        }
         #endif
-        .onAppear { if cards == nil, let client = app.client { cards = GroupCards(client: client, refreshIndex: { [app] in await app.refreshIndex() }) } }
+    }
+
+    @ViewBuilder private var chat: some View {
+        #if os(iOS)
+        ChatScreen(sessionID: session, title: target.name, groupKind: target.kind)
+            .environment(\.groupSubs, GroupSubs(cards: cards, open: openPanel))
+        #else
+        ChatScreen(sessionID: session, title: target.name, groupKind: target.kind)
+        #endif
+    }
+
+    #if os(iOS)
+    private var openPanel: (@MainActor @Sendable () -> Void)? {
+        if !covers { return nil }
+        return { showPanel = true }
+    }
+    #endif
+
+    @ViewBuilder private func panel(narrow: Bool) -> some View {
+        if let cards {
+            if !narrow { Divider() }
+            SubSessionsPanel(target: target, chat: session, cards: cards)
+                .frame(width: narrow ? nil : Self.panelWidth)
+                .frame(maxWidth: narrow ? .infinity : Self.panelWidth)
+        }
     }
 }
 
 #if os(iOS)
-/// The bar button that opens the group's sub sessions, with the number of sessions the group holds.
-private struct SubSessionsButton: View {
-    let count: Int
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            Image(systemName: "square.stack.3d.up")
-                .font(.system(size: 17))
-                .foregroundStyle(Color.ghost.foreground)
-                .phoneIconTouch()
-                .overlay(alignment: .topTrailing) {
-                    if count > 0 {
-                        Text("\(count)").font(.geist(10, weight: .semibold, relativeTo: .caption2)).monospacedDigit()
-                            .foregroundStyle(Color.ghost.primaryForeground)
-                            .padding(.horizontal, 4)
-                            .background(Color.ghost.primary, in: Capsule())
-                            .padding(.top, 4)
-                    }
-                }
-        }
-        .accessibilityLabel("Sub sessions")
-        .accessibilityValue("\(count)")
-    }
-}
-
 /// The page's panel header on a phone: the Sub sessions tab on the left, and a close button on the right.
-private struct SubSessionsHeader: View {
+struct SubSessionsHeader: View {
     let close: () -> Void
 
     var body: some View {

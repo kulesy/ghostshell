@@ -56,13 +56,11 @@ public struct RootView: View {
         .toolbar(removing: .sidebarToggle)
         #endif
         #if os(iOS)
-        .toolbar {
-            if let id = model.navigator.selectedSessionID { ToolbarItem { ContextMeter(sessionID: id) } }
-        }
         .overlay(alignment: .bottom) {
             if let organise = model.organise, let note = organise.note { OrganiseToast(note: note) { organise.dismissNote() }.id(note.id) }
         }
         .animation(.easeOut(duration: 0.2), value: model.organise?.note?.id)
+        .modifier(OrganiseQuestion(organise: model.organise))
         #else
         // NOTE: [25 Nov 2026] EK - A title bar with no items is 20pt shorter, so a chat would jump each time a file or a page put one there.
         .toolbar {

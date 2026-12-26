@@ -1,41 +1,33 @@
 import GhostShellKit
 import SwiftUI
 
-/// The button that opens and closes the terminal panel. The Mac chat's head shows it only in a chat that has a terminal, as a bare `>_` like the page's.
-/// A phone's toolbar always has it and turns it off for a chat whose server has no terminal, because UIKit does not take a toolbar item added to a window that is showing.
+/// The button in the chat's head that opens and closes the terminal panel, shown only in a chat that has a terminal. The Mac draws the page's bare `>_` and a phone its icon.
 struct TerminalToggle: View {
     let chat: ChatContext
-    /// Keeps the button's place, unseen, until the chat says it has a terminal, so the buttons beside it stay put. See https://github.com/kulesy/ghostshell/issues/365.
+    /// Keeps the button's place, unseen, in a chat with no terminal, as the page does, so the buttons beside it stay put. See https://github.com/kulesy/ghostshell/issues/365.
     var holdsPlace = false
 
     var body: some View {
-        #if os(macOS)
         if chat.terminalAvailable {
             button
         } else if holdsPlace {
             button.hidden().accessibilityHidden(true)
         }
-        #else
-        Button { chat.terminalOpen.toggle() } label: {
-            Label("Terminal", systemImage: chat.terminalOpen ? "terminal.fill" : "terminal")
-        }
-        .disabled(!chat.terminalAvailable)
-        .help(!chat.terminalAvailable ? "This chat has no terminal" : chat.terminalOpen ? "Close the terminal" : "Open the terminal")
-        .accessibilityValue(chat.terminalOpen ? "Open" : "Closed")
-        #endif
     }
 
-    #if os(macOS)
     private var button: some View {
         Button { chat.terminalOpen.toggle() } label: {
+            #if os(macOS)
             Text(verbatim: ">_").font(.geistMono(GhostMetrics.current.rem, weight: .medium))
+            #else
+            PageIcon(.terminal)
+            #endif
         }
-        .buttonStyle(.ghost(.ghost, size: .icon))
+        .buttonStyle(.ghost(.ghost, size: .icon, holdsLayout: true))
         .help(chat.terminalOpen ? "Close the terminal" : "Open the terminal")
         .accessibilityLabel("Terminal")
         .accessibilityValue(chat.terminalOpen ? "Open" : "Closed")
     }
-    #endif
 }
 
 /// The Run button in the head of a code block. It draws only for a block that is a command, and runs it in the terminal only when tapped.
