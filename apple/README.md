@@ -83,7 +83,9 @@ The workflow's token can only read, and no step reads a secret, so a run from a 
 
 ### Where the Mac jobs run
 
-The `Swift app` run's Mac jobs go to the `ghostshell-mac` runner on the owner's Mac when it is on, and to GitHub's `xcode-27` Macs otherwise. The Mac counts as on when `SWIFT_RUNNER` is `mac` and `SWIFT_RUNNER_BEAT` is less than 10 minutes old. Pull request runs and every rerun go to GitHub. To force GitHub, start the run with `-f runner=github`. When a job waits 15 minutes for a Mac that is running nothing, the `mac-watch` job starts the run again on GitHub.
+The `Swift app` run's Mac jobs go to the `ghostshell-mac` runner on the owner's Mac when it is on, and to GitHub's `xcode-27` Macs otherwise. The Mac counts as on when `SWIFT_RUNNER` is `mac` and `SWIFT_RUNNER_BEAT` is less than 10 minutes old. Pull request runs and every rerun go to GitHub. To force GitHub, start the run with `-f runner=github`. When a job waits 15 minutes for a Mac that is running nothing, the `mac-watch` job starts the run again on GitHub. A rerun needs no watcher, because it never waits for the owner's Mac.
+
+GitHub cancels a job on its own Macs when it can't find one for it, sometimes after exactly 15 minutes. No step has run by then, and the job's annotation says "The job was not acquired by Runner of type hosted even after multiple attempts". Rerun it with `gh run rerun <run> --failed`. The Swift batch does that by itself.
 
 ### iPhone tests
 

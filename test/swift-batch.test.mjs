@@ -118,3 +118,31 @@ test('a rebase keeps the run unless main changed one of the PR\'s Swift files', 
   assert.deepEqual(changedSinceRun({ tested: git('rev-parse', 'HEAD~1'), head: 'pr', base: 'main', paths, cwd: dir }), ['apple/A.swift']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('the Mac watcher moves a waiting run to GitHub only when no run has a job on the Mac', () => {
+  const block = workflow.slice(workflow.indexOf('\n  mac-watch:\n'));
+  const script = block.slice(block.indexOf('        run: |\n') + 15, block.indexOf('\n\n')).replace(/^ {10}/gm, '');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-watch-idle-'));
+  // The fake gh runs the script's own --jq. Both runs show as queued, so a list filtered to another status is empty.
+  fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/bash
+if [[ "$1" == workflow ]]; then echo "started: $*"; exit; fi
+case "$2" in
+  */actions/runs/*/jobs*) id=\${2#*/actions/runs/}; cat "${dir}/\${id%%/*}.json" ;;
+  *status=*) echo '{"workflow_runs":[]}' ;;
+  *) echo '{"workflow_runs":[{"id":1,"status":"queued"},{"id":2,"status":"queued"},{"id":3,"status":"completed"}]}' ;;
+esac | jq -r "$4"
+`, { mode: 0o755 });
+  // Each sleep moves bash's clock on at once, and the watch ends after 40 minutes.
+  const clock = 'sleep() { SECONDS=$((SECONDS + $1)); (( SECONDS < 2400 )) || exit 0; }\n';
+  const watch = (own, other) => {
+    const jobs = statuses => JSON.stringify({ jobs: statuses.map(status => ({ status, labels: ['ghostshell-mac'] })) });
+    fs.writeFileSync(path.join(dir, '1.json'), jobs(own));
+    fs.writeFileSync(path.join(dir, '2.json'), jobs(other));
+    return execFileSync('bash', ['-c', clock + script], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`,
+      GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1', GITHUB_REF_NAME: 'b', GITHUB_EVENT_NAME: 'push' }, encoding: 'utf8', timeout: 20_000 });
+  };
+  assert.doesNotMatch(watch(['queued'], ['queued', 'in_progress']), /started:/);
+  assert.doesNotMatch(watch(['queued', 'in_progress'], ['queued']), /started:/);
+  assert.match(watch(['queued'], ['queued', 'completed']), /started: workflow run swift\.yml --ref b -R o\/r -f runner=github$/m);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
