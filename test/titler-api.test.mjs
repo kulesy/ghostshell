@@ -35,7 +35,7 @@ test('a session typed in the page takes the title the model gives when its first
   assert.equal(asks(s).length, 1);
   assert.equal(asks(s)[0].titled, 'First message:\nbegin a session');
   const [{ started }] = cliCalls(s).filter(c => c.started && c.started.includes('--no-session-persistence'));
-  assert.equal(started[started.indexOf('--model') + 1], 'claude-haiku-5-5');
+  assert.equal(started[started.indexOf('--model') + 1], 'haiku');
   assert.equal(started[started.indexOf('--effort') + 1], 'low');
   assert.equal(started[started.indexOf('--tools') + 1], '');
   assert.equal(started.includes('--setting-sources'), true);
