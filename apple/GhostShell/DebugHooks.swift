@@ -147,7 +147,19 @@ enum ShotWatcher {
     // NOTE: [8 Nov 2026] EK - cacheDisplay draws a web view blank, so each one is snapshotted by WebKit and laid over the picture.
     private static func picture(of view: NSView) async -> NSImage? {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        // The window layer (the image viewer, the force question) must go over the list rows and web views laid below, so it is drawn on its own and last.
+        let layer = view.subviews.first { $0.identifier?.rawValue == "gs-window-layer" }
+        layer?.isHidden = true
         view.cacheDisplay(in: view.bounds, to: rep)
+        layer?.isHidden = false
+        // An image blends over what is below it, where a bitmap drawn on its own replaces it.
+        let layerPicture = layer.flatMap { top -> NSImage? in
+            guard let layerRep = top.bitmapImageRepForCachingDisplay(in: top.bounds) else { return nil }
+            top.cacheDisplay(in: top.bounds, to: layerRep)
+            let image = NSImage(size: top.bounds.size)
+            image.addRepresentation(layerRep)
+            return image
+        }
         var pieces: [(NSImage, NSRect)] = []
         for web in webViews(in: view) where !web.isHiddenOrHasHiddenAncestor && web.window != nil {
             // Only the part in view, so a partly scrolled widget does not draw over the toolbar or composer.
@@ -189,6 +201,7 @@ enum ShotWatcher {
             NSGraphicsContext.restoreGraphicsState()
         }
         for (image, rect) in pieces { image.draw(in: rect) }
+        if let layer, let layerPicture { layerPicture.draw(in: layer.frame) }
         picture.unlockFocus()
         return picture
     }
