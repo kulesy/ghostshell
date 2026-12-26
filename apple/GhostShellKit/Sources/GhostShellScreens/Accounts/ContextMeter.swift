@@ -149,12 +149,17 @@ private struct ContextPopover: View {
     let state: ContextState
     let reload: (String) -> Void
 
-    /// The page caps its card to the room and scrolls. ViewThatFits keeps the popover at the card's own height until it won't fit.
+    /// The page caps its card to the room and scrolls. ViewThatFits keeps the phone's popover at the card's own height until it won't fit.
+    /// A Mac popover proposes no height, so ViewThatFits would pick the scroll view and cut the card short there.
     var body: some View {
+        #if os(iOS)
         ViewThatFits(in: .vertical) {
             card
             ScrollView { card }
         }
+        #else
+        card
+        #endif
     }
 
     private var card: some View {
