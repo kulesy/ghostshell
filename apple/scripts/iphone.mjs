@@ -271,10 +271,13 @@ function runTests({ udid, device, appearance, out, address, only, stubs }) {
     testing = child;
     let output = '';
     let test = '';
+    let partial = '';
     const sampled = new Set();
     child.stdout.on('data', chunk => {
       output += chunk;
-      for (const line of String(chunk).split('\n')) {
+      const lines = (partial + chunk).split('\n');
+      partial = lines.pop();
+      for (const line of lines) {
         test = line.match(/Test Case '-\[\S+ (\w+)\]' started/)?.[1] ?? test;
         if (line.includes('(retry 1)') && !sampled.has(test)) { sampled.add(test); sampleHang(udid, `${device}-${appearance}-hang-${test}`); }
       }
@@ -293,11 +296,13 @@ function runTests({ udid, device, appearance, out, address, only, stubs }) {
 // A query the app never answers stalls every later one, so a sample taken then shows where the app is stuck.
 // The files match the job's test log upload. See https://github.com/kulesy/ghostshell/issues/164.
 function sampleHang(udid, name) {
-  const pid = spawnSync('pgrep', ['-f', `${udid}/.*/GhostShelliPhone.app/GhostShelliPhone$`], { encoding: 'utf8' }).stdout.split('\n')[0];
+  // The app is launched with arguments, so its path ends at a space as often as at the line's end.
+  const pid = (spawnSync('pgrep', ['-f', `${udid}/.*/GhostShelliPhone\\.app/GhostShelliPhone( |$)`], { encoding: 'utf8' }).stdout ?? '').split('\n')[0];
   if (!pid) return;
-  spawn('sample', [pid, '5', '-file', path.join(DERIVED, `last-${name}-sample.log`)], { stdio: 'ignore' });
+  spawn('sample', [pid, '5', '-file', path.join(DERIVED, `last-${name}-sample.log`)], { stdio: 'ignore' }).on('error', () => {});
   const log = fs.openSync(path.join(DERIVED, `last-${name}-app.log`), 'w');
-  spawn('xcrun', ['simctl', 'spawn', udid, 'log', 'show', '--last', '2m', '--style', 'compact', '--predicate', 'process == "GhostShelliPhone"'], { stdio: ['ignore', log, log] });
+  spawn('xcrun', ['simctl', 'spawn', udid, 'log', 'show', '--last', '2m', '--style', 'compact', '--predicate', 'process == "GhostShelliPhone"'], { stdio: ['ignore', log, log] }).on('error', () => {});
+  fs.closeSync(log);
 }
 
 // The Simulator keeps its own log, so a clip the app plays never reaches the Mac's log that test/speakers.mjs reads.
