@@ -245,6 +245,14 @@ final class ApprovalsTests: XCTestCase {
         XCTAssertEqual(Approvals.parts(of: try prompt("mcp__capcom__archive_session", "{}", summary: "Build")).notes, [])
     }
 
+    func testARemoteControlCardHasItsActionAsThePathAndTheWarningAsANote() throws {
+        let summary = "switch on Remote Control for this chat\nAnyone signed in to the Claude account it runs on can then read and message it at claude.ai/code."
+        let card = Approvals.parts(of: try prompt("mcp__capcom__set_remote_control", "{\"on\":true}", summary: summary))
+        XCTAssertEqual(card.title, "Claude wants to change Remote Control")
+        XCTAssertEqual(card.path, "switch on Remote Control for this chat")
+        XCTAssertEqual(card.notes, ["Anyone signed in to the Claude account it runs on can then read and message it at claude.ai/code."])
+    }
+
     // MARK: Questions and plans
 
     private let askJSON = """

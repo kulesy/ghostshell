@@ -354,7 +354,7 @@ test('an ordinary chat and a group\'s start with an ask rule for each write, bes
   await sendTo(s, token, WORK, 'begin a session');
   await until(() => cliCalls(s).filter(c => c.started).length >= 2);
   const asked = cliCalls(s).filter(c => c.started).map(c => JSON.parse(c.started[c.started.indexOf('--settings') + 1]).permissions.ask.filter(r => r.startsWith('mcp__capcom__')));
-  const writes = [...new Set(WRITES.map(([tool]) => `mcp__capcom__${tool}`)), 'mcp__capcom__use_account', 'mcp__capcom__pin_account'];
+  const writes = [...new Set(WRITES.map(([tool]) => `mcp__capcom__${tool}`)), 'mcp__capcom__set_remote_control', 'mcp__capcom__use_account', 'mcp__capcom__pin_account'];
   assert.deepEqual(asked, [['mcp__capcom__send_session', ...writes], ['mcp__capcom__send_session', ...writes]]);
 });
 
