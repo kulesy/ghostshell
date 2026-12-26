@@ -486,24 +486,23 @@ const setRail = async (page, open) => {
 };
 const groupStub = (hash, text) => async (page, ctx) => { await ctx.go(hash); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
 
-// The Chips tab and page show on the Mac and the page at the wide sizes. The iPhone's own are https://github.com/kulesy/ghostshell/issues/346, so they are not shot at phone width.
 const chipsShot = text => async (page, ctx) => { await ctx.go('#/chips'); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
 
 const SCREENS = {
   chipslist: [
-    ['chips-tab', async (page, ctx) => { await ctx.go('#/'); await page.locator('a.chips-tab').waitFor({ timeout: 15_000 }); }, 'wide'],
-    ['chips-page', chipsShot('Add a retry to the upload step'), 'wide'],
+    ['chips-tab', async (page, ctx) => { await ctx.go('#/'); await page.locator('a.chips-tab').waitFor({ timeout: 15_000 }); }],
+    ['chips-page', chipsShot('Add a retry to the upload step')],
     // The chats the Mac no longer has come last, under the fold of the window, so this one is scrolled to the end as the Mac's is.
     ['chips-gone', async (page, ctx) => {
       await chipsShot('Remove the old upload script')(page, ctx);
       await page.locator('.chips-body').evaluate(el => { el.scrollTop = el.scrollHeight; });
-    }, 'wide'],
+    }],
   ],
   chipserror: [
-    ['chips-error', chipsShot('Could not load chips: The stub is down.'), 'wide'],
+    ['chips-error', chipsShot('Could not load chips: The stub is down.')],
   ],
   chipsempty: [
-    ['chips-empty', chipsShot('No chips waiting.'), 'wide'],
+    ['chips-empty', chipsShot('No chips waiting.')],
   ],
   chips: [
     ['chip-named', chatScreen('chip-named', 'on Opus 5.5 at High effort')],

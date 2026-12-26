@@ -1,4 +1,3 @@
-#if os(macOS)
 import GhostShellKit
 import SwiftUI
 
@@ -23,13 +22,15 @@ struct ChipsScreen: View {
         }
         .pageHeader("Chips", note: store.chips.flatMap { $0.isEmpty ? nil : chipCountWords($0.count) })
         .ghostScreen()
+        #if os(macOS)
         // The header keeps the page's ground in every state, as ChatScreen's does, so the empty page does not show the window's white above its grey.
         .toolbarBackground(Color.ghost.background, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
+        #endif
         .noteBar()
         // The list follows the count the feed carries, so a chip made, started or dismissed elsewhere shows without a relaunch.
         .task(id: index?.chipCount ?? 0) { store.bind(model); await store.load() }
-        // The page also reads every 15 seconds while the window shows it, and when the window comes back, as public/app.js does.
+        // The page also reads every 15 seconds while the app shows it, and when the app comes back, as public/app.js does.
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
@@ -76,11 +77,12 @@ private struct ChipGroupHead: View {
     @Environment(AppModel.self) private var model
     let group: ChipGroup
     private let k = GhostMetrics.current.rem
+    private let touch = macOr(CGFloat(0), 44)
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0.5 * k) {
             if let id = group.sessionID {
-                Button { model.navigator.openSession(id) } label: { title.foregroundStyle(Color.ghost.foreground) }
+                Button { model.navigator.openSession(id) } label: { title.foregroundStyle(Color.ghost.foreground).frame(minHeight: touch).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(group.title)
                     .accessibilityHint("Opens the chat")
@@ -90,8 +92,9 @@ private struct ChipGroupHead: View {
             Text("\(group.chips.count)").font(.geist(0.875 * k)).monospacedDigit().foregroundStyle(Color.ghost.mutedForeground)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 0.5 * k)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // A phone's heading is as tall as its 44pt button, so it takes no padding of its own.
+        .padding(.vertical, macOr(0.5 * k, 0))
+        .frame(maxWidth: .infinity, minHeight: touch, alignment: .leading)
         .background(Color.ghost.background)
         .overlay(alignment: .bottom) { Rule() }
     }
@@ -112,7 +115,8 @@ private struct ChipRow: View {
         let id = chip.toolUseId
         let folder = chip.cwd ?? ""
         let state = cards.state(id, record: chip)
-        ChipRowLayout(column: k, row: 0.5 * k, least: 10 * k) {
+        // The page stacks every row at phone width, whatever room the buttons would leave.
+        ChipRowLayout(column: k, row: 0.5 * k, least: macOr(10 * k, .infinity)) {
             info(state: state, folder: folder)
             ChipButtons(store: cards, id: id, record: chip, state: state, size: .regular) { start in
                 Task { await press(start: start, folder: folder, line: start ? state.line : nil) }
@@ -153,8 +157,9 @@ private struct ChipRow: View {
         DisclosureGroup {
             ToolIO(text: ChatText.clip(chip.prompt, lines: 60), maxHeight: 16 * k).padding(.top, 0.4 * k)
         } label: {
-            Text("Prompt").font(.geist(0.75 * k)).foregroundStyle(Color.ghost.mutedForeground)
+            Text("Prompt").font(.geist(0.75 * k)).foregroundStyle(Color.ghost.mutedForeground).frame(minHeight: macOr(CGFloat(0), 44))
         }
+        .tint(macOr(Color?.none, Color.ghost.mutedForeground))
         .padding(.top, 0.15 * k)
     }
 
@@ -203,4 +208,3 @@ private struct ChipRowLayout: Layout {
         }
     }
 }
-#endif

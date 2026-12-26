@@ -1378,6 +1378,103 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("chip-desktop")
     }
 
+    // MARK: The Chips page
+
+    // `chipslist` holds five chips and is only read, and `chipserror` cannot list them. `chipsact` and `chipsempty` are changed, each by its one test.
+
+    private func chipsApp(_ stub: String) -> XCUIApplication {
+        let app = launch(stub: stub)
+        signIn(app, expecting: "Suggest a task on a named account")
+        return app
+    }
+
+    /// The tab is on screen and says how many chips wait.
+    private func awaitChipsTab(_ app: XCUIApplication, waiting count: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let says = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND value == %@", "\(count) waiting"), object: app.buttons["Chips"])
+        XCTAssertEqual(XCTWaiter().wait(for: [says], timeout: 20), .completed, "The Chips tab says \(count) waiting\n\(app.debugDescription)", file: file, line: line)
+    }
+
+    private func openChipsPage(_ app: XCUIApplication, waiting count: Int, file: StaticString = #filePath, line: UInt = #line) {
+        awaitChipsTab(app, waiting: count, file: file, line: line)
+        app.buttons["Chips"].tap()
+    }
+
+    /// The first button named `label` under the chip titled `title`, which is that chip's own, since every row has the same buttons.
+    private func chipButton(_ app: XCUIApplication, _ label: String, under title: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let top = app.staticTexts[title].firstMatch.frame.maxY
+        let buttons = app.buttons.matching(identifier: label)
+        let index = (0..<buttons.count).first { buttons.element(boundBy: $0).frame.minY > top }
+        XCTAssertNotNil(index, "\(title) has a \(label) button\n\(app.debugDescription)", file: file, line: line)
+        return buttons.element(boundBy: index ?? 0)
+    }
+
+    func testTheChipsTabOpensThePageWithEveryChip() throws {
+        let app = chipsApp("chipslist")
+        awaitChipsTab(app, waiting: 5)
+        assertTouchable(app.buttons["Chips"], "The Chips tab")
+        sleep(1)
+        shot("chips-1-tab")
+        app.buttons["Chips"].tap()
+        XCTAssertTrue(contains(app, "5 chips waiting").waitForExistence(timeout: 15), "The page says how many wait\n\(app.debugDescription)")
+        XCTAssertTrue(contains(app, "Starts on Second, chosen by this chip.").waitForExistence(timeout: 15), "A row names its account\n\(app.debugDescription)")
+        XCTAssertTrue(contains(app, "Third, chosen by this chip, is signed out.").exists, "A signed out account is said\n\(app.debugDescription)")
+        XCTAssertTrue(contains(app, "Starts in ~/Projects/site").exists, "A row names its folder\n\(app.debugDescription)")
+        for name in ["Start session", "Change account", "Dismiss", "Suggest a task on a named account"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        sleep(1)
+        shot("chips-2-page")
+        for _ in 0..<5 { app.swipeUp() }
+        XCTAssertTrue(contains(app, "Chat no longer on this Mac").exists, "Chips whose chat is gone have a group\n\(app.debugDescription)")
+        XCTAssertTrue(chipButton(app, "Start session", under: "Archive the upload logs").isHittable, "The last chip's buttons are reachable\n\(app.debugDescription)")
+        sleep(1)
+        shot("chips-3-gone")
+        let heading = reveal(app, app.buttons["Suggest a task on a named account"])
+        clearOfTheBars(app, heading)
+        heading.tap()
+        XCTAssertTrue(app.staticTexts["I have written it up as a task you can start from here."].firstMatch.waitForExistence(timeout: 20), "The group's heading opens its chat\n\(app.debugDescription)")
+    }
+
+    func testAChipWhoseChatIsGoneStartsAndDismissesAndTheCountFollows() throws {
+        let app = chipsApp("chipsact")
+        openChipsPage(app, waiting: 5)
+        XCTAssertTrue(contains(app, "Starts on Second, chosen by this chip.").waitForExistence(timeout: 15), app.debugDescription)
+        for (label, title, done, left) in [("Start session", "Remove the old upload script", "Started", 4), ("Dismiss", "Archive the upload logs", "Dismissed", 3)] {
+            _ = reveal(app, app.staticTexts[title].firstMatch)
+            let button = reveal(app, chipButton(app, label, under: title))
+            clearOfTheBars(app, button)
+            button.tap()
+            XCTAssertTrue(contains(app, "\(done) “\(title)”.").waitForExistence(timeout: 10), "\(label) is said\n\(app.debugDescription)")
+            XCTAssertTrue(app.staticTexts[title].firstMatch.waitForNonExistence(timeout: 10), "The settled chip leaves the page\n\(app.debugDescription)")
+            XCTAssertTrue(contains(app, "\(left) chips waiting").waitForExistence(timeout: 10), "The page's count follows\n\(app.debugDescription)")
+            // The toast sits over the last row's buttons, so the next press waits for it to go.
+            XCTAssertTrue(contains(app, "\(done) “\(title)”.").waitForNonExistence(timeout: 20), "The toast goes by itself\n\(app.debugDescription)")
+        }
+        back(app)
+        awaitChipsTab(app, waiting: 3)
+    }
+
+    func testTheChipsTabAndPageFollowTheCountWithoutReopening() async throws {
+        let app = chipsApp("chipsempty")
+        XCTAssertFalse(app.buttons["Chips"].waitForExistence(timeout: 4), "No tab while nothing waits\n\(app.debugDescription)")
+        _ = try await get("/__mode?to=list", stub: "chipsempty")
+        openChipsPage(app, waiting: 5)
+        XCTAssertTrue(contains(app, "5 chips waiting").waitForExistence(timeout: 15), app.debugDescription)
+        _ = try await get("/__mode?to=empty", stub: "chipsempty")
+        XCTAssertTrue(contains(app, "No chips waiting.").waitForExistence(timeout: 20), "The open page empties\n\(app.debugDescription)")
+        sleep(1)
+        shot("chips-5-empty")
+        back(app)
+        XCTAssertTrue(app.buttons["Chips"].waitForNonExistence(timeout: 10), "The tab goes with the last chip\n\(app.debugDescription)")
+    }
+
+    func testTheChipsPageSaysWhenItCannotLoad() throws {
+        let app = chipsApp("chipserror")
+        openChipsPage(app, waiting: 5)
+        XCTAssertTrue(contains(app, "Could not load chips: The stub is down.").waitForExistence(timeout: 15), "The page says why\n\(app.debugDescription)")
+        assertTouchable(app.buttons["Try again"], "Try again")
+        sleep(1)
+        shot("chips-4-error")
+    }
+
     // MARK: Routines and scheduled sessions
 
     // These sign in to the routines stub, which records each write and applies it to its own lists, so nothing real is made, run or deleted.

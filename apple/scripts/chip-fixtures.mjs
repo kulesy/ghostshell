@@ -2,7 +2,8 @@
 // account and a model, a card naming nothing, and a card Claude Desktop made, in a long folder. It serves the account list, the home folder,
 // the chips and the Start and Dismiss routes, and records every POST.
 // With `list`, it also serves what the Chips page reads: GET /api/chips, the chip count and the `chips` feature. Its chips come from four makers' chats,
-// one of them gone with two chips, and `mode` says whether the page finds them ('list'), none ('empty') or a failure ('error'). `setMode` changes it while the app runs.
+// one of them gone with two chips, and `mode` says whether the page finds them ('list'), none ('empty') or a failure ('error'). `setMode` changes it while the app runs,
+// and so does GET /__mode?to=<mode>, for a UI test.
 import http from 'node:http';
 
 const MAIN = { id: 'main', name: 'Main' };
@@ -66,6 +67,7 @@ export async function startChipStub({ list = false, mode: firstMode = 'list' } =
       if (pathname === '/login') return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       if (pathname === '/api/sessions') return json(res, list ? { ungrouped: rows, chipCount: mode === 'empty' ? 0 : waiting.length, features: { chips: true } } : { ungrouped: rows });
       if (list && pathname === '/api/chips') return mode === 'error' ? json(res, { error: 'The stub is down.' }, 500) : json(res, { chips: mode === 'empty' ? [] : waiting });
+      if (list && pathname === '/__mode') { mode = url.searchParams.get('to'); return json(res, {}); }
       if (pathname === '/api/accounts') return json(res, { autoSwitch: false, waiting: false, accounts });
       if (pathname === '/api/folders') return json(res, { folders: ['/Users/me'] });
       const chat = /^\/api\/sessions\/([^/]+)\/(chips|messages|events)$/.exec(pathname);

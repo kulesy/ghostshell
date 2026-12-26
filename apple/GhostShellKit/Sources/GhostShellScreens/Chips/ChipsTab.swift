@@ -1,4 +1,3 @@
-#if os(macOS)
 import GhostShellKit
 import SwiftUI
 
@@ -27,7 +26,7 @@ struct ChipsTab: View {
                 }
                 .foregroundStyle(current ? Color.ghost.accentForeground : Color.ghost.sidebarForeground)
                 .padding(.horizontal, 0.625 * k)
-                .frame(height: 2 * k)
+                .frame(height: macOr(2 * k, 44))
                 .background(current ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
                 .contentShape(Rectangle())
             }
@@ -43,4 +42,3 @@ struct ChipsTab: View {
 
 /// What `Navigator.page` holds while the Chips page shows, so the sidebar marks its tab.
 let chipsPage = "chips"
-#endif
