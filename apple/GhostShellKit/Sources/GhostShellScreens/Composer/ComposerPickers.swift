@@ -72,15 +72,24 @@ struct ComposerPickers: View {
 
     private var modelName: String { model.shownModel.map { ComposerOptions.modelName($0, listed: model.listedModels) } ?? "Model" }
 
+    /// The alias `opus` ticks the row of the model it stands for, and picking that row leaves the alias set, as the page's ticked row does.
+    private var pickedModel: Binding<String> {
+        let now = ComposerOptions.resolve(model.shownModel ?? "", listed: model.listedModels)
+        return Binding(get: { now }, set: { value in
+            guard value != now else { return }
+            Task { await model.pick(.model(value)) }
+        })
+    }
+
     private var modelMenu: some View {
         Menu {
-            Picker("Model", selection: choice({ model.shownModel ?? "" }, { .model($0) })) {
-                ForEach(ComposerOptions.mainModels) { Text($0.label).tag($0.id) }
+            Picker("Model", selection: pickedModel) {
+                ForEach(ComposerOptions.mainModels(listed: model.listedModels)) { Text($0.label).tag($0.id) }
             }
             .pickerStyle(.inline)
             Menu("More models") {
-                Picker("More models", selection: choice({ model.shownModel ?? "" }, { .model($0) })) {
-                    ForEach(ComposerOptions.moreModels(listed: model.listedModels)) { Text($0.label).tag($0.id) }
+                Picker("More models", selection: pickedModel) {
+                    ForEach(ComposerOptions.moreModels(listed: model.listedModels, current: model.shownModel ?? "")) { Text($0.label).tag($0.id) }
                 }
                 .pickerStyle(.inline)
             }

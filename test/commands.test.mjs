@@ -32,9 +32,9 @@ const MODELS = [
   { value: 'claude-fable-5', resolvedModel: 'claude-fable-5', displayName: 'Fable 5', supportsFastMode: false },
 ];
 const MODELS_TIDIED = [
-  { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', fast: false },
-  { id: 'claude-opus-5', label: 'Opus 5', fast: true },
-  { id: 'claude-fable-5', label: 'Fable 5', fast: false },
+  { id: 'claude-opus-5', label: 'Opus 5', fast: true, alias: 'opus' },
+  { id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', fast: false, alias: 'haiku' },
+  { id: 'claude-fable-5', label: 'Fable 5', fast: false, alias: null },
 ];
 
 // A CLI that logs each start (its process, arguments and folder), then answers an initialize request the way its mode file says:
@@ -126,11 +126,11 @@ test('tidy gives a command with no description, hint or aliases empty ones, and 
   assert.deepEqual(tidy([{ name: 'a', aliases: 'x' }])[0].aliases, []);
 });
 
-test('tidyModels keeps the models listed by full id, each with its display name and whether it takes fast mode, in the CLI\'s order', () => {
+test('tidyModels puts the models the CLI names by alias first, then the rest in its order, each with its name, fast flag and alias', () => {
   assert.deepEqual(tidyModels(MODELS), MODELS_TIDIED);
 });
 
-test('tidyModels lists a model the CLI names only by an alias after the models it lists by id, under the name its id gives and with the alias\'s fast mode flag', () => {
+test('tidyModels names a model listed only by alias from its id, takes the alias\'s fast flag, and uses default only when no other alias names it', () => {
   const list = tidyModels([
     { value: 'default', resolvedModel: 'claude-opus-5-5', displayName: 'Default (recommended)', supportsFastMode: true },
     { value: 'opus', resolvedModel: 'claude-opus-5-5', displayName: 'Opus', supportsFastMode: false },
@@ -138,7 +138,26 @@ test('tidyModels lists a model the CLI names only by an alias after the models i
     { value: 'claude-opus-5', resolvedModel: 'claude-opus-5', displayName: 'Opus 5', supportsFastMode: true },
     { value: 'x' },
   ]);
-  assert.deepEqual(list, [{ id: 'claude-opus-5', label: 'Opus 5', fast: true }, { id: 'claude-opus-5-5', label: 'Opus 5.5', fast: true }]);
+  assert.deepEqual(list, [{ id: 'claude-opus-5-5', label: 'Opus 5.5', fast: true, alias: 'opus' }, { id: 'claude-opus-5', label: 'Opus 5', fast: true, alias: 'best' }]);
+  assert.deepEqual(tidyModels([{ value: 'default', resolvedModel: 'claude-opus-6-0' }]).map(m => m.alias), ['default']);
+});
+
+test('tidyModels takes a brand new model as a main one, and leaves an older or [1m] alias among the rest', () => {
+  const alias = (value, resolvedModel, extra) => ({ value, resolvedModel, displayName: value, ...extra });
+  const full = (id, displayName, extra) => ({ value: id, resolvedModel: id, displayName, ...extra });
+  const list = tidyModels([
+    alias('default', 'claude-opus-6-0'),
+    alias('opus', 'claude-opus-6-0'),
+    alias('opus-before', 'claude-opus-5-6', { overflow: true }),
+    alias('opus[1m]', 'claude-opus-6-0[1m]'),
+    alias('long', 'claude-sonnet-5-6[1m]'),
+    alias('sonnet', 'claude-sonnet-5-6'),
+    full('claude-opus-5-6', 'Opus 5.6', { overflow: true }),
+  ]);
+  assert.deepEqual(list.map(m => [m.id, m.label, m.alias]), [
+    ['claude-opus-6-0', 'Opus 6.0', 'opus'], ['claude-sonnet-5-6', 'Sonnet 5.6', 'sonnet'],
+    ['claude-opus-5-6', 'Opus 5.6', null], ['claude-opus-6-0[1m]', 'Opus 6.0 (1M)', null], ['claude-sonnet-5-6[1m]', 'Sonnet 5.6 (1M)', null],
+  ]);
 });
 
 test('tidyModels turns every run of white space in a display name into one space, and names a model by its id when it has none', () => {

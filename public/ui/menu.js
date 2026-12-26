@@ -112,7 +112,7 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
   const words = query.trim() !== '';
   const items = finding && words ? find(query) : listed;
   const flat = flatOf(items);
-  const rows = useRef([]);
+  const rows = useRef({});
   const size = useRef(null);
   const search = useRef(null);
   const wide = useRef(0);
@@ -123,7 +123,11 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
   const wait = useRef(0);
   const pressed = useRef(null);
   const placed = at !== null;
-  const subPath = n => (path ? `${path}.${n}` : String(n));
+  // A row with an id is known by it, so an open sub-menu stays with its row when rows arrive above it. An id on a row that opens one has no dot,
+  // because the path is split on them.
+  const placeOf = n => flat[n]?.id ?? n;
+  const isSub = n => sub !== null && sub.at === placeOf(n);
+  const subPath = n => (path ? `${path}.${placeOf(n)}` : String(placeOf(n)));
   const enabled = () => [...box.current.querySelectorAll(LIVE)];
   const lit = el => { if (el && document.activeElement !== el) el.focus({ preventScroll: true }); };
   // focus() alone would put an item that was out of view in the middle of the menu, so the menu scrolls only as far as its nearest
@@ -137,7 +141,7 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
     el.focus({ preventScroll: true });
     bring(el);
   };
-  const openSub = (n, which = null) => setSub({ at: n, entry: which && { which } });
+  const openSub = (n, which = null) => setSub({ at: placeOf(n), entry: which && { which } });
 
   const lay = holding => {
     const from = trigger ? trigger() : root.anchor;
@@ -230,7 +234,7 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
   // Focus that lands anywhere but on the open sub-menu or its item closes it, as the pointer moving on to another item does.
   useEffect(() => {
     if (!sub) return;
-    const base = subPath(sub.at);
+    const base = path ? `${path}.${sub.at}` : String(sub.at);
     const away = e => {
       const layer = e.target.closest?.(`.menu[data-menu-id="${root.id}"]`);
       if (layer && (layer.dataset.path === base || layer.dataset.path.startsWith(`${base}.`))) return;
@@ -246,7 +250,7 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
   useLayoutEffect(() => {
     if (!follow.current) return;
     follow.current = false;
-    if (rows.current[marked]) bring(rows.current[marked]);
+    if (rows.current[placeOf(marked)]) bring(rows.current[placeOf(marked)]);
   }, [marked, query]);
 
   // Lights an item of the list for Enter, and shows it. `n` is an index among the items drawn, or -1 for none.
@@ -337,7 +341,7 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
     if (e.pointerType !== 'mouse') return;
     clearTimeout(wait.current);
     wait.current = 0;
-    if (sub?.at === n) {
+    if (isSub(n)) {
       const subEl = document.getElementById(layerId(root.id, subPath(n)));
       if (subEl) {
         const side = subEl.dataset.side;
@@ -359,7 +363,7 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
     if (toward(e)) return;
     if (finding) { if (moved(e)) setMarked(n); }
     else lit(el);
-    if (def.items && sub?.at !== n && !wait.current) {
+    if (def.items && !isSub(n) && !wait.current) {
       root.grace = null;
       wait.current = setTimeout(() => { wait.current = 0; openSub(n); }, 100);
     }
@@ -384,18 +388,18 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
     if (def.disabled) return;
     if (!def.items) { root.pick(def); return; }
     lit(el);
-    if (sub?.at !== n) openSub(n);
+    if (!isSub(n)) openSub(n);
   }
 
   const row = def => {
     const n = flat.indexOf(def);
     const opens = !!def.items;
-    const shown = opens && open && sub?.at === n;
+    const shown = opens && open && isSub(n);
     const { role, checked } = finding ? { role: 'option', checked: null } : roleOf(def);
     return html`<div key=${def.id ?? n} class="menu-item" role=${role} aria-checked=${checked} aria-current=${def.current ? 'page' : null} aria-selected=${finding ? marked === n : null} tabindex="-1" id=${`${id}-item-${n}`} data-at=${n} data-tip=${def.tip || null}
       data-variant=${def.danger ? 'destructive' : null} data-disabled=${def.disabled ? '' : null} aria-disabled=${def.disabled ? 'true' : null}
       data-state=${opens ? (shown ? 'open' : 'closed') : null} data-highlighted=${marked === n ? '' : null} aria-haspopup=${opens ? (def.find ? 'listbox' : 'menu') : null} aria-expanded=${opens ? shown : null}
-      aria-controls=${opens ? (def.find ? listIdOf(layerId(root.id, subPath(n))) : layerId(root.id, subPath(n))) : null} ref=${el => { rows.current[n] = el; }}
+      aria-controls=${opens ? (def.find ? listIdOf(layerId(root.id, subPath(n))) : layerId(root.id, subPath(n))) : null} ref=${el => { rows.current[placeOf(n)] = el; }}
       onClick=${e => pick(def, e.currentTarget, n)} onPointerDown=${e => { pressed.current = e.currentTarget; }} onPointerUp=${e => release(e, def)}
       onPointerMove=${e => hover(e, def, e.currentTarget, n)} onPointerLeave=${e => leave(e, e.currentTarget, n)}>
       ${def.icon ? draw(def.icon) : null}<span class="menu-text">${def.label}</span>${def.value ? html`<span class="menu-value">${def.value}</span>` : null}${def.warn ? draw(icons.triangleAlert, 'menu-warning') : null}${(role === 'menuitemradio' && checked) || def.current ? draw(icons.check, 'menu-check') : def.hint ? html`<span class="menu-shortcut">${def.hint}</span>` : null}${role === 'menuitemcheckbox' ? html`<span class="menu-switch" data-state=${checked ? 'checked' : 'unchecked'} aria-hidden="true"><span class="menu-switch-thumb"></span></span>` : null}${opens ? draw(['m9 18 6-6-6-6'], 'menu-chevron') : null}
@@ -433,8 +437,8 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
         : body}
     </div>
     ${flat.map((it, n) => (it.items
-      ? html`<${Layer} key=${n} root=${root} items=${it.items} find=${it.find} findLabel=${it.findLabel} path=${subPath(n)} open=${open && sub?.at === n} labelledBy=${`${id}-item-${n}`}
-          trigger=${() => rows.current[n]} entry=${sub?.at === n ? sub.entry : null} back=${() => { rows.current[n]?.focus(); setSub(null); }} />`
+      ? html`<${Layer} key=${placeOf(n)} root=${root} items=${it.items} find=${it.find} findLabel=${it.findLabel} path=${subPath(n)} open=${open && isSub(n)} labelledBy=${`${id}-item-${n}`}
+          trigger=${() => rows.current[placeOf(n)]} entry=${isSub(n) ? sub.entry : null} back=${() => { rows.current[placeOf(n)]?.focus(); setSub(null); }} />`
       : null))}
   <//>`;
 }

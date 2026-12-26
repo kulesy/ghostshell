@@ -7,6 +7,8 @@ import { html, useEffect, useLayoutEffect, useRef, useState } from './html.js';
 const FRESH_MS = 60_000;
 const EDGE = 8;
 const asked = new Map();
+// The last models any target got, so the names stay put while another target's list loads or fails to.
+let lastModels;
 
 const keyOf = (what, target) => `${what}:${target.id ? `id:${target.id}` : `cwd:${target.cwd}`}`;
 
@@ -20,6 +22,7 @@ function load(what, target) {
   if (!entry) {
     const promise = api(`api/${what}`, target).then(answer => {
       if (!Array.isArray(answer[what])) throw new Error(`No ${what} came back.`);
+      if (what === 'models' && answer.models.length) lastModels = answer.models;
       return answer[what];
     });
     entry = { at: now, promise };
@@ -52,7 +55,10 @@ function useListed(what, target, wanted) {
 }
 
 export const useCommands = (target, wanted) => useListed('commands', target, wanted);
-export const useModels = (target, wanted) => useListed('models', target, wanted);
+export function useModels(target, wanted) {
+  const got = useListed('models', target, wanted);
+  return { ...got, models: got.models ?? lastModels };
+}
 
 // The list scrolls inside the room above the prompt box, which on a phone is what the on-screen keyboard leaves.
 function useRoom(box) {
