@@ -26,6 +26,12 @@ public struct PageIconShape: Sendable, Equatable {
     public static let inbox = PageIconShape(paths: ["M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"])
     public static let search = PageIconShape(paths: ["M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z", "m21 21-4.3-4.3"])
     public static let pin = PageIconShape(paths: ["M12 17v5", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"])
+    public static let trash = PageIconShape(paths: ["M3 6h18", "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6", "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2", "M10 11v6", "M14 11v6"])
+    public static let terminal = PageIconShape(paths: ["m4 17 6-6-6-6", "M12 19h8"])
+    public static let play = PageIconShape(paths: ["M6 3l14 9-14 9Z"])
+    public static let square = PageIconShape(paths: ["M6 6h12v12H6Z"])
+    public static let copy = PageIconShape(paths: ["M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z", "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"])
+    public static let rotateCcw = PageIconShape(paths: ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"])
     /// The Projects button, which `public/ui/projects.js` draws by hand on a 20 square: a rounded panel and its divider.
     public static let panelLeft = PageIconShape(paths: ["M5 3.75H15A2.25 2.25 0 0 1 17.25 6V14A2.25 2.25 0 0 1 15 16.25H5A2.25 2.25 0 0 1 2.75 14V6A2.25 2.25 0 0 1 5 3.75Z", "M7.75 4v12"], box: 20, stroke: 1.6)
 

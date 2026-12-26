@@ -30,6 +30,8 @@ final class ChatContext {
     var filePanelOpen = false
     /// The panel under the thread, which draws `ChatSlots.terminal`.
     var terminalOpen = false
+    /// The terminal sits beside the thread, which the Mac does in a pane wide enough for both. Otherwise it covers the chat, as it always does on a phone.
+    var terminalBeside = false
     private(set) var sending: [SendingMessage] = []
     /// Counts up each time the thread should jump to its end, such as after a send.
     private(set) var scrollRequests = 0

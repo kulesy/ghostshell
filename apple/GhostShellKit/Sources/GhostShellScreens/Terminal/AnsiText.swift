@@ -12,9 +12,6 @@ struct AnsiStyler {
         palette = TerminalAnsi.palette(self.scheme)
     }
 
-    /// The red of an error, which the panel also uses for a failed run.
-    var danger: Color { color(1) }
-
     func color(_ n: Int) -> Color {
         let hex = palette[min(max(n, 0), 15)]
         return Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
@@ -43,9 +40,7 @@ struct AnsiStyler {
             var run = AttributedString(piece.text)
             let look = piece.look
             let bold = look.bold || piece.stream == "in"
-            var font = bold ? ChatStyle.terminal.weight(.bold) : ChatStyle.terminal
-            if look.italic { font = font.italic() }
-            run.font = font
+            run.font = look.italic ? ChatStyle.terminalFace.oblique(weight: bold ? .bold : .regular) : bold ? ChatStyle.terminal.weight(.bold) : ChatStyle.terminal
             if let fg = look.fg { run.foregroundColor = text(fg) }
             else if look.inverseFg { run.foregroundColor = Color(white: scheme == .dark ? 0.05 : 0.95) }
             else if piece.stream == "err" { run.foregroundColor = color(1) }
@@ -68,7 +63,7 @@ struct AnsiStyler {
     /// The note above output whose first lines were dropped.
     func cut(_ count: Int) -> AttributedString {
         var note = AttributedString("\(count) earlier \(count == 1 ? "line is" : "lines are") not shown")
-        note.font = ChatStyle.terminal.italic()
+        note.font = ChatStyle.terminalFace.oblique(weight: .regular)
         note.foregroundColor = color(8)
         return note
     }
@@ -82,10 +77,10 @@ struct AnsiLines: View {
     var body: some View {
         let styler = AnsiStyler(colorScheme)
         LazyVStack(alignment: .leading, spacing: 0) {
-            if output.cut > 0 { Text(styler.cut(output.cut)) }
+            if output.cut > 0 { Text(styler.cut(output.cut)).terminalLine() }
             ForEach(output.lines.indices, id: \.self) { n in
                 // An empty line still takes its height.
-                Text(output.lines[n].isEmpty ? styler.blank : styler.line(output.lines[n]))
+                Text(output.lines[n].isEmpty ? styler.blank : styler.line(output.lines[n])).terminalLine()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,6 +88,11 @@ struct AnsiLines: View {
 }
 
 extension ChatStyle {
-    /// A run's output and command: 12pt monospaced, as on the page.
-    static let terminal = Font.system(size: 12, design: .monospaced)
+    /// A run's output: the page's `.run-out`, 0.75rem mono on a 1.5 line.
+    static let terminalFace = GhostFace(family: GhostFonts.mono, size: 0.75 * GhostMetrics.current.rem, weight: .regular, style: .caption)
+    static let terminal = terminalFace.font
+}
+
+extension View {
+    func terminalLine() -> some View { cssLine(ChatStyle.terminalFace, 1.125 * GhostMetrics.current.rem) }
 }

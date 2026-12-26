@@ -4,12 +4,14 @@ import SwiftUI
 /// The line that runs the next command, or sends a line to the one that is running.
 ///
 /// Return runs it and Shift+Return adds a line. Up and Down walk the commands run before, when no command is taking input and the caret is at an end.
-/// Control+C stops the command or clears the box, Control+D ends the command's input, and Escape closes the panel.
+/// Control+C stops the command or clears the box, Control+D ends the command's input, and Escape closes the panel when it covers the chat and
+/// moves to the message box when the panel sits beside it.
 /// A phone has no such keys, so a row of buttons above the box does what Control+C, Control+D, Tab, Up and Down do, through the same functions.
 struct TerminalInput: View {
     let chat: ChatContext
     let store: TerminalStore
     @FocusState private var focused: Bool
+    @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var scheme
     @State private var selection: TextSelection?
     @State private var walk = Walk()
@@ -39,13 +41,14 @@ struct TerminalInput: View {
             keyRow(target)
             #endif
             fieldBox(target, sending: sending)
-            Text(hint(target)).font(ChatStyle.caption).foregroundStyle(ChatStyle.muted)
+            Text(hint(target)).font(ChatStyle.small).foregroundStyle(ChatStyle.muted)
         }
         .padding(Self.inset)
         .background(Self.ground)
         .overlay(alignment: .top) { Rectangle().fill(Color.ghost.border).frame(height: 1) }
         #if os(macOS)
-        .onAppear { focused = true }
+        // A turn later, because while accessibility is on the message box keeps the focus from a field that has only just appeared.
+        .onAppear { DispatchQueue.main.async { focused = true } }
         #endif
     }
 
@@ -63,11 +66,13 @@ struct TerminalInput: View {
     private func fieldBox(_ target: (run: TerminalRun?, ended: Bool), sending: Bool) -> some View {
         let rem = GhostMetrics.current.rem
         let shape = GhostCorner(GhostMetrics.current.lg)
+        let placeholder = target.run != nil ? "Send a line to the running command" : "Run a command"
         return HStack(alignment: .bottom, spacing: 8) {
             Text(sending ? ">" : "$").font(ChatStyle.mono).foregroundStyle(ChatStyle.muted).padding(.bottom, 1).accessibilityHidden(true)
+                .frame(minHeight: Self.lineHeight)
                 .padding(.vertical, Self.linePadding)
-            TextField(target.run != nil ? "Send a line to the running command" : "Run a command", text: Binding(get: { state.input }, set: { store.setInput($0) }),
-                      selection: $selection, axis: .vertical)
+            TextField("", text: Binding(get: { state.input }, set: { store.setInput($0) }), selection: $selection,
+                      prompt: Self.ownPrompt ? nil : Text(placeholder).foregroundStyle(Self.promptInk), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(ChatStyle.mono)
                 .lineLimit(1...8)
@@ -78,6 +83,12 @@ struct TerminalInput: View {
                 #endif
                 .onKeyPress(phases: .down) { press in keyPressed(press) }
                 .accessibilityLabel(labelText(target))
+                .background(alignment: .leading) {
+                    if Self.ownPrompt, state.input.isEmpty {
+                        Text(placeholder).font(ChatStyle.mono).foregroundStyle(Self.promptInk).lineLimit(1).accessibilityHidden(true)
+                    }
+                }
+                .frame(minHeight: Self.lineHeight)
                 .padding(.vertical, Self.linePadding)
             runButton(target, sending: sending)
         }
@@ -88,17 +99,23 @@ struct TerminalInput: View {
         .overlay { if focused { shape.inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3) } }
     }
 
-    /// The page pads a phone's line to 1.5rem inside 0.3125rem; the Mac's field sits in the box without it.
-    private static let linePadding: CGFloat = {
-        #if os(iOS)
-        0.3125 * GhostMetrics.current.rem
-        #else
-        0
-        #endif
-    }()
+    /// The page's line is 1.5rem tall inside 0.3125rem of padding, so the box is taller than the Run button beside it.
+    private static let linePadding = 0.3125 * GhostMetrics.current.rem
+
+    /// The page sets no placeholder colour on this box, so it shows the browser's grey in both themes.
+    private static let promptInk = Color(red: 0x75 / 255, green: 0x75 / 255, blue: 0x75 / 255)
+
+    #if os(macOS)
+    private static let lineHeight: CGFloat? = 1.5 * GhostMetrics.current.rem
+    /// The Mac draws a field's own prompt dark whatever colour it is given, so the box draws the page's one itself.
+    private static let ownPrompt = true
+    #else
+    private static let lineHeight: CGFloat? = nil
+    private static let ownPrompt = false
+    #endif
 
     private func runButton(_ target: (run: TerminalRun?, ended: Bool), sending: Bool) -> some View {
-        Button(action: submit) { Image(systemName: "play") }
+        Button(action: submit) { PageIcon(.play, size: GhostMetrics.current.rem) }
             .buttonStyle(.ghost(.primary, size: .icon, holdsLayout: true))
             .disabled(target.ended || (target.run == nil && state.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             .help(sending ? "Send line" : "Run command")
@@ -111,12 +128,12 @@ struct TerminalInput: View {
     }
 
     private func label(_ target: (run: TerminalRun?, ended: Bool)) -> some View {
-        HStack(spacing: 8) {
-            Text(target.run.map { firstLine($0.command) } ?? (target.ended ? "That command has ended" : TerminalRules.inHome(state.cwd, home: state.home)))
-                .font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).lineLimit(1).truncationMode(.middle)
-                .accessibilityHidden(true)
-            Spacer(minLength: 0)
-        }
+        let words = target.run.map { firstLine($0.command) } ?? (target.ended ? "That command has ended" : TerminalRules.inHome(state.cwd, home: state.home))
+        return Text(words).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).lineLimit(1).truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The page's empty line takes no height while the folder is not known yet.
+            .frame(height: words.isEmpty ? 0 : nil)
+            .accessibilityHidden(true)
     }
 
     private func hint(_ target: (run: TerminalRun?, ended: Bool)) -> String {
@@ -142,7 +159,11 @@ struct TerminalInput: View {
             return .handled
         }
         if press.key == .escape {
-            chat.terminalOpen = false
+            if chat.terminalBeside {
+                ComposerModel.of(chat) { [app] in await app.refreshIndex() }.requestFocus()
+            } else {
+                chat.terminalOpen = false
+            }
             return .handled
         }
         if mods == .control {
