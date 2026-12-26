@@ -117,14 +117,14 @@ export const onlyDropped = jobs => failed(jobs).every(wasDropped);
 
 // NOTE: [25 Dec 2026] EK - Mirrors the parity jobs' needs: lines in .github/workflows/swift.yml, less runner. A parity job fails whenever
 // its shots do, so that failure doesn't use up its own rerun.
-export const NEEDS = { parity: 'mac-shots', 'iphone-parity': 'iphone-shots' };
+export const NEEDS = { parity: ['mac-shots', 'web-shots'], 'iphone-parity': ['iphone-shots'] };
 
 // Takes each attempt's jobs, oldest first. A job that ran and failed gets one rerun, because some tests are flaky, and a
 // job GitHub dropped gets another try. A job that failed twice fails the run, so nothing reruns beside it.
 export function rerunsFailed(attempts) {
   if (attempts.length >= 5) return false;
   const failures = name => attempts.filter(jobs => failed(jobs).some(j => j.name === name && !wasDropped(j))
-    && !failed(jobs).some(up => up.name.split(' (')[0] === NEEDS[name])).length;
+    && !failed(jobs).some(up => NEEDS[name]?.includes(up.name.split(' (')[0]))).length;
   return failed(attempts.at(-1)).every(j => wasDropped(j) || failures(j.name) < 2);
 }
 
