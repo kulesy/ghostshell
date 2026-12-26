@@ -1,8 +1,9 @@
 import XCTest
 @testable import GhostShellKit
+@testable import GhostShellScreens
 
 /// Answers every request from a closure and records it. Its own copy, so these tests never share state with ClientTests.
-private final class ComposerStub: URLProtocol, @unchecked Sendable {
+final class ComposerStub: URLProtocol, @unchecked Sendable {
     typealias Reply = @Sendable (URLRequest) -> (status: Int, body: String)
     nonisolated(unsafe) static var reply: Reply = { _ in (200, "{}") }
     nonisolated(unsafe) static var seen: [(request: URLRequest, body: Data)] = []
@@ -37,6 +38,14 @@ private final class ComposerStub: URLProtocol, @unchecked Sendable {
         client?.urlProtocol(self, didLoad: Data(result.body.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
+}
+
+/// A signed in client whose every request goes to `ComposerStub`.
+func composerStubClient() async -> GhostShellClient {
+    let address = ServerAddress("https://ghost.example.com")!
+    let store = MemoryTokenStore()
+    await store.save(String(repeating: "ab12", count: 16), for: address)
+    return GhostShellClient(address: address, store: store, protocols: [ComposerStub.self])
 }
 
 final class ComposerEndpointTests: XCTestCase {
@@ -131,6 +140,59 @@ final class ComposerEndpointTests: XCTestCase {
         _ = try await c.setFast(true, sessionID: "s")
         XCTAssertEqual(ComposerStub.last()?.request.url?.path, "/api/sessions/s/fast")
         XCTAssertEqual(try json(ComposerStub.last()?.body)["fast"] as? Bool, true)
+        _ = try await c.setRemote(false, sessionID: "s")
+        XCTAssertEqual(ComposerStub.last()?.request.url?.path, "/api/sessions/s/remote")
+        XCTAssertEqual(try json(ComposerStub.last()?.body)["remote"] as? Bool, false)
+    }
+
+    func testAHoldIsAnsweredWithTheCardsID() async throws {
+        ComposerStub.reset { _ in (200, ComposerEndpointTests.status) }
+        let c = await client()
+        try await c.decideHold(sessionID: "s", hold: "h4", .deliver)
+        XCTAssertEqual(ComposerStub.last()?.request.url?.path, "/api/sessions/s/hold")
+        XCTAssertEqual(try json(ComposerStub.last()?.body) as? [String: String], ["hold": "h4", "decision": "deliver"])
+        try await c.decideHold(sessionID: "s", hold: "h4", .drop)
+        XCTAssertEqual(try json(ComposerStub.last()?.body) as? [String: String], ["hold": "h4", "decision": "drop"])
+        XCTAssertEqual(ComposerStub.count(), 2)
+    }
+
+    /// A chat whose Remote Control is `was`, with the server's answer held back until `gate` opens.
+    @MainActor
+    private func pickRemote(_ on: Bool, was: ChatRemote, answering status: Int, _ body: String, heard: ChatRemote? = nil) async throws -> (ChatContext, ComposerModel) {
+        let gate = DispatchSemaphore(value: 0)
+        ComposerStub.reset { _ in gate.wait(); return (status, body) }
+        let chat = ChatContext(sessionID: "remote-pick", client: await composerStubClient())
+        var before = ChatStatus(mode: "plan")
+        before.remote = was
+        chat.apply(status: before)
+        let model = ComposerModel.of(chat, refreshIndex: {})
+        let pick = Task { await model.pick(.remote(on)) }
+        for _ in 0..<500 where ComposerStub.count() == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(chat.status?.remote, ChatRemote(on: on, state: on ? "connecting" : "off"), "the pick shows at once")
+        if let heard { chat.status?.remote = heard }
+        gate.signal()
+        await pick.value
+        return (chat, model)
+    }
+
+    @MainActor
+    func testARefusedRemotePickGoesBackUnlessTheStreamSaidMore() async throws {
+        let was = ChatRemote(on: true, state: "failed", error: "Before.")
+        let (chat, model) = try await pickRemote(false, was: was, answering: 409, #"{"error":"Not now."}"#)
+        XCTAssertEqual(chat.status?.remote, was)
+        XCTAssertEqual(model.notice, "Not now.")
+
+        let newer = ChatRemote(on: false, state: "failed", error: "Newer.")
+        let (heard, _) = try await pickRemote(true, was: ChatRemote(on: false, state: "off"), answering: 400, #"{"error":"No."}"#, heard: newer)
+        XCTAssertEqual(heard.status?.remote, newer)
+    }
+
+    @MainActor
+    func testTheRemoteReplyDoesNotOverwriteWhatTheStreamSaid() async throws {
+        let connected = ChatRemote(on: true, state: "connected")
+        let reply = #"{"state":"idle","mode":"plan","remote":{"on":true,"state":"connecting","error":""}}"#
+        let (chat, _) = try await pickRemote(true, was: ChatRemote(on: false, state: "off"), answering: 200, reply, heard: connected)
+        XCTAssertEqual(chat.status?.remote, connected)
     }
 
     func testASessionIdWithASlashIsRefusedBeforeASend() async throws {

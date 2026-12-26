@@ -617,6 +617,14 @@ const SCREENS = {
       await page.getByText('was not delivered').first().waitFor({ timeout: 15_000 });
       await sleep(500);
     })],
+    // With the undelivered card gone, the whole card with Allow and Deny fits.
+    ['chat-notice-holds-answer', chatScreen('holds', 'are held', async page => {
+      const ended = page.getByText('was not delivered').first();
+      await ended.waitFor({ timeout: 15_000 });
+      await page.getByRole('button', { name: 'Dismiss' }).first().click();
+      await ended.waitFor({ state: 'hidden', timeout: 15_000 });
+      await sleep(500);
+    }), 'phone'],
     // The subagent cards: the running one open, then the finished fold with the done one open. The page puts them in the status panel behind the Subagents button.
     ['chat-subagents', chatScreen('subagents', 'I started three helpers', async page => {
       await page.getByRole('button', { name: /^Subagents:/ }).click();

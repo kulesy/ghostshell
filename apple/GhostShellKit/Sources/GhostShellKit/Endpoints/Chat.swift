@@ -374,18 +374,58 @@ public struct PendingApproval: Hashable, Sendable, Decodable, Identifiable {
 
 /// A message from another session that the CLI is holding for approval.
 public struct ChatHold: Hashable, Sendable, Decodable, Identifiable {
+    /// The start of the held message. `partial` when there is more of it.
+    public struct Preview: Hashable, Sendable, Decodable {
+        public var text: String
+        public var partial: Bool
+
+        private enum Key: String, CodingKey { case text, partial }
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Key.self)
+            text = try c.decode(String.self, forKey: .text)
+            partial = (try? c.decode(Bool.self, forKey: .partial)) ?? false
+        }
+    }
+
     public var id: String
     public var from: String
     public var cause: String
     public var at: Double?
+    public var holdID: String?
+    public var canDeliver: Bool
+    public var preview: Preview?
 
-    private enum Key: String, CodingKey { case id, from, cause, at }
+    private enum Key: String, CodingKey { case id, from, cause, at, holdId, canDeliver, preview }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         id = try c.decode(String.self, forKey: .id)
         from = (try? c.decode(String.self, forKey: .from)) ?? ""
         cause = (try? c.decode(String.self, forKey: .cause)) ?? ""
         at = try? c.decode(Double.self, forKey: .at)
+        holdID = try? c.decode(String.self, forKey: .holdId)
+        canDeliver = (try? c.decode(Bool.self, forKey: .canDeliver)) ?? false
+        preview = try? c.decode(Preview.self, forKey: .preview)
+    }
+}
+
+/// The chat's Remote Control. A server without it sends none.
+public struct ChatRemote: Hashable, Sendable, Decodable {
+    public var on: Bool
+    /// `off`, `connecting`, `connected` or `failed`.
+    public var state: String
+    public var error: String
+    public var connected: Bool { state == "connected" }
+
+    public init(on: Bool, state: String, error: String = "") {
+        (self.on, self.state, self.error) = (on, state, error)
+    }
+
+    private enum Key: String, CodingKey { case on, state, error }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        on = try c.decode(Bool.self, forKey: .on)
+        state = (try? c.decode(String.self, forKey: .state)) ?? ""
+        error = (try? c.decode(String.self, forKey: .error)) ?? ""
     }
 }
 
@@ -401,6 +441,7 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
     public var shownModel: String?
     public var effort: String?
     public var fast: Bool
+    public var remote: ChatRemote?
     /// The reply streamed so far.
     public var live: String
     public var think: ChatThink?
@@ -416,10 +457,10 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
     public init(state: ChatState = .idle, running: Bool = false, mode: String? = nil, model: String? = nil, live: String = "", think: ChatThink? = nil,
                 work: ChatWork? = nil, pending: [PendingApproval] = [], holds: [ChatHold] = [], outside: ChatWork? = nil) {
         (self.state, self.running, self.mode, self.model, self.live, self.think, self.work, self.pending, self.holds, self.outside) = (state, running, mode, model, live, think, work, pending, holds, outside)
-        (self.account, self.jobs, self.shownModel, self.effort, self.fast, self.lastError, self.blocked) = (nil, 0, nil, nil, false, nil, nil)
+        (self.account, self.jobs, self.shownModel, self.effort, self.fast, self.remote, self.lastError, self.blocked) = (nil, 0, nil, nil, false, nil, nil, nil)
     }
 
-    private enum Key: String, CodingKey { case state, running, account, jobs, mode, model, shownModel, effort, fast, live, think, work, lastError, pending, holds, blocked, outside }
+    private enum Key: String, CodingKey { case state, running, account, jobs, mode, model, shownModel, effort, fast, remote, live, think, work, lastError, pending, holds, blocked, outside }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         state = (try? c.decode(ChatState.self, forKey: .state)) ?? .idle
@@ -431,6 +472,7 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
         shownModel = try? c.decode(String.self, forKey: .shownModel)
         effort = try? c.decode(String.self, forKey: .effort)
         fast = (try? c.decode(Bool.self, forKey: .fast)) ?? false
+        remote = try? c.decode(ChatRemote.self, forKey: .remote)
         live = (try? c.decode(String.self, forKey: .live)) ?? ""
         think = try? c.decode(ChatThink.self, forKey: .think)
         work = try? c.decode(ChatWork.self, forKey: .work)
@@ -501,6 +543,7 @@ public enum ChatEvent: Sendable, Equatable {
     case model(String)
     case effort(String)
     case fast(Bool)
+    case remote(ChatRemote)
     /// The process starts or its background jobs change.
     case process(running: Bool, account: String?, jobs: Int)
     /// `usageOut` is set when the turn failed because the account ran out of usage.
@@ -540,6 +583,7 @@ public enum ChatEvent: Sendable, Equatable {
         case "model": return obj()?["model"]?.string.map(ChatEvent.model)
         case "effort": return obj()?["effort"]?.string.map(ChatEvent.effort)
         case "fast": return obj()?["fast"]?.bool.map(ChatEvent.fast)
+        case "remote": return (try? event.decode(ChatRemote.self)).map(ChatEvent.remote)
         case "process":
             guard let o = obj(), let running = o["running"]?.bool else { return nil }
             return .process(running: running, account: o["account"]?.string, jobs: o["jobs"]?.number.map { Int($0) } ?? 0)
