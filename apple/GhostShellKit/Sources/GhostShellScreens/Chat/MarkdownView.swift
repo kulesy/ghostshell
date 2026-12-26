@@ -14,6 +14,8 @@ enum ChatStyle {
     static let smallFace = GhostFace.sans(12 * k, relativeTo: .caption)
     static let body = bodyFace.font
     static let small = smallFace.font
+    /// The prompt box's text in command mode, which the page sets in the mono face at the same size.
+    static let bodyMono = Font.geistMono(14 * k)
     static let caption = Font.geist(11 * k, relativeTo: .caption2)
     static let mono = Font.geistMono(13 * k)
     static let monoSmall = Font.geistMono(12 * k, relativeTo: .caption)

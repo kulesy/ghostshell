@@ -95,10 +95,37 @@ final class ComposerModel {
     var status: ChatStatus? { chat?.status }
     /// Working or waiting on the person, as the page counts it.
     var busy: Bool { status.map { $0.state == .working || $0.state == .waiting } ?? false }
-    var ready: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !quotes.isEmpty }
-    /// While Claude works and the box is empty, Send is Stop.
-    var showsStop: Bool { busy && !ready }
-    var canSend: Bool { ready && !preparing && !sending }
+    var ready: Bool {
+        if let bang { return !bang.isEmpty }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !quotes.isEmpty
+    }
+    /// While Claude works and the box is empty, Send is Stop. A box in command mode never shows Stop.
+    var showsStop: Bool { busy && !ready && !inBang }
+    /// A file still being prepared holds a message back but not a command, which leaves the attachments alone.
+    var canSend: Bool { ready && (inBang || !preparing) && !sending }
+
+    // MARK: Command mode
+
+    /// What follows the "!" while the box runs its text as a command. Only a chat with a terminal has it, and a new session never does.
+    var bang: String? { BangRules.command(in: text, terminal: chat?.terminalAvailable ?? false, draft: chat == nil) }
+    var inBang: Bool { bang != nil }
+    /// The placeholder: the page adds the ! tip only where the box can run a command.
+    var placeholder: String { chat?.terminalAvailable == true ? "Type / for commands, or ! to run a command" : "Type / for commands" }
+    /// The line under the box in command mode, with the folder the command runs in.
+    var bangHint: String {
+        guard let chat else { return "" }
+        let cwd = chat.session.cwd
+        return "Runs in \(cwd.isEmpty ? "the session folder" : TerminalRules.inHome(cwd, home: chat.terminal.state.home)). Claude sees the result."
+    }
+    var bangAnnouncement: String {
+        #if os(macOS)
+        "Command mode. Enter runs the command."
+        #else
+        "Command mode. Send runs the command."
+        #endif
+    }
+    /// Reads the terminal's folder for the hint, and starts it so the command's run reaches the panel.
+    func prepareTerminal() { chat?.terminal.start() }
 
     // MARK: Settings
 
@@ -152,8 +179,10 @@ final class ComposerModel {
         return true
     }
 
-    /// Escape closes the list, and with no list it stops a busy chat. True when it did either.
+    /// Escape leaves command mode, or closes the list, and with neither it stops a busy chat. True when it did any of them.
     func escape() -> Bool {
+        // Command mode is left before anything else, so the same key does not also stop Claude.
+        if inBang { text = BangRules.leave(text); return true }
         if menuOpen { dismissed = slashQuery; return true }
         if chat != nil, busy { Task { await stop() }; return true }
         return false
@@ -180,6 +209,7 @@ final class ComposerModel {
 
     func send() async {
         guard canSend else { return }
+        if let command = bang { return await runCommand(command) }
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let held = attachments
         let heldQuotes = quotes
@@ -200,6 +230,19 @@ final class ComposerModel {
         text = text.isEmpty ? typed : typed + "\n" + text
         store.restore(held, to: draftID)
         store.setQuotes(heldQuotes + store.quotes.filter { q in !heldQuotes.contains { $0.key == q.key } })
+    }
+
+    /// Runs the box's command in the chat's terminal as the page's `!` does. Attachments and quotes stay, and a problem puts the typed text back.
+    private func runCommand(_ command: String) async {
+        guard let chat else { return }
+        let typed = text
+        text = ""
+        notice = ""
+        chat.scrollToEnd()
+        chat.terminal.start()
+        guard let problem = await chat.terminal.run(command, source: .bang) else { return }
+        text = text.isEmpty ? typed : typed + "\n" + text
+        notice = problem
     }
 
     private func deliver(_ message: OutgoingMessage) async -> Bool {

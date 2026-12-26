@@ -14,10 +14,10 @@ final class AnsiStylerTests: XCTestCase {
 
     func testItalicTextIsDrawnInAnItalicFont() {
         let drawn = fonts("a\(esc)[3mb\(esc)[23mc")
-        XCTAssertEqual(drawn, [ChatStyle.terminal, ChatStyle.terminal.italic(), ChatStyle.terminal])
+        XCTAssertEqual(drawn, [ChatStyle.terminal, ChatStyle.terminalFace.oblique(weight: .regular), ChatStyle.terminal])
     }
 
     func testBoldItalicTextKeepsBoth() {
-        XCTAssertEqual(fonts("\(esc)[1;3mx"), [ChatStyle.terminal.weight(.bold).italic()])
+        XCTAssertEqual(fonts("\(esc)[1;3mx"), [ChatStyle.terminalFace.oblique(weight: .bold)])
     }
 }

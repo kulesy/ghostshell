@@ -3,6 +3,7 @@ import SwiftUI
 
 private struct ScrollMetrics: Equatable, Sendable {
     var gap: CGFloat = 0
+    var top: CGFloat = 0
     var content: CGFloat = 0
     var container: CGFloat = 0
 }
@@ -30,8 +31,11 @@ struct ChatThreadView: View {
     @State private var anchorKeys: [String] = []
     @State private var restoring: Task<Void, Never>?
     @State private var fade = FootFade()
+    @State private var settlesAt = ContinuousClock.now
+    @State private var landing: Task<Void, Never>?
 
     private static let near: CGFloat = 40
+    private static let settle = Duration.milliseconds(500)
 
     var body: some View {
         switch model.phase {
@@ -109,18 +113,26 @@ struct ChatThreadView: View {
             .scrollDismissesKeyboard(.interactively)
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
             .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
-                ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, content: geometry.contentSize.height, container: geometry.containerSize.height)
+                ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, top: geometry.visibleRect.minY, content: geometry.contentSize.height, container: geometry.containerSize.height)
             } action: { old, new in
                 overflows = new.content > new.container
                 let resized = new.content != old.content || new.container != old.container
-                let following = resized && pinned && overflows && new.gap > 0.5
-                if resized {
+                if new.container != old.container { settlesAt = .now + Self.settle }
+                landing?.cancel()
+                let settling = resized || .now < settlesAt
+                let following = settling && pinned && overflows && new.gap > 0.5
+                if settling {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
+                    // A resize also moves the offset on its own for a moment with the sizes unchanged, which is not the reader scrolling up.
                     if following { position.scrollTo(edge: .bottom) }
-                } else {
-                    pinned = new.gap <= Self.near
-                    away = new.gap > Self.near
+                    if !pinned, new.gap <= Self.near { landing = Task { await land() } }
+                } else if new.gap <= Self.near {
+                    pinned = true
+                } else if new.top < old.top {
+                    // Only a scroll up lets go of the end, as on the page. A box that grows under the thread leaves a gap too.
+                    pinned = false
                 }
+                away = !pinned && new.gap > Self.near
                 // A streamed line is about to be followed to the end, so it must not fade for the frame before the jump.
                 let depth = following ? 0 : Self.fadeDepth(gap: new.gap, height: new.container)
                 if fade.depth != depth { fade.depth = depth }
@@ -143,6 +155,14 @@ struct ChatThreadView: View {
         let rem = GhostMetrics.current.rem
         let t = min(1, max(0, gap) / (6 * rem))
         return (min(0.12 * height, 2.5 * rem) * t * t * (3 - 2 * t)).rounded()
+    }
+
+    /// A thread that comes to rest at its end while its sizes settle holds the end again, or the next resize would leave it short with the arrow on.
+    private func land() async {
+        try? await Task.sleep(for: Self.settle)
+        guard !Task.isCancelled else { return }
+        pinned = true
+        away = false
     }
 
     /// Puts the reader back on the row they were on. Rows not yet measured are sized by estimate, so one jump lands short and a few more settle it.

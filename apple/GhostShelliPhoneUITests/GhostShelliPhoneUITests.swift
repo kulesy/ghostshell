@@ -666,6 +666,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars.firstMatch.buttons["Back"].exists, "The panel's own head covers the chat's, so there is no Back")
         XCTAssertFalse(app.buttons["Escape"].exists, "Esc is left out of the key row")
         shot("terminal-1-running")
+        let lastLine = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'done: 2500 modules'")).firstMatch
+        let exit = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Exit 0'")).firstMatch
+        XCTAssertTrue(lastLine.exists && exit.exists, "The long run shows its last line and how it ended\n\(app.debugDescription)")
+        XCTAssertLessThanOrEqual(lastLine.frame.maxY, exit.frame.minY, "The long run's last line is inside its block")
 
         // Copy output on the running block, tapped beside its glyph, toasts for two seconds.
         let copies = app.buttons.matching(NSPredicate(format: "label == 'Copy output'"))
