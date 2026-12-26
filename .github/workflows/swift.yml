@@ -345,6 +345,8 @@ jobs:
           FLOWS: ${{ inputs.flows }}
         run: |
           set +e
+          # A gh request that stalls would otherwise hold this run open. See https://github.com/kulesy/ghostshell/issues/434.
+          gh() { timeout 60 gh "$@"; }
           # The status of each of a run's jobs that was sent to the Mac.
           mac_jobs() {
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" \
@@ -360,10 +362,18 @@ jobs:
             done
             return 0
           }
-          since='' finished=0
+          since='' finished=0 failed=0
           while (( SECONDS < 340 * 60 )); do
             sleep 120
-            jobs=$(mac_jobs "$GITHUB_RUN_ID") || { since=; continue; }
+            if ! jobs=$(mac_jobs "$GITHUB_RUN_ID"); then
+              echo "Could not read this run's jobs ($((++failed)) in a row)."
+              # Giving up loses only the fallback to GitHub's Macs, and stops a broken API holding the run open.
+              (( failed >= 10 )) && { echo "Giving up on watching the Mac."; exit 0; }
+              since=
+              continue
+            fi
+            failed=0
+            echo "Mac jobs: $(grep . <<< "$jobs" | sort | uniq -c | xargs)"
             if ! grep -qxE 'queued|waiting|pending|in_progress' <<< "$jobs"; then
               # Twice in a row, because a parity job is listed only a moment after its shots finish.
               (( ++finished >= 2 )) && exit 0

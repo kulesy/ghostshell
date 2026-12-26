@@ -118,3 +118,27 @@ test('a rebase keeps the run unless main changed one of the PR\'s Swift files', 
   assert.deepEqual(changedSinceRun({ tested: git('rev-parse', 'HEAD~1'), head: 'pr', base: 'main', paths, cwd: dir }), ['apple/A.swift']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('the Mac watcher bounds each gh call, logs each poll and stops when GitHub keeps failing', () => {
+  const block = workflow.slice(workflow.indexOf('\n  mac-watch:\n'));
+  const script = block.slice(block.indexOf('        run: |\n') + 15, block.indexOf('\n\n')).replace(/^ {10}/gm, '');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-watch-test-'));
+  const stub = (name, body) => fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  stub('sleep', ':');
+  stub('timeout', `echo "$1 $2" >> "${dir}/calls"; shift; exec "$@"`);
+  const run = gh => {
+    stub('gh', gh);
+    fs.rmSync(path.join(dir, 'calls'), { force: true });
+    const out = execFileSync('bash', ['-c', script], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1' }, encoding: 'utf8', timeout: 10_000 });
+    return { out, calls: fs.readFileSync(path.join(dir, 'calls'), 'utf8').trim().split('\n') };
+  };
+
+  const done = run("printf 'completed\\ncompleted\\n'");
+  assert.deepEqual(done.calls, ['60 gh', '60 gh']);
+  assert.equal(done.out, 'Mac jobs: 2 completed\nMac jobs: 2 completed\n');
+
+  const broken = run('exit 1');
+  assert.equal(broken.calls.length, 10);
+  assert.match(broken.out, /\(10 in a row\)\.\nGiving up on watching the Mac\.\n$/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
