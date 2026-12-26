@@ -270,7 +270,15 @@ function runTests({ udid, device, appearance, out, address, only, stubs }) {
     const child = spawn('xcodebuild', args, { env });
     testing = child;
     let output = '';
-    child.stdout.on('data', chunk => { output += chunk; });
+    let test = '';
+    const sampled = new Set();
+    child.stdout.on('data', chunk => {
+      output += chunk;
+      for (const line of String(chunk).split('\n')) {
+        test = line.match(/Test Case '-\[\S+ (\w+)\]' started/)?.[1] ?? test;
+        if (line.includes('(retry 1)') && !sampled.has(test)) { sampled.add(test); sampleHang(udid, `${device}-${appearance}-hang-${test}`); }
+      }
+    });
     child.stderr.on('data', chunk => { output += chunk; });
     child.on('close', status => {
       fs.writeFileSync(path.join(DERIVED, `last-${device}-${appearance}.log`), output);
@@ -280,6 +288,16 @@ function runTests({ udid, device, appearance, out, address, only, stubs }) {
       resolve({ ok: status === 0 && !/Executed 0 tests/.test(summary), summary: summary.trim(), failed });
     });
   });
+}
+
+// A query the app never answers stalls every later one, so a sample taken then shows where the app is stuck.
+// The files match the job's test log upload. See https://github.com/kulesy/ghostshell/issues/164.
+function sampleHang(udid, name) {
+  const pid = spawnSync('pgrep', ['-f', `${udid}/.*/GhostShelliPhone.app/GhostShelliPhone$`], { encoding: 'utf8' }).stdout.split('\n')[0];
+  if (!pid) return;
+  spawn('sample', [pid, '5', '-file', path.join(DERIVED, `last-${name}-sample.log`)], { stdio: 'ignore' });
+  const log = fs.openSync(path.join(DERIVED, `last-${name}-app.log`), 'w');
+  spawn('xcrun', ['simctl', 'spawn', udid, 'log', 'show', '--last', '2m', '--style', 'compact', '--predicate', 'process == "GhostShelliPhone"'], { stdio: ['ignore', log, log] });
 }
 
 // The Simulator keeps its own log, so a clip the app plays never reaches the Mac's log that test/speakers.mjs reads.
