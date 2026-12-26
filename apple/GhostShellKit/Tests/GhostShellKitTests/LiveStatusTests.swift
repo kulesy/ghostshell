@@ -43,6 +43,31 @@ final class LiveStatusTests: XCTestCase {
         XCTAssertEqual(status.state, .working)
     }
 
+    func testTheStatusReadsRemoteControlAndWhatAHoldCanDo() throws {
+        let body = #"{"state":"idle","remote":{"on":true,"state":"failed","error":"No."},"holds":[{"id":"h","holdId":"k","canDeliver":true,"preview":{"text":"Hi","partial":true}}]}"#
+        let status = try JSONDecoder().decode(ChatStatus.self, from: Data(body.utf8))
+        XCTAssertEqual(status.remote, ChatRemote(on: true, state: "failed", error: "No."))
+        XCTAssertEqual(status.holds.first?.holdID, "k")
+        XCTAssertEqual(status.holds.first?.canDeliver, true)
+        XCTAssertEqual(status.holds.first?.preview?.text, "Hi")
+        XCTAssertEqual(status.holds.first?.preview?.partial, true)
+
+        let older = try JSONDecoder().decode(ChatStatus.self, from: Data(#"{"state":"idle","holds":[{"id":"h","preview":{}}]}"#.utf8))
+        XCTAssertNil(older.remote)
+        XCTAssertNil(older.holds.first?.holdID)
+        XCTAssertEqual(older.holds.first?.canDeliver, false)
+        XCTAssertNil(older.holds.first?.preview)
+    }
+
+    func testTheRemoteEventChangesOnlyRemoteControl() {
+        var status = ChatStatus(state: .working)
+        let event = ChatEvent(SSEEvent(name: "remote", data: #"{"on":true,"state":"connected","error":""}"#))
+        XCTAssertEqual(event, .remote(ChatRemote(on: true, state: "connected")))
+        XCTAssertTrue(status.apply(event))
+        XCTAssertEqual(status.remote?.connected, true)
+        XCTAssertEqual(status.state, .working)
+    }
+
     func testExitClearsWhatOnlyARunningChatCanHave() {
         var status = ChatStatus(state: .working, running: true, mode: "plan", pending: [PendingApproval(requestID: "a", tool: "Bash")])
         status.apply(.exit)

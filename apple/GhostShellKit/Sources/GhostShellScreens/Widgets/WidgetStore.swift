@@ -31,7 +31,7 @@ final class WidgetStore {
                 let mine = chat.beginSending(SendingMessage(text: text))
                 do {
                     var reply = try await chat.client.sendMessage(OutgoingMessage(text: text, mode: chat.status?.mode), to: sessionID).status
-                    if let now = chat.status { reply.fast = now.fast }
+                    if let now = chat.status { (reply.fast, reply.remote) = (now.fast, now.remote) }
                     chat.apply(status: reply)
                     chat.refresh()
                     await refreshIndex()

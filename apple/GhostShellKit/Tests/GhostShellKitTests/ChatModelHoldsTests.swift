@@ -27,6 +27,24 @@ final class ChatModelHoldsTests: XCTestCase {
         XCTAssertEqual(visit("holds-dismiss").endedHolds.map(\.id), ["b"])
     }
 
+    private func answered(_ session: String, status: Int, _ body: String) async -> (ChatModel, String?) {
+        ComposerStub.reset { _ in (status, body) }
+        let model = ChatModel(chat: ChatContext(sessionID: session, client: await composerStubClient()))
+        return (model, await model.decideHold("h4", .deliver))
+    }
+
+    func testAHoldThatHasGoneSaysSoInTheChatAndAnyOtherRefusalStaysOnItsCard() async {
+        let (gone, why) = await answered("holds-gone", status: 410, #"{"error":"That message is no longer held."}"#)
+        XCTAssertEqual(why, "That message is no longer held.")
+        XCTAssertEqual(gone.notice, "That message is no longer held.")
+        let (refused, words) = await answered("holds-refused", status: 409, #"{"error":"That session is not running here."}"#)
+        XCTAssertEqual(words, "That session is not running here.")
+        XCTAssertEqual(refused.notice, "")
+        XCTAssertEqual(ComposerStub.count(), 1, "a refusal is not sent again")
+        let (_, sent) = await answered("holds-sent", status: 200, "{}")
+        XCTAssertNil(sent)
+    }
+
     func testOnlyTheNewestHundredAreKept() {
         let first = visit("holds-cap")
         for n in 0..<105 { first.handle(.holdEnded(id: "h\(n)", from: "me", state: "dropped", outcome: "x")) }
