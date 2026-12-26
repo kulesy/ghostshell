@@ -132,7 +132,7 @@ jobs:
       # and marks and organise fail checks there, so those run on a Mac until the image reaches 27.2. See apple/README.md.
       # Each shot step has a limit well above its normal time, so a stall fails fast and the upload below still runs.
       - timeout-minutes: 45
-        run: npm run apple:shot -- --no-chat --flow main,widgets,approvals,routines,files,accounts,chips,rail,find --out "$RUNNER_TEMP/shots/mac"
+        run: npm run apple:shot -- --no-chat --flow main,widgets,approvals,routines,files,accounts,chips,rail,find,sidebar --out "$RUNNER_TEMP/shots/mac"
       - if: always() && inputs.flows != ''
         continue-on-error: true
         timeout-minutes: 30

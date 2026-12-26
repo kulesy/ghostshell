@@ -219,19 +219,28 @@ struct GroupHeadingMenu: View {
         let moves = OrganiseRules.moveTargets(index.projects, group)
         let ids = OrganiseRules.groups(index, view: organise.view).map(\.id)
         let at = ids.firstIndex(of: group.id)
+        let moveButtons = ForEach(moves) { move in Button { organise.move(group, toProject: move.project) } label: { Label(move.label, page: .folderInput) } }
         if organise.features.groupEdits {
-            if organise.features.groupRename { Button { organise.rename(group) } label: { Label("Rename", page: .pencil) } }
+            // A part with nothing in it leaves no separator behind, as the page's parts do.
+            let rename = organise.features.groupRename
+            let up = at.map { $0 > 0 } ?? false, down = at.map { $0 < ids.count - 1 } ?? false
+            let account = OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: group.account) ? organise.accounts : nil
+            if rename { Button { organise.rename(group) } label: { Label("Rename", page: .pencil) } }
+            if rename { Divider() }
             Button { app.navigator.show { NewSessionScreen(group: group.id) } } label: { Label("New session", page: .messageSquarePlus) }
-            if let at, at > 0 { Button("Move up", systemImage: "arrow.up") { organise.order(group, .before, beside: ids[at - 1]) } }
-            if let at, at < ids.count - 1 { Button("Move down", systemImage: "arrow.down") { organise.order(group, .after, beside: ids[at + 1]) } }
-        }
-        ForEach(moves) { move in Button { organise.move(group, toProject: move.project) } label: { Label(move.label, page: .folderInput) } }
-        if organise.features.groupEdits {
-            if OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: group.account), let accounts = organise.accounts {
+            if up || down || !moves.isEmpty { Divider() }
+            if let at, up { Button("Move up", systemImage: "arrow.up") { organise.order(group, .before, beside: ids[at - 1]) } }
+            if let at, down { Button("Move down", systemImage: "arrow.down") { organise.order(group, .after, beside: ids[at + 1]) } }
+            if (up || down) && !moves.isEmpty { Divider() }
+            moveButtons
+            if let accounts = account {
+                if up || down || !moves.isEmpty { Divider() }
                 PinAccountMenu(accounts: accounts, kind: .group, id: group.id, pin: group.account, overflow: group.overflow)
             }
             Divider()
             Button("Delete group", systemImage: "trash", role: .destructive) { organise.delete(group) }
+        } else if !moves.isEmpty {
+            Menu("Move \(group.name)") { moveButtons }
         }
     }
 }

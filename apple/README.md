@@ -297,7 +297,6 @@ The Mac and the iPhone draw the same sidebar, as the page does: the top bar (`Si
 | --- | --- | --- |
 | `SessionRowMenuSlot` | A session row's right-click menu | 87 (rename, move, nest, archive), 92 (routine items) |
 | `SessionRowSlot` | Modifiers on each session row | 87 (drag and drop) |
-| `HeadingAccessorySlot` | Small buttons on a section or group heading, before its count | 88 (open the group chat, as a tap gesture with a named action, not a `Button`, so an accessibility press on the heading still folds it. A real mouse click on the icon is not covered by the shots, because a background test app swallows clicks on list rows) |
 | `HeadingMenuSlot` | A heading's right-click menu on the Mac and its long-press menu on the phone | 87 (rename, move, delete a group), 88 |
 | `HeadingSlot` | Modifiers on each heading | 87 (drop target) |
 | `HomeTopSectionsSlot` | Whole sections at the top of Home | 92 (Scheduled) |

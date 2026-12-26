@@ -10,9 +10,13 @@ struct SessionLine: View {
     var dot: SessionDot?
     var fold: RowFold?
     var nested = false
+    var first = false
     var last = false
     /// A parent's row has a button that starts a session under it, as the page's has.
     var startsUnder = false
+    /// Words at the row's end for a run that is not timed, with `tip` ahead of the tooltip, as a routine's queued retry has.
+    var note: String?
+    var tip: String?
     /// Names this line, so Move to opened from it is drawn here and not on another line that shows the same session.
     @State private var line = UUID()
 
@@ -21,9 +25,8 @@ struct SessionLine: View {
         if let naming = organise.naming, naming.target == .session(row.id) {
             SidebarNameField(naming: naming).id(naming.id).padding(.leading, nested ? 19 : 0).sidebarListRow()
         } else {
-            SidebarSessionRow(row: row, title: shown, dot: dot ?? row.dot, fold: fold, nested: nested, last: last, startsUnder: startsUnder)
+            SidebarSessionRow(row: row, title: shown, dot: dot ?? row.dot, fold: fold, nested: nested, first: first, last: last, startsUnder: startsUnder, note: note, tip: tip)
                 .tag(row.id)
-                .help(SidebarOutline.tooltip(row, title: shown))
                 .contextMenu { SessionRowMenuSlot(row: row) }
                 .modifier(SessionRowSlot(row: row))
                 .modifier(ArchiveSwipe(row: row))
@@ -75,7 +78,7 @@ struct FamilyRows: View {
                 SessionLine(row: row, dot: open ? nil : note.dot,
                             fold: RowFold(open: open, label: open ? SidebarOutline.nested(row.children.count) : note.label) { state.setUnfolded(row.id, !open) },
                             startsUnder: true)
-                if open { ForEach(row.children) { SessionLine(row: $0, nested: true, last: $0.id == row.children.last?.id) } }
+                if open { ForEach(row.children) { SessionLine(row: $0, nested: true, first: $0.id == row.children.first?.id, last: $0.id == row.children.last?.id) } }
             }
         }
     }
@@ -84,16 +87,19 @@ struct FamilyRows: View {
 /// A routine's latest run under the routine's title, and its earlier runs under their dates while the fold is open.
 struct RoutineRows: View {
     @Environment(SidebarState.self) private var state
+    @Environment(AppModel.self) private var model
     let routine: OutlineRoutine
 
     var body: some View {
+        // A routine with a queued retry says so on its row, as the page's does.
+        let queued = model.routines.routine(routine.id).flatMap { $0.enabled && $0.retry != nil ? $0 : nil }
         let open = state.openEarlier.contains(routine.id)
         let n = routine.earlier.count
         SessionLine(row: routine.latest, fold: n == 0 ? nil : RowFold(open: open, label: "\(n) earlier run\(n == 1 ? "" : "s")") {
             if open { state.openEarlier.remove(routine.id) } else { state.openEarlier.insert(routine.id) }
-        })
+        }, note: queued?.retry.map { retryWords($0) }, tip: queued.flatMap { retryTip($0) })
         if open {
-            ForEach(routine.earlier) { SessionLine(row: $0, title: SidebarOutline.when($0.lastActivityAt), nested: true, last: $0.id == routine.earlier.last?.id) }
+            ForEach(routine.earlier) { SessionLine(row: $0, title: SidebarOutline.when($0.lastActivityAt), nested: true, first: $0.id == routine.earlier.first?.id, last: $0.id == routine.earlier.last?.id) }
         }
     }
 }
