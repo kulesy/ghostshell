@@ -82,7 +82,9 @@ test('each failed job gets one rerun, and a job GitHub dropped gets another try'
   assert.ok(!rerunsFailed([twice, second, twice]));
   assert.ok(rerunsFailed([second, second, second, second]));
   assert.ok(!rerunsFailed([second, second, second, second, second]));
-  const needs = Object.fromEntries([...workflow.matchAll(/^ {2}([\w-]+):\n {4}needs: \[runner, ([\w-]+)\]$/gm)].map(m => [m[1], m[2]]));
+  assert.ok(rerunsFailed([[ok, job('web-shots', 'failure'), job('parity', 'failure')], [ok, job('web-shots', 'success'), job('parity', 'failure')]]), 'parity failed once beside its web shots');
+  const needs = Object.fromEntries([...workflow.matchAll(/^ {2}([\w-]+):\n {4}needs: \[runner, ([\w, -]+)\]$/gm)]
+    .filter(m => m[1].endsWith('parity')).map(m => [m[1], m[2].split(', ')]));
   assert.deepEqual(NEEDS, needs);
 });
 
