@@ -4,6 +4,7 @@
 // With `list`, it also serves what the Chips page reads: GET /api/chips, the chip count and the `chips` feature. Its chips come from four makers' chats,
 // one of them gone with two chips, and `mode` says whether the page finds them ('list'), none ('empty') or a failure ('error'). `setMode` changes it while the app runs.
 import http from 'node:http';
+import { openEvents } from './sse.mjs';
 
 const MAIN = { id: 'main', name: 'Main' };
 const SECOND = { id: 'second', name: 'Second' };
@@ -76,7 +77,7 @@ export async function startChipStub({ list = false, mode: firstMode = 'list' } =
           return json(res, { items, start: 0, end: items.length * 100, hasEarlier: false, reset: false, fileLinks: false, terminal: false,
             session: { id: chat[1], title: 'Release', cwd: input.cwd, branch: 'main', connectors: {} } });
         }
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        openEvents(res);
         return void res.write(`event: status\ndata: ${JSON.stringify({ state: 'idle', running: true, model: 'claude-sonnet-5-5', mode: 'default', live: '' })}\n\n`);
       }
       if (pathname === '/api/chips/start' || pathname === '/api/chips/dismiss') {

@@ -232,17 +232,19 @@ async function startStubs() {
   // The plus menu and the select bar are shot on scratch servers of their own, so what the other tests rename, move and archive never reaches those shots. They share the first one's password.
   const menus = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   const select = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
+  // A new parent stays for good once its Undo note has gone, so that test has a scratch server of its own too.
+  const family = await startScratch({ password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   // Starting a pinned session adds one for good, so that test has a scratch server of its own, with a CLI that starts sessions.
   const pinned = await startScratch({ fake: true, password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   return {
-    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address, organisepin: pinned.address },
+    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address, organisefamily: family.address, organisepin: pinned.address },
     password: fs.readFileSync(scratch.passwordFile, 'utf8').trim(),
     stop: async () => {
       files.stop();
       chip.stop();
       groups.stop();
       for (const { server } of [routines, routinesEmpty]) { server.closeAllConnections(); server.close(); }
-      await Promise.all([scratch.stop(), menus.stop(), select.stop(), pinned.stop()]);
+      await Promise.all([scratch.stop(), menus.stop(), select.stop(), family.stop(), pinned.stop()]);
     },
   };
 }
@@ -268,7 +270,18 @@ function runTests({ udid, device, appearance, out, address, only, stubs }) {
     const child = spawn('xcodebuild', args, { env });
     testing = child;
     let output = '';
-    child.stdout.on('data', chunk => { output += chunk; });
+    let test = '';
+    let partial = '';
+    const sampled = new Set();
+    child.stdout.on('data', chunk => {
+      output += chunk;
+      const lines = (partial + chunk).split('\n');
+      partial = lines.pop();
+      for (const line of lines) {
+        test = line.match(/Test Case '-\[\S+ (\w+)\]' started/)?.[1] ?? test;
+        if (line.includes('(retry 1)') && !sampled.has(test)) { sampled.add(test); sampleHang(udid, `${device}-${appearance}-hang-${test}`); }
+      }
+    });
     child.stderr.on('data', chunk => { output += chunk; });
     child.on('close', status => {
       fs.writeFileSync(path.join(DERIVED, `last-${device}-${appearance}.log`), output);
@@ -278,6 +291,18 @@ function runTests({ udid, device, appearance, out, address, only, stubs }) {
       resolve({ ok: status === 0 && !/Executed 0 tests/.test(summary), summary: summary.trim(), failed });
     });
   });
+}
+
+// A query the app never answers stalls every later one, so a sample taken then shows where the app is stuck.
+// The files match the job's test log upload. See https://github.com/kulesy/ghostshell/issues/164.
+function sampleHang(udid, name) {
+  // The app is launched with arguments, so its path ends at a space as often as at the line's end.
+  const pid = (spawnSync('pgrep', ['-f', `${udid}/.*/GhostShelliPhone\\.app/GhostShelliPhone( |$)`], { encoding: 'utf8' }).stdout ?? '').split('\n')[0];
+  if (!pid) return;
+  spawn('sample', [pid, '5', '-file', path.join(DERIVED, `last-${name}-sample.log`)], { stdio: 'ignore' }).on('error', () => {});
+  const log = fs.openSync(path.join(DERIVED, `last-${name}-app.log`), 'w');
+  spawn('xcrun', ['simctl', 'spawn', udid, 'log', 'show', '--last', '2m', '--style', 'compact', '--predicate', 'process == "GhostShelliPhone"'], { stdio: ['ignore', log, log] }).on('error', () => {});
+  fs.closeSync(log);
 }
 
 // The Simulator keeps its own log, so a clip the app plays never reaches the Mac's log that test/speakers.mjs reads.

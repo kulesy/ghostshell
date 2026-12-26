@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openEvents } from './sse.mjs';
 
 const VENDOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'vendor');
 const NOW = Date.now();
@@ -379,7 +380,7 @@ function pageOf(chat, url) {
 const send = (res, name, data) => res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
 
 function stream(chat, res, timers) {
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+  openEvents(res);
   // The page reads the terminal's runs from the stream; the Mac app asks the terminal route.
   if (chat.terminal && !chat.noTerminal) send(res, 'terminal', { type: 'state', cwd: '/work/example', home: '/Users/example', runs: chat.noRuns ? [] : termRuns() });
   // A chat that never gets its status leaves the pickers off, as one does before the server has answered.

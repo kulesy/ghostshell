@@ -42,20 +42,15 @@ final class GhostShelliPhoneUITests: XCTestCase {
         try? png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name)-\(device)-\(appearance).png"))
     }
 
-    /// A new simulator's keyboard introduces sliding to type on first use, and the card covers the screen.
-    private func dismissKeyboardIntro(_ app: XCUIApplication) {
-        let next = app.buttons["Continue"]
-        if next.waitForExistence(timeout: 2) { next.tap() }
-    }
-
     /// The phone's sign-in opens with no field focused, as Safari does, and a tap while the screen settles can miss, so it taps until the field has the keyboard.
     private func focusField(_ field: XCUIElement, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let focused = NSPredicate { object, _ in (object as? XCUIElement)?.value(forKey: "hasKeyboardFocus") as? Bool == true }
         for _ in 0..<3 {
             field.tap()
-            dismissKeyboardIntro(app)
             if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: field)], timeout: 5) == .completed { return }
         }
+        // One read of the field can take most of the wait on a slow runner, so the last tap gets a read of its own.
+        if focused.evaluate(with: field) { return }
         XCTFail("The field never took the keyboard\n\(app.debugDescription)", file: file, line: line)
     }
 
@@ -72,7 +67,12 @@ final class GhostShelliPhoneUITests: XCTestCase {
     private func awaitList(_ app: XCUIApplication, expecting: String = "Fix the flaky upload test") {
         // The list only draws the rows on screen, and a small phone shows few of them.
         let label = app.staticTexts[expecting]
-        for _ in 0..<4 where !label.waitForExistence(timeout: 6) { app.swipeUp() }
+        for _ in 0..<4 {
+            if label.waitForExistence(timeout: 6) { return }
+            app.swipeUp()
+        }
+        // A row that draws late, after the swipes have started, is left above the screen.
+        for _ in 0..<4 where !label.exists { app.swipeDown() }
         XCTAssertTrue(label.waitForExistence(timeout: 10), app.debugDescription)
     }
 
@@ -215,7 +215,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(password.waitForExistence(timeout: 15), app.debugDescription)
         let field = app.textFields.firstMatch
         field.tap()
-        dismissKeyboardIntro(app)
         let signIn = app.buttons["Sign in"]
         XCTAssertTrue(signIn.isEnabled, "Sign in is live with nothing typed")
         signIn.tap()
@@ -1793,7 +1792,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // Pin.
         menu(app, "Add dark mode to the chart", "Pin")
-        XCTAssertTrue(heading(app, "Pinned").waitForExistence(timeout: 10), "A pinned session makes the Pinned section\n\(app.debugDescription)")
+        // The menu can leave the list scrolled down, and the Pinned section is at its top.
+        let pinned = heading(app, "Pinned")
+        for _ in 0..<4 where !pinned.waitForExistence(timeout: 3) { app.swipeDown() }
+        XCTAssertTrue(pinned.waitForExistence(timeout: 5), "A pinned session makes the Pinned section\n\(app.debugDescription)")
         shot("organise-4-pinned")
         menu(app, "Add dark mode to the chart", "Unpin")
         XCTAssertTrue(heading(app, "Pinned").waitForNonExistence(timeout: 10))
@@ -1921,7 +1923,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     }
 
     func testANewParentFromASelectionAndANewSessionUnderAFamily() throws {
-        let app = organiseApp()
+        let app = organiseApp("organiseFamily")
         menu(app, "Write the migration guide", "Select")
         reveal(app, rowStarting(app, "Check the nightly build")).tap()
         XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5), app.debugDescription)
@@ -1939,10 +1941,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 10), "The new parent offers Undo\n\(app.debugDescription)")
         XCTAssertTrue(app.buttons["New session under Release work"].firstMatch.waitForExistence(timeout: 10), "A family row can start a session under it\n\(app.debugDescription)")
         shot("organise-family-new-session")
-
-        // Undo takes the parent away, so the later tests see the sessions as they were seeded.
-        app.buttons["Undo"].firstMatch.tap()
-        XCTAssertTrue(rowStarting(app, "Release work").waitForNonExistence(timeout: 10), "Undo removes the new parent\n\(app.debugDescription)")
     }
 
     func testTheRowMoreMenuRenamesInline() throws {

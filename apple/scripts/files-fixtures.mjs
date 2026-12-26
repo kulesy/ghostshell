@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import zlib from 'node:zlib';
+import { openEvents } from './sse.mjs';
 
 const NOW = Date.now();
 const iso = minutesAgo => new Date(NOW - minutesAgo * 60_000).toISOString();
@@ -208,7 +209,7 @@ export async function startFilesStub() {
           session: { id, title: row.title, cwd: ROOT, branch: 'main', connectors: {} } }));
       }
       if (action === 'events') {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+        openEvents(res);
         return void res.write(`event: status\ndata: ${JSON.stringify({ state: 'idle', running: true, model: 'claude-sonnet-5-5', mode: 'default', live: '' })}\n\n`);
       }
       if (action === 'images' && !ref) return void send(res, 200, JSON.stringify(imageList()));
