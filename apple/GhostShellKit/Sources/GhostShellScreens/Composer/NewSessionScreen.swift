@@ -50,15 +50,7 @@ private struct NewSessionBody: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
-                if let name = startName {
-                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { model.group = nil; model.parent = nil }
-                }
-            }
-            .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Hairline() }
+            head
             Text("Say what Claude should do. Your first message starts the session.")
                 .font(.geist(0.875 * Self.rem)).lineSpacing(0.875 * Self.rem * 0.16).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
                 // Keeps both lines when the keyboard is up on the SE, where the space below gives way first.
@@ -68,6 +60,10 @@ private struct NewSessionBody: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             ComposerView(model: model, autofocus: true)
         }
+        #if os(iOS)
+        // The page's surface, not the system's white or black.
+        .background(Color.ghost.background)
+        #endif
         .navigationTitle("New session")
         #if os(iOS)
         // NOTE: [11 Nov 2026] EK - A large title looped the layout on the iPhone 16 Pro and stalled the screen.
@@ -88,6 +84,32 @@ private struct NewSessionBody: View {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             await model.loadDefaults()
+        }
+    }
+
+    @ViewBuilder private var head: some View {
+        #if os(iOS)
+        PhoneHeader(goBack: { app.navigator.clear() }, meta: "Starts Claude Code in \(startsIn)", metaID: "chat-meta") {
+            PhoneTitle(text: "New session", identifier: "chat-title")
+        } tools: {
+            ChatLamp(state: "idle").accessibilityHidden(true)
+        } below: {
+            chip
+        }
+        #else
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
+            chip
+        }
+        .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Hairline() }
+        #endif
+    }
+
+    @ViewBuilder private var chip: some View {
+        if let name = startName {
+            StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { model.group = nil; model.parent = nil }
         }
     }
 

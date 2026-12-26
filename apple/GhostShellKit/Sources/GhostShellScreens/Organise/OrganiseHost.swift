@@ -30,14 +30,24 @@ struct OrganiseHost: ViewModifier {
                 if let note = organise.note { OrganiseToast(note: note) { organise.dismissNote() }.id(note.id) }
             }
             .animation(.easeOut(duration: 0.2), value: organise.note?.id)
+            .modifier(OrganiseQuestion(organise: organise))
             #endif
-            .alert(organise.asking?.title ?? "", isPresented: Binding(get: { organise.asking != nil }, set: { if !$0 { organise.asking = nil } }), presenting: organise.asking) { ask in
+            .sheet(item: Binding(get: { organise.naming.flatMap { $0.inline ? nil : $0 } }, set: { if $0 == nil { organise.naming = nil } })) { NameSheet(organise: organise, naming: $0) }
+    }
+}
+
+/// Asks the organising state's question, such as whether to stop a running session and archive it. A phone's chat covers the sidebar, so RootView asks there.
+struct OrganiseQuestion: ViewModifier {
+    let organise: OrganiseModel?
+
+    func body(content: Content) -> some View {
+        content
+            .alert(organise?.asking?.title ?? "", isPresented: Binding(get: { organise?.asking != nil }, set: { if !$0 { organise?.asking = nil } }), presenting: organise?.asking) { ask in
                 Button("Cancel", role: .cancel) { ask.cancel?() }
                 Button(ask.action, role: .destructive) { ask.run() }
             } message: { ask in
                 Text(ask.detail)
             }
-            .sheet(item: Binding(get: { organise.naming.flatMap { $0.inline ? nil : $0 } }, set: { if $0 == nil { organise.naming = nil } })) { NameSheet(organise: organise, naming: $0) }
     }
 }
 

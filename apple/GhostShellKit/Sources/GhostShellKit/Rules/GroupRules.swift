@@ -168,6 +168,13 @@ public enum GroupRules {
         return index.groups.first { $0.session?.id == id }.flatMap { target(index, $0.id) }
     }
 
+    /// A plain session's sub sessions as the panel lists a group's, or nil when it has none.
+    public static func below(_ index: SessionIndex, _ id: String) -> GroupTarget? {
+        let kids = index.rows.filter { $0.parent == id }
+        guard !kids.isEmpty else { return nil }
+        return GroupTarget(id: id, name: index.rows.first { $0.id == id }?.title ?? "", isSection: false, chat: nil, sessions: kids)
+    }
+
     /// The words under an empty group.
     public static func emptyNote(_ target: GroupTarget) -> String {
         target.isSection ? "No sessions in this section right now." : "No sessions in this group yet. Move one in from its menu, or ask here to start one."

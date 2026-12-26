@@ -6,7 +6,7 @@ struct ChatScreen: View {
     let sessionID: String
     /// A chat that is not a row in the list, such as a group's own, is named by the screen that holds it.
     var title: String?
-    /// "Group" or "Section" for a group's own chat. A phone then draws the kind and the model under the title.
+    /// "Group" or "Section" for a group's own chat. A phone then says so under the title.
     var groupKind: String?
 
     var body: some View { ChatHost(sessionID: sessionID, named: title, groupKind: groupKind).id(sessionID) }
@@ -30,11 +30,8 @@ private struct ChatHost: View {
         .toolbar(removing: .title)
         #else
         // A large title collapses as the thread scrolls, which resizes the thread and moves it again, so a chat on iOS 26 never settles.
-        // See https://github.com/kulesy/ghostshell/issues/148.
+        // See https://github.com/kulesy/ghostshell/issues/148. The chat's own header hides the bar.
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let groupKind, let model { ToolbarItem(placement: .principal) { GroupTitle(name: title, kind: groupKind, chat: model.chat) } }
-        }
         #endif
         .task {
             guard let client = app.client else { return }
@@ -61,20 +58,15 @@ extension EnvironmentValues {
 }
 
 #if os(iOS)
-/// A group chat's title as the page draws it: the name, then "Group session" and the model in muted mono.
-private struct GroupTitle: View {
-    let name: String
-    let kind: String
-    let chat: ChatContext
+/// What a group's screen hands its chat: what the Sub sessions panel remembers, and how to open it over the chat.
+struct GroupSubs {
+    var cards: GroupCards?
+    /// Nil while the panel is beside the chat.
+    var open: (@MainActor @Sendable () -> Void)?
+}
 
-    var body: some View {
-        let model = (chat.status?.shownModel ?? chat.status?.model).map { ComposerOptions.modelName($0) }
-        VStack(spacing: 0) {
-            Text(name).font(.geist(17, weight: .bold, relativeTo: .headline)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
-            Text(["\(kind) session", model].compactMap { $0 }.joined(separator: " \u{00B7} ")).font(.geistMono(12, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
-    }
+extension EnvironmentValues {
+    @Entry var groupSubs: GroupSubs? = nil
 }
 #endif
 
@@ -83,18 +75,23 @@ private struct ChatLayout: View {
     let title: String
     let archivable: Bool
     @State private var height = EnvironmentValues().chatHeight
+    @State private var headerHeight: CGFloat = 0
     @State private var toast: ChatToast?
     @State private var windowHeight = EnvironmentValues().windowHeight
     @State private var threadHeight = EnvironmentValues().threadHeight
     #if os(macOS)
     @State private var paneWidth: CGFloat = 1000
-    @State private var headerHeight: CGFloat = 0
     @State private var stackHeight: CGFloat = 0
     /// Typing brings a prompt box below the fold into view, as a browser scrolls to the caret. It drops back once the draft is sent or cleared.
     @State private var showsFoot = false
     /// The page's `PANEL`: the panel is 448 wide by default, at least 288, and leaves the thread 320. A pane narrower than 704 has no room for both.
     private static let sideFrom: CGFloat = 704
     private static func sideWidth(_ pane: CGFloat) -> CGFloat { min(448, max(288, pane - 320)) }
+    #else
+    @Environment(AppModel.self) private var app
+    @Environment(\.groupSubs) private var groupSubs
+    @State private var showSubs = false
+    @State private var cards: GroupCards?
     #endif
 
     #if os(macOS)
@@ -123,26 +120,42 @@ private struct ChatLayout: View {
 
     private func stack(_ chat: ChatContext) -> some View {
         VStack(spacing: 0) {
-            #if os(macOS)
-            ChatHeader(title: title, archivable: archivable)
+            header(chat)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-            #endif
             ChatThreadView()
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
-            #if os(iOS)
-            AgentStrip()
-            #endif
-            #if os(macOS)
             // The dock starts under the header, so a taller cap would put a card's buttons past the window's edge.
             ChatSlots.prompts(chat).environment(\.chatHeight, height - headerHeight)
-            #else
-            ChatSlots.prompts(chat)
-            #endif
             ChatNotices()
             ChatSlots.composer(chat)
         }
         .environment(\.threadHeight, threadHeight)
     }
+
+    private func header(_ chat: ChatContext) -> some View {
+        #if os(macOS)
+        ChatHeader(title: title, archivable: archivable)
+        #else
+        ChatHeader(title: title, archivable: archivable, cards: groupSubs?.cards ?? cards, openSubs: openSubs, covered: chat.terminalOpen || chat.filePanelOpen || showSubs)
+            // The last session under the chat can be archived from the panel, which then has nothing to show.
+            .onChange(of: subs == nil) { _, gone in if gone { showSubs = false } }
+        #endif
+    }
+
+    #if os(iOS)
+    /// The sessions under a chat that no group screen holds, for the panel over it.
+    private var subs: GroupTarget? {
+        guard let index = app.index, index.features?.subStatus == true else { return nil }
+        return GroupRules.groupOfChat(index, model.chat.sessionID) ?? GroupRules.below(index, model.chat.sessionID)
+    }
+
+    /// A group's screen says how its panel opens. Any other chat opens its own, when it has sessions under it.
+    private var openSubs: (@MainActor @Sendable () -> Void)? {
+        if let groupSubs { return app.index?.features?.subStatus == true ? groupSubs.open : nil }
+        if subs == nil { return nil }
+        return { showSubs = true }
+    }
+    #endif
 
     #if os(macOS)
     /// As the page does (public/ui/terminal-rules.js): the terminal sits beside the thread in a pane 704pt wide or more, and covers it in a narrower one.
@@ -178,28 +191,37 @@ private struct ChatLayout: View {
         // The page's header is solid. A clear one lets scrolled messages run under the title.
         .toolbarBackground(Color.ghost.background, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
-        #else
-        .toolbar { ToolbarItemGroup { ChatSlots.fileToolbar(chat); ChatSlots.terminalToolbar(chat) } }
         #endif
         #if os(iOS)
         // NOTE: [9 Nov 2026] EK - A phone has no room beside the thread, so the file panel and the terminal fill the screen and their close buttons return to the chat. They are not
         // navigationDestinations, because the split's compact column has no stack of its own, and a stack added there made Back pop the whole chat to the list.
-        // The terminal and the file panel each draw the page's own panel head over the chat's header, so the bar goes while either is open. The visibility
-        // sits on each overlay, because on the chat itself it cost a widget's long press its Copy callout.
+        // Each draws the page's own panel head over the chat's header, and the header turns the swipe back off while one is open.
         .overlay {
             if chat.terminalOpen {
-                ChatSlots.terminal(chat).background(.background).accessibilityAddTraits(.isModal).toolbar(.hidden, for: .navigationBar)
+                ChatSlots.terminal(chat).background(.background).accessibilityAddTraits(.isModal)
             }
         }
         .overlay {
             if chat.filePanelOpen {
-                ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal).toolbar(.hidden, for: .navigationBar)
+                ChatSlots.filePanel(chat).background(.background).accessibilityAddTraits(.isModal)
+            }
+        }
+        .overlay {
+            if showSubs, let cards, let target = subs {
+                VStack(spacing: 0) {
+                    SubSessionsHeader { showSubs = false }
+                    Divider()
+                    SubSessionsPanel(target: target, chat: chat.sessionID, cards: cards)
+                }
+                .background(.background).accessibilityAddTraits(.isModal)
             }
         }
         .overlay(alignment: .bottom) { ChatSlots.toast(chat) }
-        .navigationBarBackButtonHidden(chat.filePanelOpen || chat.terminalOpen)
-        // The composer under the terminal would keep the keyboard.
+        .navigationBarBackButtonHidden(chat.filePanelOpen || chat.terminalOpen || showSubs)
+        // The composer under a panel would keep the keyboard.
         .onChange(of: chat.terminalOpen) { _, open in if open { dismissKeyboard() } }
+        .onChange(of: showSubs) { _, open in if open { dismissKeyboard() } }
+        .onAppear { if cards == nil { cards = GroupCards.of(app) } }
         #else
         .overlay {
             if chat.terminalOpen && paneWidth < Self.sideFrom {
