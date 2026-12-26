@@ -127,8 +127,9 @@ enum ShotWatcher {
     // The frame view above the content view includes the title bar and toolbar. An alert or a popover is a window of its own, so it is drawn over the main one.
     private static func capture() async -> Data? {
         let windows = NSApplication.shared.windows
-        // The frontmost window first, so the settings shots capture Settings rather than the main window behind it. The app is never active, so there is no key window to go by.
-        guard let main = NSApplication.shared.orderedWindows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return nil }
+        // Settings first, then the frontmost window. The app is never active, so there is no key window to go by, and some Macs order Settings behind the main window.
+        let settings = windows.first { $0.isVisible && $0.title == "GhostShell Settings" }
+        guard let main = settings ?? NSApplication.shared.orderedWindows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return nil }
         let over = windows.filter { $0 !== main && $0.isVisible && !$0.canBecomeMain && $0.frame.width > 1 && $0.frame.intersects(main.frame) }
         let canvas = over.reduce(main.frame) { $0.union($1.frame) }
         var drawn: [(NSImage, NSRect)] = []

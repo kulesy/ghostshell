@@ -47,7 +47,9 @@ func plain(_ v: AnyObject?) -> Any? {
 // AXWindows lists only the windows on the current Space, so a window on another Space is found as the main window.
 func window(_ app: AXUIElement) -> AXUIElement? {
     let main = attr(app, kAXMainWindowAttribute).map { [$0 as! AXUIElement] } ?? []
-    return (((attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []) + main).first { (attr($0, kAXSubroleAttribute) as? String) == "AXStandardWindow" }
+    let standard = (((attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []) + main).filter { (attr($0, kAXSubroleAttribute) as? String) == "AXStandardWindow" }
+    // Some Macs list an open Settings window after the main one, so Settings is picked by its title.
+    return standard.first { (attr($0, kAXTitleAttribute) as? String) == "GhostShell Settings" } ?? standard.first
 }
 
 func target(_ app: AXUIElement, _ spec: String) -> AXUIElement {
