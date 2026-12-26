@@ -20,13 +20,15 @@ final class GhostShelliPhoneUITests: XCTestCase {
     /// `stub` names one of the other stubs the script starts (files or groups). Nil is the chat stub.
     /// `attachDir` turns on the Debug hook that attaches the file named in `attach.txt` there, standing in for the Files sheet, which is empty in a Simulator.
     /// `passkeys` turns on the Debug hook that swaps the system passkey sheet for a fake one with fixed answers and lets any address through the domain check.
-    private func launch(prefillAddress: Bool = true, stub: String? = nil, attachDir: String? = nil, passkeys: Bool = false) -> XCUIApplication {
+    /// `textSize` is a content size category, such as `UICTContentSizeCategoryAccessibilityXXXL`.
+    private func launch(prefillAddress: Bool = true, stub: String? = nil, attachDir: String? = nil, passkeys: Bool = false, textSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         let tag = UUID().uuidString
         app.launchArguments = ["-GSKeychainService", "gs.iphone.test.\(tag)", "-GSDefaultsSuite", "gs.iphone.test.\(tag)", "-GSAppearance", appearance]
         if prefillAddress { app.launchArguments += ["-GSAddress", stub.flatMap { env["GS_ADDRESS_\($0.uppercased())"] } ?? address] }
         if let attachDir { app.launchArguments += ["-GSAttachDir", attachDir] }
         if passkeys { app.launchArguments += ["-GSPasskeyStub"] }
+        if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
         return app
     }
@@ -1776,6 +1778,19 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertLessThan(app.staticTexts["No scheduled sessions."].frame.minX, 40, "The empty state is left aligned, as the page has it")
         shot("scheduled-0-empty")
         for button in app.buttons.matching(NSPredicate(format: "label == 'Schedule a session'")).allElementsBoundByIndex { assertTouchable(button, "Schedule a session") }
+    }
+
+    /// The footer's links take the page's spacing, so at the largest text size they have to give way and leave the Account button on screen.
+    func testTheFooterKeepsTheAccountButtonAtTheLargestTextSize() throws {
+        let app = launch(stub: "routinesEmpty", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        signIn(app, stub: "routinesEmpty", expecting: nil)
+        let account = app.buttons["Account"]
+        XCTAssertTrue(account.waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(app.buttons["Scheduled"].exists, app.debugDescription)
+        shot("footer-largest-text")
+        XCTAssertLessThanOrEqual(account.frame.maxX, app.frame.maxX + 0.5, "The Account button is on screen: \(account.frame) in \(app.frame)")
+        assertTouchable(account, "Account")
+        XCTAssertTrue(account.isHittable, app.debugDescription)
     }
 
     func testScheduledSessions() async throws {
