@@ -39,6 +39,15 @@ public enum ComposerOptions {
     public static func effortName(_ effort: String) -> String { efforts.first { $0.id == effort }?.label ?? effort }
 
     public static func modeName(_ mode: String) -> String { modes.first { $0.id == mode }?.label ?? mode }
+
+    /// The line under the Remote Control switch, in the words of public/ui/remote-rules.js.
+    public static func remoteNote(_ remote: ChatRemote) -> String {
+        switch remote.state {
+        case "connected": "Connected. Also listed on claude.ai and in the Claude app"
+        case "failed": remote.error.isEmpty ? "Could not connect." : remote.error
+        default: "Connecting"
+        }
+    }
 }
 
 extension ComposerOptions.Choice {

@@ -4,7 +4,7 @@ import Observation
 
 /// What the footer's pickers can change. The account and its overflow are the chat's pin and not part of its status. `pin` is the account the overflow belongs to.
 enum ComposerSetting: Equatable {
-    case mode(String), model(String), effort(String), fast(Bool)
+    case mode(String), model(String), effort(String), fast(Bool), remote(Bool)
     case account(String?), overflow(String?, pin: String?)
 }
 
@@ -207,8 +207,8 @@ final class ComposerModel {
             let mine = chat.beginSending(SendingMessage(text: message.text, imageCount: message.images.count, fileCount: message.files.count))
             do {
                 var reply = try await client.sendMessage(message, to: chat.sessionID).status
-                // Each change of fast mode reaches the chat over its stream, and a reply can be older than the last one.
-                if let now = chat.status { reply.fast = now.fast }
+                // Each change of fast mode and Remote Control reaches the chat over its stream, and a reply can be older than the last one.
+                if let now = chat.status { (reply.fast, reply.remote) = (now.fast, now.remote) }
                 chat.apply(status: reply)
                 chat.refresh()
                 await refreshIndex()
@@ -276,11 +276,24 @@ final class ComposerModel {
             case .model(let model): chat.apply(status: try await client.setModel(model, sessionID: chat.sessionID))
             case .effort(let effort): chat.apply(status: try await client.setEffort(effort, sessionID: chat.sessionID))
             case .fast(let fast): chat.apply(status: try await client.setFast(fast, sessionID: chat.sessionID))
+            case .remote(let on):
+                var reply = try await client.setRemote(on, sessionID: chat.sessionID)
+                // The connection can move on while the reply travels, so the chat keeps what it last heard.
+                if let now = chat.status { reply.remote = now.remote }
+                chat.apply(status: reply)
             case .account, .overflow: break
             }
         } catch {
             // Only the setting that was tried goes back, so a change the stream reported meanwhile stays.
-            if var now = chat.status, let before { change(&now, Self.previous(setting, in: before)); chat.apply(status: now) }
+            if var now = chat.status, let before {
+                if case .remote = setting {
+                    // The whole earlier object goes back, unless the stream has reported something newer.
+                    if now.remote == shown.remote { now.remote = before.remote }
+                } else {
+                    change(&now, Self.previous(setting, in: before))
+                }
+                chat.apply(status: now)
+            }
             notice = error.localizedDescription
         }
     }
@@ -299,6 +312,7 @@ final class ComposerModel {
         case .model: "model"
         case .effort: "effort"
         case .fast: "fast"
+        case .remote: "remote"
         case .account, .overflow: "account"
         }
     }
@@ -309,7 +323,7 @@ final class ComposerModel {
         case .model: .model(status.shownModel ?? status.model ?? "")
         case .effort: .effort(status.effort ?? "")
         case .fast: .fast(status.fast)
-        case .account, .overflow: setting
+        case .remote, .account, .overflow: setting
         }
     }
 
@@ -319,6 +333,7 @@ final class ComposerModel {
         case .model(let model): (status.model, status.shownModel) = (model, model)
         case .effort(let effort): status.effort = effort.isEmpty ? nil : effort
         case .fast(let fast): status.fast = fast
+        case .remote(let on): status.remote = ChatRemote(on: on, state: on ? "connecting" : "off")
         case .account, .overflow: break
         }
     }
@@ -330,7 +345,7 @@ final class ComposerModel {
         case .effort(let effort): fresh.effort = effort
         case .fast(let fast): fresh.fast = fast
         case .account(let account): fresh.account = account
-        case .overflow: break
+        case .remote, .overflow: break
         }
     }
 

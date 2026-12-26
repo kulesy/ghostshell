@@ -8,12 +8,19 @@ import SwiftUI
 struct ChatNotices: View {
     @Environment(AppModel.self) private var app
     @Environment(ChatModel.self) private var model
-    @Environment(\.chatHeight) private var chatHeight
+    @Environment(\.windowHeight) private var windowHeight
     @State private var fetched: [Account]?
     @State private var target: AccountRef?
     @State private var problem = ""
 
     private static let k = GhostMetrics.current.scale
+    /// The page's `.dock .notice-action` sits 0.25rem up under what is above it, and `.holds` leaves 0.75rem under it where a notice leaves 0.5rem. The Mac has them
+    /// from https://github.com/kulesy/ghostshell/issues/295, and the iPhone keeps the spacing it was tuned to.
+    #if os(macOS)
+    private static let lift = 4 * k
+    #else
+    private static let lift: CGFloat = 0
+    #endif
     private var accounts: [Account]? { app.accounts ?? fetched }
     private var row: SessionRow? { ChatNoticeRules.row(app.index, model.chat.sessionID) }
     private var blocked: SessionBlock? {
@@ -23,14 +30,16 @@ struct ChatNotices: View {
     private var offersSwitch: Bool { model.usageOut && !model.notice.isEmpty }
 
     var body: some View {
-        let held = ChatNoticeRules.groupHolds((model.chat.status?.holds ?? []).map { (id: $0.id, from: $0.from, why: $0.cause) })
+        let split = ChatNoticeRules.splitHolds(model.chat.status?.holds ?? [])
+        let held = ChatNoticeRules.groupHolds(split.rest.map { (id: $0.id, from: $0.from, why: $0.cause) })
         let ended = ChatNoticeRules.groupHolds(model.endedHolds.map { (id: $0.id, from: $0.from, why: $0.outcome) })
         let plan = ChatNoticeRules.blockedPlan(blocked)
         let status = model.chat.status
         let running = ChatNoticeRules.runningLine(row, status, accounts ?? [])
         let apart = OrganiseRules.runningApart(row, status) != nil
         let spill = running.isEmpty ? ChatNoticeRules.spillLine(row, accounts ?? [], status) : running
-        let shown = !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0 || plan != nil || !spill.isEmpty || !model.notice.isEmpty
+        let hasHolds = !split.asked.isEmpty || !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0
+        let shown = hasHolds || plan != nil || !spill.isEmpty || !model.notice.isEmpty
         // The tasks sit on a view that always exists, since a modifier on an empty Group never fires and the accounts that fill the spill line would never load.
         VStack(spacing: 0) {
             Color.clear.frame(height: 0).accessibilityHidden(true)
@@ -44,7 +53,7 @@ struct ChatNotices: View {
                 }
             if shown {
                 VStack(alignment: .leading, spacing: 8) {
-                    if !held.groups.isEmpty || held.hidden > 0 || !ended.groups.isEmpty || ended.hidden > 0 { holds(held, ended) }
+                    if hasHolds { holds(split, held, ended).padding(.bottom, Self.lift) }
                     if let plan, let blocked { blockedNotice(plan, blocked) }
                     if !spill.isEmpty { hint(spill) }
                     if !model.notice.isEmpty { DockNotice(text: model.notice) }
@@ -62,15 +71,19 @@ struct ChatNotices: View {
 
     // MARK: Held messages
 
-    private func holds(_ held: (groups: [HoldGroup], hidden: Int), _ ended: (groups: [HoldGroup], hidden: Int)) -> some View {
-        HuggingScroll(maxHeight: chatHeight * 0.4, anchor: .bottom) {
+    private func holds(_ split: (asked: [ChatHold], earlier: Int, rest: [ChatHold]), _ held: (groups: [HoldGroup], hidden: Int),
+                       _ ended: (groups: [HoldGroup], hidden: Int)) -> some View {
+        // The page's 40dvh, plus the 8pt the phone's 44pt Allow adds over the page's 36, so the sender stays in view above the buttons.
+        HuggingScroll(maxHeight: windowHeight * 0.4 + (GhostMetrics.current.touch ? 8 : 0), anchor: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
-                more(held.hidden, "earlier held message")
+                more(held.hidden + split.earlier, "earlier held message")
                 ForEach(held.groups) { group in
                     let n = group.ids.count
                     holdCard(lit: true, title: "\(ChatNoticeRules.holdLead(n, from: group.from)) \(n == 1 ? "is" : "are") held", text: ChatNoticeRules.holdCause(group.why), dismiss: nil)
                 }
                 if !held.groups.isEmpty { Text(verbatim: ChatNoticeRules.unseen).font(ChatStyle.body).foregroundStyle(ChatStyle.muted) }
+                // Keyed by the hold, so a press and its busy state never move to another message.
+                ForEach(split.asked) { HoldDecideCard(hold: $0, bypass: model.chat.status?.mode == "bypassPermissions") }
                 more(ended.hidden, "earlier undelivered message")
                 ForEach(ended.groups) { group in
                     let n = group.ids.count
@@ -88,27 +101,19 @@ struct ChatNotices: View {
     }
 
     private func holdCard(lit: Bool, title: String, text: String, dismiss: [String]?) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            ChatLamp(state: lit ? "waiting" : nil).padding(.top, ChatStyle.noticeLamp).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: title).font(ChatStyle.body).fontWeight(.medium).tracking(ChatStyle.noticeTracking).foregroundStyle(ChatStyle.text)
-                Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.muted)
-                if let dismiss {
-                    Button("Dismiss") { model.dismissHolds(dismiss) }.buttonStyle(.ghost(.ghost, size: .xs)).padding(.leading, -8).padding(.top, 4)
-                }
+        HoldCard(lit: lit, title: title, text: text) {
+            if let dismiss {
+                Button("Dismiss") { model.dismissHolds(dismiss) }.buttonStyle(.ghost(.ghost, size: .xs))
+                    // The phone's 44pt touch area hangs outside the 24pt the page gives the button.
+                    .padding(.vertical, GhostMetrics.current.touch ? -10 : 0).padding(.leading, -8).padding(.top, 4)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(ChatStyle.noticePadding)
-        .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
-        .overlay(GhostCorner(ChatStyle.radiusNotice).strokeBorder(ChatStyle.border))
-        .accessibilityElement(children: .contain)
     }
 
     // MARK: The notice and what sits under it
 
     private func hint(_ text: String) -> some View {
-        Text(verbatim: text).font(.geist(13 * Self.k, relativeTo: .footnote)).foregroundStyle(ChatStyle.muted).frame(maxWidth: .infinity, alignment: .leading)
+        Text(verbatim: text).font(.geist(13 * Self.k, relativeTo: .footnote)).foregroundStyle(ChatStyle.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, -Self.lift)
     }
 
     /// Under a turn that ran out of usage: the switch to the account the server picked, or why a switch would not move this chat.
@@ -132,7 +137,7 @@ struct ChatNotices: View {
 
     /// The page's `.notice-action`: buttons that wrap onto the next line when they do not fit.
     private func actions<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        FlowLayout(spacing: 8) { content() }.frame(maxWidth: .infinity, alignment: .leading)
+        FlowLayout(spacing: 8) { content() }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, -Self.lift)
     }
 
     // MARK: A pin that blocks the chat
@@ -186,16 +191,109 @@ struct ChatNotices: View {
     }
 }
 
+/// The card every hold sits in: the lamp, the heading, why it is held or how it ended, then what can be done.
+private struct HoldCard<Content: View>: View {
+    let lit: Bool
+    let title: String
+    let text: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ChatLamp(state: lit ? "waiting" : nil).padding(.top, ChatStyle.noticeLamp).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                // The stack takes a line off wrapped text to make room for the message's scroll, so the text holds its height.
+                Text(verbatim: title).font(ChatStyle.body).fontWeight(.medium).tracking(ChatStyle.noticeTracking).foregroundStyle(ChatStyle.text)
+                    .fixedSize(horizontal: false, vertical: true).lineBox()
+                Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(ChatStyle.noticePadding)
+        .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
+        .overlay(GhostCorner(ChatStyle.radiusNotice).strokeBorder(ChatStyle.border))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// One held message the owner can let in or drop. Only a press here answers it, so neither button has a shortcut or is a default action.
+/// The sender's name, the preview and the error come from elsewhere, so they are drawn and spoken verbatim.
+private struct HoldDecideCard: View {
+    @Environment(ChatModel.self) private var model
+    let hold: ChatHold
+    let bypass: Bool
+    @State private var busy = false
+    @State private var error = ""
+    private static let rem = GhostMetrics.current.rem
+
+    var body: some View {
+        let from = hold.from.isEmpty ? "another session" : hold.from
+        HoldCard(lit: true, title: "\(ChatNoticeRules.holdLead(1, from: hold.from)) is held", text: ChatNoticeRules.holdCause(hold.cause)) {
+            if let preview = hold.preview { quoted(preview.text, from: from) } else { line("GhostShell has no preview of this message.") }
+            if hold.preview?.partial == true { line("Part of the message is not shown.") }
+            if bypass { line(ChatNoticeRules.bypassRisk, AnyShapeStyle(Color.ghost.warningForeground)) }
+            if !error.isEmpty { line(error, AnyShapeStyle(ChatStyle.removed)) }
+            HStack(spacing: 8) {
+                Button("Allow") { decide(.deliver) }.buttonStyle(.ghost(.primary, fills: GhostMetrics.current.touch))
+                    .accessibilityLabel(Text(verbatim: "Allow message from \(from)"))
+                Button("Deny") { decide(.drop) }.buttonStyle(.ghost(.outline, fills: GhostMetrics.current.touch))
+                    .accessibilityLabel(Text(verbatim: "Deny message from \(from)"))
+            }
+            .disabled(busy)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 12)
+        }
+        .accessibilityLabel(Text(verbatim: "Held message from \(from)"))
+    }
+
+    private func line(_ text: String, _ ink: AnyShapeStyle = ChatStyle.muted) -> some View {
+        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
+    }
+
+    // NOTE: [24 Dec 2026] EK - The label sits on the box, never on the selectable text, which crashes SwiftUI (apple/README.md).
+    private func quoted(_ text: String, from: String) -> some View {
+        HuggingScroll(maxHeight: 8 * Self.rem) {
+            Text(verbatim: text).font(ChatStyle.body).lineSpacing(1.5 * GhostMetrics.current.scale).foregroundStyle(ChatStyle.text).selectableMarkdown().frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 0.625 * Self.rem).padding(.vertical, 0.5 * Self.rem)
+        }
+        .overlay(GhostCorner(GhostMetrics.current.md).strokeBorder(ChatStyle.border))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: "Message from \(from)"))
+        .padding(.top, 4)
+    }
+
+    private func decide(_ decision: HoldDecision) {
+        guard !busy else { return }
+        (busy, error) = (true, "")
+        Task {
+            if let failed = await model.decideHold(hold.id, decision) { (busy, error) = (false, failed) }
+        }
+    }
+}
+
 /// The page's `.dock .notice`: the destructive colour on a card, with no button of its own.
 struct DockNotice: View {
     let text: String
     private static let k = GhostMetrics.current.scale
 
     var body: some View {
-        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.removed).textSelection(.enabled)
+        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.removed).textSelection(.enabled).lineBox()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(EdgeInsets(top: 11 * Self.k, leading: 17 * Self.k, bottom: 11 * Self.k, trailing: 17 * Self.k))
             .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
             .overlay(GhostCorner(ChatStyle.radiusNotice).strokeBorder(ChatStyle.border))
+    }
+}
+
+private extension View {
+    /// The page's 1.25rem line box, which a one-line title or notice fills and the Mac's text alone does not.
+    @ViewBuilder func lineBox() -> some View {
+        #if os(macOS)
+        frame(minHeight: 20 * GhostMetrics.current.scale)
+        #else
+        self
+        #endif
     }
 }

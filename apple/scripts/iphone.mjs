@@ -328,8 +328,12 @@ async function shoot() {
         stubs.addresses.listempty = blankFixtures.address;
         const groupFixtures = await startFixtures(stub, { blank: true, group: true });
         stubs.addresses.listgroup = groupFixtures.address;
+        // Allow, Deny and Remote Control off all stick, so the tests that press them get a chat stub no other run has touched.
+        const answered = await startChatStub();
+        const answerFixtures = await startFixtures(answered);
+        stubs.addresses.answers = answerFixtures.address;
         const since = new Date().toLocaleString('sv-SE');
-        const r = await runTests({ udid, device, appearance, out, address: fixtures.address, only: option('--test'), stubs }).finally(() => { stubs.stop(); blankFixtures.stop(); groupFixtures.stop(); });
+        const r = await runTests({ udid, device, appearance, out, address: fixtures.address, only: option('--test'), stubs }).finally(() => { stubs.stop(); blankFixtures.stop(); groupFixtures.stop(); answerFixtures.stop(); answered.stop(); });
         console.log(r.ok ? `PASS: ${r.summary}` : `FAIL: ${r.summary}\n${r.failed.join('\n')}`);
         const sounds = soundsSince(udid, since);
         if (sounds.length) console.log(`FAIL: the app put a sound out\n${sounds.join('\n')}`);

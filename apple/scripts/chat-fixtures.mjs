@@ -525,7 +525,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
   const shelved = new Map(Object.entries(all).filter(([, chat]) => chat.archived).map((entry, i) => [entry[0], { ...rowFor(entry, i), archived: true }]));
   const timers = [];
   // What the app sent, for the checks: sends, stops, picker changes, uploads and new sessions.
-  const calls = { send: [], stop: [], pick: [], upload: [], created: [], approve: [], use: [] };
+  const calls = { send: [], stop: [], pick: [], upload: [], created: [], approve: [], use: [], hold: [] };
   // The banner that offers a switch of account is served only while a chat that ran out of usage has its stream open.
   let outOfUsage = 0;
   const sends = calls.send;
@@ -615,7 +615,7 @@ export async function startChatStub({ decisions = false, more = false, composer 
         const found = HELPERS().find(h => h.id === helper[2]);
         return found ? json(res, 200, { ...found, ...HELPER_DETAIL[found.id] }) : json(res, 404, { error: 'No such subagent.' });
       }
-      const m = new RegExp(`^/api/sessions/([^/]+)/(messages|events|send|stop|mode|model|effort|fast${decisions ? '|approve' : ''})$`).exec(url.pathname);
+      const m = new RegExp(`^/api/sessions/([^/]+)/(messages|events|send|stop|mode|model|effort|fast|remote|hold${decisions ? '|approve' : ''})$`).exec(url.pathname);
       const chat = m && all[m[1]];
       if (!chat) return void res.writeHead(404).end('{}');
       if (m[2] === 'send') {
@@ -646,6 +646,27 @@ export async function startChatStub({ decisions = false, more = false, composer 
         if (m[2] === 'mode') return json(res, 200, { mode: value });
         return json(res, 200, idleStatus({ [m[2]]: value, ...(m[2] === 'model' ? { shownModel: value } : {}) }));
       }
+      // As the server does: the switch is the chat's, the answer is its status and the open streams hear it. Switching on answers while still connecting.
+      if (m[2] === 'remote') {
+        const { remote: on } = body();
+        calls.pick.push({ id: m[1], remote: on });
+        if (typeof on !== 'boolean') return json(res, 400, { error: 'Unknown remote.' });
+        chat.remote = { on, state: on ? 'connecting' : 'off', error: '' };
+        for (const open of streams.get(m[1]) ?? []) send(open, 'remote', chat.remote);
+        return json(res, 200, idleStatus({ remote: chat.remote, ...(chat.holds && { holds: chat.holds }) }));
+      }
+      // Allow releases the message and Deny drops it, and either ends the hold on the open streams. One already answered is a 410.
+      if (m[2] === 'hold') {
+        const { hold, decision } = body();
+        calls.hold.push({ id: m[1], hold, decision });
+        if (typeof hold !== 'string' || !hold || !['deliver', 'drop'].includes(decision)) return json(res, 400, { error: 'Send the hold and deliver or drop.' });
+        const held = chat.holds?.find(h => h.id === hold);
+        if (!held) return json(res, 410, { error: 'That message is no longer held.', ...idleStatus({ holds: chat.holds ?? [] }) });
+        chat.holds = chat.holds.filter(h => h !== held);
+        const end = decision === 'deliver' ? { state: 'released', outcome: '' } : { state: 'dropped', outcome: 'denied' };
+        for (const open of streams.get(m[1]) ?? []) send(open, 'hold-ended', { id: held.id, from: held.from, ...end });
+        return json(res, 200, idleStatus({ holds: chat.holds }));
+      }
       if (m[2] === 'messages') {
         if (chat.broken) return json(res, 500, {});
         const page = pageOf(chat, url);
@@ -654,10 +675,8 @@ export async function startChatStub({ decisions = false, more = false, composer 
       }
       stream(chat, res, timers);
       if (chat.error?.usageOut) { outOfUsage += 1; res.on('close', () => { outOfUsage -= 1; }); }
-      if (decisions) {
-        streams.set(m[1], (streams.get(m[1]) ?? new Set()).add(res));
-        res.on('close', () => streams.get(m[1])?.delete(res));
-      }
+      streams.set(m[1], (streams.get(m[1]) ?? new Set()).add(res));
+      res.on('close', () => streams.get(m[1])?.delete(res));
       if (chat.helpers) send(res, 'subagents', { agents: HELPERS() });
       if (m[1] === 'rich') {
         send(res, 'subagents', { agents: [

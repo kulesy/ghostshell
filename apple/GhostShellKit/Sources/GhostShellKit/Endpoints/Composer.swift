@@ -186,6 +186,10 @@ extension GhostShellClient {
         try await post(try Self.sessionPath(sessionID, "fast"), json: ["fast": fast])
     }
 
+    public func setRemote(_ on: Bool, sessionID: String) async throws -> ChatStatus {
+        try await post(try Self.sessionPath(sessionID, "remote"), json: ["remote": on])
+    }
+
     // MARK: Lists
 
     /// The slash commands of a session, or of a folder for a session that does not exist yet.

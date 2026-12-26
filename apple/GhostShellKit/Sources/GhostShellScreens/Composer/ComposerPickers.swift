@@ -50,9 +50,10 @@ struct ComposerPickers: View {
     private func ink(_ quiet: Bool) -> AnyShapeStyle { AnyShapeStyle(.secondary) }
     #endif
 
-    private func look(_ name: String, _ symbol: String, quiet: Bool = false) -> some View {
+    /// `mark` is a word the icon-only row keeps in place of the symbol.
+    private func look(_ name: String, _ symbol: String, quiet: Bool = false, mark: String? = nil) -> some View {
         Group {
-            if compact { Image(systemName: symbol) } else { Text(name) }
+            if !compact { Text(name) } else if let mark { Text(mark) } else { Image(systemName: symbol) }
         }
         .font(Self.font)
         .foregroundStyle(ink(quiet))
@@ -88,18 +89,27 @@ struct ComposerPickers: View {
                 Divider()
                 Toggle("Fast mode", isOn: choice({ model.fast }, { .fast($0) }))
             }
+            // Only an open chat has a process to connect, and an older server sends no `remote`.
+            if let remote = model.status?.remote {
+                Divider()
+                Toggle("Remote Control", isOn: choice({ model.status?.remote?.on ?? false }, { .remote($0) }))
+                // The failure reason is the server's words, so nothing in it is read as markup.
+                if remote.on { Text(verbatim: ComposerOptions.remoteNote(remote)) }
+            }
             #if os(macOS)
             AccountSubmenu(model: model)
             #endif
         } label: {
-            look(modelName + (model.fast ? " fast" : ""), model.fast ? "bolt.fill" : "cpu")
+            look(modelName + (model.fast ? " fast" : "") + (remoteConnected ? " Remote" : ""), model.fast ? "bolt.fill" : "cpu", mark: remoteConnected ? "Remote" : nil)
         }
         .pickerMenuStyle()
         .menuIndicator(compact || Self.hidesIndicator ? .hidden : .visible)
         .fixedSize()
         .help("Model: \(modelName)")
-        .accessibilityLabel("Model: \(modelName)")
+        .accessibilityLabel(remoteConnected ? "Model: \(modelName), Remote Control connected" : "Model: \(modelName)")
     }
+
+    private var remoteConnected: Bool { model.status?.remote?.connected == true }
 
     private var effortMenu: some View {
         let name = model.effort.map(ComposerOptions.effortName) ?? "Effort"
@@ -142,7 +152,8 @@ private extension View {
         #if os(macOS)
         menuStyle(.button).buttonStyle(.plain)
         #else
-        menuStyle(.borderlessButton)
+        // A menu opening upward from the box is reversed by default, which would put Remote Control's status line above its switch.
+        menuStyle(.borderlessButton).menuOrder(.fixed)
         #endif
     }
 }

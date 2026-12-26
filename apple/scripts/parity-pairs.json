@@ -113,6 +113,7 @@
   {"mac": "7-composer-quote", "page": "4-quote-chip"},
   {"mac": "7-composer-slash", "page": "4-slash-menu"},
   {"mac": "7-composer-error", "page": "4-composer-error"},
+  {"mac": "7-composer-remote", "page": "4-model-menu-remote", "note": "The Mac's shots cannot draw an open native menu, so the Mac shows the button that says Remote and the page its menu open"},
   {"mac": "6-chat-quotes", "page": "6-chat-quotes"},
   {"mac": "6-chat-dividers", "page": "6-chat-dividers"},
   {"mac": "6-chat-failed", "page": "6-chat-failed"},
