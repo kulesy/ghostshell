@@ -351,9 +351,10 @@ jobs:
               --jq '.jobs[] | select(.labels | index("ghostshell-mac")) | .status'
           }
           # Succeeds only when GitHub answered and no run has a job in progress on the Mac.
+          # GitHub shows a run as queued while any of its jobs wait, even with others running, so this reads every unfinished run.
           mac_idle() {
             local ids id jobs
-            ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/swift.yml/runs?status=in_progress&per_page=20" --jq '.workflow_runs[].id') || return 1
+            ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/swift.yml/runs?per_page=100" --jq '.workflow_runs[] | select(.status != "completed") | .id') || return 1
             for id in $ids; do
               jobs=$(mac_jobs "$id") || return 1
               grep -qx in_progress <<< "$jobs" && return 1
@@ -371,7 +372,7 @@ jobs:
               continue
             fi
             finished=0
-            if ! grep -qx queued <<< "$jobs" || ! mac_idle; then since=; continue; fi
+            if ! grep -qx queued <<< "$jobs" || grep -qx in_progress <<< "$jobs" || ! mac_idle; then since=; continue; fi
             since=${since:-$SECONDS}
             (( SECONDS - since < 15 * 60 )) && continue
             echo "A job has waited 15 minutes for the Mac while it ran nothing, so this run starts again on GitHub's Macs."
