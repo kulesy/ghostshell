@@ -115,6 +115,19 @@ final class ChatModel {
     /// The page's dismissHold: only this app's own list changes, and nothing is sent to the server.
     func dismissHolds(_ ids: [String]) { keepEnded(endedHolds.filter { !ids.contains($0.id) }) }
 
+    /// Allows or denies a held message, on the owner's press only. Nil once the server has the answer, so the card waits for the event that clears it,
+    /// or why it failed.
+    func decideHold(_ id: String, _ decision: HoldDecision) async -> String? {
+        do {
+            try await chat.client.decideHold(sessionID: chat.sessionID, hold: id, decision)
+            return nil
+        } catch {
+            // A hold that has ended takes its card with it, so the chat says why.
+            if case GhostShellError.refused(410, _, _, _) = error { say(Self.words(error)) }
+            return Self.words(error)
+        }
+    }
+
     private func keepEnded(_ list: [EndedHold]) {
         endedHolds = list
         Self.endedBySession[chat.sessionID] = list
@@ -326,7 +339,7 @@ final class ChatModel {
             say(message)
         case .exit:
             (work, turnStart) = (nil, nil)
-        case .approval, .approvalResolved, .hold, .mode, .model, .effort, .fast, .process, .terminal, .other:
+        case .approval, .approvalResolved, .hold, .mode, .model, .effort, .fast, .remote, .process, .terminal, .other:
             break
         }
     }

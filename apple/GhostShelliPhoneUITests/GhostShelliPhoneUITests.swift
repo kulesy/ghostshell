@@ -172,9 +172,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
         return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
     }
 
-    /// What the chat stub recorded under `key` (send, stop, pick, upload or created).
-    private func calls(_ key: String) async throws -> [Any] {
-        let (data, _) = try await URLSession.shared.data(from: URL(string: address + "/__calls")!)
+    /// What the chat stub recorded under `key` (send, stop, pick, upload, created or hold).
+    private func calls(_ key: String, stub: String? = nil) async throws -> [Any] {
+        let base = stub.flatMap { env["GS_ADDRESS_\($0.uppercased())"] } ?? address
+        let (data, _) = try await URLSession.shared.data(from: URL(string: base + "/__calls")!)
         return ((try JSONSerialization.jsonObject(with: data) as? [String: Any])?[key] as? [Any]) ?? []
     }
 
@@ -293,18 +294,45 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("chat-notice-spill")
     }
 
-    func testHeldMessagesShowTheirCardsAndAnUndeliveredOneDismisses() throws {
-        let app = launch()
-        signIn(app)
+    func testHeldMessagesShowTheirCardsAndAnUndeliveredOneDismisses() async throws {
+        let app = launch(stub: "answers")
+        signIn(app, stub: "answers")
         open(app, "Review the open pull requests", expecting: "2 messages from Release notes are held")
         let ended = app.staticTexts["Message from Build agent was not delivered"].firstMatch
         XCTAssertTrue(ended.waitForExistence(timeout: 20), "A dropped hold stays as a card\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Claude has seen none of it. The CLI gives GhostShell no way to approve a held message."].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Claude has seen none of it. GhostShell cannot approve these, as the CLI offers no way to."].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["The build passed. 212 tests ran and none failed."].firstMatch.exists, "The one that can be answered shows its message\n\(app.debugDescription)")
         sleep(1)
         shot("chat-notice-holds")
         app.buttons["Dismiss"].firstMatch.tap()
         XCTAssertTrue(ended.waitForNonExistence(timeout: 10), "Dismiss takes the undelivered card away")
+        sleep(1)
+        shot("chat-notice-holds-answer")
         XCTAssertTrue(app.staticTexts["2 messages from Release notes are held"].firstMatch.exists, "A held message has no Dismiss and stays")
+        let allow = app.buttons["Allow message from Build laptop"].firstMatch
+        assertTouchable(allow, "Allow")
+        assertTouchable(app.buttons["Deny message from Build laptop"].firstMatch, "Deny")
+        allow.tap()
+        XCTAssertTrue(app.staticTexts["Message from Build laptop is held"].firstMatch.waitForNonExistence(timeout: 10), "An answered message leaves\n\(app.debugDescription)")
+        let sent = try await calls("hold", stub: "answers") as? [[String: String]]
+        XCTAssertEqual(sent, [["id": "holds", "hold": "h4", "decision": "deliver"]], "The card's id is sent, once")
+    }
+
+    func testTheModelMenuSwitchesRemoteControlOff() async throws {
+        let app = launch(stub: "answers")
+        signIn(app, stub: "answers")
+        open(app, "Ask the build laptop", expecting: "I sent it the question. Its answer will arrive here.")
+        let model = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model: '")).firstMatch
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model: ' AND label ENDSWITH 'Remote Control connected'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        model.tap()
+        let toggle = app.buttons["Remote Control"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), app.debugDescription)
+        sleep(1)
+        shot("composer-4-model-menu-remote")
+        toggle.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model: ' AND NOT label CONTAINS 'Remote Control'")).firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        let picks = try await calls("pick", stub: "answers") as? [[String: Any]]
+        XCTAssertEqual(picks?.compactMap { $0["remote"] as? Bool }, [false])
     }
 
     /// The chat's Subagents strip opens the page's subagent cards in a sheet on the phone. A running card opens to its steps and a finished one to its reply.

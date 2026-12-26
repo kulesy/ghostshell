@@ -105,6 +105,13 @@ final class ComposerOptionsTests: XCTestCase {
         XCTAssertFalse(ComposerOptions.takesFast("claude-haiku-5-5", listed: nil))
     }
 
+    func testTheRemoteControlLineSaysWhereTheConnectionIs() {
+        XCTAssertEqual(ComposerOptions.remoteNote(ChatRemote(on: true, state: "connecting")), "Connecting")
+        XCTAssertEqual(ComposerOptions.remoteNote(ChatRemote(on: true, state: "connected")), "Connected. Also listed on claude.ai and in the Claude app")
+        XCTAssertEqual(ComposerOptions.remoteNote(ChatRemote(on: true, state: "failed", error: "Not signed in.")), "Not signed in.")
+        XCTAssertEqual(ComposerOptions.remoteNote(ChatRemote(on: true, state: "failed")), "Could not connect.")
+    }
+
     func testTheListsOwnFlagDecidesOnceItArrives() {
         let listed = [ListedModel(id: "claude-opus-5-5", label: "Opus 5.5", fast: false), ListedModel(id: "claude-haiku-5-5", label: "Haiku", fast: true)]
         XCTAssertFalse(ComposerOptions.takesFast("claude-opus-5-5", listed: listed))

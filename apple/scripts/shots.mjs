@@ -1181,6 +1181,16 @@ async function composerFlow(bundle, appearance) {
     app.closeMenu();
     await sleep(400);
 
+    // Remote Control. The window's self-render draws no native menu, so the shot is the button that says Remote.
+    app.chooseRow(rowOf(stub, 'remote'));
+    check(await until('remote chat', () => app.hasText('I sent it the question.'), 20), 'the chat with Remote Control on opens');
+    check(await until('connected', () => app.hasButtonLike('Remote Control connected'), 10), 'the model button says Remote Control is connected');
+    await sleep(800);
+    await app.both('composer-remote');
+    check(app.buttonMenuItems('Model: ').includes('Remote Control'), 'the model menu has the Remote Control switch');
+    app.closeMenu();
+    await sleep(400);
+
     // A stack of approval cards above a tall composer, at the smallest window.
     app.chooseRow(rowOf(stub, 'ask-two'));
     check(await until('cards', () => app.hasText('Bash wants to run a command'), 20), 'the chat with three prompts opens');
