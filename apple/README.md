@@ -81,6 +81,10 @@ The filter leaves out the run a same-repo pull request starts, whose jobs all sk
 
 The workflow's token can only read, and no step reads a secret, so a run from a fork cannot write to the repo. Anyone can download the artifacts of a public repo, so the fixtures hold no real names, paths or addresses.
 
+### Where the Mac jobs run
+
+The `Swift app` run's Mac jobs go to the `ghostshell-mac` runner on the owner's Mac when it is on, and to GitHub's `xcode-27` Macs otherwise. The Mac counts as on when `SWIFT_RUNNER` is `mac` and `SWIFT_RUNNER_BEAT` is less than 10 minutes old. Pull request runs and every rerun go to GitHub. To force GitHub, start the run with `-f runner=github`. When a job waits 15 minutes for a Mac that is running nothing, the `mac-watch` job starts the run again on GitHub.
+
 ### iPhone tests
 
 While a PR is still changing, run only the iPhone UI tests the change affects, on one device in one appearance. That is one iPhone job and no iPhone pair run:

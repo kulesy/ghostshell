@@ -28,6 +28,19 @@ test("the Swift run's last job waits for every other job before it starts the ne
   assert.doesNotMatch(block, /^ {4}name:/m);
 });
 
+test("every Mac job takes the runner job's pick on its first attempt, and GitHub's Macs on a rerun", () => {
+  const blocks = workflow.slice(workflow.indexOf('\njobs:\n')).split(/^ {2}(?=[\w-]+:$)/m).slice(1);
+  const jobs = Object.fromEntries(blocks.map(block => [block.slice(0, block.indexOf(':')), block]));
+  const mac = Object.keys(jobs).filter(id => !/^ {4}runs-on: ubuntu-latest$/m.test(jobs[id]));
+  assert.ok(mac.includes('build-and-test') && !mac.includes('runner') && !mac.includes('mac-watch'));
+  for (const id of mac) {
+    assert.match(jobs[id], /^ {4}runs-on: \$\{\{ github\.run_attempt == '1' && needs\.runner\.outputs\.label \|\| 'xcode-27' \}\}$/m, id);
+    assert.match(jobs[id], /^ {4}needs: (runner|\[runner, [\w-]+\])$/m, id);
+  }
+  // The repo is public and forks run this.
+  assert.doesNotMatch(workflow, /secrets\./);
+});
+
 test('a batch branch name holds its phase and PRs', () => {
   assert.deepEqual(parseBatch('swift-batch/iphone-344-351'), { branch: 'swift-batch/iphone-344-351', phase: 'iphone', prs: ['344', '351'] });
   assert.equal(parseBatch('swift-batch/mac-'), null);
@@ -69,7 +82,7 @@ test('each failed job gets one rerun, and a job GitHub dropped gets another try'
   assert.ok(!rerunsFailed([twice, second, twice]));
   assert.ok(rerunsFailed([second, second, second, second]));
   assert.ok(!rerunsFailed([second, second, second, second, second]));
-  const needs = Object.fromEntries([...workflow.matchAll(/^ {2}([\w-]+):\n {4}needs: ([\w-]+)$/gm)].map(m => [m[1], m[2]]));
+  const needs = Object.fromEntries([...workflow.matchAll(/^ {2}([\w-]+):\n {4}needs: \[runner, ([\w-]+)\]$/gm)].map(m => [m[1], m[2]]));
   assert.deepEqual(NEEDS, needs);
 });
 
