@@ -3,6 +3,7 @@ name: Swift app
 # The Swift builds, tests and most Mac screenshots run here, so a Swift change needs less of the owner's Mac.
 # A push runs only build-and-test. The screenshot and pair jobs run when started by hand, once before merge. See Shipping in CLAUDE.md.
 # See https://github.com/kulesy/ghostshell/issues/138.
+# The Mac jobs run on the owner's Mac runner when it is on. See https://github.com/kulesy/ghostshell/issues/429.
 on:
   push:
     paths:
@@ -49,6 +50,11 @@ on:
         description: Take the Mac screenshots and also try these Mac flows (comma list, such as files,accounts) in a step that may fail, to get their screenshots from a runner that fails their checks.
         type: string
         default: ''
+      runner:
+        description: "Where the Mac jobs run: auto uses the owner's Mac when its runner is on, github always uses GitHub's Macs"
+        type: choice
+        options: [auto, github]
+        default: auto
 
 # NOTE: [11 Nov 2026] EK - The repo is public and forks run this, so the token stays read-only and no step reads a secret.
 permissions:
@@ -64,9 +70,36 @@ env:
   PLAYWRIGHT_VERSION: 1.65.0
 
 jobs:
-  build-and-test:
+  runner:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      label: ${{ steps.pick.outputs.label }}
+    steps:
+      # The owner's Mac sets SWIFT_RUNNER and refreshes SWIFT_RUNNER_BEAT every 5 minutes.
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          MODE: ${{ vars.SWIFT_RUNNER }}
+          BEAT: ${{ vars.SWIFT_RUNNER_BEAT }}
+          ASK: ${{ inputs.runner }}
+        run: |
+          label=xcode-27
+          if [[ "$EVENT" != push && "$EVENT" != workflow_dispatch ]]; then why="a $EVENT run never uses the Mac"
+          elif [[ "$ASK" == github ]]; then why="the run asked for GitHub"
+          elif [[ "$MODE" != mac ]]; then why="the Mac runner is off"
+          elif [[ ! "$BEAT" =~ ^[0-9]+$ ]]; then why="the Mac has no heartbeat"
+          elif (( $(date +%s) - 10#$BEAT >= 600 )); then why="the Mac's heartbeat is 10 minutes old or more"
+          else label=ghostshell-mac why="the Mac runner is on"
+          fi
+          echo "Mac jobs run on $label because $why."
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+
+  build-and-test:
+    needs: runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,8 +115,9 @@ jobs:
       - run: npm run apple:watch-build -- --release
 
   mac-shots:
+    needs: runner
     if: (inputs.mac || inputs.flows != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
-    runs-on: xcode-27
+    runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -123,11 +157,11 @@ jobs:
 
   # The web page at the Mac window sizes, each shot paired with the Mac shot of the same screen. See apple/README.md.
   parity:
-    needs: mac-shots
+    needs: [runner, mac-shots]
     # A mac-shots that GitHub dropped took no shots, so there is nothing to pair.
     if: ${{ !cancelled() && (needs.mac-shots.result == 'success' || needs.mac-shots.result == 'failure') }}
-    # The same runner as mac-shots, so the fonts match.
-    runs-on: xcode-27
+    # The same runner as mac-shots, so the fonts match. A rerun goes to GitHub's Macs.
+    runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -182,8 +216,9 @@ jobs:
   # One job per device and appearance, because the four passes take about two hours in a row.
   # NOTE: [13 Nov 2026] EK - Runs only by hand until the flaky iOS 27 tests are fixed, so other branches' runs stay green. See apple/README.md.
   iphone-shots:
+    needs: runner
     if: inputs.iphone
-    runs-on: xcode-27
+    runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -220,8 +255,9 @@ jobs:
 
   # The watch's record screens, each state faked by the Debug hooks, at the smallest watch and one near 46mm. Runs only by hand, like the iPhone shots.
   watch-shots:
+    needs: runner
     if: inputs.watch
-    runs-on: xcode-27
+    runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -242,9 +278,9 @@ jobs:
   # The web page at the iPhone sizes in WebKit, each shot paired with the iPhone shot of the same screen. See apple/README.md.
   # A run of named tests takes only a few of the shots, so it skips this job.
   iphone-parity:
-    needs: iphone-shots
+    needs: [runner, iphone-shots]
     if: ${{ !cancelled() && inputs.iphone && inputs.tests == '' }}
-    runs-on: xcode-27
+    runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -288,11 +324,71 @@ jobs:
           path: ${{ runner.temp }}/shots/iphone-web
           retention-days: 14
 
+  # NOTE: [26 Dec 2026] EK - A Mac that sleeps without stopping its runner would strand the jobs sent to it,
+  # so this restarts a stalled run on GitHub's Macs. See https://github.com/kulesy/ghostshell/issues/429.
+  mac-watch:
+    needs: runner
+    if: needs.runner.outputs.label == 'ghostshell-mac' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          MAC: ${{ inputs.mac }}
+          IPHONE: ${{ inputs.iphone }}
+          WATCH: ${{ inputs.watch }}
+          TESTS: ${{ inputs.tests }}
+          DEVICE: ${{ inputs.device }}
+          APPEARANCE: ${{ inputs.appearance }}
+          FLOWS: ${{ inputs.flows }}
+        run: |
+          set +e
+          # The status of each of a run's jobs that was sent to the Mac.
+          mac_jobs() {
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" \
+              --jq '.jobs[] | select(.labels | index("ghostshell-mac")) | .status'
+          }
+          # Succeeds only when GitHub answered and no run has a job in progress on the Mac.
+          mac_idle() {
+            local ids id jobs
+            ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/swift.yml/runs?status=in_progress&per_page=20" --jq '.workflow_runs[].id') || return 1
+            for id in $ids; do
+              jobs=$(mac_jobs "$id") || return 1
+              grep -qx in_progress <<< "$jobs" && return 1
+            done
+            return 0
+          }
+          since='' finished=0
+          while (( SECONDS < 340 * 60 )); do
+            sleep 120
+            jobs=$(mac_jobs "$GITHUB_RUN_ID") || { since=; continue; }
+            if ! grep -qxE 'queued|waiting|pending|in_progress' <<< "$jobs"; then
+              # Twice in a row, because a parity job is listed only a moment after its shots finish.
+              (( ++finished >= 2 )) && exit 0
+              since=
+              continue
+            fi
+            finished=0
+            if ! grep -qx queued <<< "$jobs" || ! mac_idle; then since=; continue; fi
+            since=${since:-$SECONDS}
+            (( SECONDS - since < 15 * 60 )) && continue
+            echo "A job has waited 15 minutes for the Mac while it ran nothing, so this run starts again on GitHub's Macs."
+            args=(-f runner=github)
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              args+=(-f "mac=$MAC" -f "iphone=$IPHONE" -f "watch=$WATCH" -f "tests=$TESTS" -f "device=$DEVICE" -f "appearance=$APPEARANCE" -f "flows=$FLOWS")
+            fi
+            # The new run shares this one's concurrency group, so GitHub cancels this one. A failed start is tried again.
+            gh workflow run swift.yml --ref "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" "${args[@]}" && exit 0
+          done
+          exit 0
+
   # Starts the Swift batch's next step, because GitHub starts no workflow_run for a run this repo's token dispatched.
   # NOTE: [25 Dec 2026] EK - bin/swift-batch.mjs waits for this job by its id, so rename both together.
   # Only a dispatch on a batch branch gets the write token, and a fork can never start one. See https://github.com/kulesy/ghostshell/issues/422.
   next-batch-step:
-    needs: [build-and-test, mac-shots, parity, iphone-shots, watch-shots, iphone-parity]
+    needs: [runner, build-and-test, mac-shots, parity, iphone-shots, watch-shots, iphone-parity, mac-watch]
     if: always() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/swift-batch/')
     runs-on: ubuntu-latest
     timeout-minutes: 5

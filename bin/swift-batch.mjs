@@ -115,7 +115,7 @@ const failed = jobs => jobs.filter(j => !['success', 'skipped'].includes(j.concl
 const wasDropped = j => j.conclusion === 'cancelled' && !j.steps?.some(st => st.conclusion && st.conclusion !== 'skipped');
 export const onlyDropped = jobs => failed(jobs).every(wasDropped);
 
-// NOTE: [25 Dec 2026] EK - Mirrors the single-job needs: lines in .github/workflows/swift.yml. A parity job fails whenever
+// NOTE: [25 Dec 2026] EK - Mirrors the parity jobs' needs: lines in .github/workflows/swift.yml, less runner. A parity job fails whenever
 // its shots do, so that failure doesn't use up its own rerun.
 export const NEEDS = { parity: 'mac-shots', 'iphone-parity': 'iphone-shots' };
 
