@@ -486,17 +486,25 @@ const setRail = async (page, open) => {
   await page.waitForSelector(`button.projects-toggle[aria-expanded="${open}"]`);
   await sleep(300);
 };
-// A real pointer drag, left held for the shot: press on `grip`, move past the slop and on to `target` (`at` is how far down it, from 0 to 1). `letGo` ends it
+// A real pointer drag, left held for the shot: press on `grip`, move past the slop and on to `target` (`at` is how far down it and `across` how far along, from 0 to 1). `letGo` ends it
 // with Escape, as a person cancels one, before the next screen.
-const holdDrag = async (page, grip, target, at = 0.5) => {
+const holdDrag = async (page, grip, target, at = 0.5, across = 0.5) => {
   await target.scrollIntoViewIfNeeded();
+  await grip.scrollIntoViewIfNeeded();
   const from = await grip.boundingBox();
-  const to = await target.boundingBox();
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height * at, { steps: 12 });
-  await sleep(400);
+  // The list scrolls while the pointer is near its top or bottom edge, so the pointer follows the target until the target holds still.
+  let aimed;
+  for (let tries = 0; tries < 20; tries += 1) {
+    const to = await target.boundingBox();
+    if (to.y === aimed) return;
+    aimed = to.y;
+    await page.mouse.move(to.x + to.width * across, to.y + to.height * at, { steps: 12 });
+    await sleep(400);
+  }
+  throw new Error('the drop target did not stop moving');
 };
 const letGo = async page => { await page.keyboard.press('Escape'); await page.mouse.up().catch(() => {}); await sleep(200); };
 const groupStub = (hash, text) => async (page, ctx) => { await ctx.go(hash); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
@@ -1028,17 +1036,17 @@ const SCREENS = {
       await letGo(page);
       await ctx.go('#/');
       await setRail(page, false);
-      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="pin-1"]'));
+      // Aimed left of centre so the lifted copy does not cover the label at the row's end.
+      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="pin-1"]'), 0.5, 0.2);
       await page.locator('a.row[data-over]').waitFor({ timeout: 15_000 });
     }, 'wide'],
     ['16-drag-cant-nest', async (page, ctx) => {
       await letGo(page);
       await ctx.go('#/');
       await setRail(page, false);
-      await page.locator('button.more[aria-label="Actions for Pinned checklist"]').click();
-      await page.getByRole('menuitem', { name: /^Select/ }).first().click();
-      await page.locator('a.row[data-id="rel-2"]').click();
-      await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'));
+      // Cmd or Ctrl click picks a row. A second row's menu would end the first pick.
+      for (const id of ['pin-1', 'rel-2']) await page.locator(`a.row[data-id="${id}"]`).click({ modifiers: ['ControlOrMeta'] });
+      await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'), 0.5, 0.2);
       await page.locator('a.row[data-refused][data-over]').waitFor({ timeout: 15_000 });
     }, 'wide'],
   ],
