@@ -346,3 +346,22 @@ public enum TerminalRules {
         delivered == "sent" ? "Sent to Claude" : delivered == "held" ? "Added to your next message" : ""
     }
 }
+
+// MARK: The prompt box's command mode
+
+extension TerminalRules {
+    /// The prompt box is in command mode while its text starts with "!", and `command` is what follows it. A new session's box (`draft`) has no folder
+    /// to run in, and a chat with no terminal has nowhere to run it, so neither is ever in it. Mirrors `bangMode` in public/ui/terminal-rules.js.
+    public static func bangMode(text: String, terminal: Bool, draft: Bool) -> String? {
+        guard terminal, !draft, text.unicodeScalars.first == "!" else { return nil }
+        return jsTrim(afterBang(text))
+    }
+
+    /// The text with command mode left: the "!" and the spaces after it go, and the command stays as a message.
+    public static func leaveBang(_ text: String) -> String {
+        text.unicodeScalars.first == "!" ? jsTrimStart(afterBang(text)) : text
+    }
+
+    // By scalar, as the page slices by code unit: a Character would take a combining mark with the "!".
+    private static func afterBang(_ text: String) -> String { String(String.UnicodeScalarView(text.unicodeScalars.dropFirst())) }
+}

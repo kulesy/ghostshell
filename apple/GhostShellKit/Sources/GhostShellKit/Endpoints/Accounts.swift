@@ -413,6 +413,35 @@ public struct PlanReply: Hashable, Sendable, Decodable {
     public init(limits: [PlanLimit]?, account: String? = nil) { (self.limits, self.account) = (limits, account) }
 }
 
+/// A chat's MCP servers, in the server's order. `running` is false for a chat with no process, which lists none. A reply with no `running` is not a list.
+public struct McpList: Hashable, Sendable, Decodable {
+    public var running: Bool
+    public var servers: [McpServer]
+    private enum Key: String, CodingKey { case running, servers }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        running = try c.decode(Bool.self, forKey: .running)
+        servers = c.list(.servers)
+    }
+    public init(running: Bool, servers: [McpServer] = []) { (self.running, self.servers) = (running, servers) }
+}
+
+public struct McpServer: Hashable, Sendable, Decodable {
+    public var name: String
+    public var status: String
+    public var error: String?
+    public var reloadable: Bool
+    private enum Key: String, CodingKey { case name, status, error, reloadable }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        name = try c.decode(String.self, forKey: .name)
+        status = c.value(.status) ?? ""
+        error = c.value(.error)
+        reloadable = c.value(.reloadable) ?? false
+    }
+    public init(name: String, status: String, error: String? = nil, reloadable: Bool = false) { (self.name, self.status, self.error, self.reloadable) = (name, status, error, reloadable) }
+}
+
 // MARK: Passkeys
 
 public struct Passkey: Hashable, Sendable, Identifiable, Decodable {
@@ -489,6 +518,13 @@ extension GhostShellClient {
         try await post("api/sessions/\(try pathID(sessionID))/context", json: DetailBody(detail: detail))
     }
     public func plan(sessionID: String) async throws -> PlanReply { try await post("api/sessions/\(try pathID(sessionID))/plan", json: Empty()) }
+    public func mcp(sessionID: String) async throws -> McpList { try await post("api/sessions/\(try pathID(sessionID))/mcp", json: Empty()) }
+    /// Reloads one server and answers with the fresh list. A refusal throws with the server's words.
+    public func reloadMcp(sessionID: String, name: String) async throws -> McpList {
+        try await post("api/sessions/\(try pathID(sessionID))/mcp-reload", json: NameBody(name: name))
+    }
+    /// Tells the server the owner is typing in a group's chat, which holds a ranked update back for a while.
+    public func typing(sessionID: String) async throws { try await send("api/sessions/\(try pathID(sessionID))/typing", json: Empty()) }
 
     /// `origin` is the address the person reached the server at, and decides `available`.
     public func passkeys(origin: String) async throws -> PasskeyList { try await get("api/passkeys", query: [URLQueryItem(name: "origin", value: origin)]) }
