@@ -55,17 +55,17 @@ const endedByChat = new Map();
 const OPEN_FAILED = 'Could not open this session: ';
 
 // `toast` shows a note on the screen. The page passes it in so this file loads without the page's components.
-export function createChat({ id = null, draft = false, row = null, refreshIndex, pins = () => false, toast = () => {} }) {
+export function createChat({ id = null, draft = false, row = null, refreshIndex, pins = () => false, toast = () => {}, offline = async () => null }) {
   const first = !draft && startedHere?.id === id ? startedHere : null;
   if (first) startedHere = null;
   // Until a new session starts, the box holds its settings here; the ones left alone follow the home folder's defaults.
   const touched = draft ? new Set() : null;
   const store = createStore({
-    items: [], orphans: new Map(), chips: new Map(), forms: new Map(), accountDefault: null, start: 0, end: 0, hasEarlier: false, loaded: false, failed: false, fileLinks: false, terminal: false,
+    items: [], orphans: new Map(), chips: new Map(), forms: new Map(), accountDefault: null, computerDefault: null, start: 0, end: 0, hasEarlier: false, loaded: false, failed: false, fileLinks: false, terminal: false,
     status: draft ? { state: 'idle', pending: [], mode: null, model: null, shownModel: null, effort: null, fast: false } : null,
     live: '', think: null, work: null, turnStart: 0, outside: null, outsideStart: 0, agents: null, holdsEnded: endedByChat.get(id) || [],
     group: null, parent: null, folder: HOME, sending: first ? [{ text: first.text, images: first.images, files: first.files }] : [], notice: '', refused: null, usageOut: false, starting: false, loadingEarlier: false,
-    session: row && { title: row.title, cwd: row.cwd, branch: row.branch, routine: row.routine },
+    session: row && { title: row.title, cwd: row.cwd, branch: row.branch, routine: row.routine, remote: row.remote },
     jump: 0, earlierSeq: 0, context: null,
   });
   const state = store.get;
@@ -92,8 +92,8 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
 
   async function loadChips() {
     try {
-      const { chips, accountDefault } = await api(`api/sessions/${enc(id)}/chips`);
-      return { chips: new Map(chips.map(ch => [ch.toolUseId, ch])), accountDefault: accountDefault ?? null };
+      const { chips, accountDefault, computerDefault } = await api(`api/sessions/${enc(id)}/chips`);
+      return { chips: new Map(chips.map(ch => [ch.toolUseId, ch])), accountDefault: accountDefault ?? null, computerDefault: computerDefault ?? null };
     } catch { return null; }
   }
 
@@ -149,7 +149,8 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
       return;
     }
     await load();
-    if (!closed) connect();
+    // A session on a linked computer has no chat on this Mac to follow.
+    if (!closed && !state().session?.remote) connect();
   }
 
   // The event stream is already connected, so a retry only asks for the history again.
@@ -404,12 +405,15 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
 
   const dismissHold = ids => store.set(s => keepEnded(s.holdsEnded.filter(d => !ids.includes(d.id))));
 
-  // A 409 means the chip was settled somewhere else, and the error carries its current state for the card to show. Resolves true when the card has moved on,
+  // A 409 carries the chip as it is now, for the card to show: settled somewhere else, or starting somewhere the card did not say. Resolves true when the card has moved on,
   // false when the press failed, and the server's words when it refused the account the card posted, which the card shows itself.
-  const chip = (action, tool, folder, account) => postChip(action, { ...tool.input, sessionId: id, toolUseId: tool.id }, folder, account, {
+  const chip = (action, tool, folder, account, computer) => postChip(action, { ...tool.input, sessionId: id, toolUseId: tool.id }, folder, account, {
     keep: c => store.set(s => ({ chips: new Map(s.chips).set(tool.id, c) })),
     refresh: refreshIndex,
     notice,
+    offline,
+    computer,
+    redraw: reloadChips,
   });
 
   // Pins `at` ({ kind, id }) to an account or clears it. The notice for a pin that blocked this chat goes, and a refusal throws for the caller to show.
@@ -493,18 +497,25 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
   }
 
   // The first message goes to the new session; the page follows once the list knows about it.
-  async function startNew(text, images, onCreated, files = []) {
+  // `on` is the computer the draft said it starts on, null for this Mac. `mac` is what the offline question named, for a session whose project is linked to a
+  // computer and that starts on this Mac instead.
+  async function startNew(text, images, onCreated, files = [], on, mac = null) {
     if (state().starting) return;
     const s = state().status;
     const { group, parent, folder } = state();
     store.set({ starting: true, notice: '' });
+    let goHere = null;
     // The server places the session in its group when it starts it, so the group's pin applies to its first turn. Pinned is a section and is pinned after.
     const joins = group && !pinsOnStart(group) && pins();
+    // A linked computer takes none of the picks, and a start brought back to this Mac takes this Mac's defaults, so neither posts any.
+    const picks = mac || on ? {} : {
+      ...(s.mode && { mode: s.mode }), ...(touched.has('account') && s.account && { account: s.account }),
+      ...(touched.has('model') && { model: s.shownModel }), ...(touched.has('effort') && { effort: s.effort }), ...(touched.has('fast') && { fast: s.fast }),
+    };
     try {
       const { id: created, notNested } = await api('api/new', {
-        cwd: folder, ...(parent && { parent }), text, ...(s.mode && { mode: s.mode }), ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }),
-        ...(touched.has('account') && s.account && { account: s.account }), ...(joins && { group }),
-        ...(touched.has('model') && { model: s.shownModel }), ...(touched.has('effort') && { effort: s.effort }), ...(touched.has('fast') && { fast: s.fast }),
+        cwd: mac?.folder ?? folder, ...(parent && { parent }), text, confirmComputer: on, ...picks, ...(joins && { group }), ...(mac && { here: true, confirmCwd: mac.folder, ...mac.account }),
+        ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }),
       });
       onCreated();
       let notPlaced = null;
@@ -519,10 +530,17 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
       if (notNested) toast('Started the session, but could not nest it under its parent.', { problem: true });
       if (notPlaced) toast(`Started the session, but could not ${pinning ? 'pin it' : 'put it in the group'}: ${notPlaced.message}`, { problem: true });
     } catch (err) {
-      notice(err.message);
+      if (err.data?.offline) goHere = await offline(err.data.offline, !!mac);
+      else {
+        // A project's link changed under the draft, so the list is read again for it to say where it starts now.
+        if (err.data?.moved) await refreshIndex();
+        notice(err.message);
+      }
     } finally {
       if (!closed) store.set({ starting: false });
     }
+    // The box still holds the words, because nothing was started.
+    if (goHere) return startNew(text, images, onCreated, files, on, goHere);
   }
 
   // Where the page loads an image from, given the ref the transcript put on it.
