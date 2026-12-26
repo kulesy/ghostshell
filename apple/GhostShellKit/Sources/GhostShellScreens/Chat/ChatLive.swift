@@ -137,38 +137,8 @@ private struct WorkingLine: View {
 }
 
 #if os(iOS)
-/// The subagents the session has started: a line that counts them, and the page's cards in a sheet when it is tapped. The Mac keeps them behind a button in the chat's head.
-struct AgentStrip: View {
-    @Environment(ChatModel.self) private var model
-    @State private var open = false
-
-    var body: some View {
-        let agents = model.agents
-        if !agents.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Button { open.toggle() } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
-                        Text("Subagents").fontWeight(.medium)
-                        Text(ChatAgents.summaryLine(agents)).foregroundStyle(.secondary)
-                        Spacer(minLength: 0)
-                    }
-                    .font(ChatStyle.small)
-                    .padding(.horizontal, 16).padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("agent-strip")
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.bar)
-            .sheet(isPresented: $open) { AgentSheet() }
-        }
-    }
-}
-
 /// The page's Subagents panel at phone width: a titled sheet with a close button over the cards.
-private struct AgentSheet: View {
+struct AgentSheet: View {
     @Environment(ChatModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 

@@ -57,9 +57,6 @@ enum ChatSlots {
     // https://github.com/kulesy/ghostshell/issues/89 - toolbar buttons, such as the file panel toggle.
     @ViewBuilder static func fileToolbar(_ chat: ChatContext) -> some View { FilesSlot.toolbar(chat) }
 
-    // https://github.com/kulesy/ghostshell/issues/91 - toolbar buttons, such as the terminal toggle.
-    @ViewBuilder static func terminalToolbar(_ chat: ChatContext) -> some View { TerminalToggle(chat: chat) }
-
     // https://github.com/kulesy/ghostshell/issues/88 - under a suggested task card: Start, Dismiss and what became of it.
     @ViewBuilder static func chipActions(_ call: ToolCall, _ chat: ChatContext) -> some View { ChipActions(call: call, chat: chat) }
 }
