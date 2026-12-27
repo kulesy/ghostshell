@@ -11,6 +11,8 @@ import UIKit
 final class WidgetWebView: WKWebView {
     /// False once the frame says it holds nothing to focus, so Tab skips it.
     var tabbable = true
+    /// Told whether the view is in a window, so a widget's data is fetched only while it is on screen.
+    var windowChanged: ((Bool) -> Void)?
     /// Tells this widget apart in `WidgetClaim`. A counter, because a freed view's address can be reused by a new one.
     let claimID: Int
     @MainActor private static var made = 0
@@ -62,6 +64,11 @@ final class WidgetWebView: WKWebView {
     }
 
     #if os(macOS)
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        windowChanged?(window != nil)
+    }
+
     override var canBecomeKeyView: Bool { tabbable && super.canBecomeKeyView }
 
     // A dropped file must not load into the widget.
@@ -76,6 +83,11 @@ final class WidgetWebView: WKWebView {
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
         for item in menu.items where !Self.allowedMenuItems.contains(item.identifier?.rawValue ?? "") { menu.removeItem(item) }
+    }
+    #else
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        windowChanged?(window != nil)
     }
     #endif
 }
@@ -130,7 +142,8 @@ enum WidgetBridge {
       window.ghostshellTell = (kind, fields) => {
         const f = frame();
         if (!f || !f.contentWindow) return;
-        const message = { capcom: kind, ...fields };
+        // A data_source's answer arrives as the server's JSON text, so its fields are the message's and nothing in between rewrites them.
+        const message = kind === 'data' ? { ...JSON.parse(fields.reply), capcom: kind } : { capcom: kind, ...fields };
         if (kind === 'icons') {
           const text = atob(fields.font);
           const bytes = new Uint8Array(text.length);

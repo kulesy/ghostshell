@@ -120,9 +120,10 @@ public actor GhostShellClient {
     /// Any call with a raw reply or body: DELETE, PATCH, a byte upload with `?path=` in `query`, a byte read. Cookie and Origin always come from the
     /// address and token. A `contentType` with a control character, or a method outside GET, POST, PUT, PATCH and DELETE, is refused. So is an extra
     /// header whose name is not plain token characters, whose value has a control character, or that is one the client sets itself.
+    /// `timeout` is in seconds, for a call that can take the server longer than the usual 15.
     public func data(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil,
-                     headers: [String: String] = [:]) async throws -> Data {
-        try await call(method, path, query: query, body: body, contentType: contentType, headers: headers)
+                     headers: [String: String] = [:], timeout: TimeInterval? = nil) async throws -> Data {
+        try await call(method, path, query: query, body: body, contentType: contentType, headers: headers, timeout: timeout)
     }
 
     /// Opens a stream and hands back its bytes. Reaching `api/sessions/<id>/events` this way has a side effect, see Endpoints/Sessions.swift.
@@ -153,10 +154,11 @@ public actor GhostShellClient {
     // MARK: Inside
 
     private func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil,
-                      headers: [String: String] = [:], mayHaveLanded: Bool = false, keepsWords: Bool = false) async throws -> Data {
+                      headers: [String: String] = [:], mayHaveLanded: Bool = false, keepsWords: Bool = false, timeout: TimeInterval? = nil) async throws -> Data {
         await loadToken()
         guard let token else { throw GhostShellError.signedOut }
-        let request = try build(method, path, query: query, body: body, contentType: contentType, headers: headers, token: token)
+        var request = try build(method, path, query: query, body: body, contentType: contentType, headers: headers, token: token)
+        if let timeout { request.timeoutInterval = timeout }
         let (data, response) = try await transport(request, mayHaveLanded: mayHaveLanded)
         if response.statusCode == 401 { await forget(); throw GhostShellError.signedOut }
         guard (200..<300).contains(response.statusCode) else {

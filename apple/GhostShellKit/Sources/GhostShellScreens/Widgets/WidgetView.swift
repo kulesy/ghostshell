@@ -20,6 +20,7 @@ struct WidgetView: View {
 private struct WidgetBody: View {
     let widget: WidgetController
     let mode: WidgetMode
+    @Environment(AppModel.self) private var app
 
     /// The frame's height until the widget has measured itself, as the page's 12rem.
     private static let placeholderHeight: CGFloat = 192
@@ -46,6 +47,7 @@ private struct WidgetBody: View {
         .animation(.easeOut(duration: 0.18), value: widget.request)
         // `initial` applies the current mode to a widget kept across a rebuilt row, such as one the lazy stack dropped during an appearance change.
         .onChange(of: mode, initial: true) { _, next in widget.setMode(next) }
+        .onChange(of: app.visible, initial: true) { _, shown in widget.setAppShown(shown) }
         .accessibilityElement(children: .contain)
     }
 

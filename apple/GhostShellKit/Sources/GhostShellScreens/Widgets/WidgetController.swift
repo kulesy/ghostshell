@@ -38,9 +38,18 @@ final class WidgetController {
     /// Nil once sent, or the words to show when it was not.
     @ObservationIgnored private let sendPrompt: @MainActor (String) async -> String?
     @ObservationIgnored private let loadIcons: @MainActor () async -> WidgetIcons.Loaded?
+    @ObservationIgnored private let dataSource: JSONValue?
+    @ObservationIgnored private let loadData: @MainActor (JSONValue) async throws -> String
+    /// Fetches the `data_source` from the frame's first load until the widget is shut.
+    @ObservationIgnored private var feed: WidgetFeed?
+    /// The web view is in a window.
+    @ObservationIgnored private var onScreen = false
+    /// The app is not in the background, see `AppModel.visible`.
+    @ObservationIgnored private var appShown = true
 
     init(code: String, title: String?, mode: WidgetMode, sendPrompt: @escaping @MainActor (String) async -> String?,
-         loadIcons: @escaping @MainActor () async -> WidgetIcons.Loaded?) {
+         loadIcons: @escaping @MainActor () async -> WidgetIcons.Loaded?, dataSource: JSONValue?,
+         loadData: @escaping @MainActor (JSONValue) async throws -> String) {
         self.code = code
         self.title = WidgetRules.humanTitle(title)
         self.card = WidgetRules.isCard(code)
@@ -48,8 +57,14 @@ final class WidgetController {
         self.mode = mode
         self.sendPrompt = sendPrompt
         self.loadIcons = loadIcons
+        self.dataSource = dataSource == .null ? nil : dataSource
+        self.loadData = loadData
         webView = WidgetWebView(delegate: delegate)
         delegate.controller = self
+        webView.windowChanged = { [weak self] inWindow in
+            self?.onScreen = inWindow
+            self?.showFeed()
+        }
         WidgetActivity.shared.watch()
         let document = WidgetFrame.document(code: code, mode: mode, card: card)
         webView.loadHTMLString(WidgetFrame.host(document: document, title: self.title), baseURL: nil)
@@ -63,13 +78,34 @@ final class WidgetController {
         tell("mode", ["mode": next.rawValue])
     }
 
-    func shutDown() { webView.shutDown() }
+    func setAppShown(_ shown: Bool) {
+        appShown = shown
+        showFeed()
+    }
+
+    func shutDown() {
+        feed?.stop()
+        webView.shutDown()
+    }
+
+    private var feedShown: Bool { onScreen && appShown }
+
+    private func showFeed() { feed?.setShown(feedShown) }
+
+    // The frame cannot call the server, so the app fetches the `data_source` and hands each answer in, as `onLoad` in public/ui/widget.js.
+    private func startFeed() {
+        guard feed == nil, let dataSource else { return }
+        feed = WidgetFeed(every: .seconds(WidgetFeed.everySeconds(dataSource)), shown: feedShown,
+                          ask: { [loadData] in try await loadData(dataSource) },
+                          send: { [weak self] reply in self?.tell("data", ["reply": reply]) })
+    }
 
     // MARK: What the web view reports
 
     func didLoad() {
         guard !closed else { return }
         tell("mode", ["mode": mode.rawValue])
+        startFeed()
         guard code.contains("ti-") else { return }
         Task { [weak self] in
             guard let self, let icons = await loadIcons(), !closed else { return }
