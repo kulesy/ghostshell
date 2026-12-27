@@ -9,7 +9,7 @@ import { HOME } from './env.js';
 import { tilde } from './format.js';
 import { FileFace } from './file-card.js';
 import { draftImages, imageKey } from './gallery.js';
-import { useFields, useStore } from './hooks.js';
+import { useFields, useMedia, useStore } from './hooks.js';
 import { html, useLayoutEffect, useMemo, useRef, useState } from './html.js';
 import { TYPES } from './images.js';
 import { draw, icons, layerId, Menu, opener } from './menu.js';
@@ -328,6 +328,8 @@ export function Composer({ ctrl }) {
   const onBoxMouseDown = e => { if (!e.target.closest(CONTROLS)) e.preventDefault(); };
   const onBoxClick = e => { if (!e.target.closest(CONTROLS)) area.current.focus({ preventScroll: true }); };
 
+  // The box holds one line, and below this width the full terminal hint wraps out of sight.
+  const narrow = useMedia('(max-width: 39.99rem)');
   const sendLabel = starting ? 'Starting' : stop ? 'Stop' : bang ? 'Run command' : 'Send';
   const attachLabel = takesFiles ? 'Attach files' : 'Attach images';
   return html`<form class="composer" id="composer" ref=${form} data-over=${over || null} data-bang=${bang ? '' : undefined} onSubmit=${submit}>
@@ -341,7 +343,7 @@ export function Composer({ ctrl }) {
         <div class="composer-field">
           <textarea class="input-group-control" id="text" ...${NO_GRAMMARLY} ref=${area} rows="1" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded=${open}
             aria-controls=${open ? 'slash-list' : undefined} aria-activedescendant=${at >= 0 ? `slash-${at}` : undefined} aria-describedby=${bang ? 'bang-hint' : hint ? 'slash-hint' : undefined}
-            placeholder=${terminal && !draft ? 'Type / for commands, or ! to run a command' : 'Type / for commands'} aria-label="Message" value=${text}
+            placeholder=${terminal && !draft ? (narrow ? '/ for commands, ! for shell' : 'Type / for commands, or ! to run a command') : 'Type / for commands'} aria-label="Message" value=${text}
             onInput=${onInput} onKeyDown=${onKeyDown} onKeyUp=${track} onClick=${track} onFocus=${onFocus} onBlur=${() => setFocused(false)}
             oncompositionstart=${() => setComposing(true)} oncompositionend=${onCompositionEnd}></textarea>
           ${hint ? html`<div class="composer-hint" aria-hidden="true"><span>${text}</span>${hint}</div><span class="sr" id="slash-hint">Arguments: ${hint}</span>` : null}
