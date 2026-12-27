@@ -16,6 +16,7 @@ import { build } from './build.mjs';
 import { startChatStub } from './chat-fixtures.mjs';
 import { listen } from '../../test/speakers.mjs';
 import { makePng } from './png.mjs';
+import { writeWhole } from './request-file.mjs';
 import { startFilesStub } from './files-fixtures.mjs';
 import { startChipStub } from './chip-fixtures.mjs';
 import { startGroupStub } from './group-fixtures.mjs';
@@ -547,7 +548,7 @@ class App {
   async clickAt([x, y]) {
     this.clicks = (this.clicks ?? 0) + 1;
     this.last = `click ${this.clicks}`;
-    fs.writeFileSync(path.join(this.shotDir, 'click.txt'), `${this.clicks} ${x} ${y}`);
+    writeWhole(path.join(this.shotDir, 'click.txt'), `${this.clicks} ${x} ${y}`);
     const done = await until('click', () => {
       try { return fs.readFileSync(path.join(this.shotDir, 'clicked.txt'), 'utf8').trim() === `${this.clicks} ok`; } catch { return false; }
     }, 10);
@@ -702,12 +703,12 @@ class App {
   // The composer attaches the file named in attach.txt (a Debug hook), because the file panel and the pasteboard can't be driven in the background.
   attachFile(file) {
     this.attachCount = (this.attachCount ?? 0) + 1;
-    fs.writeFileSync(path.join(this.shotDir, 'attach.txt'), `${this.attachCount} ${file}`);
+    writeWhole(path.join(this.shotDir, 'attach.txt'), `${this.attachCount} ${file}`);
   }
   // The Debug build sets the sidebar's width to the number in sidebar.txt, and back to its own rule for anything else.
   setSidebar(width) {
     this.sidebarCount = (this.sidebarCount ?? 0) + 1;
-    fs.writeFileSync(path.join(this.shotDir, 'sidebar.txt'), `${this.sidebarCount} ${width}`);
+    writeWhole(path.join(this.shotDir, 'sidebar.txt'), `${this.sidebarCount} ${width}`);
   }
   // For a failed check: the buttons and fields in the window, so the next run can be fixed from the log.
   dump() {
@@ -718,12 +719,15 @@ class App {
   async shot(name) {
     this.count += 1;
     const n = this.count;
-    fs.writeFileSync(path.join(this.shotDir, 'request.txt'), `${n} ${name}`);
+    writeWhole(path.join(this.shotDir, 'request.txt'), `${n} ${name}`);
     const saved = await until(name, () => {
       try { return fs.readFileSync(path.join(this.shotDir, 'done.txt'), 'utf8').trim() === `${n} ok`; } catch { return false; }
     }, 10);
     if (!saved) return check(false, `screenshot ${name}`);
-    fs.renameSync(path.join(this.shotDir, `${name}.png`), path.join(OUT, `${name}.png`));
+    const picture = path.join(this.shotDir, `${name}.png`);
+    // The app answers by number, so a request it read wrong still says ok. Naming what it did save shows where the picture went.
+    if (!fs.existsSync(picture)) return check(false, `screenshot ${name} (the app said ok, and the folder holds ${fs.readdirSync(this.shotDir).join(', ')})`);
+    fs.renameSync(picture, path.join(OUT, `${name}.png`));
     return true;
   }
   // The same state at the default size and at the smallest size the window allows. A `settle` set on the app runs after each resize, to put a scroll position back.
