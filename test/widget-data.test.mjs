@@ -221,7 +221,6 @@ test('an error or a settling answer is kept only ten seconds, whatever the inter
   const cases = [
     [{ 'repos/octo/app/pulls': new Error('no') }, {}, pullsSource],
     [{}, { [ISSUE]: null }, { query: 'github_status', urls: [ISSUE] }],
-    [{}, {}, { query: 'github_status', urls: [ISSUE] }],
   ];
   for (const [rest, links, source] of cases) {
     let time = 0;
@@ -242,6 +241,13 @@ test('an error or a settling answer is kept only ten seconds, whatever the inter
   assert.equal(first.settling, undefined);
   time = 60_000;
   assert.equal(await of(), first, 'a read answer is kept for the interval');
+  time = 0;
+  const gone = makeWidgetData({ pulls: stub({}, {}).pulls, now: () => time });
+  const unread = await ask(gone, { query: 'github_status', urls: [ISSUE], every_seconds: 3600 });
+  assert.equal(unread.data[0].note, 'could not be read');
+  assert.equal(unread.settling, undefined);
+  time = 60_000;
+  assert.equal(await ask(gone, { query: 'github_status', urls: [ISSUE], every_seconds: 3600 }), unread, 'an address that could not be read waits the interval');
 });
 
 // A document whose visibility a test turns, and timers it runs by hand.
