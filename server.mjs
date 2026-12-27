@@ -2262,7 +2262,7 @@ async function linksApi(res, u) {
   return send(res, 200, { links: Object.fromEntries(found), settling });
 }
 
-// POST api/widget-data { source } answers a widget's data_source with { data, at }, or { error } when GitHub could not be read. Only
+// POST api/widget-data { source } answers a widget's data_source with { data, at, settling? }, or { error } when GitHub could not be read. Only
 // the queries readSource allows are run. They run gh as the owner, so the request must carry an Origin.
 async function widgetDataApi(req, res) {
   if (!strictOrigin(req)) return send(res, 403, { error: 'Cross-site request refused.' });

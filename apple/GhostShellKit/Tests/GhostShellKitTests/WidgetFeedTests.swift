@@ -72,7 +72,7 @@ final class WidgetFeedTests: XCTestCase {
         timers.tick()
         await settle()
         XCTAssertEqual(sent.last, #"{"error":"offline"}"#)
-        XCTAssertEqual(timers.waiting.count, 1, "a failure does not stop the asking")
+        XCTAssertEqual(timers.waiting.values.map(\.every), [.seconds(10)], "a failure is asked again soon")
         feed.setShown(false)
         XCTAssertEqual(timers.waiting.count, 0)
         feed.setShown(true)
@@ -88,6 +88,21 @@ final class WidgetFeedTests: XCTestCase {
         feed.setShown(true)
         await settle()
         XCTAssertEqual(asks, 3)
+    }
+
+    func testItAsksAgainSoonWhileAnAnswerIsSettlingThenGoesBackToTheInterval() async {
+        let timers = Timers()
+        var asks = 0
+        let feed = WidgetFeed(every: .seconds(3600), shown: true, ask: {
+            asks += 1
+            return asks == 1 ? #"{"data":[],"at":1,"settling":true}"# : #"{"data":[],"at":2}"#
+        }, send: { _ in }, wait: timers.wait)
+        await settle()
+        XCTAssertEqual(timers.waiting.values.map(\.every), [.seconds(10)])
+        timers.tick()
+        await settle()
+        XCTAssertEqual(timers.waiting.values.map(\.every), [.seconds(3600)])
+        feed.stop()
     }
 
     func testAFeedThatStartsHiddenAsksWhenItShowsAndAnAnswerAfterTheStopGoesNowhere() async {

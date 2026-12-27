@@ -216,6 +216,34 @@ test('only the last fifty answers are kept, and one not asked for in an hour is 
   assert.equal(calls.length, 54);
 });
 
+test('an error or a settling answer is kept only ten seconds, whatever the interval', async () => {
+  const link = { kind: 'issue', url: ISSUE, title: 'Bug', repo: 'octo/app', number: 2, state: 'open' };
+  const cases = [
+    [{ 'repos/octo/app/pulls': new Error('no') }, {}, pullsSource],
+    [{}, { [ISSUE]: null }, { query: 'github_status', urls: [ISSUE] }],
+    [{}, {}, { query: 'github_status', urls: [ISSUE] }],
+  ];
+  for (const [rest, links, source] of cases) {
+    let time = 0;
+    const { pulls } = stub(rest, links);
+    const data = makeWidgetData({ pulls, now: () => time, log: () => {} });
+    const of = () => ask(data, { ...source, every_seconds: 3600 });
+    const first = await of();
+    assert.equal(first.settling, source.query === 'github_status' ? true : undefined);
+    time = 9_999;
+    assert.equal(await of(), first);
+    time = 10_000;
+    assert.notEqual(await of(), first);
+  }
+  let time = 0;
+  const data = makeWidgetData({ pulls: stub({}, { [ISSUE]: link }).pulls, now: () => time });
+  const of = () => ask(data, { query: 'github_status', urls: [ISSUE], every_seconds: 3600 });
+  const first = await of();
+  assert.equal(first.settling, undefined);
+  time = 60_000;
+  assert.equal(await of(), first, 'a read answer is kept for the interval');
+});
+
 // A document whose visibility a test turns, and timers it runs by hand.
 function page() {
   let turned = null;
@@ -245,7 +273,7 @@ test('the page asks at once and on the interval, pauses while hidden, and stops 
   assert.deepEqual([...p.timers.values()].map(t => t.ms), [30_000]);
   await p.tick();
   assert.deepEqual(sent.at(-1), { error: 'offline' });
-  assert.equal(p.timers.size, 1, 'a failure does not stop the asking');
+  assert.deepEqual([...p.timers.values()].map(t => t.ms), [10_000], 'a failure is asked again soon');
   p.turn('hidden');
   assert.equal(p.timers.size, 0);
   p.turn('visible');
@@ -257,6 +285,17 @@ test('the page asks at once and on the interval, pauses while hidden, and stops 
   p.turn('visible');
   await settle();
   assert.equal(asks, 3);
+});
+
+test('the page asks again soon while an answer is settling, then goes back to the interval', async () => {
+  const p = page();
+  let asks = 0;
+  const stop = startFeed({ ask: async () => ({ data: [], at: 1, ...(++asks === 1 && { settling: true }) }), send: () => {}, everyMs: 3_600_000, doc: p.doc, wait: p.wait, clear: p.clear });
+  await settle();
+  assert.deepEqual([...p.timers.values()].map(t => t.ms), [10_000]);
+  await p.tick();
+  assert.deepEqual([...p.timers.values()].map(t => t.ms), [3_600_000]);
+  stop();
 });
 
 test('a page that starts hidden asks when it shows, and an answer after the stop goes nowhere', async () => {

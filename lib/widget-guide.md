@@ -185,7 +185,7 @@ There are three queries:
 - `{ query: 'github_pulls', repo, labels }` lists the open pull requests of `owner/name` that carry any of 1 to 5 labels. Each is `{ number, title, url, draft, head, labels, updated_at }`.
 - `{ query: 'github_actions', repo, workflow, branch, limit }` lists recent runs of a workflow file such as `ci.yml`, newest first. `branch` is optional, and `*` in it matches any characters, searching the newest 300 runs. `limit` is 1 to 30, or 10 when you leave it out. Each run is `{ id, name, display_title, head_branch, head_sha, event, status, conclusion, run_attempt, created_at, updated_at, html_url, attempts }`. `attempts` is a list of `{ attempt, jobs }`, and each job is `{ name, status, conclusion, started_at, completed_at, html_url }`.
 
-Add `every_seconds` to any query to set how often it is fetched. It is 60 when you leave it out, at least 30 and at most 3600. `github_status` sees a change on GitHub within two minutes at the soonest. Fetching stops while no page shows the widget.
+Add `every_seconds` to any query to set how often it is fetched. It is 60 when you leave it out, at least 30 and at most 3600. `github_status` sees a change on GitHub within two minutes at the soonest. After an error, or an address with a `note`, it is fetched again in about 10 seconds. Fetching stops while no page shows the widget.
 
 A list of pull requests that refreshes takes this `data_source`:
 

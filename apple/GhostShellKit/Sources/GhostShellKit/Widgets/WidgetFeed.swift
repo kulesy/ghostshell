@@ -1,11 +1,14 @@
 import Foundation
 
-/// A widget's `data_source`, fed as public/ui/widget-data-rules.js feeds it: asked at once, and again an interval after each answer, while the widget shows.
-/// Each answer is a JSON object as text, `{data, at}` or `{error}`, which goes into the frame as written.
+/// A widget's `data_source`, fed as public/ui/widget-data-rules.js feeds it: asked at once, and again an interval after each answer, sooner after an error or a settling one, while the widget shows.
+/// Each answer is a JSON object as text, `{data, at, settling?}` or `{error}`, which goes into the frame as written.
 @MainActor
 public final class WidgetFeed {
     /// Runs a closure after a time, and hands back what cancels it.
     public typealias Wait = @MainActor (Duration, @escaping @MainActor () -> Void) -> @MainActor () -> Void
+
+    /// An answer that is an error, or says it is settling, is asked again this soon.
+    public nonisolated static let retrySeconds = 10
 
     private let every: Duration
     private let ask: @MainActor () async throws -> String
@@ -52,6 +55,11 @@ public final class WidgetFeed {
         return { timer.cancel() }
     }
 
+    private static func retries(_ answer: String) -> Bool {
+        guard let reply = try? JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any] else { return false }
+        return reply["error"] != nil || reply["settling"] as? Bool == true
+    }
+
     private func unwait() {
         cancelWait?()
         cancelWait = nil
@@ -67,7 +75,7 @@ public final class WidgetFeed {
             busy = false
             guard !stopped else { return }
             send(answer)
-            if shown { cancelWait = wait(every) { [weak self] in self?.poll() } }
+            if shown { cancelWait = wait(Self.retries(answer) ? .seconds(Self.retrySeconds) : every) { [weak self] in self?.poll() } }
         }
     }
 }
