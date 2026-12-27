@@ -74,7 +74,8 @@ function stub(rest, links = {}) {
       return JSON.stringify(list.slice((got.page - 1) * size, got.page * size));
     },
     async lookup([url]) {
-      return { found: new Map(links[url] ? [[url, links[url]]] : []), settling: links[url] === null };
+      // A link with `stale: true` stands in as the last good answer while its refresh is still out.
+      return { found: new Map(links[url] ? [[url, links[url]]] : []), settling: links[url] === null || !!links[url]?.stale };
     },
   };
   return { calls, pulls, fields };
@@ -241,6 +242,13 @@ test('an error or a settling answer is kept only ten seconds, whatever the inter
   assert.equal(first.settling, undefined);
   time = 60_000;
   assert.equal(await of(), first, 'a read answer is kept for the interval');
+  time = 0;
+  const refreshing = makeWidgetData({ pulls: stub({}, { [ISSUE]: { ...link, stale: true } }).pulls, now: () => time });
+  const last = await ask(refreshing, { query: 'github_status', urls: [ISSUE], every_seconds: 3600 });
+  assert.equal(last.data[0].title, 'Bug');
+  assert.equal(last.settling, true, 'a last good answer standing in for a refresh is asked again soon');
+  time = 10_000;
+  assert.notEqual(await ask(refreshing, { query: 'github_status', urls: [ISSUE], every_seconds: 3600 }), last);
   time = 0;
   const gone = makeWidgetData({ pulls: stub({}, {}).pulls, now: () => time });
   const unread = await ask(gone, { query: 'github_status', urls: [ISSUE], every_seconds: 3600 });
