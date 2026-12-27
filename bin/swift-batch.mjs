@@ -60,14 +60,15 @@ const relabel = (n, add) => {
 };
 const drop = (n, why) => { gh(['pr', 'comment', n, '--body', `❌ ${why}`]); relabel(n, 'swift-failed'); };
 
-// Merges each PR onto main in order and starts the batch's Mac run. A PR that can't go in is dropped with a comment.
-// Returns the PRs that went in.
+// Merges each PR onto main and starts the batch's Mac run. A PR that can't go in is dropped with a comment. Returns the
+// PRs that went in. The PRs that skip the iPhone run go first, so they pass and merge without waiting for the rest.
 function startBatch(prs) {
+  const iphone = prs.filter(needsIphone);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-'));
   git(['worktree', 'add', '-q', '--detach', dir, 'origin/main']);
   const stacked = [];
   try {
-    for (const n of prs) {
+    for (const n of [...prs.filter(n => !iphone.includes(n)), ...iphone]) {
       const head = fetchPr(n);
       // The workflow's token can't push a change to a workflow file.
       const workflows = filesOf(head).filter(f => f.startsWith('.github/workflows/'));
@@ -128,16 +129,22 @@ export function rerunsFailed(attempts) {
   return failed(attempts.at(-1)).every(j => wasDropped(j) || failures(j.name) < 2);
 }
 
+// Every PR in a batch commit with its own commit, in stack order. An iPhone batch's name leaves out the PRs that passed
+// after the Mac run.
+const stackOf = sha => lines(git(['log', '--first-parent', '--reverse', '--format=%H %s', `origin/main..${sha}`]))
+  .map(line => line.match(/^(\w+) Stack #(\d+) /)).filter(Boolean).map(m => ({ n: m[2], commit: m[1] }));
+
 function markPassed(prs, sha) {
-  const order = prs.map(n => `#${n}`).join(', ');
+  const stack = stackOf(sha);
+  const ahead = stack.slice(0, stack.findLastIndex(s => prs.includes(s.n)) + 1);
+  const order = ahead.map(s => `#${s.n}`).join(', ');
   const runs = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-c', sha, '-e', 'workflow_dispatch', '--json', 'url,conclusion']))
     .map(r => r.url).join(' and ');
   // Keeps the batch commits fetchable until the PRs close. Losing it costs only the check's fetch, so it never blocks the pass.
   try { push(sha, `swift-passed/${prs.join('-')}`); } catch (e) { console.warn(`Could not keep the batch commits: ${e.message}`); }
-  const commits = Object.fromEntries(lines(git(['log', '--first-parent', '--format=%H %s', `origin/main..${sha}`]))
-    .map(line => line.match(/^(\w+) Stack #(\d+) /)).filter(Boolean).map(m => [m[2], m[1]]));
+  const commits = Object.fromEntries(stack.map(s => [s.n, s.commit]));
   for (const n of prs) {
-    gh(['pr', 'comment', n, '--body', `✅ The Swift batch with ${order} passed: ${runs}.${prs.length > 1 ? ' Merge them in that order.' : ''} `
+    gh(['pr', 'comment', n, '--body', `✅ The Swift batch with ${order} passed: ${runs}.${ahead.length > 1 ? ' Merge them in that order.' : ''} `
       + `This PR's batch commit is ${commits[n]}, so run \`node bin/swift-batch.mjs check ${n} ${commits[n]}\` before merging.`]);
     relabel(n, 'swift-passed');
   }
@@ -190,19 +197,24 @@ function advance({ branch, phase, prs }) {
       return { done: [], running: [] };
     }
   }
-  if (passed && phase === 'mac' && prs.some(needsIphone)) {
-    const next = `swift-batch/iphone-${prs.join('-')}`;
+  const iphone = passed && phase === 'mac' ? prs.filter(needsIphone) : [];
+  if (iphone.length) {
+    const done = prs.filter(n => !iphone.includes(n));
+    if (done.length) markPassed(done, sha);
+    const next = `swift-batch/iphone-${iphone.join('-')}`;
     push(sha, next);
     remove(branch);
     dispatch(next, 'iphone');
     console.log(`Mac run passed, started ${next}.`);
-    return { done: [], running: [{ phase: 'iphone', prs }] };
+    return { done, running: [{ phase: 'iphone', prs: iphone }] };
   }
-  const done = passed || prs.length === 1 ? prs : [];
+  // An iPhone batch down to one PR can still hold the PRs that passed after the Mac run, so that PR runs again on its own.
+  const alone = stackOf(sha).length <= 1;
+  const done = passed || alone ? prs : [];
   if (passed) markPassed(prs, sha);
-  else if (prs.length === 1) drop(prs[0], `The Swift batch run failed with only this PR in it: ${last.url}. Fix it, then add swift-ready again.`);
+  else if (alone) drop(prs[0], `The Swift batch run failed with only this PR in it: ${last.url}. Fix it, then add swift-ready again.`);
   remove(branch); // after the results, so a step that dies halfway repeats rather than losing them
-  if (passed || prs.length === 1) return { done, running: [] };
+  if (passed || alone) return { done, running: [] };
   // Halving finds the PR that broke it. The other half keeps swift-ready and goes in the next batch.
   const half = prs.slice(0, Math.ceil(prs.length / 2));
   console.log(`${branch} failed: ${last.url}. Trying ${half.join(', ')} on their own.`);

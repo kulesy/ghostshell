@@ -47,6 +47,120 @@ test('a batch branch name holds its phase and PRs', () => {
   assert.equal(parseBatch('swift-passed/344-351'), null);
 });
 
+// The real script in a clone, with a bare repo for GitHub's git side and a fake gh that reads and writes one JSON file.
+const FAKE_GH = `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2), line = args.join(' ');
+const state = JSON.parse(fs.readFileSync(process.env.FAKE_GH, 'utf8'));
+const out = value => console.log(JSON.stringify(value));
+const label = line.match(/issues[/](\\d+)[/]labels(?:[/](.*)| -f labels..=(.*))$/);
+if (line.startsWith('pr list')) out(Object.keys(state.labels).filter(n => state.labels[n].includes('swift-ready')).map(n => ({ number: Number(n), isCrossRepository: false })));
+else if (line.startsWith('pr view') && line.includes('state')) console.log('OPEN');
+else if (line.startsWith('pr view')) out({ labels: state.labels[args[2]].map(name => ({ name })) });
+else if (line.startsWith('pr comment')) state.comments[args[2]] = args[4];
+else if (line.startsWith('workflow run')) state.dispatched.push(args[4] + ' ' + args[6]);
+else if (line.startsWith('run list')) out([{ databaseId: 1, status: 'completed', conclusion: state.conclusion, attempt: 2, url: 'https://run.invalid/1' }]);
+else if (line.includes('/attempts/')) out({ jobs: [{ name: 'shots', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }] });
+else if (label && label[3]) state.labels[label[1]].push(label[3]);
+else if (label) state.labels[label[1]] = state.labels[label[1]].filter(l => l !== label[2]);
+fs.writeFileSync(process.env.FAKE_GH, JSON.stringify(state));
+`;
+
+function fakeRepo(t, prs) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const clone = path.join(dir, 'clone'), stateFile = path.join(dir, 'gh.json');
+  fs.mkdirSync(path.join(dir, 'path'));
+  fs.writeFileSync(path.join(dir, 'path/gh'), FAKE_GH, { mode: 0o755 });
+  fs.writeFileSync(stateFile, JSON.stringify({ labels: Object.fromEntries(Object.keys(prs).map(n => [n, ['swift-ready']])), comments: {}, dispatched: [] }));
+  const env = { ...process.env, PATH: `${path.join(dir, 'path')}${path.delimiter}${process.env.PATH}`, FAKE_GH: stateFile,
+    GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  const git = (...args) => execFileSync('git', args, { cwd: clone, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const commit = files => {
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(clone, file)), { recursive: true });
+      fs.writeFileSync(path.join(clone, file), text);
+    }
+    git('add', '.');
+    git('commit', '-qm', 'change');
+  };
+  execFileSync('git', ['init', '-q', '--bare', path.join(dir, 'origin')]);
+  execFileSync('git', ['init', '-qb', 'main', clone]);
+  git('remote', 'add', 'origin', path.join(dir, 'origin'));
+  commit({ 'bin/swift-batch.mjs': fs.readFileSync(new URL('../bin/swift-batch.mjs', import.meta.url), 'utf8'), '.github/workflows/swift.yml': workflow,
+    'apple/Shared.swift': 'a\n\n\n\n\nz\n' });
+  git('push', '-q', 'origin', 'main');
+  for (const [n, files] of Object.entries(prs)) {
+    git('checkout', '-qb', `pr-${n}`, 'main');
+    commit(files);
+    git('push', '-q', 'origin', `HEAD:refs/pull/${n}/head`);
+  }
+  git('checkout', '-q', 'main');
+  const script = (...args) => execFileSync(process.execPath, ['bin/swift-batch.mjs', ...args], { cwd: clone, env, encoding: 'utf8', stdio: 'pipe' });
+  const state = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  // Runs one step after the batch's last run ended this way, and returns the fake GitHub afterwards.
+  const step = conclusion => {
+    fs.writeFileSync(stateFile, JSON.stringify({ ...state(), conclusion }));
+    script('auto');
+    return state();
+  };
+  return { git, script, step };
+}
+const batchCommit = comment => comment.match(/batch commit is (\w+)/)[1];
+
+test('a PR that skips the iPhone run passes and merges after the Mac run, ahead of the iPhone PRs it was batched with', t => {
+  const { git, script, step } = fakeRepo(t, {
+    348: { 'apple/GhostShellKit/A.swift': 'a\n', 'apple/Shared.swift': 'a\n\n\n\n\nz 348\n' },
+    377: { 'apple/GhostShelliPhone/B.swift': 'b\n' },
+    438: { 'apple/Shared.swift': 'a 438\n\n\n\n\nz\n' },
+  });
+  assert.deepEqual(step().dispatched, ['swift-batch/mac-438-348-377 mac=true']);
+
+  const mac = step('success');
+  assert.deepEqual(mac.labels, { 348: ['swift-ready'], 377: ['swift-ready'], 438: ['swift-passed'] });
+  assert.match(mac.comments[438], /batch with #438 passed/);
+  assert.doesNotMatch(mac.comments[438], /in that order/);
+  assert.deepEqual(mac.dispatched.slice(1), ['swift-batch/iphone-348-377 iphone=true']);
+
+  // The Mac-only PR merges while the iPhone run goes, and the PRs behind it still pass their check.
+  script('check', '438', batchCommit(mac.comments[438]));
+  git('merge', '-q', '--squash', 'pr-438');
+  git('commit', '-qm', 'Squashed 438');
+  git('push', '-q', 'origin', 'main');
+  const iphone = step('success');
+  assert.deepEqual(iphone.labels, { 348: ['swift-passed'], 377: ['swift-passed'], 438: ['swift-passed'] });
+  assert.match(iphone.comments[377], /batch with #438, #348, #377 passed: .* Merge them in that order/);
+  assert.equal(iphone.dispatched.length, 2);
+  git('checkout', '-q', 'pr-348');
+  git('rebase', '-q', 'main');
+  git('push', '-qf', 'origin', 'HEAD:refs/pull/348/head');
+  script('check', '348', batchCommit(iphone.comments[348]));
+});
+
+test('a batch whose PRs all need the iPhone run stays together until it ends', t => {
+  const { step } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' }, 377: { 'apple/GhostShelliPhone/B.swift': 'b\n' } });
+  step();
+  const mac = step('success');
+  assert.deepEqual(mac.labels, { 348: ['swift-ready'], 377: ['swift-ready'] });
+  assert.deepEqual(mac.dispatched, ['swift-batch/mac-348-377 mac=true', 'swift-batch/iphone-348-377 iphone=true']);
+  const iphone = step('success');
+  assert.deepEqual(iphone.labels, { 348: ['swift-passed'], 377: ['swift-passed'] });
+  assert.match(iphone.comments[348], /batch with #348, #377 passed/);
+});
+
+test('an iPhone PR that failed on top of a Mac-only PR runs alone before it gets the blame', t => {
+  const { step } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' }, 438: { 'apple/Shared.swift': 'm\n' } });
+  step();
+  step('success');
+  const mixed = step('failure');
+  assert.deepEqual(mixed.labels[348], ['swift-ready']);
+  assert.equal(mixed.dispatched.at(-1), 'swift-batch/mac-348 mac=true');
+  step('success');
+  const alone = step('failure');
+  assert.deepEqual(alone.labels[348], ['swift-failed']);
+  assert.match(alone.comments[348], /failed with only this PR in it/);
+});
+
 test('a run fails only on the known page shots, or only on jobs GitHub dropped', () => {
   const ok = { name: 'build-and-test', conclusion: 'success', steps: [{ conclusion: 'success' }] };
   const parity = { name: 'iphone-parity', conclusion: 'failure', steps: [{ conclusion: 'failure' }] };
