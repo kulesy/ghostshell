@@ -22,6 +22,7 @@ import { makeMarks } from './lib/marks.mjs';
 import { inChipFamily, inOwnTree, pendingLines, projectOf, reachOf } from './lib/subs.mjs';
 import { makeSummaries } from './lib/summaries.mjs';
 import { makePulls } from './lib/pulls.mjs';
+import { makeWidgetData, readSource } from './lib/widget-data.mjs';
 import { archivedText, makeCommentWatch, scaled as scaledComments } from './lib/pr-comments.mjs';
 import { startPullLinks } from './lib/pull-links.mjs';
 import { indexTranscripts, transcriptFor, readHead, readBefore, readAfter, readImage, listImages, completeEnd } from './lib/transcripts.mjs';
@@ -77,6 +78,7 @@ useAccounts(chat => accountOfChat(chat));
 retireWhenQuietFor(cfg.retireQuietMs);
 const summaries = makeSummaries({ transcriptFor });
 const pulls = makePulls({ transcriptFor, gh: cfg.gh });
+const widgetData = makeWidgetData({ pulls });
 const pullLinks = startPullLinks({ projectsDir: cfg.projectsDir });
 // A mention of a file in front of /name stops the CLI reading the message as a command.
 const SLASH_WITH_FILES = 'Send a slash command on its own, without files.';
@@ -2260,6 +2262,18 @@ async function linksApi(res, u) {
   return send(res, 200, { links: Object.fromEntries(found), settling });
 }
 
+// POST api/widget-data { source } answers a widget's data_source with { data, at }, or { error } when GitHub could not be read. Only
+// the queries readSource allows are run. They run gh as the owner, so the request must carry an Origin.
+async function widgetDataApi(req, res) {
+  if (!strictOrigin(req)) return send(res, 403, { error: 'Cross-site request refused.' });
+  const body = await readJson(req, 16_000);
+  // A new password can land while the body is still arriving, so the session is checked again before gh runs.
+  if (!auth.check(req)) return send(res, 401, { error: 'Signed out.' });
+  const { source, error } = readSource(body?.source);
+  if (error) return send(res, 400, { error });
+  return send(res, 200, await widgetData.read(source));
+}
+
 // ---- ranked updates to a group's chat ------------------------------------------------------------
 // A turn in each group's chat when its sessions change, under the rules in docs/adr/20261023-a-session-for-each-group.md (amended 2026-10-27).
 
@@ -2557,6 +2571,7 @@ async function api(req, res, u) {
   if (req.method === 'GET' && u.pathname === '/api/summaries') return summariesApi(res, u);
   if (req.method === 'GET' && u.pathname === '/api/pulls') return pullsApi(res, u);
   if (req.method === 'GET' && u.pathname === '/api/links') return linksApi(res, u);
+  if (req.method === 'POST' && u.pathname === '/api/widget-data') return widgetDataApi(req, res);
   // Every pull request each session names, for Ctrl+K. It is answered from memory, filled by a worker thread, and `reading` is true until its first pass ends.
   if (req.method === 'GET' && u.pathname === '/api/pull-links') return send(res, 200, pullLinks.get());
   // Archived sessions are left out of the list and found through search, newest archived first. Desktop does not record when it

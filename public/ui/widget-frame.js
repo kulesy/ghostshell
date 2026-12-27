@@ -4,10 +4,11 @@
 // A message between the page and a frame is an object with a `capcom` field.
 //   frame to page: height { h }, tabbable { yes }, prompt { text }, link { url },
 //     acted (no fields: the owner clicked or pressed a key in the frame)
-//   page to frame: mode { mode }, icons { font, glyphs }
+//   page to frame: mode { mode }, icons { font, glyphs }, data { data, at, error } (the answer to the widget's data_source)
 //
 // The names a widget may rely on are the contract: the CSS variables and the SVG classes in widget-theme.js, the `.ti` icon classes,
-// the data-mode attribute on the root, and the globals sendPrompt(text) and openLink(url).
+// the data-mode attribute on the root, and the globals sendPrompt(text), openLink(url) and onData(fn). onData calls fn(data, { at, error })
+// with the latest answer, if there is one, and on each later one. On an error, data and at stay those of the last good answer, or null.
 import { CARD_CLASS, hostCss } from './widget-theme.js';
 
 export const CDNS = ['https://cdnjs.cloudflare.com', 'https://esm.sh', 'https://cdn.jsdelivr.net', 'https://unpkg.com'];
@@ -180,6 +181,24 @@ export function frameBoot() {
     }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   };
 
+  // The latest answer to the data_source, and the widget's functions that hear it. One that throws does not stop the others.
+  const listeners = [];
+  let latest = null;
+  const hand = fn => {
+    try { fn(latest.data, { at: latest.at, error: latest.error }); } catch (err) { console.error(err); }
+  };
+  window.onData = fn => {
+    if (typeof fn !== 'function') return;
+    listeners.push(fn);
+    if (latest) hand(fn);
+  };
+  const takeData = m => {
+    latest = m.error
+      ? { data: latest?.data ?? null, at: latest?.at ?? null, error: String(m.error) }
+      : { data: m.data, at: m.at, error: null };
+    listeners.forEach(fn => hand(fn));
+  };
+
   addEventListener('message', e => {
     const m = e.data;
     if (e.source !== up || !m || typeof m !== 'object') return;
@@ -188,6 +207,8 @@ export function frameBoot() {
       root.style.colorScheme = m.mode;
     } else if (m.capcom === 'icons') {
       takeIcons(m);
+    } else if (m.capcom === 'data') {
+      takeData(m);
     }
   });
 }

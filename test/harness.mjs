@@ -351,7 +351,7 @@ function furnish(home, state, { sessions = [], groups = [], layout = {}, claude 
 
 // A GitHub CLI that never leaves the machine. It logs its arguments to gh.log in the home, and answers from gh-state.json there: `pulls` is the
 // output of pr view for each address, `issues` the output of issue view for each, `threads` the unresolved flags of a pull request's review threads,
-// `updated` when each pull request last changed, `activity` its comments, reviews and commits as GraphQL nodes, and `fail` makes every call fail. The login is octocat.
+// `updated` when each pull request last changed, `activity` its comments, reviews and commits as GraphQL nodes, `rest` the answer of a REST GET for each path, already cut as --jq would, and `fail` makes every call fail. The login is octocat.
 const FAKE_GH = `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
@@ -364,6 +364,11 @@ const fail = message => { process.stderr.write(message + '\\n'); process.exit(1)
 if (state.fail) fail('The fake gh is broken.');
 const named = key => (args.find(a => a.startsWith(key + '=')) || '').slice(key.length + 1);
 if (args[0] === 'api' && args[1] === 'user') console.log('octocat');
+else if (args[0] === 'api' && args[1] === '-X' && args[2] === 'GET') {
+  const answer = (state.rest || {})[args[3]];
+  if (answer === undefined) fail('gh: Not Found (HTTP 404)');
+  console.log(JSON.stringify(answer));
+}
 else if (args[0] === 'pr' && args[1] === 'view') {
   const pull = (state.pulls || {})[args[2]];
   if (!pull) fail('Could not resolve to a PullRequest.');

@@ -4,7 +4,7 @@ This ledger tracks how closely the Mac app matches the web page. The web page un
 
 - **Pair run.** `npm run apple:parity` lays each Mac shot beside its web shot. The `parity` job in the `Swift app` workflow, started with `-f mac=true` or by the nightly run on main, runs it after the Mac shots and keeps the side-by-side images as the `parity-pairs` artifact. `apple/scripts/parity-pairs.json` maps the shot names that differ, and `apple/README.md` says how to read a run.
 - **Built.** 21 Nov 2026 from commit d19857db, with one side-by-side pass. The Pass log at the end says what it covered. Rows touched by https://github.com/kulesy/ghostshell/issues/277 (the screens the iPhone shares) were set from code on 4 Dec 2026 and wait for a pair pass. Rows touched by https://github.com/kulesy/ghostshell/issues/280 (the chat thread, notices and form the Mac shares) were set on 5 Dec 2026, from the pairs where a Mac shot exists and from code where it does not. The banner and settings rows were checked again on 4 Dec 2026 for https://github.com/kulesy/ghostshell/issues/288. The projects rail rows (1.7 to 1.10, 1.63, 2.21 to 2.27) were set from code on 15 Dec 2026 for https://github.com/kulesy/ghostshell/issues/209, and those with a shot were paired on 17 Dec 2026. Rows 2.3, 2.4, 2.6 and 2.19 were set from code on 15 Dec 2026 for https://github.com/kulesy/ghostshell/issues/216 and wait for a pair pass.
-- **Rows.** 418: direct 235, translated 8, partial 111, missing 35, unsupported 10, extra 16, manual 3.
+- **Rows.** 419: direct 235, translated 8, partial 111, missing 36, unsupported 10, extra 16, manual 3.
 
 ## Statuses
 
@@ -293,6 +293,7 @@ The web page is how the app looks and works. A Mac difference is `translated` or
 | 6.8 | Widget wait placeholder (Drawing a widget) | direct | `public/ui/transcript.js:71` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatLive.swift:32` | 7-widget-drawing | chatmore/7-widget-drawing | The hold, the phrases and their 2200ms turn are the page's `widget-wait.js`, in `WidgetWaitRules.swift` with the page's tests ported. Reduced motion drops the sheen and the fade, and a screen reader hears "Drawing a widget" once. A scripted run holds the first phrase and draws no sheen on the Mac and the iPhone |
 | 6.9 | Widget icons | direct | `public/ui/widget.js:59` | `apple/GhostShellKit/Sources/GhostShellScreens/Widgets/WidgetController.swift:74` | 7-widget-icon | chatmore/7-widget-icon | - |
 | 6.10 | Ask form from `show_form`: choice, text, date and slider questions, Send answers and Skip | direct | `public/ui/ask-form.js:1` | `apple/GhostShellKit/Sources/GhostShellScreens/Chat/FormCard.swift:79` | - | - | From code, no Mac pair yet: the Mac draws the form card the iPhone uses, added in https://github.com/kulesy/ghostshell/issues/280. Tracked in https://github.com/kulesy/ghostshell/issues/246 |
+| 6.11 | Widget live data from GitHub (`data_source`) | missing | `public/ui/widget.js:214` | would go near `apple/GhostShellKit/Sources/GhostShellScreens/Widgets/WidgetController.swift:75` | - | - | The page fetches `api/widget-data` while the widget shows and the document is visible, and hands each answer to the widget's `onData`. https://github.com/kulesy/ghostshell/issues/445 |
 
 ## 7. Files viewer
 

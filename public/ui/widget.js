@@ -1,7 +1,9 @@
 // A widget is HTML or SVG that Claude wrote, shown in a sandboxed frame. This file keeps the frames, answers what they send, and
 // asks the owner first when a frame wants something the owner did not click.
+import { api } from './api.js';
 import { escapeCancels } from './forms.js';
 import { html, memo, useLayoutEffect, useMemo, useRef, useState } from './html.js';
+import { everySeconds, startFeed } from './widget-data-rules.js';
 import { clampHeight, frameDoc, humanTitle, isCard, linkGate, linkTarget, parseGlyphs, promptGate, viewBoxRatio } from './widget-frame.js';
 
 const FAILED = 'That did not send. Try again, or cancel.';
@@ -117,6 +119,9 @@ export const Widget = memo(function Widget({ t, onPrompt }) {
   const alive = useRef(true);
   const latest = useRef(null);
   latest.current = { onPrompt, code };
+  // Stops the fetching of the data_source, while there is one.
+  const feed = useRef(null);
+  const unfeed = () => { feed.current?.(); feed.current = null; };
   // A new document is a new first load.
   if (loaded.current !== doc) { loaded.current = doc; loads.current = 0; }
 
@@ -189,13 +194,14 @@ export const Widget = memo(function Widget({ t, onPrompt }) {
       prompt: text => { setTimeout(decide, SETTLE_MS, text); },
       link: url => { setTimeout(follow, SETTLE_MS, url); },
     });
-    return () => { alive.current = false; frames.delete(win); };
+    return () => { alive.current = false; frames.delete(win); unfeed(); };
   }, []);
 
   // The first load is the widget's document. A second one means the widget navigated its own frame somewhere, so the frame goes.
   const onLoad = () => {
     const win = frame.current?.contentWindow;
     if (!win) return;
+    unfeed();
     if (++loads.current > 1) {
       frames.delete(win);
       show(null);
@@ -204,6 +210,15 @@ export const Widget = memo(function Widget({ t, onPrompt }) {
     }
     tell(win, 'mode', { mode: modeNow() });
     if (latest.current.code.includes('ti-')) loadIcons().then(font => { if (font && frames.has(win)) tell(win, 'icons', font); });
+    // The frame cannot call the server, so the page fetches the data_source and hands each answer in.
+    const source = t.input?.data_source;
+    if (source) {
+      feed.current = startFeed({
+        everyMs: everySeconds(source) * 1000,
+        ask: () => api('api/widget-data', { source }),
+        send: ({ data, at, error }) => tell(win, 'data', { data, at, error }),
+      });
+    }
   };
 
   if (closed) return html`<li class="widget"><p class="widget-note">This widget tried to open another page, so GhostShell closed it.</p></li>`;

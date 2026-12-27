@@ -225,6 +225,24 @@ function frameBoot() {
     }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   };
 
+  // The latest answer to the data_source, and the widget's functions that hear it. One that throws does not stop the others.
+  const listeners = [];
+  let latest = null;
+  const hand = fn => {
+    try { fn(latest.data, { at: latest.at, error: latest.error }); } catch (err) { console.error(err); }
+  };
+  window.onData = fn => {
+    if (typeof fn !== 'function') return;
+    listeners.push(fn);
+    if (latest) hand(fn);
+  };
+  const takeData = m => {
+    latest = m.error
+      ? { data: latest?.data ?? null, at: latest?.at ?? null, error: String(m.error) }
+      : { data: m.data, at: m.at, error: null };
+    listeners.forEach(fn => hand(fn));
+  };
+
   addEventListener('message', e => {
     const m = e.data;
     if (e.source !== up || !m || typeof m !== 'object') return;
@@ -233,6 +251,8 @@ function frameBoot() {
       root.style.colorScheme = m.mode;
     } else if (m.capcom === 'icons') {
       takeIcons(m);
+    } else if (m.capcom === 'data') {
+      takeData(m);
     }
   });
 }
@@ -460,6 +480,24 @@ img,video,canvas,svg{max-width:100%}
     }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   };
 
+  // The latest answer to the data_source, and the widget's functions that hear it. One that throws does not stop the others.
+  const listeners = [];
+  let latest = null;
+  const hand = fn => {
+    try { fn(latest.data, { at: latest.at, error: latest.error }); } catch (err) { console.error(err); }
+  };
+  window.onData = fn => {
+    if (typeof fn !== 'function') return;
+    listeners.push(fn);
+    if (latest) hand(fn);
+  };
+  const takeData = m => {
+    latest = m.error
+      ? { data: latest?.data ?? null, at: latest?.at ?? null, error: String(m.error) }
+      : { data: m.data, at: m.at, error: null };
+    listeners.forEach(fn => hand(fn));
+  };
+
   addEventListener('message', e => {
     const m = e.data;
     if (e.source !== up || !m || typeof m !== 'object') return;
@@ -468,6 +506,8 @@ img,video,canvas,svg{max-width:100%}
       root.style.colorScheme = m.mode;
     } else if (m.capcom === 'icons') {
       takeIcons(m);
+    } else if (m.capcom === 'data') {
+      takeData(m);
     }
   });
 })()</script></head><body><p>golden</p>
@@ -690,6 +730,24 @@ img,video,canvas,svg{max-width:100%}
     }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
   };
 
+  // The latest answer to the data_source, and the widget's functions that hear it. One that throws does not stop the others.
+  const listeners = [];
+  let latest = null;
+  const hand = fn => {
+    try { fn(latest.data, { at: latest.at, error: latest.error }); } catch (err) { console.error(err); }
+  };
+  window.onData = fn => {
+    if (typeof fn !== 'function') return;
+    listeners.push(fn);
+    if (latest) hand(fn);
+  };
+  const takeData = m => {
+    latest = m.error
+      ? { data: latest?.data ?? null, at: latest?.at ?? null, error: String(m.error) }
+      : { data: m.data, at: m.at, error: null };
+    listeners.forEach(fn => hand(fn));
+  };
+
   addEventListener('message', e => {
     const m = e.data;
     if (e.source !== up || !m || typeof m !== 'object') return;
@@ -698,6 +756,8 @@ img,video,canvas,svg{max-width:100%}
       root.style.colorScheme = m.mode;
     } else if (m.capcom === 'icons') {
       takeIcons(m);
+    } else if (m.capcom === 'data') {
+      takeData(m);
     }
   });
 })()</script></head><body class="capcom-card"><svg viewBox="0 0 10 5"></svg>
