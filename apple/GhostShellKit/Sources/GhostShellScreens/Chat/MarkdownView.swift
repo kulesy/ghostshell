@@ -148,6 +148,8 @@ enum ChatStyle {
     static let askGap: CGFloat = 12 * k
     /// The page's `.approval-path` and `.approval-note` margins, taken off the card's gap.
     static let pathMargin = EdgeInsets(top: -4 * k, leading: 20 * k, bottom: 0, trailing: 0)
+    /// The page's 0.25rem between the lines of a suggested task.
+    static let chipGap: CGFloat = 4 * k
     /// Includes the page's 1pt border and half of what its 16px line leaves over the text.
     static let chipPadding = EdgeInsets(top: 3.2 * k, leading: 9 * k, bottom: 3.2 * k, trailing: 9 * k)
     static let optionPadding = EdgeInsets(top: 11 * k, leading: 13 * k, bottom: 11 * k, trailing: 13 * k)
@@ -186,6 +188,15 @@ extension View {
 
     /// The page's text colour.
     func chatText() -> some View { foregroundStyle(ChatStyle.text) }
+
+    /// The page's line box on the Mac: `extra` is what its line height adds to the font's own, half above each line and half below. The phone keeps its own spacing.
+    @ViewBuilder func pageLeading(_ extra: CGFloat) -> some View {
+        #if os(macOS)
+        lineSpacing(extra * GhostMetrics.current.scale).padding(.vertical, extra * GhostMetrics.current.scale / 2)
+        #else
+        self
+        #endif
+    }
 }
 
 /// Turns the Markdown tree's inline runs into one styled string. A link carries a URL that `ChatLink` reads when it is tapped.
