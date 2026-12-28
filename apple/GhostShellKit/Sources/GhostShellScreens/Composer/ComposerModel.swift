@@ -30,6 +30,10 @@ final class ComposerModel {
     let chat: ChatContext?
     private let store = ComposerStore.shared
     @ObservationIgnored private let started: (String) -> Void
+    /// Whether the server takes the group on the start, as the page asks of its pins feature. Without it the session is moved into the group after.
+    @ObservationIgnored private let joinsGroup: @MainActor () -> Bool
+    /// Called after `started` with the reason when the session started but could not be moved into its group.
+    @ObservationIgnored private let notGrouped: @MainActor (String) -> Void
     /// Called after `started` when the server could not nest the new session under its parent.
     @ObservationIgnored private let notNested: @MainActor () -> Void
     /// Called after `started` with the reason when the session started but could not be pinned, as the page's Pinned start.
@@ -62,13 +66,15 @@ final class ComposerModel {
     private var dismissed: String?
     private var chosen: (query: String?, at: Int) = (nil, 0)
 
-    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }) {
+    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, parent: String? = nil, joinsGroup: @escaping @MainActor () -> Bool = { true }, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void, notGrouped: @escaping @MainActor (String) -> Void = { _ in }, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }) {
         self.client = client
         self.chat = chat
         self.group = group
         self.parent = parent
         self.refreshIndex = refreshIndex
         self.started = started
+        self.joinsGroup = joinsGroup
+        self.notGrouped = notGrouped
         self.notNested = notNested
         self.notPinned = notPinned
         text = ComposerStore.shared.text(for: chat?.sessionID ?? DraftTexts.new)
@@ -80,8 +86,8 @@ final class ComposerModel {
     }
 
     /// The composer of the New Session screen. `started` hears the id of the session the server made, `group` is where it starts and `parent` the session it nests under.
-    static func newSession(client: GhostShellClient, group: String?, parent: String? = nil, refreshIndex: @escaping @MainActor () async -> Void, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }, started: @escaping (String) -> Void) -> ComposerModel {
-        ComposerModel(client: client, chat: nil, group: group, parent: parent, refreshIndex: refreshIndex, started: started, notNested: notNested, notPinned: notPinned)
+    static func newSession(client: GhostShellClient, group: String?, parent: String? = nil, joinsGroup: @escaping @MainActor () -> Bool = { true }, refreshIndex: @escaping @MainActor () async -> Void, notGrouped: @escaping @MainActor (String) -> Void = { _ in }, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }, started: @escaping (String) -> Void) -> ComposerModel {
+        ComposerModel(client: client, chat: nil, group: group, parent: parent, joinsGroup: joinsGroup, refreshIndex: refreshIndex, started: started, notGrouped: notGrouped, notNested: notNested, notPinned: notPinned)
     }
 
     /// The id the Pinned heading starts a session in.
@@ -135,7 +141,10 @@ final class ComposerModel {
         guard let key = listKey, let target else { return }
         if let held = store.commandLists[key], Date().timeIntervalSince(held.at) < 60 { return }
         commandsError = nil
-        do { store.store(commands: try await client.commands(target), for: key) } catch { commandsError = error.localizedDescription }
+        do { store.store(commands: try await client.commands(target), for: key) } catch {
+            // A load dropped for a newer one says nothing.
+            if !Task.isCancelled { commandsError = error.localizedDescription }
+        }
     }
 
     func loadModels() async {
@@ -150,8 +159,11 @@ final class ComposerModel {
         caret = next.caret
     }
 
+    func highlight(_ n: Int) { chosen = (slashQuery, n) }
+
     /// True when the key was used by the list.
     func slashKey(_ key: SlashKey) -> Bool {
+        // The loading and error lines have no row to choose, so the keys go on to the box.
         guard menuOpen, commands != nil else { return false }
         switch key {
         case .up, .down:
@@ -278,22 +290,28 @@ final class ComposerModel {
         }
         let place = folder.trimmingCharacters(in: .whitespaces)
         // Pinned is a section, not a group the server knows: the session starts loose and is pinned after.
-        let pinning = group == ComposerModel.pinnedSection && parent == nil
+        let pinning = group == ComposerModel.pinnedSection
+        // The page puts the session in its group on the start only when the server pins on start, and else moves it after.
+        let joins = !pinning && group != nil && joinsGroup()
         let request = NewSessionRequest(cwd: place.isEmpty ? nil : place, message: message,
                                         model: fresh.touched.contains("model") ? fresh.model : nil,
                                         effort: fresh.touched.contains("effort") ? fresh.effort : nil,
-                                        fast: fresh.touched.contains("fast") ? fresh.fast : nil, group: group == ComposerModel.pinnedSection ? nil : group,
+                                        fast: fresh.touched.contains("fast") ? fresh.fast : nil, group: joins ? group : nil,
                                         account: fresh.touched.contains("account") ? fresh.account : nil, parent: parent)
         do {
             let made = try await client.startSession(request)
             var pinFailure: String?
+            var moveFailure: String?
             if pinning {
                 do { try await client.pinSession(made.id) } catch { pinFailure = error.localizedDescription }
+            } else if let group, !joins {
+                do { try await client.moveSession(made.id, group: group) } catch { moveFailure = error.localizedDescription }
             }
             await refreshIndex()
             started(made.id)
             if made.notNested { notNested() }
             if let pinFailure { notPinned(pinFailure) }
+            if let moveFailure { notGrouped(moveFailure) }
             return true
         } catch {
             notice = error.localizedDescription

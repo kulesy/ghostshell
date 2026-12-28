@@ -509,6 +509,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("composer-1-chat")
 
         focusByEdge(message(app), "Message")
+        message(app).typeText("/")
+        let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '/compact'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertGreaterThanOrEqual(first.frame.minY, app.navigationBars.firstMatch.frame.maxY, "The list keeps under the navigation bar\n\(app.debugDescription)")
+        shot("composer-8-slash-menu")
+        message(app).typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(first.waitForNonExistence(timeout: 5), "The list goes with the slash")
         message(app).typeText("Please check the helper too")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
 

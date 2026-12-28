@@ -12,10 +12,15 @@ struct ComposerView: View {
     var placeholder = "Type / for commands"
     var autofocus = false
     @State private var importing = false
-    @State private var targeted = false
+    private var targeted: Bool { ComposerStore.shared.isLit(model) }
     #if os(iOS)
     @State private var photos: [PhotosPickerItem] = []
     #endif
+    @State private var boxTop: CGFloat = 0
+    private let rem = GhostMetrics.current.rem
+
+    /// The page caps the list at 300 and at the room above the box, less its 8 point edge and 0.5rem.
+    private var menuLimit: CGFloat { min(300, max(0, boxTop - 8 - 0.5 * rem)) }
 
     var body: some View {
         content
@@ -38,18 +43,14 @@ struct ComposerView: View {
         }
         #endif
         #if os(macOS)
-        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
-            for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    if let url { Task { @MainActor in model.attach(urls: [url]) } }
-                }
-            }
-            return true
-        }
+        .onAppear { ComposerStore.shared.show(model) }
+        .onDisappear { ComposerStore.shared.hide(model) }
         #endif
     }
 
     #if os(iOS)
+    /// The column a screen stacks the box in. It starts under the navigation bar, which would cover the top of a taller list.
+    static let screen = "composer screen"
     private static let sidePadding: CGFloat = 8
     private static let topPadding: CGFloat = 8
     private static let bottomPadding: CGFloat = 12
@@ -88,12 +89,12 @@ struct ComposerView: View {
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
             .background(.background, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(targeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator), lineWidth: targeted ? 2 : 1))
-            .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model) } }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.screen)).minY } action: { boxTop = $0 }
+            .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model, limit: menuLimit) } }
         }
     }
     #else
     @Environment(\.colorScheme) private var scheme
-    private let rem = GhostMetrics.current.rem
 
     /// The page's box: the attachments over one row of attach button, field and Send, with the pickers under it.
     private var content: some View {
@@ -103,7 +104,7 @@ struct ComposerView: View {
                 ComposerChips(model: model)
                 HStack(alignment: .bottom, spacing: 0) {
                     Button { importing = true } label: {
-                        Image(systemName: "plus").font(.system(size: 1.05 * rem, weight: .regular)).foregroundStyle(Color.ghost.foreground)
+                        PageIcon(.plus, size: rem).foregroundStyle(Color.ghost.foreground)
                             .frame(width: 2 * rem, height: 2 * rem).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -116,10 +117,14 @@ struct ComposerView: View {
                 .padding(.horizontal, 0.375 * rem)
                 bangHint.padding(.horizontal, rem).padding(.bottom, 0.625 * rem)
             }
+            // The page's border sits outside the row, and the stroke here is drawn inside the shape.
+            .padding(1)
             .background(targeted ? Color.ghost.accent : (scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear), in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(targeted || model.focused ? Color.ghost.ring : Color.ghost.input, style: StrokeStyle(lineWidth: 1, dash: targeted ? [4, 3] : [])))
             .overlay { if model.focused { GhostCorner(GhostMetrics.current.xl).inset(by: -1.5).stroke(Color.ghost.ring.opacity(0.5), lineWidth: 3) } }
-            .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model) } }
+            .background { if model.focused { halo } }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { boxTop = $0 }
+            .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model, limit: menuLimit) } }
             // As on the page, the row wraps when it does not fit: the mode on one line, the account, model and effort under it at the right.
             // The ring sits outside the choice so it is built once and keeps its popover open.
             HStack(alignment: .bottom, spacing: 0.1 * rem) {
@@ -131,6 +136,14 @@ struct ComposerView: View {
             }
             .padding(.horizontal, 0.25 * rem).padding(.top, 0.3 * rem)
         }
+    }
+
+    /// The page's glow round a focused box. CSS draws an outer shadow only outside the box, and the light box has no fill, so the inside is cut out.
+    private var halo: some View {
+        let box = GhostCorner(GhostMetrics.current.xl)
+        return box.inset(by: 0.5 * rem).fill(Color.ghost.ring.opacity(0.45)).blur(radius: 0.75 * rem)
+            .mask { Rectangle().padding(-2 * rem).overlay { box.blendMode(.destinationOut) }.compositingGroup() }
+            .allowsHitTesting(false)
     }
     #endif
 
@@ -150,10 +163,17 @@ struct ComposerView: View {
 
     private var field: some View {
         ZStack(alignment: .topLeading) {
-            if model.text.isEmpty { Text(model.offersBang ? Self.bangPlaceholder : placeholder).foregroundStyle(Self.hintInk).allowsHitTesting(false) }
-            if !model.hint.isEmpty {
-                (Text(verbatim: model.text).foregroundStyle(.clear) + Text(verbatim: model.hint).foregroundStyle(Self.hintInk)).lineLimit(1).allowsHitTesting(false)
+            Group {
+                if model.text.isEmpty { Text(model.offersBang ? Self.bangPlaceholder : placeholder).foregroundStyle(Self.hintInk) }
+                if !model.hint.isEmpty {
+                    (Text(verbatim: model.text).foregroundStyle(.clear) + Text(verbatim: model.hint).foregroundStyle(Self.hintInk)).lineLimit(1)
+                }
             }
+            // The draft's line is taller than the font's.
+            #if os(macOS)
+            .frame(minHeight: ComposerTextView.line)
+            #endif
+            .allowsHitTesting(false)
             ComposerTextView(model: model, text: model.text, settle: model.settle, focusRequests: model.focusRequests, autofocus: autofocus, mono: model.bang != nil)
         }
         .font(ChatStyle.body)
@@ -275,7 +295,8 @@ struct ComposerHost: View {
 
     var body: some View {
         let model = ComposerModel.of(chat) { [app] in await app.refreshIndex() }
-        ComposerView(model: model, autofocus: true)
+        // The sidebar opens a chat on each arrow key, so a chat's box takes the focus only when a started session hands it on, as on the page (composer.js:187).
+        ComposerView(model: model, autofocus: app.navigator.focusOnOpen == chat.sessionID)
             .onChange(of: model.text) { _, text in draftTyped?(!text.isEmpty) }
             .onChange(of: GroupRules.typingOffered(app.index, sessionID: chat.sessionID), initial: true) { _, offered in model.typingOffered = offered }
             #if os(iOS)

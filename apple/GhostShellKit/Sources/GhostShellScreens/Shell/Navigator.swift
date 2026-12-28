@@ -15,6 +15,8 @@ public final class Navigator {
     public private(set) var overlay: AnyView?
     /// How dark the sidebar goes while a layer is up, because the sidebar's list is drawn above anything in the window's own layer.
     public private(set) var overlayDim = 0.5
+    /// The session whose box takes the focus as it opens, because the page hands the focus on from the box that started it (composer.js:187,192).
+    public private(set) var focusOnOpen: String?
     private var overlayOwner: String?
 
     public init() {}
@@ -34,8 +36,9 @@ public final class Navigator {
     }
 
     /// Shows a session's chat and marks its row as chosen.
-    public func openSession(_ id: String) {
+    public func openSession(_ id: String, focusingComposer: Bool = false) {
         guard id != selectedSessionID else { return }
+        focusOnOpen = focusingComposer ? id : nil
         show { ChatScreen(sessionID: id) }
         selectedSessionID = id
     }

@@ -1238,6 +1238,7 @@ async function composerFlow(bundle, appearance) {
     check(app.menu('File', 'New Session') || app.press('New Session'), 'New Session is opened from the File menu or the toolbar');
     check(await until('new screen', () => app.hasText('Starts Claude Code in'), 10), 'New Session opens');
     check(await until('folders', () => app.composerText() === '' && app.hasText('Say what Claude should do'), 10), 'the new session page shows its hint and an empty box');
+    check(await until('focus', () => app.composerBox()?.focused === true, 5), 'the new session box has the focus');
     await sleep(1000);
     await app.both('new-session');
     app.setComposer('Add a dark mode toggle');
@@ -1279,6 +1280,18 @@ async function composerStatesFlow(bundle, appearance) {
   });
   await withStub('nostatus', async app => {
     await app.both('status-loading');
+  });
+  await withStub('commandsloading', async app => {
+    app.focusComposer();
+    app.type('/');
+    check(await until('loading', () => app.hasText('Loading commands'), 10), 'the slash list says the commands are loading');
+    await app.both('slash-loading');
+  });
+  await withStub('commandsfail', async app => {
+    app.focusComposer();
+    app.type('/');
+    check(await until('failed', () => app.hasText('Could not load the commands.') && app.hasText('The commands could not be read.'), 10), 'the slash list says why the commands failed');
+    await app.both('slash-failed');
   });
   await withStub('uploadheld', async app => {
     app.attachFile(path.join(dir, 'release-notes.txt'));

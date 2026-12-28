@@ -30,4 +30,12 @@ final class NavigatorOverlayTests: XCTestCase {
         navigator.lower("force")
         XCTAssertNil(navigator.overlay)
     }
+
+    func testOnlyAStartedSessionHandsTheFocusToItsBox() {
+        let navigator = Navigator()
+        navigator.openSession("new", focusingComposer: true)
+        XCTAssertEqual(navigator.focusOnOpen, "new")
+        navigator.openSession("other")
+        XCTAssertNil(navigator.focusOnOpen, "a chat opened from the sidebar leaves the focus in the list")
+    }
 }

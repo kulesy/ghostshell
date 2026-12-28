@@ -144,6 +144,9 @@ private struct ChatLayout: View {
             ChatNotices()
             ChatSlots.composer(chat)
         }
+        #if os(iOS)
+        .coordinateSpace(.named(ComposerView.screen))
+        #endif
         .environment(\.threadHeight, threadHeight)
     }
 

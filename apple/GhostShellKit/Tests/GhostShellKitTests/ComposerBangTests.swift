@@ -81,4 +81,57 @@ final class ComposerBangTests: XCTestCase {
         XCTAssertEqual(model.text, "!sleep 9")
         XCTAssertFalse(model.notice.isEmpty)
     }
+
+    func testTheSlashListStaysOpenWhileTheCommandsLoadAndLeavesTheKeysToTheBox() {
+        let model = ComposerModel.newSession(client: GhostShellClient(address: address, store: MemoryTokenStore()), group: nil, refreshIndex: {}, started: { _ in })
+        model.folder = "/tmp/slash-loading"
+        model.focused = true
+        model.text = "/"
+        model.caret = 1
+        XCTAssertNil(model.commands)
+        XCTAssertTrue(model.menuOpen)
+        XCTAssertFalse(model.slashKey(.accept))
+        XCTAssertTrue(model.escape())
+        XCTAssertFalse(model.menuOpen)
+    }
+
+    func testEnterTakesTheRowThePointerChoseAndTypingGoesBackToTheFirst() {
+        let model = ComposerModel.newSession(client: GhostShellClient(address: address, store: MemoryTokenStore()), group: nil, refreshIndex: {}, started: { _ in })
+        model.folder = "/tmp/slash-pointer"
+        ComposerStore.shared.store(commands: [SlashCommand(name: "clear"), SlashCommand(name: "compact"), SlashCommand(name: "context")], for: "cwd:/tmp/slash-pointer")
+        model.focused = true
+        (model.text, model.caret) = ("/c", 2)
+        model.highlight(2)
+        XCTAssertEqual(model.highlighted, 2)
+        (model.text, model.caret) = ("/co", 3)
+        XCTAssertEqual(model.highlighted, 0)
+        model.highlight(1)
+        XCTAssertTrue(model.slashKey(.accept))
+        XCTAssertEqual(model.text, "/context ")
+    }
+}
+
+@MainActor
+final class FileDragTests: XCTestCase {
+    private func box() -> ComposerModel {
+        ComposerModel.newSession(client: GhostShellClient(address: ServerAddress("https://ghost.example.com/app")!, store: MemoryTokenStore()), group: nil, refreshIndex: {}, started: { _ in })
+    }
+
+    func testAFileDragLightsOnlyTheBoxOnScreenAndADropWithNoneDoesNothing() {
+        let store = ComposerStore()
+        let one = box(), other = box()
+        XCTAssertFalse(store.drop([]), "no box on screen takes nothing")
+        store.show(one)
+        store.overWindow = true
+        XCTAssertTrue(store.isLit(one))
+        XCTAssertFalse(store.isLit(other))
+        store.overWindow = false
+        store.overText = true
+        XCTAssertTrue(store.isLit(one), "the text view's own drag lights it too")
+        store.hide(other)
+        XCTAssertTrue(store.isLit(one))
+        store.hide(one)
+        XCTAssertFalse(store.isLit(one))
+        XCTAssertFalse(store.overText)
+    }
 }

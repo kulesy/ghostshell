@@ -52,7 +52,7 @@ struct ComposerPickers: View {
 
     private func look(_ name: String, _ symbol: String, quiet: Bool = false) -> some View {
         Group {
-            if compact { Image(systemName: symbol) } else { Text(name) }
+            if compact || name.isEmpty { Image(systemName: symbol) } else { Text(name) }
         }
         .font(Self.font)
         .foregroundStyle(ink(quiet))
@@ -102,7 +102,8 @@ struct ComposerPickers: View {
     }
 
     private var effortMenu: some View {
-        let name = model.effort.map(ComposerOptions.effortName) ?? "Effort"
+        // The page prints no effort word until one is set, so the button is its icon alone until then.
+        let name = model.effort.map(ComposerOptions.effortName) ?? ""
         return Menu {
             Picker("Effort", selection: choice({ model.effort ?? "" }, { .effort($0) })) {
                 ForEach(ComposerOptions.efforts) { Text($0.label).tag($0.id) }
@@ -114,8 +115,8 @@ struct ComposerPickers: View {
         .pickerMenuStyle()
         .menuIndicator(compact || Self.hidesIndicator ? .hidden : .visible)
         .fixedSize()
-        .help("Effort: \(name)")
-        .accessibilityLabel("Effort: \(name)")
+        .help(name.isEmpty ? "Effort" : "Effort: \(name)")
+        .accessibilityLabel(name.isEmpty ? "Effort" : "Effort: \(name)")
     }
 
     private var modeMenu: some View {
@@ -152,7 +153,7 @@ private extension View {
 @MainActor private func accountOf(_ model: ComposerModel, _ app: AppModel) -> OrganiseRules.ChatAccount {
     let index = app.index ?? SessionIndex()
     if let chat = model.chat { return OrganiseRules.chatAccount(index, app.accounts, id: chat.sessionID, status: chat.status) }
-    return OrganiseRules.chatAccount(index, app.accounts, group: model.group, picked: model.fresh.account)
+    return OrganiseRules.chatAccount(index, app.accounts, group: model.group, parent: model.parent, picked: model.fresh.account)
 }
 
 /// The account's name before the model, as the page's `account-label`. Menus are fixed in size, so this is the first thing to shrink.

@@ -25,23 +25,39 @@ struct ComposerTextView: NSViewRepresentable {
         return NSFont(descriptor: NSFontDescriptor(fontAttributes: [.family: name]), size: size) ?? .systemFont(ofSize: size)
     }
     static let maxHeight: CGFloat = 220
-    static func oneLine(mono: Bool) -> CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: mono ? monoFont : font)) }
+    /// The page's line height in the box, the same in both faces.
+    static let line = 1.25 * GhostMetrics.current.rem
+    private static let paragraph: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        (style.minimumLineHeight, style.maximumLineHeight) = (line, line)
+        return style
+    }()
+
+    /// Gives the text in `view`, and what is typed next, the box's face and line height.
+    static func dress(_ view: NSTextView, mono: Bool = false) {
+        view.font = mono ? monoFont : font
+        view.defaultParagraphStyle = paragraph
+        view.typingAttributes[.paragraphStyle] = paragraph
+        if let text = view.textStorage { text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length)) }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator(model) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
+        // The page draws the ring, so AppKit draws none of its own.
+        scroll.focusRingType = .none
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
         let view = ComposerNSTextView(usingTextLayoutManager: false)
         view.delegate = context.coordinator
+        view.focusRingType = .none
         view.drawsBackground = false
         view.isRichText = false
         view.importsGraphics = false
         view.allowsUndo = true
-        view.font = Self.font
         view.textColor = .labelColor
         view.textContainerInset = .zero
         view.textContainer?.lineFragmentPadding = 0
@@ -56,11 +72,13 @@ struct ComposerTextView: NSViewRepresentable {
         view.isAutomaticSpellingCorrectionEnabled = false
         view.setAccessibilityLabel("Message")
         view.string = text
+        Self.dress(view)
         view.onFiles = { [weak model] in model?.attach(urls: $0) }
         view.onData = { [weak model] in model?.attach($0) }
         view.onFocus = { [weak model] in model?.focused = $0 }
+        view.onOver = { ComposerStore.shared.overText = $0 }
         scroll.documentView = view
-        if autofocus { DispatchQueue.main.async { view.window?.makeFirstResponder(view) } }
+        view.takesFocus = autofocus
         return scroll
     }
 
@@ -70,7 +88,7 @@ struct ComposerTextView: NSViewRepresentable {
         // `view.font` is the first character's font, which is a fallback for an emoji or CJK one, so the mode decides and never that.
         if context.coordinator.mono != mono, !view.hasMarkedText() {
             context.coordinator.mono = mono
-            view.font = mono ? Self.monoFont : Self.font
+            Self.dress(view, mono: mono)
         }
         view.setAccessibilityHelp(mono ? model.bangHint : nil)
         // Text typed through an input method is the box's until the method commits it.
@@ -78,6 +96,7 @@ struct ComposerTextView: NSViewRepresentable {
         let current = model.text
         if view.string != current, !view.hasMarkedText() {
             view.string = current
+            Self.dress(view, mono: mono)
             view.setSelectedRange(NSRange(location: (current as NSString).length, length: 0))
         }
         if context.coordinator.settled != settle.serial {
@@ -93,16 +112,16 @@ struct ComposerTextView: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: NSScrollView, context: Context) -> CGSize? {
         guard let view = scroll.documentView as? NSTextView, let text = view.textStorage else { return nil }
         let width = proposal.width ?? 400
-        let full = Self.height(of: text, width: width, mono: mono)
+        let full = Self.height(of: text, width: width)
         // Shrinks to the room offered, down to one line, and scrolls inside, so chips and prompts above can't squeeze the box away.
         guard let offered = proposal.height, offered.isFinite else { return CGSize(width: width, height: full) }
-        return CGSize(width: width, height: max(Self.oneLine(mono: mono), min(full, offered)))
+        return CGSize(width: width, height: max(ceil(Self.line), min(full, offered)))
     }
 
     /// The box's height for `text` laid out at `width`, from one line up to `maxHeight`.
     // NOTE: [21 Nov 2026] EK - Measure a copy, never the box's own text container. Sizing the live container at SwiftUI's trial widths made the
     // text view resize itself while drawing, which asked for another layout without end, and AppKit crashed the app. See https://github.com/kulesy/ghostshell/issues/198.
-    static func height(of text: NSAttributedString, width: CGFloat, mono: Bool = false) -> CGFloat {
+    static func height(of text: NSAttributedString, width: CGFloat) -> CGFloat {
         let storage = NSTextStorage(attributedString: text)
         let layout = NSLayoutManager()
         let container = NSTextContainer(size: NSSize(width: width, height: .greatestFiniteMagnitude))
@@ -110,7 +129,6 @@ struct ComposerTextView: NSViewRepresentable {
         layout.addTextContainer(container)
         storage.addLayoutManager(layout)
         layout.ensureLayout(for: container)
-        let line = layout.defaultLineHeight(for: mono ? monoFont : font)
         return min(max(ceil(layout.usedRect(for: container).height), ceil(line)), maxHeight)
     }
 
@@ -169,6 +187,17 @@ final class ComposerNSTextView: NSTextView {
     var onFiles: (([URL]) -> Void)?
     var onData: (([Incoming]) -> Void)?
     var onFocus: ((Bool) -> Void)?
+    /// This view takes a drag over its own text itself, so it tells the box to light.
+    var onOver: ((Bool) -> Void)?
+    /// Takes the focus when the box first gets a window, which can be some time after SwiftUI makes it.
+    var takesFocus = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard takesFocus, window != nil else { return }
+        takesFocus = false
+        DispatchQueue.main.async { [weak self] in self?.window?.makeFirstResponder(self) }
+    }
 
     override func becomeFirstResponder() -> Bool {
         let ok = super.becomeFirstResponder()
@@ -186,9 +215,9 @@ final class ComposerNSTextView: NSTextView {
         board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 
-    /// A picture on the clipboard with no text beside it, such as a screenshot.
+    /// A picture on the clipboard, such as a screenshot, unless the text beside it is several lines like the page.
     private static func picture(_ board: NSPasteboard) -> Incoming? {
-        guard board.string(forType: .string) == nil else { return nil }
+        guard PasteRules.attaches(files: 1, text: board.string(forType: .string) ?? "") else { return nil }
         for (type, name) in [(NSPasteboard.PasteboardType.png, "Pasted image.png"), (.tiff, "Pasted image.tiff")] {
             if let data = board.data(forType: type) { return Incoming(name: name, data: data) }
         }
@@ -211,16 +240,24 @@ final class ComposerNSTextView: NSTextView {
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        Self.fileURLs(sender.draggingPasteboard).isEmpty ? super.draggingEntered(sender) : .copy
+        if Self.fileURLs(sender.draggingPasteboard).isEmpty { return super.draggingEntered(sender) }
+        onOver?(true)
+        return .copy
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
         Self.fileURLs(sender.draggingPasteboard).isEmpty ? super.draggingUpdated(sender) : .copy
     }
 
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        onOver?(false)
+        super.draggingExited(sender)
+    }
+
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         let urls = Self.fileURLs(sender.draggingPasteboard)
         guard !urls.isEmpty else { return super.performDragOperation(sender) }
+        onOver?(false)
         onFiles?(urls)
         return true
     }

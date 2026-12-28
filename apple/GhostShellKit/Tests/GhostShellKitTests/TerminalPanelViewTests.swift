@@ -120,6 +120,8 @@ final class TerminalPanelViewTests: XCTestCase {
         let chat = ChatContext(sessionID: "s1", client: GhostShellClient(address: address, store: tokens, protocols: [TerminalStub.self]))
         chat.terminalAvailable = true
         let app = AppModel(store: tokens, defaults: UserDefaults(suiteName: "TerminalPanelViewTests")!)
+        // A chat's box takes the focus only when a started session hands it on.
+        app.navigator.openSession("s1", focusingComposer: true)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         window.contentView = NSHostingView(rootView: CoveredChat(chat: chat).environment(app))
         func settle() async throws {

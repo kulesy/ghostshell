@@ -5,11 +5,28 @@ import XCTest
 
 @MainActor
 final class ComposerTextViewTests: XCTestCase {
-    private func text(_ string: String) -> NSAttributedString {
-        NSAttributedString(string: string, attributes: [.font: ComposerTextView.font])
+    private func text(_ string: String) -> NSAttributedString { box(string).attributedString() }
+
+    private func box(_ string: String) -> NSTextView {
+        let view = NSTextView(usingTextLayoutManager: false)
+        view.isRichText = false
+        view.string = string
+        ComposerTextView.dress(view)
+        return view
     }
 
-    private var line: CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: ComposerTextView.font)) }
+    private let line = ceil(ComposerTextView.line)
+
+    func testEachLineIsThePagesHeightHoweverTheTextArrived() {
+        XCTAssertEqual(ComposerTextView.height(of: text("a\nb\nc\nd"), width: 400), ceil(4 * ComposerTextView.line))
+        let view = box("")
+        view.insertText("a\nb", replacementRange: NSRange(location: 0, length: 0))
+        view.insertText("", replacementRange: NSRange(location: 0, length: 3))
+        view.insertText("a\nb\nc\nd", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertEqual(ComposerTextView.height(of: view.attributedString(), width: 400), ceil(4 * ComposerTextView.line))
+        ComposerTextView.dress(view, mono: true)
+        XCTAssertEqual(ComposerTextView.height(of: view.attributedString(), width: 400), ceil(4 * ComposerTextView.line))
+    }
 
     func testAnEmptyOrShortDraftIsOneLineHigh() {
         XCTAssertEqual(ComposerTextView.height(of: text(""), width: 400), line)
@@ -24,7 +41,7 @@ final class ComposerTextViewTests: XCTestCase {
     }
 
     func testATrailingNewLineAddsALine() {
-        XCTAssertGreaterThan(ComposerTextView.height(of: text("Hello\n"), width: 400), line)
+        XCTAssertEqual(ComposerTextView.height(of: text("Hello\n"), width: 400), ceil(2 * ComposerTextView.line))
     }
 
     /// Sizing must leave the live text view's container alone, or the view resizes itself while drawing and the window never settles.
