@@ -234,8 +234,12 @@ export function nightlyVerdict(attempts, log) {
   return onlyDropped(jobs) ? 'dropped' : 'failed';
 }
 
-// The run's issue, by the run link in its body, so a later step never opens a second one.
-export const issueForRun = (issues, id) => issues.find(i => !i.pull_request && new RegExp(`/actions/runs/${id}(?!\\d)`).test(i.body ?? ''));
+// The issue that already reports the run, by the run link in its body or a comment, so no step reports a run twice.
+export function issueForRun(issues, id, comments = []) {
+  const link = new RegExp(`/actions/runs/${id}(?!\\d)`);
+  return issues.find(i => !i.pull_request && (link.test(i.body ?? '')
+    || comments.some(c => c.issue_url.endsWith(`/issues/${i.number}`) && link.test(c.body ?? ''))));
+}
 
 const dayOf = run => new Date(run.createdAt).toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -263,27 +267,31 @@ const passedNightly = run => run.conclusion === 'success'
 function stateOf(run) {
   if (run.status !== 'completed') return { state: run.attempt > 1 ? 'rerunning' : 'running' };
   if (run.conclusion === 'success') return { state: 'passed' };
-  const issue = issueForRun(nightlyIssues(), run.databaseId);
+  // Every issue comment since the run began, so a run stays reported after its issue closes.
+  const comments = JSON.parse(gh(['api', '--paginate', '--slurp', `repos/{owner}/{repo}/issues/comments?since=${run.createdAt}&per_page=100`])).flat();
+  const issue = issueForRun(nightlyIssues(), run.databaseId, comments);
   if (issue) return { state: 'failed', issue };
   return { state: nightlyVerdict(attemptsOf(run), failedLog(run)) };
 }
 
-function openIssue(run) {
+function reportFailure(run) {
   const { title, body } = nightlyIssue(run, attemptsOf(run).at(-1), nightlies().filter(r => r.createdAt < run.createdAt).find(passedNightly));
+  const open = nightlyIssues().find(i => !i.pull_request && i.state === 'open');
+  if (open) return gh(['api', '-X', 'POST', `repos/{owner}/{repo}/issues/${open.number}/comments`, '-f', `body=${body}`]);
   try {
     gh(['api', '-X', 'POST', 'repos/{owner}/{repo}/labels', '-f', `name=${NIGHTLY_LABEL}`, '-f', 'color=b60205']);
   } catch {} // already there
   gh(['api', '-X', 'POST', 'repos/{owner}/{repo}/issues', '-f', `title=${title}`, '-f', `body=${body}`, '-f', `labels[]=${NIGHTLY_LABEL}`]);
 }
 
-// Reruns the latest nightly's failed jobs, or opens its issue once a rerun hasn't cleared it.
+// Reruns the latest nightly's failed jobs, or reports it on an issue once a rerun hasn't cleared it.
 function stepNightly() {
   let [run] = nightlies();
   if (!run) return;
   run = settle(run);
   const { state, issue } = stateOf(run);
   if (state === 'rerun') rerun(run);
-  else if (state === 'failed' && !issue) openIssue(run);
+  else if (state === 'failed' && !issue) reportFailure(run);
 }
 
 function reportNightly() {

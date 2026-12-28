@@ -118,11 +118,15 @@ else if (line.startsWith('run view') && line.endsWith('--json jobs')) out({ jobs
 else if (line.startsWith('run rerun')) state.reruns = [...(state.reruns || []), args[2]];
 else if (line.includes('--log-failed')) console.log(state.log || '');
 else if (line.includes('/attempts/')) out({ jobs: state.jobs || [{ name: 'shots', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }] });
+else if (line.startsWith('api --paginate --slurp repos/{owner}/{repo}/issues/comments?')) out([state.issueComments || []]);
+else if (line.startsWith('api -X POST repos/{owner}/{repo}/issues/') && args[3].endsWith('/comments')) {
+  state.issueComments = [...(state.issueComments || []), { issue_url: 'https://api.invalid/' + args[3].replace('/comments', ''), body: args[5].slice('body='.length) }];
+}
 else if (line.startsWith('api repos/{owner}/{repo}/issues?labels=')) out(state.issues || []);
 else if (line.startsWith('api -X POST repos/{owner}/{repo}/labels')) process.exit(1); // the label is already there
 else if (args[3] === 'repos/{owner}/{repo}/issues') {
   const field = name => args.find(a => a.startsWith(name + '=')).slice(name.length + 1);
-  state.issues = [...(state.issues || []), { title: field('title'), body: field('body'), label: field('labels[]'), html_url: 'https://issue.invalid/9' }];
+  state.issues = [...(state.issues || []), { number: 9, state: 'open', title: field('title'), body: field('body'), label: field('labels[]'), html_url: 'https://issue.invalid/9' }];
 }
 else if (label && label[3]) state.labels[label[1]].push(label[3]);
 else if (label) state.labels[label[1]] = state.labels[label[1]].filter(l => l !== label[2]);
@@ -284,6 +288,17 @@ test('a step reruns a failed nightly, then opens one issue for it', t => {
   assert.equal(again.reruns.length, 1);
   assert.match(script('nightly'), /: failed\. \S+\nIssue: https:\/\/issue\.invalid\/9/);
   assert.deepEqual(again.dispatched, []);
+
+  // The next night fails too, so the open issue gets one comment, and keeps it once closed.
+  const next = [night(8, 'failure', { attempt: 2 }), ...twice];
+  const commented = step(undefined, { nightlies: next });
+  assert.equal(commented.issues.length, 1);
+  assert.equal(commented.issueComments.length, 1);
+  assert.match(commented.issueComments[0].body, /actions\/runs\/8\)[^]*- shots[^]*git log sha5\.\.sha8/);
+  assert.equal(step(undefined, { nightlies: next }).issueComments.length, 1);
+  const closed = step(undefined, { nightlies: next, issues: [{ ...commented.issues[0], state: 'closed' }] });
+  assert.equal(closed.issueComments.length, 1);
+  assert.equal(closed.issues.length, 1);
 });
 
 test('a run fails only on the known page shots, or only on jobs GitHub dropped', () => {
