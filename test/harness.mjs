@@ -387,7 +387,7 @@ else if (args[0] === 'pr' && args[1] === 'view') {
 } else if (args[0] === 'api' && args[1] === 'graphql' && named('query').includes('commits(last:20)')) {
   const url = 'https://github.com/' + named('owner') + '/' + named('name') + '/pull/' + named('number');
   const got = (state.activity || {})[url] || {};
-  console.log(JSON.stringify({ data: { repository: { pullRequest: { labels: { nodes: (got.labels || []).map(name => ({ name })) }, comments: { nodes: got.comments || [] }, reviews: { nodes: got.reviews || [] }, commits: { nodes: got.commits || [] } } } } }));
+  console.log(JSON.stringify({ data: { repository: { pullRequest: { state: got.state || 'OPEN', labels: { nodes: (got.labels || []).map(name => ({ name })) }, comments: { nodes: got.comments || [] }, reviews: { nodes: got.reviews || [] }, commits: { nodes: got.commits || [] } } } } }));
 } else if (args[0] === 'api' && args[1] === 'graphql') {
   const url = 'https://github.com/' + named('owner') + '/' + named('name') + '/pull/' + named('number');
   const nodes = ((state.threads || {})[url] || []).map(isResolved => ({ isResolved }));

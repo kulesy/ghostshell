@@ -738,6 +738,7 @@ test('the recent items of a pull request are one call with variables, asking for
   assert.deepEqual(args.filter(a => /^(owner|name|number)=/.test(a)), ['owner=example-org', 'name=example-repo', 'number=12']);
   assert.equal(args[args.indexOf('number=12') - 1], '-F');
   assert.match(query, /comments\(last:50\)[\s\S]*reviews\(last:30\)[\s\S]*comments\(first:1\)[\s\S]*commits\(last:20\)/);
+  assert.match(query, /pullRequest\(number:\$number\)\{state labels\(first:30\)\{nodes\{name\}\}comments/);
   assert.doesNotMatch(query, /body|title|headRefName|bodyText|message/);
   assert.equal(items.length, 7);
 });
@@ -771,12 +772,14 @@ test('activity that gh cannot give is null and told once, and an address that is
 
 test('the news of a pull request is its items, a comment with when it was made, and the names of its labels', () => {
   const news = newsOf({
+    state: 'MERGED',
     labels: { nodes: [{ name: 'swift-passed' }, null, { name: 'bug' }] },
     comments: { nodes: [{ id: 'IC_1', url: `${pr(12)}#issuecomment-1`, createdAt: at(1), author: { login: 'github-actions', __typename: 'Bot' } }] },
   });
+  assert.equal(news.state, 'MERGED');
   assert.deepEqual(news.labels, ['swift-passed', 'bug']);
   assert.deepEqual(news.items, [{ id: 'IC_1', kind: 'comment', login: 'github-actions', bot: true, url: `${pr(12)}#issuecomment-1`, createdAt: at(1) }]);
-  assert.deepEqual(newsOf({}), { items: [], labels: [] });
+  assert.deepEqual(newsOf({}), { state: null, items: [], labels: [] });
 });
 
 test('the states of some pull requests are one call with every value sent as a variable, and one gh gave nothing for is left out', async () => {

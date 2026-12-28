@@ -14,13 +14,15 @@ const MINUTE = 60_000;
 const START = Date.parse('2026-11-05T10:00:00Z');
 const REPO = 'https://github.com/example-org/example-repo';
 const PR = `${REPO}/pull/12`;
+const OTHER = `${REPO}/pull/13`;
 const CONFLICT = '❌ This PR conflicts with main or with #7, #8, which went in the batch ahead of it, in lib/a.mjs. Rebase it on main, after those merge, then add swift-ready again.';
 const ALONE = '❌ This PR conflicts with main, in lib/a.mjs. Rebase it on main, after those merge, then add swift-ready again.';
 const BROKE = `❌ The Swift batch run failed with only this PR in it: ${REPO}/actions/runs/1. Fix it, then add swift-ready again.`;
 
 // The pull request and the ones ahead of it as GitHub has them. `stamp` moves with every change to the watched one.
 function github(clock) {
-  const world = { stamp: 1, labels: [], comments: [], bodies: {}, states: {}, asked: [] };
+  // `current` is the pull request the session names now, and `polled` what the last tick asked about.
+  const world = { stamp: 1, state: 'OPEN', labels: [], comments: [], bodies: {}, states: {}, asked: [], current: PR, polled: [] };
   world.label = (...labels) => { world.labels = labels; world.stamp++; };
   // The batch comments first, then relabels.
   world.result = (label, body = '✅ passed', n = world.comments.length + 1, author = { login: 'github-actions', __typename: 'Bot' }) => {
@@ -29,8 +31,11 @@ function github(clock) {
     world.label(label);
   };
   world.ahead = (state, ...labels) => { for (const n of [7, 8]) world.states[`${REPO}/pull/${n}`] = { state, labels }; };
-  world.activity = async urls => new Map(urls.map(url => [url, `stamp-${world.stamp}`]));
-  world.activityItems = async () => newsOf({ labels: { nodes: world.labels.map(name => ({ name })) }, comments: { nodes: world.comments } });
+  world.close = state => { world.state = state; world.stamp++; };
+  world.activity = async urls => { world.polled = urls; return new Map(urls.map(url => [url, `stamp-${world.stamp}`])); };
+  world.activityItems = async url => newsOf(url === PR
+    ? { state: world.state, labels: { nodes: world.labels.map(name => ({ name })) }, comments: { nodes: world.comments } }
+    : { state: 'OPEN' });
   world.pullStates = async urls => { world.asked.push(urls); return new Map(urls.filter(u => world.states[u]).map(u => [u, world.states[u]])); };
   // `unread` stands for a gh call that failed.
   world.unread = 0;
@@ -52,7 +57,7 @@ function setup(options = {}) {
     now: () => clock.at,
     enabled: () => true,
     rows: () => rows,
-    urlsFor: () => [PR],
+    urlsFor: () => [world.current],
     viewer: async () => 'octocat',
     activity: world.activity,
     activityItems: world.activityItems,
@@ -259,7 +264,7 @@ test('a label store that cannot be read is told once and leaves the comments goi
   await w.tick();
   assert.equal(w.sent.length, 1);
   assert.match(w.sent[0].text, /A comment from @hubot/);
-  assert.equal(w.told.filter(m => m.startsWith('Swift batch labels for')).length, 2, 'once for the session and once for the waiting ones');
+  assert.equal(w.told.filter(m => m.startsWith('Swift batch labels for')).length, 3, 'once each for the stored ones, the session and the waiting ones');
 });
 
 test('a conflict comment that could not be read is read again at the next tick before the session is told', async () => {
@@ -274,4 +279,89 @@ test('a conflict comment that could not be read is read again at the next tick b
   w.world.ahead('MERGED');
   await w.tick();
   assert.equal(w.sent.length, 2);
+});
+
+test('a session that names another pull request is still told the result of the one it left in a batch, and then that one is dropped', async () => {
+  let refuse = true;
+  const w = setup({ deliver: () => (refuse ? 'elsewhere' : 'idle') });
+  w.world.label('swift-ready');
+  await w.tick();
+  w.world.current = OTHER;
+  w.world.stamp++;
+  await w.tick();
+  assert.deepEqual(w.world.polled, [OTHER, PR]);
+  w.world.result('swift-passed');
+  await w.tick();
+  refuse = false;
+  await w.tick(w.make());
+  assert.equal(w.sent.length, 2, 'refused once, then sent');
+  assert.match(w.sent[1].text, /labelled \S+\/pull\/12 swift-passed/);
+  await w.tick();
+  assert.deepEqual(w.world.polled, [OTHER]);
+  assert.equal(w.sent.length, 2);
+  const comments = JSON.parse(fs.readFileSync(path.join(w.dir, 'pr-comments.json'), 'utf8'));
+  assert.equal(comments[`a ${PR}`].updatedAt, 'stamp-2', 'the comment watch left it when the session did');
+});
+
+test('a session that names another pull request is still told when the pull requests ahead of its own are clear', async () => {
+  const w = setup();
+  w.world.ahead('OPEN', 'swift-ready');
+  await labelled(w, 'swift-failed', CONFLICT);
+  w.world.current = OTHER;
+  await w.tick();
+  w.world.ahead('MERGED');
+  await w.tick();
+  await w.tick();
+  assert.equal(w.sent.length, 2);
+  assert.match(w.sent[1].text, /ahead of \S+\/pull\/12 in the Swift batch/);
+  assert.deepEqual(w.world.polled, [OTHER]);
+});
+
+test('a pull request that is merged or closed is not polled once the session has left it, and waits for nothing', async () => {
+  const ready = setup();
+  ready.world.label('swift-ready');
+  await ready.tick();
+  ready.world.current = OTHER;
+  ready.world.close('CLOSED');
+  await ready.tick();
+  await ready.tick();
+  assert.deepEqual(ready.world.polled, [OTHER]);
+
+  const behind = setup();
+  behind.world.ahead('OPEN', 'swift-ready');
+  await labelled(behind, 'swift-failed', CONFLICT);
+  behind.world.current = OTHER;
+  behind.world.close('CLOSED');
+  await behind.tick();
+  behind.world.ahead('MERGED');
+  await behind.tick();
+  assert.equal(behind.sent.length, 1);
+  assert.deepEqual(behind.world.polled, [OTHER]);
+});
+
+test('a routine\'s session is sent the batch result and the clear message, and nothing about comments', async () => {
+  const w = setup({ rows: [row('a', { routine: 'nightly' })] });
+  w.world.ahead('OPEN', 'swift-ready');
+  await labelled(w, 'swift-failed', CONFLICT);
+  w.world.comments.push({ id: 'IC_9', url: `${PR}#issuecomment-9`, author: { login: 'hubot', __typename: 'User' } });
+  w.world.stamp++;
+  await w.tick();
+  w.world.ahead('MERGED');
+  await w.tick();
+  assert.equal(w.sent.length, 2);
+  assert.match(w.sent[0].text, /swift-failed/);
+  assert.match(w.sent[1].text, /have all merged/);
+  assert.equal(fs.existsSync(path.join(w.dir, 'pr-comments.json')), false);
+});
+
+test('an archived session is not polled for the pull request it left in a batch', async () => {
+  const w = setup();
+  w.world.label('swift-ready');
+  await w.tick();
+  w.rows[0] = row('a', { archived: true });
+  w.world.current = OTHER;
+  w.world.result('swift-passed');
+  await w.tick();
+  assert.deepEqual(w.world.polled, [OTHER]);
+  assert.deepEqual(w.sent, []);
 });
