@@ -301,6 +301,21 @@ test('a step reruns a failed nightly, then opens one issue for it', t => {
   assert.equal(closed.issues.length, 1);
 });
 
+test('a step leaves a nightly cancelled by hand or never started alone, and reruns one GitHub dropped', t => {
+  const { script, step } = fakeRepo(t, {});
+  const night = conclusion => [{ databaseId: 7, status: 'completed', conclusion, attempt: 1, displayTitle: NIGHTLY_TITLE,
+    url: 'https://github.com/o/r/actions/runs/7', headSha: 'sha7', createdAt: '2026-12-27T12:30:00Z' }];
+  const byHand = [{ name: 'mac-shots', conclusion: 'cancelled', steps: [{ conclusion: 'success' }, { conclusion: 'cancelled' }] }];
+  for (const [conclusion, jobs] of [['cancelled', byHand], ['startup_failure', []]]) {
+    const after = step(undefined, { nightlies: night(conclusion), jobs });
+    assert.equal(after.reruns, undefined, conclusion);
+    assert.equal(after.issues, undefined, conclusion);
+    assert.match(script('nightly'), new RegExp(`: ${conclusion}\\. `));
+  }
+  const dropped = [{ name: 'mac-shots', conclusion: 'cancelled', steps: [] }];
+  assert.deepEqual(step(undefined, { nightlies: night('cancelled'), jobs: dropped }).reruns, ['7']);
+});
+
 test('a run fails only on the known page shots, or only on jobs GitHub dropped', () => {
   const ok = { name: 'build-and-test', conclusion: 'success', steps: [{ conclusion: 'success' }] };
   const parity = { name: 'iphone-parity', conclusion: 'failure', steps: [{ conclusion: 'failure' }] };

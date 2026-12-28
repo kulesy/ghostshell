@@ -271,7 +271,12 @@ function stateOf(run) {
   const comments = JSON.parse(gh(['api', '--paginate', '--slurp', `repos/{owner}/{repo}/issues/comments?since=${run.createdAt}&per_page=100`])).flat();
   const issue = issueForRun(nightlyIssues(), run.databaseId, comments);
   if (issue) return { state: 'failed', issue };
-  return { state: nightlyVerdict(attemptsOf(run), failedLog(run)) };
+  // A run cancelled by hand, or one that never started, is left alone. GitHub dropping its jobs also reads as cancelled.
+  if (!['failure', 'cancelled'].includes(run.conclusion)) return { state: run.conclusion };
+  const attempts = attemptsOf(run);
+  const bad = failed(attempts.at(-1));
+  if (run.conclusion === 'cancelled' && !(bad.length && onlyDropped(bad))) return { state: 'cancelled' };
+  return { state: nightlyVerdict(attempts, failedLog(run)) };
 }
 
 function reportFailure(run) {
