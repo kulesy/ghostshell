@@ -154,7 +154,8 @@ struct SidebarTopBar: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .accessibilityLabel("New")
+            .help("New session or group (\u{2318}N)")
+            .accessibilityLabel("New session or group")
             Button { if searching { state.query = "" }; searching.toggle() } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }

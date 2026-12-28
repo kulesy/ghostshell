@@ -1898,7 +1898,7 @@ async function organiseFlow(bundle, appearance) {
     check(await until('rows', () => app.sessionRows().length === 8), 'signing in shows the 8 seeded sessions') || app.printSidebar();
     const before = app.headings();
 
-    check(app.pick(['New', 'add'], 'New group'), 'the + menu in the sidebar header has New group');
+    check(app.pick(['New session or group', 'add'], 'New group'), 'the + menu in the sidebar header has New group');
     // The inline name field is a text field in the list. The search field sits above it.
     const nameField = () => app.find(node => node.role === 'AXTextField' && node.path.slice(0, 4).join() === '0,0,0,5');
     const naming = () => nameField();
@@ -2349,7 +2349,7 @@ async function sidebarFlow(bundle, appearance) {
     check(app.press('New session in Release'), 'the Release heading has its New session button');
     check(await until('group', () => app.hasButton('Start outside Release'), 10), 'the heading button opens New session in Release');
     await app.both('new-session-group');
-    check(app.pick(['New', 'add'], 'New session in Home'), 'New session in Home is picked from the Add menu');
+    check(app.pick(['New session or group', 'add'], 'New session in Home'), 'New session in Home is picked from the Add menu');
     check(await until('home', () => app.hasText('Starts Claude Code in your home folder') && !app.hasButtonLike('Start outside'), 10), 'New session in Home starts in the home folder, outside every group and parent');
   } finally {
     await app.quit();

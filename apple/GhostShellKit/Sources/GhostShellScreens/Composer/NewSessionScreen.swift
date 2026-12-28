@@ -62,7 +62,7 @@ private struct NewSessionBody: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
                 if let name = startName {
-                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { model.group = nil; model.parent = nil }
+                    StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { app.navigator.startSession(NewSessionStart()) }
                 }
             }
             .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
