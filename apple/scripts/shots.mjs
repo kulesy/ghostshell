@@ -1182,8 +1182,11 @@ async function approvalsMoreFlow(bundle, appearance) {
     await shown('ask-tools', 'Read wants to open');
     await app.both('approval-tools');
     await shown('ask-order', 'Chrome wants to use');
-    const order = ['tabId', 'filter', 'depth'].map(name => app.texts().indexOf(name));
-    check(order[0] >= 0 && order[0] < order[1] && order[1] < order[2], 'a tool card lists its fields in the order the tool sent them, not alphabetical');
+    const seen = app.texts();
+    const order = ['tabId', 'filter', 'depth'].map(name => seen.indexOf(name));
+    const inOrder = order[0] >= 0 && order[0] < order[1] && order[1] < order[2];
+    if (!inOrder) console.log(`  saw at ${order}: ${JSON.stringify(seen.split('\n').filter(line => /tabId|filter|depth/.test(line)))}`);
+    check(inOrder, 'a tool card lists its fields in the order the tool sent them, not alphabetical');
     await app.both('approval-order');
     app.signOutFromMenu();
     check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the approvals stub');
