@@ -22,8 +22,8 @@ struct StatusDot: View {
     var body: some View {
         Group {
             switch dot {
-            case .running?: lamp(Color.ghost.eye)
-            case .awaiting?: lamp(Color.ghost.warning)
+            case .running?: lamp(Color.ghost.eye, glow: 0.35)
+            case .awaiting?: lamp(Color.ghost.warning, glow: 0.6)
             case .ready?: Circle().fill(Color.ghost.ready).frame(width: size, height: size)
             case .error?: Image(systemName: "exclamationmark.triangle.fill").font(.system(size: size + 3)).foregroundStyle(Color.ghost.warningForeground)
             default: Color.clear
@@ -34,12 +34,12 @@ struct StatusDot: View {
         .accessibilityLabel(label)
     }
 
-    /// The page's `.row-dot`: a core over the first 58% of the radius, the socket beyond it, and a faint ring.
-    private func lamp(_ core: Color) -> some View {
+    /// The page's `.row-dot`: a core over the first 58% of the radius, the socket beyond it, and a faint ring. `glow` is the shadow's blur in rem, twice SwiftUI's radius.
+    private func lamp(_ core: Color, glow: CGFloat) -> some View {
         Circle().fill(Color.ghost.socket)
             .overlay(Circle().fill(core).frame(width: size * 0.58, height: size * 0.58))
             .overlay(Circle().strokeBorder(Color.ghost.foreground.opacity(0.16), lineWidth: 1).padding(-1))
-            .shadow(color: core.opacity(0.45), radius: 2)
+            .shadow(color: core.opacity(0.45), radius: glow * GhostMetrics.current.rem / 2)
             .frame(width: size, height: size)
     }
 
@@ -55,17 +55,26 @@ struct StatusDot: View {
 }
 
 extension View {
+    /// Hides a control that the page draws only on hover. At zero opacity SwiftUI also drops it from accessibility, and the page's stays reachable.
+    func drawn(_ drawn: Bool) -> some View { opacity(drawn ? 1 : 0.011) }
+
     /// A session or heading drawn as a plain row of the sidebar: no card, no separator and the sidebar's own background.
     func sidebarListRow(picked: Bool = false) -> some View {
-        listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: GhostMetrics.current.touch ? 0 : 4))
+        // The Mac's list adds 8pt of its own at each side, which is the page's padding.
+        listRowInsets(EdgeInsets(top: 0, leading: GhostMetrics.current.touch ? 8 : 0, bottom: 0, trailing: 0))
             .listRowSeparator(.hidden)
             .listRowBackground(ZStack {
                 Color.ghost.sidebar
-                if picked {
-                    // The page's chosen row is a rounded box on a pointer. A finger's row fills the width.
-                    if GhostMetrics.current.touch { Color.ghost.sidebarAccent } else { RoundedRectangle(cornerRadius: GhostRadius.md).fill(Color.ghost.sidebarAccent).padding(.horizontal, 4) }
-                }
+                // A finger's chosen row fills the width. A pointer's is a box, which `sidebarBox` draws.
+                if picked, GhostMetrics.current.touch { Color.ghost.sidebarAccent }
             })
+    }
+
+    /// The page's filled box behind a hovered or chosen row or heading, with the thin ring it draws inside the open one. It shows for a pointer only.
+    func sidebarBox(_ lit: Bool, ring: Bool = false) -> some View {
+        let shape = GhostCorner(GhostMetrics.current.md), touch = GhostMetrics.current.touch
+        return background(lit && !touch ? Color.ghost.sidebarAccent : .clear, in: shape)
+            .overlay { if ring, !touch { shape.strokeBorder(Color.ghost.sidebarForeground.opacity(0.16), lineWidth: 1) } }
     }
 
     /// An icon button's square: 44pt for a finger and the page's smaller one for a pointer.

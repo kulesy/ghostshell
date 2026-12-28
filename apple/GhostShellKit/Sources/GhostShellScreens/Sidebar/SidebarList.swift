@@ -7,8 +7,14 @@ struct SidebarList: View {
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise
     @State private var archived: [SessionRow] = []
+    @State private var list = CGRect.zero
+    @State private var sectionsTop: CGFloat?
+    @State private var blockTop: CGFloat?
+    @State private var fill: CGFloat = 0
 
     private var searching: Bool { !state.query.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private var namingGroup: Bool { organise.naming?.target == .newGroup && organise.naming?.inline == true }
 
     var body: some View {
         @Bindable var state = state
@@ -37,16 +43,24 @@ struct SidebarList: View {
                         SearchSections(hits: hits)
                     } else {
                         if SidebarOutline.view(state.project, in: index) == nil { HomeTopSectionsSlot() }
-                        SidebarSections(sections: sections)
-                        if noGroups, !sections.isEmpty { noGroupsNotice }
+                        SidebarSections(sections: sections, top: noGroups ? { sectionsTop = $0 } : nil)
+                        // The page's block takes the rest of the list under the sections, and keeps out of a new group's field.
+                        if noGroups, !sections.isEmpty, !namingGroup {
+                            // Never shorter than its own words, so a low window scrolls to the rest.
+                            FillHeight(least: fill) { EmptyNotice(noGroups: true, inRow: true) }
+                                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { blockTop = $0 }
+                                .sidebarListRow().selectionDisabled()
+                        }
                     }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, 0)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list = $0 }
+                .onChange(of: [list.minY, list.height, sectionsTop ?? 0, blockTop ?? 0]) { fillRest() }
                 .overlay {
                     // A new group's field sits in the list, so the empty notice keeps out of its way.
-                    if organise.naming?.target == .newGroup, organise.naming?.inline == true {
+                    if namingGroup {
                         EmptyView()
                     } else if searching, hits.sessions.isEmpty, hits.subSessions.isEmpty, hits.archived.isEmpty {
                         EmptyNotice(noGroups: false, searching: true)
@@ -71,9 +85,10 @@ struct SidebarList: View {
         }
     }
 
-    private var noGroupsNotice: some View {
-        Text(GhostMetrics.current.touch ? "No groups yet. Tap + to make one." : "No groups yet. Use + to make one.")
-            .font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).padding(.leading, 6).sidebarListRow().selectionDisabled()
+    // The first heading scrolls with the block, so the distance between them is what the sections take. A heading out of view stops reporting, so the last height stays.
+    private func fillRest() {
+        guard let sectionsTop, let blockTop, sectionsTop >= list.minY - 1, blockTop > sectionsTop else { return }
+        fill = max(0, list.height - (blockTop - sectionsTop))
     }
 
     // Opening a session shows where it lives: its project's view, and its family unfolded. This happens once per open, not on later refreshes.
