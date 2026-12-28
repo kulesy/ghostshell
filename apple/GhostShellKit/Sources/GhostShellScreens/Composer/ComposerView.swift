@@ -267,6 +267,9 @@ struct ComposerHost: View {
             #if os(iOS)
             .overlay(alignment: .topTrailing) { QuoteSelectionButton(chat: chat, model: model).alignmentGuide(.top) { $0[.bottom] + 8 } }
             #endif
+            #if os(macOS)
+            .onAppear { chat.focusComposer = { model.requestFocus() } }
+            #endif
     }
 }
 
