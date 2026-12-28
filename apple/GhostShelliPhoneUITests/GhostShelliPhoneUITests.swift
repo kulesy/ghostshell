@@ -98,7 +98,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     private func clearOfTheBars(_ app: XCUIApplication, _ element: XCUIElement) {
         let height = app.windows.firstMatch.frame.height
         let bar = app.navigationBars.firstMatch
-        let header = app.buttons["New"].firstMatch
+        let header = app.buttons["New session or group"].firstMatch
         // The list's problem line sits over the first rows under the header, so it counts as a bar too.
         let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Desktop groups unavailable'")).firstMatch
         let top = max(bar.exists ? bar.frame.maxY : 0, header.exists ? header.frame.maxY : 0, problem.exists ? problem.frame.maxY : 0) + 8
@@ -670,9 +670,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         signIn(app)
         let before = try await calls("created").count
         // The header's New menu holds New session and New group.
-        let plus = app.buttons["New"].firstMatch
+        let plus = app.buttons["New session or group"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
-        assertTouchable(plus, "New")
+        assertTouchable(plus, "New session or group")
         plus.tap()
         let button = app.buttons["New session"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
@@ -1941,7 +1941,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     /// The + menu's New group.
     private func newGroup(_ app: XCUIApplication) {
-        let plus = app.buttons["New"]
+        let plus = app.buttons["New session or group"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
         plus.tap()
         let item = app.buttons["New group"].firstMatch
@@ -1952,7 +1952,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     func testOrganiseASessionFromItsMenu() throws {
         let app = organiseApp()
         shot("organise-1-list")
-        assertTouchable(app.buttons["New"], "New")
+        assertTouchable(app.buttons["New session or group"], "New session or group")
 
         // Rename.
         menu(app, "Plan the release notes", "Rename")
@@ -2148,7 +2148,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     func testTheTopBarAndFooterMenusAndSearch() throws {
         let app = organiseApp("organiseMenus")
-        let plus = app.buttons["New"]
+        let plus = app.buttons["New session or group"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
         plus.tap()
         XCTAssertTrue(app.buttons["New session"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
@@ -2198,7 +2198,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let site = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Site'")).firstMatch
         XCTAssertTrue(site.waitForExistence(timeout: 5), app.debugDescription)
         site.tap()
-        let plus = app.buttons["New"]
+        let plus = app.buttons["New session or group"]
         XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
         plus.tap()
         app.buttons["New session"].firstMatch.tap()
@@ -2267,7 +2267,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     func testSelectManySessionsInEditMode() throws {
         let app = organiseApp("organiseSelect")
-        let list = app.buttons["New"]
+        let list = app.buttons["New session or group"]
         menu(app, "Write the migration guide", "Select")
         let done = app.buttons["Clear selection"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "Select starts edit mode\n\(app.debugDescription)")
