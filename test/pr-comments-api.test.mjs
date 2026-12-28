@@ -38,3 +38,17 @@ test('a comment from someone else on a session\'s pull request is sent to that s
   await new Promise(resolve => setTimeout(resolve, 2000));
   assert.equal(told(s).length, 1);
 });
+
+test('a swift-passed label on a session\'s pull request wakes that session once, linking the batch comment', async () => {
+  const s = await start({ sessions: [{ id: 'a', title: 'Fix it', ago: 5 }], claude: true, gh: true, env: { CAPCOM_GROUP_UPDATE_SCALE: '600' } });
+  const file = path.join(s.home, '.claude', 'projects', '-test-folder', 'a.jsonl');
+  fs.appendFileSync(file, `${JSON.stringify({ type: 'assistant', message: { id: 'm-a', role: 'assistant', content: [{ type: 'text', text: `Opened ${PR}` }] } })}\n`);
+  const past = (Date.now() - 10 * 60_000) / 1000;
+  fs.utimesSync(file, past, past);
+  const passed = { ...comment(4, 'github-actions'), author: { login: 'github-actions', __typename: 'Bot' }, createdAt: new Date().toISOString() };
+  fs.writeFileSync(path.join(s.home, 'gh-state.json'), JSON.stringify({ updated: { [PR]: 'one' }, activity: { [PR]: { comments: [passed], labels: ['swift-passed'] } } }));
+  await until(() => told(s).length === 1);
+  assert.match(told(s)[0].user, new RegExp(`swift-passed: ${PR.replaceAll('.', '\\.')}#issuecomment-4\\n`));
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  assert.equal(told(s).length, 1);
+});
