@@ -3,7 +3,7 @@ name: Swift nightly
 # Runs every Mac and iPhone check on main once a day, so a batch only runs the smoke sets. See Shipping in CLAUDE.md.
 on:
   schedule:
-    # 12:17 UTC is 23:17 AEDT (22:17 AEST), after the owner's Mac runner starts its night. See https://github.com/kulesy/ghostshell/issues/429.
+    # 12:17 UTC is 23:17 AEDT (22:17 AEST), when nobody is using the owner's Mac runner. See https://github.com/kulesy/ghostshell/issues/429.
     - cron: '17 12 * * *'
   workflow_dispatch:
 
