@@ -45,17 +45,19 @@ const WIDE = '(min-width: 56rem)';
 
 export const isWide = () => matchMedia(WIDE).matches;
 
-export function useWide() {
-  const [wide, setWide] = useState(isWide);
+export function useMedia(media) {
+  const [matches, setMatches] = useState(() => matchMedia(media).matches);
   useEffect(() => {
-    const query = matchMedia(WIDE);
-    const sync = () => setWide(query.matches);
+    const query = matchMedia(media);
+    const sync = () => setMatches(query.matches);
     query.addEventListener('change', sync);
     sync();
     return () => query.removeEventListener('change', sync);
-  }, []);
-  return wide;
+  }, [media]);
+  return matches;
 }
+
+export const useWide = () => useMedia(WIDE);
 
 export function useDocumentTitle(title) {
   useEffect(() => {
