@@ -34,6 +34,10 @@ public struct PageIconShape: Sendable, Equatable {
     public static let chevronRight = PageIconShape(paths: ["m9 18 6-6-6-6"])
     /// The ⋯ button's three dots, which the page fills as circles and a round-capped stroke draws the same.
     public static let more = PageIconShape(paths: ["M4.5 10h.01", "M10 10h.01", "M15.5 10h.01"], box: 20, stroke: 3.2)
+    public static let play = PageIconShape(paths: ["M6 3l14 9-14 9Z"])
+    public static let square = PageIconShape(paths: ["M6 6h12v12H6Z"])
+    public static let copy = PageIconShape(paths: ["M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2Z", "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"])
+    public static let rotateCcw = PageIconShape(paths: ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"])
     /// The Projects button, which `public/ui/projects.js` draws by hand on a 20 square: a rounded panel and its divider.
     public static let panelLeft = PageIconShape(paths: ["M5 3.75H15A2.25 2.25 0 0 1 17.25 6V14A2.25 2.25 0 0 1 15 16.25H5A2.25 2.25 0 0 1 2.75 14V6A2.25 2.25 0 0 1 5 3.75Z", "M7.75 4v12"], box: 20, stroke: 1.6)
 

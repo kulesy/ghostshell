@@ -272,6 +272,7 @@ private struct ViewerToolStyle: ButtonStyle {
             .frame(width: 36, height: 36)
             .background(Color.ghost.card, in: shape)
             .overlay(shape.strokeBorder(Color.ghost.input, lineWidth: 1))
+            .compositingGroup()
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
             .padding(4)
             .contentShape(Rectangle())

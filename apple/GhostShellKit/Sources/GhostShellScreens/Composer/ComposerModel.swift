@@ -101,7 +101,8 @@ final class ComposerModel {
     var ready: Bool { bang.map { !$0.isEmpty } ?? (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || !quotes.isEmpty) }
     /// While Claude works and the box is empty, Send is Stop.
     var showsStop: Bool { busy && !ready && bang == nil }
-    var canSend: Bool { ready && !preparing && !sending }
+    /// A file still being prepared holds a message back but not a command, which leaves the attachments alone.
+    var canSend: Bool { ready && (bang != nil || !preparing) && !sending }
 
     // MARK: Settings
 
@@ -161,8 +162,10 @@ final class ComposerModel {
         return true
     }
 
-    /// Escape closes the list, and with no list it stops a busy chat. True when it did either.
+    /// Escape leaves command mode, or closes the list, and with neither it stops a busy chat. True when it did any of them.
     func escape() -> Bool {
+        // Command mode is left before anything else, so the same key does not also stop Claude.
+        if bang != nil { text = TerminalRules.leaveBang(text); return true }
         if menuOpen { dismissed = slashQuery; return true }
         if chat != nil, busy { Task { await stop() }; return true }
         return false
@@ -170,16 +173,23 @@ final class ComposerModel {
 
     // MARK: Command mode and the typing ping
 
-    /// Whether a leading `!` runs a command: the chat has a terminal. The Mac's box does not draw command mode yet.
-    var offersBang: Bool {
-        #if os(iOS)
-        chat?.terminalAvailable ?? false
-        #else
-        false
-        #endif
-    }
+    /// Whether a leading `!` runs a command: the chat has a terminal.
+    var offersBang: Bool { chat?.terminalAvailable ?? false }
     /// What follows the leading `!`, or nil when the box is not in command mode.
     var bang: String? { TerminalRules.bangMode(text: text, terminal: offersBang, draft: chat == nil) }
+    /// The page's `bang-hint`: the folder a command runs in.
+    var bangHint: String {
+        guard let chat else { return "" }
+        let cwd = chat.session.cwd
+        return "Runs in \(cwd.isEmpty ? "the session folder" : TerminalRules.inHome(cwd, home: chat.terminal.state.home)). Claude sees the result."
+    }
+    var bangAnnouncement: String {
+        #if os(macOS)
+        "Command mode. Enter runs the command."
+        #else
+        "Command mode. Send runs the command."
+        #endif
+    }
 
     /// Tells the server a group's chat has a person typing in it, no more often than the page does. The text a box opens with never gets here, because this runs on a change.
     private func ping() {
@@ -194,11 +204,13 @@ final class ComposerModel {
         guard let chat else { return }
         let typed = text
         text = ""
+        notice = ""
         let terminal = chat.terminal
         terminal.start()
         chat.scrollToEnd()
         if let problem = await terminal.run(command, source: .bang) {
-            text = typed
+            // Anything typed while the command was turned away stays, after the command.
+            text = text.isEmpty ? typed : typed + "\n" + text
             notice = problem
         }
     }

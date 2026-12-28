@@ -28,7 +28,7 @@ struct TerminalToggle: View {
     #if os(macOS)
     private var button: some View {
         Button { chat.terminalOpen.toggle() } label: {
-            Text(verbatim: ">_").font(.geistMono(GhostMetrics.current.rem, weight: .medium))
+            PageIcon(.terminal, size: GhostMetrics.current.rem)
         }
         .buttonStyle(.ghost(.ghost, size: .icon))
         .background(chat.terminalOpen ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))

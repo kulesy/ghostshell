@@ -27,6 +27,7 @@ struct ComposerView: View {
         .task(id: model.commandsAsk) { if model.commandsAsk != nil { await model.loadCommands() } }
         // The terminal knows the home folder, which the hint under a command names the folder with.
         .task(id: model.bang != nil) { if model.bang != nil { model.chat?.terminal.start() } }
+        .onChange(of: model.bang != nil) { _, now in if now { AccessibilityNotification.Announcement(model.bangAnnouncement).post() } }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { model.attach(urls: urls); model.requestFocus() }
         }
@@ -113,6 +114,7 @@ struct ComposerView: View {
                     SendButton(model: model).padding(.bottom, 0.375 * rem)
                 }
                 .padding(.horizontal, 0.375 * rem)
+                bangHint.padding(.horizontal, rem).padding(.bottom, 0.625 * rem)
             }
             .background(targeted ? Color.ghost.accent : (scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear), in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(targeted || model.focused ? Color.ghost.ring : Color.ghost.input, style: StrokeStyle(lineWidth: 1, dash: targeted ? [4, 3] : [])))
@@ -159,10 +161,9 @@ struct ComposerView: View {
 
     /// What a `!` command does, as the page's `bang-hint` says it.
     @ViewBuilder private var bangHint: some View {
-        if model.bang != nil, let chat = model.chat {
-            let cwd = chat.session.cwd
-            Text(verbatim: "Runs in \(cwd.isEmpty ? "the session folder" : TerminalRules.inHome(cwd, home: chat.terminal.state.home)). Claude sees the result.")
-                .font(ChatStyle.small).foregroundStyle(ChatStyle.muted)
+        if model.bang != nil {
+            Text(verbatim: model.bangHint).font(ChatStyle.small).foregroundStyle(Self.hintInk)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("bang-hint")
         }
     }
@@ -238,20 +239,33 @@ private struct SendButton: View {
                 Circle().fill(fill(ready: stop || model.canSend))
                 if model.sending {
                     Spinner().tint(scheme == .dark ? .black : .white)
+                } else if !stop, model.bang != nil {
+                    PageIcon(.play, size: Self.disc / 2).foregroundStyle(glyph(ready: model.canSend))
                 } else {
-                    Image(systemName: stop ? "stop.fill" : (model.bang != nil ? "play.fill" : "arrow.up")).font(.system(size: 11, weight: .bold)).foregroundStyle(glyph(ready: stop || model.canSend))
+                    Image(systemName: stop ? "stop.fill" : "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(glyph(ready: stop || model.canSend))
                 }
             }
             .frame(width: Self.disc, height: Self.disc)
             .frame(width: ComposerView.hit, height: ComposerView.hit)
             .contentShape(Rectangle())
         }
+        #if os(macOS)
+        .buttonStyle(SolidStyle())
+        #else
         .buttonStyle(.plain)
+        #endif
         .disabled(!stop && !model.canSend)
         .help(label)
         .accessibilityLabel(label)
     }
 }
+
+#if os(macOS)
+/// The plain style dims a disabled label by itself, which faded the half strength disc a second time.
+struct SolidStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.8 : 1) }
+}
+#endif
 
 /// The slot's body: the chat's composer, made on first use and kept for the visit.
 struct ComposerHost: View {

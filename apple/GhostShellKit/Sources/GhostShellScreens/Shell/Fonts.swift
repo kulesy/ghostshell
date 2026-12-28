@@ -45,6 +45,13 @@ struct GhostFace {
         return Font(CTFontCreateCopyWithAttributes(base, scaledSize, &slant, variation))
     }
 
+    /// The height SwiftUI gives one line: whole points of ascent, descent and leading.
+    var lineHeight: CGFloat {
+        GhostFonts.register()
+        let base = CTFontCreateWithName(family as CFString, scaledSize, nil)
+        return CTFontGetAscent(base).rounded() + CTFontGetDescent(base).rounded() + CTFontGetLeading(base).rounded()
+    }
+
     /// A CoreText font does not follow Dynamic Type by itself.
     private var scaledSize: CGFloat {
         #if os(iOS)
@@ -64,6 +71,14 @@ struct GhostFace {
         }
     }
     #endif
+}
+
+extension View {
+    /// A CSS `line-height`: the extra over the font's own line is leading between lines and half of it above and below.
+    func cssLine(_ face: GhostFace, _ height: CGFloat) -> some View {
+        let extra = max(0, height - face.lineHeight)
+        return lineSpacing(extra).padding(.vertical, extra / 2)
+    }
 }
 
 enum GhostFonts {
