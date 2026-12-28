@@ -192,6 +192,8 @@ function advance({ branch, phase, prs }) {
   }
   last = settle(last);
   if (last.status !== 'completed') return still;
+  // An old mac batch ran no iPhone test, so its PRs join a new batch instead.
+  if (phase === 'mac') { remove(branch); return { done: [], running: [] }; }
   let passed = last.conclusion === 'success';
   const attempts = passed ? [] : attemptsOf(last);
   // Shipping's https://github.com/kulesy/ghostshell/issues/311 page shots still pass an old iphone batch.

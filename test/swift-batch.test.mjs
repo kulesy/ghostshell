@@ -216,16 +216,24 @@ test('a failed batch halves until the PR that broke it runs alone', t => {
   assert.equal(alone.dispatched.at(-1), 'swift-batch/smoke-377 smoke=true');
 });
 
-test('a mac or iphone batch started before the smoke run finishes as one phase', t => {
-  for (const phase of ['mac', 'iphone']) {
-    const { step, age, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' } });
-    step();
-    age('swift-batch/smoke-348', `swift-batch/${phase}-348`);
-    const passed = step('success');
-    assert.deepEqual(passed.labels, { 348: ['swift-passed'] }, phase);
-    assert.equal(passed.dispatched.length, 1, phase);
-    assert.deepEqual(branches(), [], phase);
-  }
+test('an iphone batch started before the smoke run finishes as one phase', t => {
+  const { step, age, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' } });
+  step();
+  age('swift-batch/smoke-348', 'swift-batch/iphone-348');
+  const passed = step('success');
+  assert.deepEqual(passed.labels, { 348: ['swift-passed'] });
+  assert.equal(passed.dispatched.length, 1);
+  assert.deepEqual(branches(), []);
+});
+
+test('a finished mac batch passes nothing, and its PRs go in a smoke batch', t => {
+  const { step, age, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' } });
+  step();
+  age('swift-batch/smoke-348', 'swift-batch/mac-348');
+  const after = step('success');
+  assert.deepEqual(after.labels, { 348: ['swift-ready'] });
+  assert.equal(after.dispatched.at(-1), 'swift-batch/smoke-348 smoke=true');
+  assert.deepEqual(branches(), ['swift-batch/smoke-348']);
 });
 
 test('an old iphone batch passes when only the known page shots failed', t => {
