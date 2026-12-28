@@ -36,10 +36,19 @@ export function railData(now = Date.now()) {
   return data;
 }
 
+// The rail data with a second group in Home, so a carried group has a slot to land in, and the features that make rows, groups and projects draggable.
+export function dragData(now = Date.now()) {
+  const data = railData(now);
+  const row = (id, title, extra = {}) => ({ id, title, state: 'idle', cwd: '/Users/me/Projects/site', branch: 'main', lastActivityAt: now - 600_000, sortAt: now - 600_000, ...extra });
+  data.index.groups.push({ id: 'g5', name: 'Support', project: null, sessions: [row('sup-1', 'Answer the open tickets')] });
+  data.index.features = { many: true, groupEdits: true, groupRename: true, projectOrder: true };
+  return data;
+}
+
 // The page's marks set reads the same data from this server. It accepts an archive and nothing else, and records it.
-// `variant` changes one thing so the default shots keep their data: rail (the projects rail's data, with a project add, rename and remove that stick) and layoutfail (every layout change but an archive is refused) and projectroutine (a routine sits in a project) and routinemenu (the routines list answers, so a routine's row menu has its own items).
+// `variant` changes one thing so the default shots keep their data: drag (the rail's data with a second Home group and the features that make groups and projects draggable) and rail (the projects rail's data, with a project add, rename and remove that stick) and layoutfail (every layout change but an archive is refused) and projectroutine (a routine sits in a project) and routinemenu (the routines list answers, so a routine's row menu has its own items).
 export async function startSidebarStub({ pinned = true, variant = '', anyIndex = false } = {}) {
-  const { index, archived } = variant === 'rail' ? railData() : marksData();
+  const { index, archived } = variant === 'drag' ? dragData() : variant === 'rail' ? railData() : marksData();
   if (!pinned) index.pinned = [];
   if (variant === 'projectroutine') index.routineProjects = { nightly: 'p1' };
   const calls = [];

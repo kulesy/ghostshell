@@ -149,7 +149,7 @@ jobs:
         run: npm run apple:shot -- --no-chat --only light --flow main,chats,composer --out "$RUNNER_TEMP/shots/mac"
       - if: ${{ !inputs.smoke }}
         timeout-minutes: 45
-        run: npm run apple:shot -- --no-chat --flow main,widgets,approvals,routines,files,accounts,chips,rail,find --out "$RUNNER_TEMP/shots/mac"
+        run: npm run apple:shot -- --no-chat --flow main,widgets,approvals,routines,files,accounts,chips,rail,find,drag --out "$RUNNER_TEMP/shots/mac"
       - if: always() && inputs.flows != ''
         continue-on-error: true
         timeout-minutes: 30
