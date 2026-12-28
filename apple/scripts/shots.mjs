@@ -41,6 +41,8 @@ if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(fl
 const APPEARANCES = option('--only') ? [option('--only')] : ['light', 'dark'];
 const DEFAULT_SIZE = [960, 640];
 const MIN_SIZE = [640, 420];
+// The model button reads the model's name, as the page's does, and the composer stub chats run on Sonnet 5.5.
+const MODEL_BUTTON = 'Sonnet 5.5';
 const WIDE_SIZE = [1280, 800];
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -640,7 +642,7 @@ class App {
     const reaches = ({ stack, card }) => !!card[0] && inStack(card[0], stack) && inStack(card.at(-1), stack);
     const { stack } = stackOf(nodes);
     const parts = { box, 'a box tall enough to type in': box && box.size[1] >= 16 ? box : null, Send: button('Send'), Attach: button('Attach files'),
-      Model: button('Model: '), Effort: button('Effort: '), Permissions: button('Permission mode: '), 'a chip': button('Remove screenshot.png'),
+      Model: button(MODEL_BUTTON), Permissions: button('Permission mode: '), 'a chip': button('Remove screenshot.png'),
       'a whole picture chip': chipScroll && chipScroll.size[1] >= picture.size[1] - 1 ? picture : null };
     const gaps = Object.entries(parts).filter(([, node]) => !inside(node)).map(([name]) => name);
     if (stack) {
@@ -697,9 +699,10 @@ class App {
     }
     return false;
   }
+  menuButton(name) { return this.buttonsLike(name).find(node => node.role !== 'AXButton') ?? this.buttonsLike(name)[0]; }
   // Opens the menu of the button described `name` and lists its items' titles.
   buttonMenuItems(name) {
-    const button = this.buttonsLike(name).find(node => node.role !== 'AXButton') ?? this.buttonsLike(name)[0];
+    const button = this.menuButton(name);
     if (!button || !this.act(button)) return [];
     for (let attempt = 0; attempt < 10; attempt += 1) {
       const items = this.findAll(node => node.role === 'AXMenuItem').map(node => node.title);
@@ -707,6 +710,18 @@ class App {
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
     }
     return [];
+  }
+  // With a menu open, presses its item `title` and lists the items that opened under it. Given `row`, it waits for that row, which can arrive after the menu opens.
+  menuItemsUnder(title, row) {
+    const item = this.find(node => node.role === 'AXMenuItem' && node.title === title);
+    if (!item || !this.act(item)) return [];
+    let items = [];
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      items = this.findAll(node => node.role === 'AXMenuItem' && node.path.length > item.path.length && node.path.join().startsWith(`${item.path.join()},`)).map(node => node.title);
+      if (row ? items.includes(row) : items.length) return items;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    }
+    return items;
   }
   // The composer attaches the file named in attach.txt (a Debug hook), because the file panel and the pasteboard can't be driven in the background.
   attachFile(file) {
@@ -1204,8 +1219,9 @@ async function composerFlow(bundle, appearance) {
     check(app.composerText() === '', 'the box is empty after a send');
 
     // Pickers.
-    const items = app.buttonMenuItems('Model: ');
+    const items = app.buttonMenuItems(MODEL_BUTTON);
     if (!check(items.includes('Haiku 5.5'), 'the model menu lists the models')) { console.log(items); app.dump(); }
+    check(items.includes('Effort: High') && items.includes('More models') && !app.hasButtonLike('Effort: '), 'the effort is in the model menu, which has no button of its own');
     app.closeMenu();
     await sleep(400);
 
@@ -1226,13 +1242,49 @@ async function composerFlow(bundle, appearance) {
     for (const chip of app.buttonsLike('Remove ')) app.act(chip);
 
     // Stop on a busy chat.
+    // The exact name, because the header's "Stop and archive" holds the word too.
+    const showsStop = () => !!app.find(node => node.role === 'AXButton' && [node.desc, node.help, node.title].includes('Stop'));
     app.chooseRow(rowOf(stub, 'stream'));
     check(await until('stream', () => app.hasText('Go on, I am ready.'), 20), 'the busy chat opens');
     await sleep(3000);
-    check(app.hasButtonLike('Stop'), 'a busy chat with an empty box shows Stop');
+    check(showsStop(), 'a busy chat with an empty box shows Stop');
     await app.both('composer-busy');
     check(app.press('Stop'), 'Stop is pressed');
     check(await until('stopped', () => stub.calls.stop.length === 1, 10), 'Stop stops a busy chat');
+
+    // Escape stops a busy chat with the focus outside the box, as the page's document listener does. A real key, because a Mac key nobody nearer uses reaches the end of the window's responder chain only that way.
+    app.chooseRow(rowOf(stub, 'rich'));
+    app.chooseRow(rowOf(stub, 'stream'));
+    check(await until('stream again', () => app.hasText('Go on, I am ready.'), 20), 'the busy chat opens again');
+    await sleep(3000);
+    check(showsStop(), 'the busy chat shows Stop again');
+    const away = app.find(node => node.role === 'AXOutline');
+    check(!!away && app.set(away, 'AXFocused', true), 'the focus moves to the sidebar');
+    if (!check(await until('box unfocused', () => app.composerBox()?.focused === false, 3), 'the message box no longer has the focus')) console.log(app.findAll(node => node.focused).map(node => `${node.role} | ${node.desc ?? ''}`));
+    await app.keys('escape');
+    check(await until('escaped', () => stub.calls.stop.length === 2, 10), 'Escape stops a busy chat with the focus outside the box');
+    check(await until('idle', () => !showsStop(), 10), 'the stopped chat no longer shows Stop');
+    // The sound check at the end of the run fails if this one beeps.
+    await app.keys('escape');
+    check(stub.calls.stop.length === 2, 'Escape on an idle chat stops nothing');
+
+    // The model menu's number keys work while it is open, and a digit typed in the box after it closes goes to the box.
+    check(app.buttonMenuItems(MODEL_BUTTON).includes('Fable 5.2'), 'the model menu opens for its number keys');
+    let numbered = [];
+    // The keys arrive with the redraw that follows the menu opening.
+    await until('numbers', () => (numbered = app.findAll(node => node.role === 'AXMenuItem' && node.key).map(node => `${node.key} ${node.title}`)).length > 0, 4);
+    if (!check(numbered.length === 4 && numbered.includes('2 Fable 5.2'), 'the four models carry the numbers 1 to 4 while the menu is open')) console.log(numbered);
+    app.closeMenu();
+    await sleep(400);
+    await app.keys(`press:${JSON.stringify(app.menuButton(MODEL_BUTTON)?.path)}`, '2');
+    check(await until('key picked', () => stub.calls.pick.some(call => call.model === 'claude-fable-5-2'), 10), 'the key 2 picks the second model while the menu is open');
+    app.closeMenu();
+    app.setComposer('');
+    const picked = stub.calls.pick.length;
+    await app.keys('1', '2', '3', '4');
+    check(app.composerText() === '1234', 'the digits 1 to 4 typed in the message box all land in it');
+    check(stub.calls.pick.length === picked, 'typing the digits 1 to 4 changes no model');
+    app.setComposer('');
 
     // New Session.
     check(app.menu('File', 'New Session') || app.press('New Session'), 'New Session is opened from the File menu or the toolbar');
@@ -1275,12 +1327,29 @@ async function composerStatesFlow(bundle, appearance) {
     }
   };
   await withStub('maxeffort', async app => {
-    check(app.hasButtonLike('Effort: ') && !app.hasButtonLike('Effort: Effort'), 'the effort button names the effort that is set');
+    check(app.hasButtonLike(', Max effort') && !app.hasButtonLike('Effort: '), 'the model button names the effort that is set, and no effort button is left');
+    check(app.buttonMenuItems(', Max effort').includes('Effort: Max'), 'the model menu names the effort at Max');
+    app.closeMenu();
+    await sleep(400);
     await app.both('effort-max');
   });
   await withStub('nostatus', async app => {
+    // The page disables the model and mode buttons until the status loads.
+    const named = part => app.buttonsLike(part).filter(node => [node.desc, node.help, node.title].some(text => text?.startsWith(part)));
+    const off = part => named(part).length > 0 && named(part).every(node => node.enabled === false);
+    if (!check(off('Model') && off('Permission mode: '), 'the model and mode buttons are disabled until the status loads')) console.log([...named('Model'), ...named('Permission mode: ')]);
     await app.both('status-loading');
   });
+  // A native menu cannot be drawn open in a window shot, so the rows of More models are read from the menu instead.
+  const moreModels = async (variant, row) => withStub(variant, async app => {
+    const open = app.buttonMenuItems(MODEL_BUTTON);
+    check(open.includes('More models'), `the model menu opens while the models are ${variant === 'modelsloading' ? 'loading' : 'failing'}`);
+    const nested = app.menuItemsUnder('More models', row);
+    if (!check(nested.includes('Opus 5.5 (1M)') && nested.includes(row), `More models holds the 1M model and the row "${row}"`)) console.log(nested);
+    app.closeMenu();
+  });
+  await moreModels('modelsloading', 'Loading models');
+  await moreModels('modelsfail', 'The model list could not be read.');
   await withStub('commandsloading', async app => {
     app.focusComposer();
     app.type('/');
@@ -1750,21 +1819,21 @@ async function accountsFlow(bundle, appearance) {
     check(await until('meter', () => app.hasButton('Context: 84,000 of 200,000 tokens, 42% used'), 15), 'choosing a session shows the context meter');
     await app.both('meter');
 
-    // Under the box the row reads the account, the model, the effort and then the ring, which sits below the message box.
+    // Under the box the row reads the account, the model and effort and then the ring, which sits below the message box.
     const row = () => {
-      const [label, model, effort, ring, box] = [app.find(node => node.desc === 'Account: Work'), app.buttonsLike('Model: ')[0], app.buttonsLike('Effort: ')[0], app.buttonsLike('Context:')[0], app.composerBox()];
-      return { label, model, effort, ring, box };
+      const [label, model, ring, box] = [app.find(node => node.desc === 'Account: Work'), app.buttonsLike(MODEL_BUTTON)[0], app.buttonsLike('Context:')[0], app.composerBox()];
+      return { label, model, ring, box };
     };
     const centre = node => node.pos[1] + node.size[1] / 2;
     const checkRow = name => {
-      const { label, model, effort, ring, box } = row();
+      const { label, model, ring, box } = row();
       check(!!label && !!model && label.size[0] > 0 && label.pos[0] + label.size[0] <= model.pos[0] + 1 && Math.abs(centre(label) - centre(model)) < 10, `the account label shows beside the model, before it, at the ${name} size`);
-      check(!!effort && !!ring && !!box && ring.pos[0] >= effort.pos[0] + effort.size[0] - 1 && ring.pos[1] >= box.pos[1] + box.size[1], `the ring sits right of the effort button and below the message box at the ${name} size`);
+      check(!!model && !!ring && !!box && ring.pos[0] >= model.pos[0] + model.size[0] - 1 && ring.pos[1] >= box.pos[1] + box.size[1], `the ring sits right of the model button and below the message box at the ${name} size`);
     };
     app.resize(DEFAULT_SIZE);
     await sleep(700);
     checkRow('default');
-    check(app.buttonMenuItems('Model: ').includes('Account'), 'the model menu has an Account item');
+    check(app.buttonMenuItems(MODEL_BUTTON).includes('Account'), 'the model menu has an Account item');
     app.closeMenu();
     await sleep(400);
 

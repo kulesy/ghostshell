@@ -175,7 +175,7 @@ struct ComposerTextView: NSViewRepresentable {
             case #selector(NSResponder.insertTab(_:)):
                 if !model.slashKey(.accept) { view.window?.selectNextKeyView(nil) }
                 return true
-            case #selector(NSResponder.cancelOperation(_:)): return model.escape()
+            case #selector(NSResponder.cancelOperation(_:)): return EscapeStop.pressesButton(in: view.window) || model.escape()
             default: return false
             }
         }
