@@ -139,9 +139,16 @@ struct ComposerView: View {
         }
     }
 
+    /// The page shortens its terminal hint below 40rem, so the phone always takes the short one.
+    #if os(iOS)
+    static let bangPlaceholder = "/ for commands, ! for shell"
+    #else
+    static let bangPlaceholder = "Type / for commands, or ! to run a command"
+    #endif
+
     private var field: some View {
         ZStack(alignment: .topLeading) {
-            if model.text.isEmpty { Text(model.offersBang ? "Type / for commands, or ! to run a command" : placeholder).foregroundStyle(Self.hintInk).allowsHitTesting(false) }
+            if model.text.isEmpty { Text(model.offersBang ? Self.bangPlaceholder : placeholder).foregroundStyle(Self.hintInk).allowsHitTesting(false) }
             if !model.hint.isEmpty {
                 (Text(verbatim: model.text).foregroundStyle(.clear) + Text(verbatim: model.hint).foregroundStyle(Self.hintInk)).lineLimit(1).allowsHitTesting(false)
             }
