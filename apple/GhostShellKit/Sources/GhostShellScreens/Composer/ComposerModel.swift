@@ -147,9 +147,21 @@ final class ComposerModel {
         }
     }
 
+    /// Why the CLI's models could not be read, shown in More models in place of the loading row. It belongs to the list it failed for, so it goes when that list
+    /// arrives from a newer load or the chat or folder changes.
+    var modelsError: String? {
+        guard let failure = modelsFailure, failure.key == listKey, listedModels == nil else { return nil }
+        return failure.message
+    }
+    private var modelsFailure: (key: String, message: String)?
+
     func loadModels() async {
         guard let key = listKey, let target, store.modelLists[key] == nil else { return }
-        if let list = try? await client.models(target) { store.store(models: list, for: key) }
+        // The last failure stays up until this load ends, because an open Mac menu does not redraw and would hold a loading row for good.
+        do { store.store(models: try await client.models(target), for: key) } catch {
+            // A load dropped for a newer one says nothing.
+            if !Task.isCancelled { modelsFailure = (key, error.localizedDescription) }
+        }
     }
 
     func choose(_ command: SlashCommand) {

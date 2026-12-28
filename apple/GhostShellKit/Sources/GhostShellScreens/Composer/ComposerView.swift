@@ -301,6 +301,8 @@ struct ComposerHost: View {
             .onChange(of: GroupRules.typingOffered(app.index, sessionID: chat.sessionID), initial: true) { _, offered in model.typingOffered = offered }
             #if os(iOS)
             .overlay(alignment: .topTrailing) { QuoteSelectionButton(chat: chat, model: model).alignmentGuide(.top) { $0[.bottom] + 8 } }
+            #else
+            .background(EscapeStop(model: model))
             #endif
             #if os(macOS)
             .onAppear { chat.focusComposer = { model.requestFocus() } }
