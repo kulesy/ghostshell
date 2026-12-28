@@ -63,6 +63,14 @@ final class SidebarOutlineTests: XCTestCase {
         XCTAssertEqual(bare.first?.count, 0)
     }
 
+    func testCarryingSessionsShowsEveryEmptyListThatTakesADropAndAProjectKeepsItsOwn() throws {
+        let bare = try index(#"{"groups": [{"id": "g", "name": "G", "sessions": []}]}"#)
+        XCTAssertEqual(SidebarOutline.sections(bare, view: nil, dropping: true).map(\.id), ["pinned", "g", "started", "ungrouped", "other"])
+        XCTAssertEqual(SidebarOutline.sections(bare, view: nil, dropping: true).first?.count, 0)
+        let project = try index(#"{"projects": [{"id": "p", "name": "P"}]}"#)
+        XCTAssertEqual(SidebarOutline.sections(project, view: "p", dropping: true).map(\.id), ["pinned"])
+    }
+
     func testProjectViewHasPinnedAndItsGroupsOnlyAndAMissingProjectIsHome() throws {
         let ix = try index(sample)
         XCTAssertEqual(SidebarOutline.sections(ix, view: "p1").map(\.id), ["pinned", "g-a"])

@@ -205,10 +205,10 @@ class App {
   }
   find(test) { return this.tree().find(test); }
   findAll(test) { return this.tree().filter(test); }
-  // Actions and attribute writes go to the app by pid. `node` is a tree node, or 'focused' for the focused element.
-  act(node, action = 'AXPress') { return this.run('act', node === 'focused' ? 'focused' : JSON.stringify(node.path), action).ok === true; }
+  // Actions and attribute writes go to the app by pid. `node` is a tree node, or 'focused' for the focused element. A node that was not found answers false, so one miss does not end the flows after it.
+  act(node, action = 'AXPress') { return !!node && this.run('act', node === 'focused' ? 'focused' : JSON.stringify(node.path), action).ok === true; }
   get(node, attribute) { return node ? this.run('get', JSON.stringify(node.path), attribute) : null; }
-  set(node, attribute, value) { return this.run('set', node === 'focused' ? 'focused' : JSON.stringify(node.path), attribute, JSON.stringify(value)).ok === true; }
+  set(node, attribute, value) { return !!node && this.run('set', node === 'focused' ? 'focused' : JSON.stringify(node.path), attribute, JSON.stringify(value)).ok === true; }
 
   // The app is never brought to the front, except inside keys().
   front() {}
@@ -267,6 +267,17 @@ class App {
     return !!row && this.set(row, 'AXSelected', true);
   }
   chooseFirstRow() { return this.chooseRow(0); }
+  // Chooses the session row named `title`. A long list is exposed lazily, so only the rows near the viewport are in the tree and an index can land outside them.
+  // The sidebar is scrolled from the top in steps until the row is exposed, and the choice answers false when the end has no such row.
+  async chooseRowNamed(title) {
+    const named = () => this.sessionRowNodes().find(row => row.kid(0, 0)?.desc === title);
+    for (let at = -1; at <= 5; at++) {
+      if (at >= 0) { this.scrollSidebar(at / 5); await sleep(300); }
+      const row = named();
+      if (row) return this.set(row, 'AXSelected', true);
+    }
+    return false;
+  }
   // The chat is the last vertical scroll bar in the window, after the sidebar's. 0 is the top and 1 the end.
   scrollChat(to) {
     const bar = this.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1);
@@ -881,6 +892,8 @@ async function signInDirect(server) {
 // The sidebar lists the stub's chats A to Z by title, so a chat's row comes from its title.
 const rowOf = (stub, id) => stub.rows.map((r) => r.title).sort((a, b) => a.localeCompare(b)).indexOf(stub.rows.find((r) => r.id === id).title);
 
+const titleOf = (stub, id) => stub.rows.find((r) => r.id === id).title;
+
 // Launches the app, signs in to a chat stub and waits for its chats to be listed.
 async function signInToChatStub(app, stub) {
   await app.launch();
@@ -1000,7 +1013,7 @@ async function chatsMoreFlow(bundle, appearance) {
     check(await until('quotes', () => app.hasText('It ends with the same timeout, three times in a row.'), 20), 'a chat with sent quotes shows its last reply');
     await sleep(800);
     await app.both('chat-quotes');
-    app.chooseRow(rowOf(stub, 'dividers'));
+    await app.chooseRowNamed(titleOf(stub, 'dividers'));
     check(await until('dividers', () => app.hasText('Starting on the release notes now.'), 20), 'a chat with dividers shows its last reply');
     await sleep(800);
     await app.both('chat-dividers');
@@ -1017,7 +1030,7 @@ async function chatsMoreFlow(bundle, appearance) {
     // The app sits behind the runner, so its window never gives the field the focus SwiftUI asks for, and the check hands it over.
     check(app.set(titleField(), 'AXFocused', true) && await until('field focused', () => !!titleField()?.focused, 5), 'the title field takes the focus');
     check((await app.keysQuiet('escape')).ok === true && await until('title closed', () => !titleField()), 'Escape closes the title field');
-    app.chooseRow(rowOf(stub, 'broken'));
+    await app.chooseRowNamed(titleOf(stub, 'broken'));
     check(await until('failed', () => app.tree().some(node => [node.value, node.desc, node.title].some(text => String(text ?? '').includes('Could not open this chat'))), 20), 'a thread that fails to load says so');
     await sleep(800);
     await app.both('chat-failed');
@@ -1436,7 +1449,7 @@ async function composerStatesFlow(bundle, appearance) {
     const app = new App(bundle, { address: stub.address, appearance, tag: '4' });
     try {
       await signInToChatStub(app, stub);
-      app.chooseRow(rowOf(stub, 'composer'));
+      await app.chooseRowNamed(titleOf(stub, 'composer'));
       check(await until('composer chat', () => app.hasText('renamed it in 4 files'), 20), `the composer chat opens (${variant})`);
       await sleep(800);
       await work(app);
@@ -3367,7 +3380,8 @@ async function findFlow(bundle, appearance) {
 }
 
 // A group, a project and a row in the middle of a drag, which the Debug build puts the sidebar into (drag.txt): a group over the slot after Support with the Move strip
-// over the header, a group over the Docs row of the rail, a project over the slot before Website, a row under Nest here and a selection under Can't nest.
+// over the header, a group over the Docs row of the rail, a project over the slot before Website, a row under Nest here and a selection under Can't nest,
+// a row over the edge of Support with the ring round the whole section, and a row over the empty Started here with its Drop here line.
 // The page's `drag` set (apple/scripts/page-shots.mjs) holds a real pointer drag over the same data.
 async function dragFlow(bundle, appearance) {
   console.log(`\n== ${appearance}: drags in the sidebar`);
@@ -3393,6 +3407,15 @@ async function dragFlow(bundle, appearance) {
     await app.both('drag-cant-nest');
     await app.setDrag('none');
     check(await until('cleared', () => !app.hasText('Nest here') && !app.hasText('Can\u2019t nest')), 'ending the drag clears the hint');
+
+    await app.setDrag('section');
+    check(await until('hint', () => app.hasText('Drop here')), 'a carried row shows Drop here in the lists with nothing in them');
+    await app.both('drag-section-ring');
+    await app.setDrag('drop-here');
+    check(await until('hint', () => app.hasText('Drop here')), 'a carried row over an empty list keeps its Drop here line');
+    await app.both('drag-drop-here');
+    await app.setDrag('none');
+    check(await until('hint gone', () => !app.hasText('Drop here')), 'ending the drag takes the Drop here lines away');
 
     check(app.openRail(), 'the rail opens');
     await app.setDrag('group-rail');
