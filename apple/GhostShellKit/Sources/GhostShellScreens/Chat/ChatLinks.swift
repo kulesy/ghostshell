@@ -19,14 +19,15 @@ enum ChatLinks {
         #endif
     }
 
-    /// Puts text on the clipboard, for the Copy buttons.
-    @MainActor
-    static func copy(_ text: String) {
+    /// Puts text on the clipboard, for the Copy buttons. False when the Mac's pasteboard refused it. The iPhone's reports no failure.
+    @MainActor @discardableResult
+    static func copy(_ text: String) -> Bool {
         #if os(macOS)
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        return NSPasteboard.general.setString(text, forType: .string)
         #else
         UIPasteboard.general.string = text
+        return true
         #endif
     }
 }

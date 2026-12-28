@@ -68,6 +68,8 @@ public struct GhostButtonStyle: ButtonStyle {
             .frame(maxWidth: fills ? .infinity : nil)
             .background { shape.fill(fill).shadow(color: .black.opacity(outlined ? 0.05 : 0), radius: 1, y: 1) }
             .overlay { if outlined { shape.strokeBorder(colorScheme == .dark ? Color.ghost.input : Color.ghost.border, lineWidth: 1) } }
+            // Without the group, opacity fades the label and the fill one by one, so a label over a fill shows a second fade.
+            .compositingGroup()
             .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
             #if os(iOS)
             .modifier(Touch(icon: size == .icon, drawn: holdsLayout && size == .icon ? 2 * Self.rem : nil))

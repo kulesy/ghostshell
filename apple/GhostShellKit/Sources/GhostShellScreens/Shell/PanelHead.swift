@@ -6,10 +6,10 @@ struct PanelTab: Identifiable, Equatable {
     let id: String
     let label: String
     let symbol: String
-    /// The page's own icon, which the Mac draws in place of the symbol.
+    /// The page's own icon, drawn in place of the symbol.
     var shape: PageIconShape?
 
-    static let terminal = PanelTab(id: "terminal", label: "Terminal", symbol: "terminal")
+    static let terminal = PanelTab(id: "terminal", label: "Terminal", symbol: "terminal", shape: .terminal)
 }
 
 /// The page's panel head, `.panel-head` in `public/app.css`: the tabs on the left, then the panel's own buttons and Close on the right.
@@ -31,7 +31,7 @@ struct PanelHead<Tools: View>: View {
             tabRow
             Spacer(minLength: 0)
             tools
-            PanelHeadButton(label: "Close panel", symbol: "xmark", shape: Self.closeShape, key: closeKey, action: close)
+            PanelHeadButton(label: "Close panel", symbol: "xmark", shape: .x, key: closeKey, action: close)
         }
         .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: Self.trailing))
         .frame(minHeight: 3.375 * rem)
@@ -44,14 +44,6 @@ struct PanelHead<Tools: View>: View {
         0.5 * GhostMetrics.current.rem - (44 - 2 * GhostMetrics.current.rem) / 2
         #else
         0.5 * GhostMetrics.current.rem
-        #endif
-    }
-
-    private static var closeShape: PageIconShape? {
-        #if os(macOS)
-        .x
-        #else
-        nil
         #endif
     }
 
@@ -105,12 +97,11 @@ struct PanelHead<Tools: View>: View {
 struct PanelHeadButton: View {
     let label: String
     let symbol: String
-    /// The page's icon, drawn in place of the symbol on the Mac.
+    /// The page's icon, drawn in place of the symbol.
     var shape: PageIconShape?
     /// The shortcut the tip names, as the page's `data-tip-key`.
     var key: String?
     let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         let side = 2 * GhostMetrics.current.rem
@@ -118,7 +109,16 @@ struct PanelHeadButton: View {
             icon.frame(width: side, height: side).phoneIconTouch()
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).foregroundStyle(Color.ghost.foreground).opacity(enabled ? 1 : 0.5).help(key.map { "\(label) (\($0))" } ?? label).accessibilityLabel(label)
+        .buttonStyle(FadeStyle()).help(key.map { "\(label) (\($0))" } ?? label).accessibilityLabel(label)
+    }
+
+    /// The plain style dims a disabled label by itself, so an opacity beside it faded the icon twice.
+    private struct FadeStyle: ButtonStyle {
+        @Environment(\.isEnabled) private var enabled
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.foregroundStyle(Color.ghost.foreground).opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
+        }
     }
 
     @ViewBuilder private var icon: some View {
