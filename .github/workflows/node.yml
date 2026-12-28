@@ -77,7 +77,7 @@ jobs:
             mac=false
             while read -r file; do
               case "$file" in
-                apple/*|docs/*|README.md|CLAUDE.md|LICENSE|.gitignore|.github/workflows/swift.yml|.github/workflows/swift-batch.yml|bin/swift-batch.mjs) ;;
+                apple/*|docs/*|README.md|CLAUDE.md|LICENSE|.gitignore|.github/workflows/swift.yml|.github/workflows/swift-batch.yml|.github/workflows/swift-nightly.yml|bin/swift-batch.mjs) ;;
                 test/*.test.mjs) grep -qxF "${file#test/}" <<<"$mac_only" && mac=true ;;
                 *) mac=true ;;
               esac

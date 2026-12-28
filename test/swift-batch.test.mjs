@@ -1,14 +1,16 @@
-// Run with `npm test`. A passed Swift run still counts after a rebase when main touched none of the PR's Swift files.
+// Run with `npm test`. The Swift batch, the nightly run's failures and which passed runs still count after a rebase.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEEDS, NEXT_STEP_JOB, changedSinceRun, isSwift, onlyDropped, onlyKnownFailures, parseBatch, rerunsFailed, swiftPaths } from '../bin/swift-batch.mjs';
+import { NEEDS, NEXT_STEP_JOB, NIGHTLY_TITLE, changedSinceRun, isNightly, isSwift, issueForRun, nightlyIssue, nightlyVerdict, onlyDropped,
+  onlyKnownFailures, parseBatch, rerunsFailed, swiftPaths } from '../bin/swift-batch.mjs';
 
 const workflow = fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8');
 const paths = swiftPaths(workflow);
+const read = file => fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 
 test('the Swift files are the Swift workflow push paths', () => {
   assert.ok(paths.includes('apple/**') && paths.includes('package.json'));
@@ -41,10 +43,61 @@ test("every Mac job takes the runner job's pick on its first attempt, and GitHub
   assert.doesNotMatch(workflow, /secrets\./);
 });
 
+test('the smoke sets name flows and iPhone tests that exist', () => {
+  // xcodebuild runs nothing and passes when -only-testing names no test, so a rename has to show up here.
+  const flows = workflow.match(/^ {6}- if: inputs\.smoke\n.*\n.* --flow ([\w,-]+) /m)[1].split(',');
+  const known = read('apple/scripts/shots.mjs').match(/const FLOWS = \[([^\]]*)\]/)[1];
+  for (const flow of flows) assert.ok(known.includes(`'${flow}'`), flow);
+  const tests = workflow.match(/TESTS: \$\{\{ inputs\.smoke && '([\w,]+)'/)[1].split(',');
+  const swift = read('apple/GhostShelliPhoneUITests/GhostShelliPhoneUITests.swift');
+  assert.ok(tests.length >= 3 && tests.length <= 5);
+  for (const name of tests) assert.match(swift, new RegExp(`func ${name}\\(`));
+});
+
+test('the nightly asks swift.yml for inputs it has, and its runs are found by their title', () => {
+  const asked = [...read('.github/workflows/swift-nightly.yml').matchAll(/ -f (\w+)=true/g)].map(m => m[1]);
+  assert.deepEqual(asked, ['mac', 'iphone', 'nightly']);
+  for (const input of [...asked, 'smoke']) assert.match(workflow, new RegExp(`^ {6}${input}:$`, 'm'));
+  assert.ok(workflow.includes(`run-name: \${{ inputs.nightly && '${NIGHTLY_TITLE}' || '' }}`));
+  assert.ok(isNightly({ displayTitle: NIGHTLY_TITLE }));
+  assert.ok(!isNightly({ displayTitle: 'Swift app' }));
+});
+
 test('a batch branch name holds its phase and PRs', () => {
-  assert.deepEqual(parseBatch('swift-batch/iphone-344-351'), { branch: 'swift-batch/iphone-344-351', phase: 'iphone', prs: ['344', '351'] });
-  assert.equal(parseBatch('swift-batch/mac-'), null);
+  for (const phase of ['smoke', 'mac', 'iphone']) {
+    const branch = `swift-batch/${phase}-344-351`;
+    assert.deepEqual(parseBatch(branch), { branch, phase, prs: ['344', '351'] });
+  }
+  assert.equal(parseBatch('swift-batch/smoke-'), null);
   assert.equal(parseBatch('swift-passed/344-351'), null);
+});
+
+test('a failed nightly reruns once, then gets an issue unless only the known page shots failed', () => {
+  const job = (name, conclusion = 'failure') => ({ name, conclusion, steps: conclusion === 'cancelled' ? [] : [{ conclusion }] });
+  const mac = [job('build-and-test', 'success'), job('mac-shots')];
+  assert.equal(nightlyVerdict([mac], ''), 'rerun');
+  assert.equal(nightlyVerdict([mac, mac], ''), 'failed');
+  const shot = 'iphone-parity\tUNKNOWN STEP\t2026-12-24T10:39:18.4786140Z composer/4-composer-error: Timeout';
+  assert.equal(nightlyVerdict([[job('iphone-parity')]], shot), 'passed');
+  const gone = [job('mac-shots', 'cancelled')];
+  assert.equal(nightlyVerdict([gone], ''), 'rerun');
+  assert.equal(nightlyVerdict([gone, gone, gone, gone, gone], ''), 'dropped');
+});
+
+test("a run's issue is found by its run link, and names the failed jobs and the commits to look through", () => {
+  const run = { url: 'https://github.com/o/r/actions/runs/12', headSha: 'bbb', createdAt: '2026-12-28T12:30:00Z' };
+  const jobs = [{ name: 'mac-shots', conclusion: 'failure' }, { name: 'build-and-test', conclusion: 'success' }];
+  const { title, body } = nightlyIssue(run, jobs, { headSha: 'aaa' });
+  assert.equal(title, '🌙 Nightly | Swift run failed on 28 Dec 2026');
+  assert.match(body, /- mac-shots/);
+  assert.doesNotMatch(body, /- build-and-test/);
+  assert.match(body, /compare\/aaa\.\.\.bbb/);
+  assert.match(body, /git log aaa\.\.bbb/);
+  assert.match(nightlyIssue(run, jobs, undefined).body, /no commit range/);
+
+  assert.ok(issueForRun([{ body }], 12));
+  assert.equal(issueForRun([{ body }], 1), undefined);
+  assert.equal(issueForRun([{ body, pull_request: {} }, { body: null }], 12), undefined);
 });
 
 // The real script in a clone, with a bare repo for GitHub's git side and a fake gh that reads and writes one JSON file.
@@ -59,8 +112,18 @@ else if (line.startsWith('pr view') && line.includes('state')) console.log('OPEN
 else if (line.startsWith('pr view')) out({ labels: state.labels[args[2]].map(name => ({ name })) });
 else if (line.startsWith('pr comment')) state.comments[args[2]] = args[4];
 else if (line.startsWith('workflow run')) state.dispatched.push(args[4] + ' ' + args[6]);
-else if (line.startsWith('run list')) out([{ databaseId: 1, status: 'completed', conclusion: state.conclusion, attempt: 2, url: 'https://run.invalid/1' }]);
+else if (line.startsWith('run list') && line.includes(' -b main ')) out(state.nightlies || []);
+else if (line.startsWith('run list')) out(state.lost ? [] : [{ databaseId: 1, status: 'completed', conclusion: state.conclusion, attempt: 2, url: 'https://run.invalid/1' }]);
+else if (line.startsWith('run view') && line.endsWith('--json jobs')) out({ jobs: [{ name: 'mac-shots', status: 'in_progress' }] });
+else if (line.startsWith('run rerun')) state.reruns = [...(state.reruns || []), args[2]];
+else if (line.includes('--log-failed')) console.log('');
 else if (line.includes('/attempts/')) out({ jobs: [{ name: 'shots', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }] });
+else if (line.startsWith('api repos/{owner}/{repo}/issues?labels=')) out(state.issues || []);
+else if (line.startsWith('api -X POST repos/{owner}/{repo}/labels')) process.exit(1); // the label is already there
+else if (args[3] === 'repos/{owner}/{repo}/issues') {
+  const field = name => args.find(a => a.startsWith(name + '=')).slice(name.length + 1);
+  state.issues = [...(state.issues || []), { title: field('title'), body: field('body'), label: field('labels[]'), html_url: 'https://issue.invalid/9' }];
+}
 else if (label && label[3]) state.labels[label[1]].push(label[3]);
 else if (label) state.labels[label[1]] = state.labels[label[1]].filter(l => l !== label[2]);
 fs.writeFileSync(process.env.FAKE_GH, JSON.stringify(state));
@@ -99,66 +162,109 @@ function fakeRepo(t, prs) {
   const script = (...args) => execFileSync(process.execPath, ['bin/swift-batch.mjs', ...args], { cwd: clone, env, encoding: 'utf8', stdio: 'pipe' });
   const state = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
   // Runs one step after the batch's last run ended this way, and returns the fake GitHub afterwards.
-  const step = conclusion => {
-    fs.writeFileSync(stateFile, JSON.stringify({ ...state(), conclusion }));
+  const step = (conclusion, more) => {
+    fs.writeFileSync(stateFile, JSON.stringify({ ...state(), conclusion, ...more }));
     script('auto');
     return state();
   };
-  return { git, script, step };
+  // Renames a batch branch on GitHub, as if it had been started under that name long enough ago to have lost its run.
+  const age = (from, to) => {
+    git('fetch', '-q', 'origin');
+    git('checkout', '-q', '--detach', `origin/${from}`);
+    execFileSync('git', ['commit', '-q', '--amend', '--no-edit'], { cwd: clone, env: { ...env, GIT_COMMITTER_DATE: '2020-01-01T00:00:00Z' } });
+    git('push', '-q', 'origin', `:${from}`);
+    git('push', '-q', 'origin', `HEAD:refs/heads/${to}`);
+    git('checkout', '-q', 'main');
+  };
+  const branches = () => git('ls-remote', '--heads', 'origin', 'swift-batch/*').split('\n').filter(Boolean).map(l => l.split('refs/heads/')[1]);
+  return { git, script, step, age, branches };
 }
 const batchCommit = comment => comment.match(/batch commit is (\w+)/)[1];
 
-test('a PR that skips the iPhone run passes and merges after the Mac run, ahead of the iPhone PRs it was batched with', t => {
+test('a batch runs the smoke sets once and passes every PR in it', t => {
   const { git, script, step } = fakeRepo(t, {
     348: { 'apple/GhostShellKit/A.swift': 'a\n', 'apple/Shared.swift': 'a\n\n\n\n\nz 348\n' },
     377: { 'apple/GhostShelliPhone/B.swift': 'b\n' },
     438: { 'apple/Shared.swift': 'a 438\n\n\n\n\nz\n' },
   });
-  assert.deepEqual(step().dispatched, ['swift-batch/mac-438-348-377 mac=true']);
+  assert.deepEqual(step().dispatched, ['swift-batch/smoke-348-377-438 smoke=true']);
 
-  const mac = step('success');
-  assert.deepEqual(mac.labels, { 348: ['swift-ready'], 377: ['swift-ready'], 438: ['swift-passed'] });
-  assert.match(mac.comments[438], /batch with #438 passed/);
-  assert.doesNotMatch(mac.comments[438], /in that order/);
-  assert.deepEqual(mac.dispatched.slice(1), ['swift-batch/iphone-348-377 iphone=true']);
+  const passed = step('success');
+  assert.deepEqual(passed.labels, { 348: ['swift-passed'], 377: ['swift-passed'], 438: ['swift-passed'] });
+  assert.match(passed.comments[438], /batch with #348, #377, #438 passed: .* Merge them in that order/);
+  assert.equal(passed.dispatched.length, 1);
 
-  // The Mac-only PR merges while the iPhone run goes, and the PRs behind it still pass their check.
-  script('check', '438', batchCommit(mac.comments[438]));
-  git('merge', '-q', '--squash', 'pr-438');
-  git('commit', '-qm', 'Squashed 438');
+  // The first PR merges, and the one behind it still passes its check.
+  git('merge', '-q', '--squash', 'pr-348');
+  git('commit', '-qm', 'Squashed 348');
   git('push', '-q', 'origin', 'main');
-  const iphone = step('success');
-  assert.deepEqual(iphone.labels, { 348: ['swift-passed'], 377: ['swift-passed'], 438: ['swift-passed'] });
-  assert.match(iphone.comments[377], /batch with #438, #348, #377 passed: .* Merge them in that order/);
-  assert.equal(iphone.dispatched.length, 2);
-  git('checkout', '-q', 'pr-348');
+  git('checkout', '-q', 'pr-438');
   git('rebase', '-q', 'main');
-  git('push', '-qf', 'origin', 'HEAD:refs/pull/348/head');
-  script('check', '348', batchCommit(iphone.comments[348]));
+  git('push', '-qf', 'origin', 'HEAD:refs/pull/438/head');
+  script('check', '438', batchCommit(passed.comments[438]));
 });
 
-test('a batch whose PRs all need the iPhone run stays together until it ends', t => {
+test('a failed batch halves until the PR that broke it runs alone', t => {
   const { step } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' }, 377: { 'apple/GhostShelliPhone/B.swift': 'b\n' } });
   step();
-  const mac = step('success');
-  assert.deepEqual(mac.labels, { 348: ['swift-ready'], 377: ['swift-ready'] });
-  assert.deepEqual(mac.dispatched, ['swift-batch/mac-348-377 mac=true', 'swift-batch/iphone-348-377 iphone=true']);
-  const iphone = step('success');
-  assert.deepEqual(iphone.labels, { 348: ['swift-passed'], 377: ['swift-passed'] });
-  assert.match(iphone.comments[348], /batch with #348, #377 passed/);
+  const halved = step('failure');
+  assert.deepEqual(halved.labels, { 348: ['swift-ready'], 377: ['swift-ready'] });
+  assert.equal(halved.dispatched.at(-1), 'swift-batch/smoke-348 smoke=true');
+  const alone = step('failure');
+  assert.deepEqual(alone.labels, { 348: ['swift-failed'], 377: ['swift-ready'] });
+  assert.match(alone.comments[348], /failed with only this PR in it/);
+  assert.equal(alone.dispatched.at(-1), 'swift-batch/smoke-377 smoke=true');
 });
 
-test('an iPhone PR that failed on top of a Mac-only PR runs alone before it gets the blame', t => {
-  const { step } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' }, 438: { 'apple/Shared.swift': 'm\n' } });
+test('a mac or iphone batch started before the smoke run finishes as one phase', t => {
+  for (const phase of ['mac', 'iphone']) {
+    const { step, age, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' } });
+    step();
+    age('swift-batch/smoke-348', `swift-batch/${phase}-348`);
+    const passed = step('success');
+    assert.deepEqual(passed.labels, { 348: ['swift-passed'] }, phase);
+    assert.equal(passed.dispatched.length, 1, phase);
+    assert.deepEqual(branches(), [], phase);
+  }
+});
+
+test('a batch that lost its run gets a smoke run again', t => {
+  const { step, age, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' } });
   step();
-  step('success');
-  const mixed = step('failure');
-  assert.deepEqual(mixed.labels[348], ['swift-ready']);
-  assert.equal(mixed.dispatched.at(-1), 'swift-batch/mac-348 mac=true');
-  step('success');
-  const alone = step('failure');
-  assert.deepEqual(alone.labels[348], ['swift-failed']);
-  assert.match(alone.comments[348], /failed with only this PR in it/);
+  age('swift-batch/smoke-348', 'swift-batch/smoke-348');
+  assert.deepEqual(step(undefined, { lost: true }).dispatched, ['swift-batch/smoke-348 smoke=true', 'swift-batch/smoke-348 smoke=true']);
+  // An old branch's swift.yml has no smoke input, so its PRs go in a new batch.
+  age('swift-batch/smoke-348', 'swift-batch/iphone-348');
+  assert.equal(step().dispatched.at(-1), 'swift-batch/smoke-348 smoke=true');
+  assert.deepEqual(branches(), ['swift-batch/smoke-348']);
+});
+
+test('a step reruns a failed nightly, then opens one issue for it', t => {
+  const { script, step } = fakeRepo(t, {});
+  const night = (id, conclusion, more) => ({ databaseId: id, status: 'completed', conclusion, attempt: 1, displayTitle: NIGHTLY_TITLE,
+    url: `https://github.com/o/r/actions/runs/${id}`, headSha: `sha${id}`, createdAt: `2026-12-2${id}T12:30:00Z`, ...more });
+  const older = [night(6, 'failure'), night(5, 'success')];
+
+  const first = step(undefined, { nightlies: [night(7, 'failure'), ...older] });
+  assert.deepEqual(first.reruns, ['7']);
+  assert.equal(first.issues, undefined);
+  assert.match(script('nightly'), /failed, waiting for its rerun/);
+
+  const going = step(undefined, { nightlies: [night(7, '', { status: 'in_progress', attempt: 2 }), ...older] });
+  assert.equal(going.reruns.length, 1);
+  assert.match(script('nightly'), /Nightly of 27 Dec 2026: rerunning\./);
+
+  const twice = [night(7, 'failure', { attempt: 2 }), ...older];
+  const opened = step(undefined, { nightlies: twice });
+  assert.equal(opened.issues.length, 1);
+  assert.equal(opened.issues[0].label, 'nightly-failed');
+  assert.match(opened.issues[0].body, /git log sha5\.\.sha7/);
+
+  const again = step(undefined, { nightlies: twice });
+  assert.equal(again.issues.length, 1);
+  assert.equal(again.reruns.length, 1);
+  assert.match(script('nightly'), /: failed\. \S+\nIssue: https:\/\/issue\.invalid\/9/);
+  assert.deepEqual(again.dispatched, []);
 });
 
 test('a run fails only on the known page shots, or only on jobs GitHub dropped', () => {
