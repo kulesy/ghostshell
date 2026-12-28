@@ -228,9 +228,9 @@ struct RowDragDrop: ViewModifier {
     }
 
     #if os(iOS)
-    private static let liftWaits = true
+    static let liftWaits = true
     #else
-    private static let liftWaits = false
+    static let liftWaits = false
     #endif
 
     // Several are carried only when the server takes a write of several, as on the page.
@@ -274,7 +274,7 @@ struct HeadingDrop: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if droppable, !LiveMotion.still {
+        if droppable, !(LiveMotion.still && RowDragDrop.liftWaits) {
             #if os(iOS)
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
