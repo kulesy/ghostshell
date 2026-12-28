@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { makeUpdateStore } from '../lib/group-updates.mjs';
 import { LISTED, TIMING, archivedText, linkOf, makeCommentWatch, messageText, othersOf, scaled } from '../lib/pr-comments.mjs';
-import { itemsOf } from '../lib/pulls.mjs';
+import { newsOf } from '../lib/pulls.mjs';
 
 const MINUTE = 60_000;
 const PR = 'https://github.com/example-org/example-repo/pull/12';
@@ -27,7 +27,7 @@ function github() {
   world.activity = async urls => { world.stamps++; return new Map(urls.map(url => [url, `stamp-${world.stamp}`])); };
   world.activityItems = async () => {
     world.items++;
-    return itemsOf({ comments: { nodes: world.comments }, reviews: { nodes: world.reviews }, commits: { nodes: world.commits } });
+    return newsOf({ comments: { nodes: world.comments }, reviews: { nodes: world.reviews }, commits: { nodes: world.commits } });
   };
   return world;
 }

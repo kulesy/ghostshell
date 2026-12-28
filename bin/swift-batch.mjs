@@ -58,6 +58,8 @@ const relabel = (n, add) => {
     try { gh(['api', '-X', 'DELETE', `repos/{owner}/{repo}/issues/${n}/labels/${old}`]); } catch {} // already gone
   }
 };
+// NOTE: [28 Dec 2026] EK - lib/batch-labels.mjs matches these labels, the github-actions author and the start of the
+// conflict comment below, so change them together.
 const drop = (n, why) => { gh(['pr', 'comment', n, '--body', `❌ ${why}`]); relabel(n, 'swift-failed'); };
 
 // Merges each PR onto main and starts the batch's smoke run. A PR that can't go in is dropped with a comment. Returns

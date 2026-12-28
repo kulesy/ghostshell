@@ -24,6 +24,7 @@ import { makeSummaries } from './lib/summaries.mjs';
 import { makePulls } from './lib/pulls.mjs';
 import { makeWidgetData, readSource } from './lib/widget-data.mjs';
 import { archivedText, makeCommentWatch, scaled as scaledComments } from './lib/pr-comments.mjs';
+import { makeLabelWake } from './lib/batch-labels.mjs';
 import { startPullLinks } from './lib/pull-links.mjs';
 import { indexTranscripts, transcriptFor, readHead, readBefore, readAfter, readImage, listImages, completeEnd } from './lib/transcripts.mjs';
 import { readImages, MAX_BODY_BYTES } from './lib/images.mjs';
@@ -2323,6 +2324,14 @@ const groupUpdates = makeGroupUpdates({
 // The group a session is in, when that group has a chat to tell.
 const groupChatOf = row => layout.read().groups.find(g => g.id === row.group && g.session)?.session;
 
+// Wakes a session when the Swift batch labels its pull request, on the comment watch's poll and under its switch.
+const labelWake = makeLabelWake({
+  store: makeUpdateStore(cfg.stateDir, 'pr-labels.json'),
+  deliver: sendToSession,
+  pullStates: pulls.pullStates,
+  batchComment: pulls.batchComment,
+});
+
 const commentWatch = makeCommentWatch({
   timing: scaledComments(cfg.groupUpdateScale),
   enabled: () => cfg.prComments,
@@ -2334,6 +2343,7 @@ const commentWatch = makeCommentWatch({
   deliver: sendToSession,
   noteArchived: (row, url) => groupUpdates.activity(groupChatOf(row), { id: row.id, text: archivedText(row, url) }),
   store: makeUpdateStore(cfg.stateDir, 'pr-comments.json'),
+  labels: labelWake,
 });
 
 // The sidebar banners: when Claude's sign-in ends, and merged changes waiting on main. Both answer from what was last worked out, so a request waits

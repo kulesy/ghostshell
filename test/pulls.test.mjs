@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { isPullUrl } from '../public/ui/pull-url.js';
-import { makePulls, summarise, summariseIssue } from '../lib/pulls.mjs';
+import { makePulls, newsOf, summarise, summariseIssue } from '../lib/pulls.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-pulls-'));
 const pr = n => `https://github.com/example-org/example-repo/pull/${n}`;
@@ -731,7 +731,7 @@ const RECORDED = {
 test('the recent items of a pull request are one call with variables, asking for no body, title or branch', async () => {
   const f = activityFake(() => JSON.stringify(RECORDED));
   const { pulls } = maker({ fake: f });
-  const items = await pulls.activityItems(pr(12));
+  const { items } = await pulls.activityItems(pr(12));
   const { args } = f.calls[0];
   const query = args.find(a => a.startsWith('query=')).slice(6);
   assert.equal(f.calls.length, 1);
@@ -744,7 +744,7 @@ test('the recent items of a pull request are one call with variables, asking for
 
 test('items are comments, reviews and commits with their author, a review once however many inline comments it has, and its first comment as its link when it has none', async () => {
   const { pulls } = maker({ fake: activityFake(() => JSON.stringify(RECORDED)) });
-  const items = await pulls.activityItems(pr(12));
+  const { items } = await pulls.activityItems(pr(12));
   assert.deepEqual(items.map(i => [i.id, i.kind, i.login, i.bot, i.url]), [
     ['IC_1', 'comment', 'octocat', false, `${pr(12)}#issuecomment-1`],
     ['IC_2', 'comment', 'dependabot', true, `${pr(12)}#issuecomment-2`],
@@ -767,6 +767,45 @@ test('activity that gh cannot give is null and told once, and an address that is
   assert.equal(f.calls.length, 2);
   assert.deepEqual([...(await pulls.activity([issue(1), 'x']))], []);
   assert.equal(f.calls.length, 2);
+});
+
+test('the news of a pull request is its items, a comment with when it was made, and the names of its labels', () => {
+  const news = newsOf({
+    labels: { nodes: [{ name: 'swift-passed' }, null, { name: 'bug' }] },
+    comments: { nodes: [{ id: 'IC_1', url: `${pr(12)}#issuecomment-1`, createdAt: at(1), author: { login: 'github-actions', __typename: 'Bot' } }] },
+  });
+  assert.deepEqual(news.labels, ['swift-passed', 'bug']);
+  assert.deepEqual(news.items, [{ id: 'IC_1', kind: 'comment', login: 'github-actions', bot: true, url: `${pr(12)}#issuecomment-1`, createdAt: at(1) }]);
+  assert.deepEqual(newsOf({}), { items: [], labels: [] });
+});
+
+test('the states of some pull requests are one call with every value sent as a variable, and one gh gave nothing for is left out', async () => {
+  const f = activityFake(() => JSON.stringify({ data: { p0: { pullRequest: { state: 'MERGED', labels: { nodes: [{ name: 'swift-passed' }] } } }, p1: { pullRequest: null } } }));
+  const { pulls } = maker({ fake: f });
+  assert.deepEqual([...(await pulls.pullStates([pr(1), pr(2), issue(3)]))], [[pr(1), { state: 'MERGED', labels: ['swift-passed'] }]]);
+  assert.equal(f.calls.length, 1);
+  const { args } = f.calls[0];
+  const query = args.find(a => a.startsWith('query=')).slice(6);
+  assert.equal(query, 'query($o0:String!,$n0:String!,$k0:Int!,$o1:String!,$n1:String!,$k1:Int!){p0:repository(owner:$o0,name:$n0){pullRequest(number:$k0){state labels(first:30){nodes{name}}}} p1:repository(owner:$o1,name:$n1){pullRequest(number:$k1){state labels(first:30){nodes{name}}}}}');
+  assert.deepEqual(args.filter(a => /^[onk]\d=/.test(a)).map(a => `${args[args.indexOf(a) - 1]} ${a}`), ['-f o0=example-org', '-f n0=example-repo', '-F k0=1', '-f o1=example-org', '-f n1=example-repo', '-F k1=2']);
+});
+
+test('states that gh cannot give are an empty map, told once', async () => {
+  const f = activityFake(() => { throw Object.assign(new Error('x'), { stderr: 'HTTP 502\n' }); });
+  const { pulls, told } = maker({ fake: f });
+  assert.deepEqual([...(await pulls.pullStates([pr(1)]))], []);
+  assert.deepEqual([...(await pulls.pullStates([pr(1)]))], []);
+  assert.deepEqual(told, [`Could not read the state of ${pr(1)}: HTTP 502`]);
+});
+
+test('a batch comment is read by id, and its body is given only when GitHub Actions wrote it', async () => {
+  let login = 'github-actions';
+  const f = activityFake(() => JSON.stringify({ data: { node: { body: 'the body', author: { login } } } }));
+  const { pulls } = maker({ fake: f });
+  assert.equal(await pulls.batchComment(pr(12), 'IC_1'), 'the body');
+  assert.deepEqual(f.calls[0].args.slice(3), ['query=query($id:ID!){node(id:$id){... on IssueComment{body author{login}}}}', '-f', 'id=IC_1', '--hostname', 'github.com']);
+  login = 'hubot';
+  assert.equal(await pulls.batchComment(pr(12), 'IC_1'), null);
 });
 
 test('the viewer is the login the pull request lookups use', async () => {
