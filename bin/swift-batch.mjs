@@ -174,6 +174,8 @@ const failedLog = ({ databaseId }) => {
   try { return gh(['run', 'view', String(databaseId), '--log-failed']); } catch { return ''; }
 };
 
+// NOTE: [28 Dec 2026] EK - The mac and iphone phases are transition code for batches started before
+// https://github.com/kulesy/ghostshell/pull/451. Remove it once no swift-batch/mac-* or swift-batch/iphone-* branch is left.
 // Moves one batch on by one event. Returns the PRs it finished with, and the batches still running afterwards.
 function advance({ branch, phase, prs }) {
   const still = { done: [], running: [{ phase, prs }] };
@@ -190,9 +192,11 @@ function advance({ branch, phase, prs }) {
   }
   last = settle(last);
   if (last.status !== 'completed') return still;
-  const passed = last.conclusion === 'success';
+  let passed = last.conclusion === 'success';
+  const attempts = passed ? [] : attemptsOf(last);
+  // Shipping's https://github.com/kulesy/ghostshell/issues/311 page shots still pass an old iphone batch.
+  if (!passed && phase === 'iphone') passed = onlyKnownFailures(attempts.at(-1), failedLog(last));
   if (!passed) {
-    const attempts = attemptsOf(last);
     if (rerunsFailed(attempts)) { rerun(last); return still; }
     if (onlyDropped(attempts.at(-1))) {
       remove(branch);

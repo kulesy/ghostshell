@@ -116,8 +116,8 @@ else if (line.startsWith('run list') && line.includes(' -b main ')) out(state.ni
 else if (line.startsWith('run list')) out(state.lost ? [] : [{ databaseId: 1, status: 'completed', conclusion: state.conclusion, attempt: 2, url: 'https://run.invalid/1' }]);
 else if (line.startsWith('run view') && line.endsWith('--json jobs')) out({ jobs: [{ name: 'mac-shots', status: 'in_progress' }] });
 else if (line.startsWith('run rerun')) state.reruns = [...(state.reruns || []), args[2]];
-else if (line.includes('--log-failed')) console.log('');
-else if (line.includes('/attempts/')) out({ jobs: [{ name: 'shots', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }] });
+else if (line.includes('--log-failed')) console.log(state.log || '');
+else if (line.includes('/attempts/')) out({ jobs: state.jobs || [{ name: 'shots', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }] });
 else if (line.startsWith('api repos/{owner}/{repo}/issues?labels=')) out(state.issues || []);
 else if (line.startsWith('api -X POST repos/{owner}/{repo}/labels')) process.exit(1); // the label is already there
 else if (args[3] === 'repos/{owner}/{repo}/issues') {
@@ -226,6 +226,17 @@ test('a mac or iphone batch started before the smoke run finishes as one phase',
     assert.equal(passed.dispatched.length, 1, phase);
     assert.deepEqual(branches(), [], phase);
   }
+});
+
+test('an old iphone batch passes when only the known page shots failed', t => {
+  const { step, age, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' } });
+  step();
+  age('swift-batch/smoke-348', 'swift-batch/iphone-348');
+  const passed = step('failure', { jobs: [{ name: 'iphone-parity', conclusion: 'failure' }],
+    log: 'iphone-parity\tUNKNOWN STEP\t2026-12-24T10:39:18.4786140Z composer/4-composer-error: Timeout' });
+  assert.deepEqual(passed.labels, { 348: ['swift-passed'] });
+  assert.equal(passed.reruns, undefined);
+  assert.deepEqual(branches(), []);
 });
 
 test('a batch that lost its run gets a smoke run again', t => {
