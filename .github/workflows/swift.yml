@@ -1,7 +1,10 @@
 name: Swift app
+# bin/swift-batch.mjs finds the nightly runs by this title, so rename both together. Any other run keeps GitHub's title.
+run-name: ${{ inputs.nightly && 'Swift app nightly' || '' }}
 
 # The Swift builds, tests and most Mac screenshots run here, so a Swift change needs less of the owner's Mac.
-# A push runs only build-and-test. The screenshot and pair jobs run when started by hand, once before merge. See Shipping in CLAUDE.md.
+# A push runs only build-and-test. A Swift batch adds the smoke sets, and swift-nightly.yml runs every screenshot and pair job on main.
+# See Shipping in CLAUDE.md.
 # See https://github.com/kulesy/ghostshell/issues/138.
 # The Mac jobs run on the owner's Mac runner when it is on. See https://github.com/kulesy/ghostshell/issues/429.
 on:
@@ -55,13 +58,22 @@ on:
         type: choice
         options: [auto, github]
         default: auto
+      smoke:
+        description: Run only the Mac and iPhone smoke sets, as a Swift batch does. Takes over from mac, iphone, tests, device and appearance.
+        type: boolean
+        default: false
+      nightly:
+        description: Mark the run as the nightly one, as swift-nightly.yml does
+        type: boolean
+        default: false
 
 # NOTE: [11 Nov 2026] EK - The repo is public and forks run this, so the token stays read-only and no step reads a secret.
 permissions:
   contents: read
 
+# The nightly has its own group, so a push to main doesn't cancel it and it cancels no push's run.
 concurrency:
-  group: swift-${{ github.ref }}
+  group: swift-${{ github.ref }}${{ inputs.nightly && '-nightly' || '' }}
   cancel-in-progress: true
 
 env:
@@ -116,7 +128,7 @@ jobs:
 
   mac-shots:
     needs: runner
-    if: (inputs.mac || inputs.flows != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+    if: (inputs.mac || inputs.smoke || inputs.flows != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 90
     steps:
@@ -131,7 +143,12 @@ jobs:
       # NOTE: [18 Nov 2026] EK - The runner's macOS 27.0.1 crashes SwiftUI in the groups flow,
       # and marks and organise fail checks there, so those run on a Mac until the image reaches 27.2. See apple/README.md.
       # Each shot step has a limit well above its normal time, so a stall fails fast and the upload below still runs.
-      - timeout-minutes: 45
+      # The Mac smoke set: the app launches and signs in, shows its window, reads chats and sends from the composer. See apple/README.md.
+      - if: inputs.smoke
+        timeout-minutes: 20
+        run: npm run apple:shot -- --no-chat --only light --flow main,chats,composer --out "$RUNNER_TEMP/shots/mac"
+      - if: ${{ !inputs.smoke }}
+        timeout-minutes: 45
         run: npm run apple:shot -- --no-chat --flow main,widgets,approvals,routines,files,accounts,chips,rail,find --out "$RUNNER_TEMP/shots/mac"
       - if: always() && inputs.flows != ''
         continue-on-error: true
@@ -140,12 +157,12 @@ jobs:
           FLOWS: ${{ inputs.flows }}
         run: npm run apple:shot -- --no-chat --flow "$FLOWS" --out "$RUNNER_TEMP/shots/mac"
       # The chat screens, the composer and the terminal, in their own step so a failure above does not skip them.
-      - if: success() || failure()
+      - if: ${{ !inputs.smoke && (success() || failure()) }}
         timeout-minutes: 20
         run: npm run apple:shot -- --no-chat --flow chats,composer,terminal --out "$RUNNER_TEMP/shots/mac"
       # The journeys, in light only. A step that fails is recorded in journeys-mac.json and does not fail this step.
       # A failure in an earlier Mac step does not stop the parity job, which pairs the Mac shots that were taken.
-      - if: success() || failure()
+      - if: ${{ !inputs.smoke && (success() || failure()) }}
         timeout-minutes: 10
         run: npm run apple:shot -- --no-chat --only light --flow journeys --out "$RUNNER_TEMP/shots/mac"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -158,7 +175,7 @@ jobs:
   # The web page at the Mac window sizes and its journeys. It needs nothing from mac-shots, so it runs beside it. See apple/README.md.
   web-shots:
     needs: runner
-    if: (inputs.mac || inputs.flows != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+    if: (inputs.mac || inputs.flows != '') && !inputs.smoke && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     # A Mac, like mac-shots, so the page draws in the Mac's fonts.
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 60
@@ -236,17 +253,17 @@ jobs:
           retention-days: 14
 
   # One job per device and appearance, because the four passes take about two hours in a row.
-  # NOTE: [13 Nov 2026] EK - Runs only by hand until the flaky iOS 27 tests are fixed, so other branches' runs stay green. See apple/README.md.
+  # NOTE: [13 Nov 2026] EK - No push runs these until the flaky iOS 27 tests are fixed, so other branches' runs stay green. See apple/README.md.
   iphone-shots:
     needs: runner
-    if: inputs.iphone
+    if: inputs.iphone || inputs.smoke
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        device: ${{ fromJSON(inputs.device == 'all' && '["se", "16pro"]' || format('["{0}"]', inputs.device)) }}
-        appearance: ${{ fromJSON(inputs.appearance == 'all' && '["light", "dark"]' || format('["{0}"]', inputs.appearance)) }}
+        device: ${{ fromJSON(inputs.smoke && '["16pro"]' || inputs.device == 'all' && '["se", "16pro"]' || format('["{0}"]', inputs.device)) }}
+        appearance: ${{ fromJSON(inputs.smoke && '["light"]' || inputs.appearance == 'all' && '["light", "dark"]' || format('["{0}"]', inputs.appearance)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -261,7 +278,8 @@ jobs:
           GS_IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2
           DEVICE: ${{ matrix.device }}
           APPEARANCE: ${{ matrix.appearance }}
-          TESTS: ${{ inputs.tests }}
+          # A smoke run takes the iPhone smoke set: sign in and read a chat, send a message and start a session. See apple/README.md.
+          TESTS: ${{ inputs.smoke && 'testSignInThenBrowseAChat,testWriteAndSendAMessageWithAPhotoAndAFile,testStartANewSession' || inputs.tests }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -298,10 +316,10 @@ jobs:
           retention-days: 14
 
   # The web page at the iPhone sizes in WebKit, each shot paired with the iPhone shot of the same screen. See apple/README.md.
-  # A run of named tests takes only a few of the shots, so it skips this job.
+  # A run of named tests or a smoke run takes only a few of the shots, so it skips this job.
   iphone-parity:
     needs: [runner, iphone-shots]
-    if: ${{ !cancelled() && inputs.iphone && inputs.tests == '' }}
+    if: ${{ !cancelled() && inputs.iphone && !inputs.smoke && inputs.tests == '' }}
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 45
     steps:
@@ -365,6 +383,8 @@ jobs:
           DEVICE: ${{ inputs.device }}
           APPEARANCE: ${{ inputs.appearance }}
           FLOWS: ${{ inputs.flows }}
+          SMOKE: ${{ inputs.smoke }}
+          NIGHTLY: ${{ inputs.nightly }}
         run: |
           set +e
           # A gh request that stalls would otherwise hold this run open. See https://github.com/kulesy/ghostshell/issues/434.
@@ -409,19 +429,20 @@ jobs:
             echo "A job has waited 15 minutes for the Mac while it ran nothing, so this run starts again on GitHub's Macs."
             args=(-f runner=github)
             if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-              args+=(-f "mac=$MAC" -f "iphone=$IPHONE" -f "watch=$WATCH" -f "tests=$TESTS" -f "device=$DEVICE" -f "appearance=$APPEARANCE" -f "flows=$FLOWS")
+              args+=(-f "mac=$MAC" -f "iphone=$IPHONE" -f "watch=$WATCH" -f "tests=$TESTS" -f "device=$DEVICE" -f "appearance=$APPEARANCE" -f "flows=$FLOWS" -f "smoke=$SMOKE" -f "nightly=$NIGHTLY")
             fi
             # The new run shares this one's concurrency group, so GitHub cancels this one. A failed start is tried again.
             gh workflow run swift.yml --ref "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" "${args[@]}" && exit 0
           done
           exit 0
 
-  # Starts the Swift batch's next step, because GitHub starts no workflow_run for a run this repo's token dispatched.
+  # Starts the Swift batch's next step, after a batch's run or the nightly, because GitHub starts no workflow_run for a run this repo's token dispatched.
   # NOTE: [25 Dec 2026] EK - bin/swift-batch.mjs waits for this job by its id, so rename both together.
-  # Only a dispatch on a batch branch gets the write token, and a fork can never start one. See https://github.com/kulesy/ghostshell/issues/422.
+  # Only a dispatch on a batch branch or the nightly on main gets the write token, and a fork can never start one.
+  # See https://github.com/kulesy/ghostshell/issues/422.
   next-batch-step:
     needs: [runner, build-and-test, mac-shots, web-shots, parity, iphone-shots, watch-shots, iphone-parity, mac-watch]
-    if: always() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/swift-batch/')
+    if: always() && github.event_name == 'workflow_dispatch' && (startsWith(github.ref, 'refs/heads/swift-batch/') || (inputs.nightly && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

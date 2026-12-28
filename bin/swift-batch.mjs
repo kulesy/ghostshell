@@ -1,6 +1,8 @@
-// Batches the PRs labelled swift-ready onto one Swift app run, and says whether a passed Swift run still counts for a
-// PR after a rebase. See Shipping in CLAUDE.md and https://github.com/kulesy/ghostshell/issues/407.
-//   node bin/swift-batch.mjs auto                  one step of the batch, run by .github/workflows/swift-batch.yml
+// Batches the PRs labelled swift-ready onto one Swift smoke run, watches the nightly run on main, and says whether a
+// passed Swift run still counts for a PR after a rebase. See Shipping in CLAUDE.md and
+// https://github.com/kulesy/ghostshell/issues/407.
+//   node bin/swift-batch.mjs auto                  one step of the batch and the nightly, run by .github/workflows/swift-batch.yml
+//   node bin/swift-batch.mjs nightly               where the latest nightly run stands, changing nothing
 //   node bin/swift-batch.mjs check <pr> <commit>   the commit the passed run tested, or the PR's batch commit
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -13,9 +15,6 @@ const run = (cmd, args, cwd = ROOT) => execFileSync(cmd, args, { cwd, encoding: 
 const git = (args, cwd) => run('git', args, cwd);
 const gh = args => run('gh', args);
 const lines = text => text.split('\n').filter(Boolean);
-
-// The iPhone app's folders, the shared kit and project included. A PR that changes one gets the full iPhone run.
-const IPHONE = ['apple/GhostShelliPhone/', 'apple/GhostShelliPhoneUITests/', 'apple/GhostShellKit/', 'apple/GhostShell.xcodeproj/'];
 
 // The Swift files are the paths that start a Swift app run on push.
 export function swiftPaths(workflow) {
@@ -35,9 +34,10 @@ export function changedSinceRun({ tested, head, base, paths, cwd = ROOT }) {
   return lines(git(['diff', '--name-only', tested, head], cwd)).filter(f => mine.has(f));
 }
 
-// A batch branch is swift-batch/<mac|iphone>-<pr>-<pr>..., and its name is the batch's whole state.
+// A batch branch is swift-batch/smoke-<pr>-<pr>..., and its name is the batch's whole state. mac and iphone are the
+// phases of batches started before the smoke run, which still finish.
 export function parseBatch(branch) {
-  const m = branch.match(/^swift-batch\/(mac|iphone)-(\d+(?:-\d+)*)$/);
+  const m = branch.match(/^swift-batch\/(smoke|mac|iphone)-(\d+(?:-\d+)*)$/);
   return m && { branch, phase: m[1], prs: m[2].split('-') };
 }
 
@@ -50,7 +50,7 @@ const paths = () => swiftPaths(fs.readFileSync(path.join(ROOT, '.github/workflow
 const fail = message => { console.error(message); process.exit(1); };
 const push = (sha, branch) => git(['push', '-q', '--force', 'origin', `${sha}:refs/heads/${branch}`]);
 const remove = branch => git(['push', '-q', 'origin', '--delete', branch]);
-const dispatch = (branch, phase) => gh(['workflow', 'run', 'swift.yml', '--ref', branch, '-f', `${phase}=true`]);
+const dispatch = branch => gh(['workflow', 'run', 'swift.yml', '--ref', branch, '-f', 'smoke=true']);
 // REST, because gh pr edit's GraphQL call can fail on the workflow's token.
 const relabel = (n, add) => {
   gh(['api', '-X', 'POST', `repos/{owner}/{repo}/issues/${n}/labels`, '-f', `labels[]=${add}`]);
@@ -60,15 +60,14 @@ const relabel = (n, add) => {
 };
 const drop = (n, why) => { gh(['pr', 'comment', n, '--body', `❌ ${why}`]); relabel(n, 'swift-failed'); };
 
-// Merges each PR onto main and starts the batch's Mac run. A PR that can't go in is dropped with a comment. Returns the
-// PRs that went in. The PRs that skip the iPhone run go first, so they pass and merge without waiting for the rest.
+// Merges each PR onto main and starts the batch's smoke run. A PR that can't go in is dropped with a comment. Returns
+// the PRs that went in.
 function startBatch(prs) {
-  const iphone = prs.filter(needsIphone);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-'));
   git(['worktree', 'add', '-q', '--detach', dir, 'origin/main']);
   const stacked = [];
   try {
-    for (const n of [...prs.filter(n => !iphone.includes(n)), ...iphone]) {
+    for (const n of prs) {
       const head = fetchPr(n);
       // The workflow's token can't push a change to a workflow file.
       const workflows = filesOf(head).filter(f => f.startsWith('.github/workflows/'));
@@ -91,9 +90,9 @@ function startBatch(prs) {
       }
     }
     if (!stacked.length) return stacked;
-    const branch = `swift-batch/mac-${stacked.join('-')}`;
+    const branch = `swift-batch/smoke-${stacked.join('-')}`;
     push(git(['rev-parse', 'HEAD'], dir), branch);
-    dispatch(branch, 'mac');
+    dispatch(branch);
     console.log(`Started ${branch}.`);
     return stacked;
   } finally {
@@ -101,7 +100,7 @@ function startBatch(prs) {
   }
 }
 
-// NOTE: [24 Dec 2026] EK - Shipping counts a full iPhone run whose only failures are these page shots as a pass until
+// NOTE: [24 Dec 2026] EK - Shipping counts a nightly whose only failures are these page shots as a pass until
 // https://github.com/kulesy/ghostshell/issues/311 closes. Remove this with it.
 const KNOWN = ['composer-error', 'terminal-error', 'chip-error'];
 export function onlyKnownFailures(jobs, log) {
@@ -129,8 +128,8 @@ export function rerunsFailed(attempts) {
   return failed(attempts.at(-1)).every(j => wasDropped(j) || failures(j.name) < 2);
 }
 
-// Every PR in a batch commit with its own commit, in stack order. An iPhone batch's name leaves out the PRs that passed
-// after the Mac run.
+// Every PR in a batch commit with its own commit, in stack order. An old iphone batch's name leaves out the PRs that
+// passed after its Mac run.
 const stackOf = sha => lines(git(['log', '--first-parent', '--reverse', '--format=%H %s', `origin/main..${sha}`]))
   .map(line => line.match(/^(\w+) Stack #(\d+) /)).filter(Boolean).map(m => ({ n: m[2], commit: m[1] }));
 
@@ -150,15 +149,10 @@ function markPassed(prs, sha) {
   }
 }
 
-function needsIphone(n) {
-  if (JSON.parse(gh(['pr', 'view', n, '--json', 'labels'])).labels.some(l => l.name === 'swift-iphone')) return true;
-  return filesOf(fetchPr(n)).some(f => IPHONE.some(p => f.startsWith(p)));
-}
-
 // NOTE: [25 Dec 2026] EK - The id of the last job in .github/workflows/swift.yml, which starts the next step while its
 // own run still shows as running. Renaming it there makes each step skip a finished batch until the schedule runs.
 export const NEXT_STEP_JOB = 'next-batch-step';
-const RUN_FIELDS = 'databaseId,status,conclusion,attempt,url';
+const RUN_FIELDS = 'databaseId,status,conclusion,attempt,url,displayTitle,headSha,createdAt';
 
 // Waits up to three minutes for a run whose only unfinished job is the one that started this step.
 function settle(last) {
@@ -171,6 +165,17 @@ function settle(last) {
   return last;
 }
 
+// Each attempt's jobs, oldest first.
+const attemptsOf = ({ databaseId, attempt }) => Array.from({ length: attempt }, (_, i) =>
+  JSON.parse(gh(['api', `repos/{owner}/{repo}/actions/runs/${databaseId}/attempts/${i + 1}/jobs?per_page=100`])).jobs);
+const rerun = ({ databaseId }) => gh(['run', 'rerun', String(databaseId), '--failed']);
+// A job GitHub dropped may have no log to fetch, and an empty log never counts as a known failure.
+const failedLog = ({ databaseId }) => {
+  try { return gh(['run', 'view', String(databaseId), '--log-failed']); } catch { return ''; }
+};
+
+// NOTE: [28 Dec 2026] EK - The mac and iphone phases are transition code for batches started before
+// https://github.com/kulesy/ghostshell/pull/451. Remove it once no swift-batch/mac-* or swift-batch/iphone-* branch is left.
 // Moves one batch on by one event. Returns the PRs it finished with, and the batches still running afterwards.
 function advance({ branch, phase, prs }) {
   const still = { done: [], running: [{ phase, prs }] };
@@ -179,36 +184,29 @@ function advance({ branch, phase, prs }) {
     '--json', RUN_FIELDS]));
   if (!last) {
     // A dispatch takes a few seconds to show, so only a batch older than five minutes has lost its run.
-    if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) > 300) dispatch(branch, phase);
-    return still;
+    if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) <= 300) return still;
+    if (phase === 'smoke') { dispatch(branch); return still; }
+    // An old batch's swift.yml has no smoke input, so GitHub would refuse the run. Its PRs go in a new batch instead.
+    remove(branch);
+    return { done: [], running: [] };
   }
   last = settle(last);
   if (last.status !== 'completed') return still;
+  // An old mac batch ran no iPhone test, so its PRs join a new batch instead.
+  if (phase === 'mac') { remove(branch); return { done: [], running: [] }; }
   let passed = last.conclusion === 'success';
+  const attempts = passed ? [] : attemptsOf(last);
+  // Shipping's https://github.com/kulesy/ghostshell/issues/311 page shots still pass an old iphone batch.
+  if (!passed && phase === 'iphone') passed = onlyKnownFailures(attempts.at(-1), failedLog(last));
   if (!passed) {
-    const attempts = Array.from({ length: last.attempt }, (_, i) =>
-      JSON.parse(gh(['api', `repos/{owner}/{repo}/actions/runs/${last.databaseId}/attempts/${i + 1}/jobs?per_page=100`])).jobs);
-    const jobs = attempts.at(-1);
-    passed = phase === 'iphone' && onlyKnownFailures(jobs, gh(['run', 'view', String(last.databaseId), '--log-failed']));
-    if (!passed && rerunsFailed(attempts)) { gh(['run', 'rerun', String(last.databaseId), '--failed']); return still; }
-    if (!passed && onlyDropped(jobs)) {
+    if (rerunsFailed(attempts)) { rerun(last); return still; }
+    if (onlyDropped(attempts.at(-1))) {
       remove(branch);
       console.log(`GitHub dropped ${branch}'s jobs five times. Its PRs stay ready for the next batch.`);
       return { done: [], running: [] };
     }
   }
-  const iphone = passed && phase === 'mac' ? prs.filter(needsIphone) : [];
-  if (iphone.length) {
-    const done = prs.filter(n => !iphone.includes(n));
-    if (done.length) markPassed(done, sha);
-    const next = `swift-batch/iphone-${iphone.join('-')}`;
-    push(sha, next);
-    remove(branch);
-    dispatch(next, 'iphone');
-    console.log(`Mac run passed, started ${next}.`);
-    return { done, running: [{ phase: 'iphone', prs: iphone }] };
-  }
-  // An iPhone batch down to one PR can still hold the PRs that passed after the Mac run, so that PR runs again on its own.
+  // An old iphone batch down to one PR can still hold the PRs that passed after its Mac run, so that PR runs again on its own.
   const alone = stackOf(sha).length <= 1;
   const done = passed || alone ? prs : [];
   if (passed) markPassed(prs, sha);
@@ -219,12 +217,100 @@ function advance({ branch, phase, prs }) {
   const half = prs.slice(0, Math.ceil(prs.length / 2));
   console.log(`${branch} failed: ${last.url}. Trying ${half.join(', ')} on their own.`);
   const stacked = startBatch(half);
-  return { done, running: stacked.length ? [{ phase: 'mac', prs: stacked }] : [] };
+  return { done, running: stacked.length ? [{ phase: 'smoke', prs: stacked }] : [] };
+}
+
+// The title run-name in .github/workflows/swift.yml gives a nightly run, which is the only mark gh run list shows.
+export const NIGHTLY_TITLE = 'Swift app nightly';
+export const isNightly = run => run.displayTitle === NIGHTLY_TITLE;
+const NIGHTLY_LABEL = 'nightly-failed';
+
+// What a nightly that didn't succeed calls for: passed, rerun, dropped or failed. Takes each attempt's jobs, oldest
+// first, and the last attempt's failed log. Only a failed one gets an issue, as a job GitHub dropped blames no PR.
+export function nightlyVerdict(attempts, log) {
+  const jobs = attempts.at(-1);
+  if (onlyKnownFailures(jobs, log)) return 'passed';
+  if (rerunsFailed(attempts)) return 'rerun';
+  return onlyDropped(jobs) ? 'dropped' : 'failed';
+}
+
+// The issue that already reports the run, by the run link in its body or a comment, so no step reports a run twice.
+export function issueForRun(issues, id, comments = []) {
+  const link = new RegExp(`/actions/runs/${id}(?!\\d)`);
+  return issues.find(i => !i.pull_request && (link.test(i.body ?? '')
+    || comments.some(c => c.issue_url.endsWith(`/issues/${i.number}`) && link.test(c.body ?? ''))));
+}
+
+const dayOf = run => new Date(run.createdAt).toLocaleDateString('en-AU', { timeZone: 'Australia/Sydney', day: 'numeric', month: 'short', year: 'numeric' });
+
+export function nightlyIssue(run, jobs, lastPassed) {
+  const repo = run.url.replace(/\/actions\/runs\/.*/, '');
+  const range = lastPassed && `${lastPassed.headSha}..${run.headSha}`;
+  return {
+    title: `🌙 Nightly | Swift run failed on ${dayOf(run)}`,
+    body: [
+      `The [nightly Swift run](${run.url}) on main failed, and a rerun did not clear it.`,
+      `Failed jobs:\n\n${failed(jobs).map(j => `- ${j.name}`).join('\n')}`,
+      range
+        ? `Commits since the last passed nightly ([compare](${repo}/compare/${lastPassed.headSha}...${run.headSha})):\n\n\`\`\`\ngit log ${range}\n\`\`\``
+        : `No earlier nightly passed, so there is no commit range. This run tested ${run.headSha}.`,
+    ].join('\n\n'),
+  };
+}
+
+const nightlies = () => JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-b', 'main', '-e', 'workflow_dispatch', '-L', '100',
+  '--json', RUN_FIELDS])).filter(isNightly);
+const nightlyIssues = () => JSON.parse(gh(['api', `repos/{owner}/{repo}/issues?labels=${NIGHTLY_LABEL}&state=all&per_page=100`]));
+const passedNightly = run => run.conclusion === 'success'
+  || (run.conclusion === 'failure' && onlyKnownFailures(attemptsOf(run).at(-1), failedLog(run)));
+
+function stateOf(run) {
+  if (run.status !== 'completed') return { state: run.attempt > 1 ? 'rerunning' : 'running' };
+  if (run.conclusion === 'success') return { state: 'passed' };
+  // Every issue comment since the run began, so a run stays reported after its issue closes.
+  const comments = JSON.parse(gh(['api', '--paginate', '--slurp', `repos/{owner}/{repo}/issues/comments?since=${run.createdAt}&per_page=100`])).flat();
+  const issue = issueForRun(nightlyIssues(), run.databaseId, comments);
+  if (issue) return { state: 'failed', issue };
+  // A run cancelled by hand, or one that never started, is left alone. GitHub dropping its jobs also reads as cancelled.
+  if (!['failure', 'cancelled'].includes(run.conclusion)) return { state: run.conclusion };
+  const attempts = attemptsOf(run);
+  const bad = failed(attempts.at(-1));
+  if (run.conclusion === 'cancelled' && !(bad.length && onlyDropped(bad))) return { state: 'cancelled' };
+  return { state: nightlyVerdict(attempts, failedLog(run)) };
+}
+
+function reportFailure(run) {
+  const { title, body } = nightlyIssue(run, attemptsOf(run).at(-1), nightlies().filter(r => r.createdAt < run.createdAt).find(passedNightly));
+  const open = nightlyIssues().find(i => !i.pull_request && i.state === 'open');
+  if (open) return gh(['api', '-X', 'POST', `repos/{owner}/{repo}/issues/${open.number}/comments`, '-f', `body=${body}`]);
+  try {
+    gh(['api', '-X', 'POST', 'repos/{owner}/{repo}/labels', '-f', `name=${NIGHTLY_LABEL}`, '-f', 'color=b60205']);
+  } catch {} // already there
+  gh(['api', '-X', 'POST', 'repos/{owner}/{repo}/issues', '-f', `title=${title}`, '-f', `body=${body}`, '-f', `labels[]=${NIGHTLY_LABEL}`]);
+}
+
+// Reruns the latest nightly's failed jobs, or reports it on an issue once a rerun hasn't cleared it.
+function stepNightly() {
+  let [run] = nightlies();
+  if (!run) return;
+  run = settle(run);
+  const { state, issue } = stateOf(run);
+  if (state === 'rerun') rerun(run);
+  else if (state === 'failed' && !issue) reportFailure(run);
+}
+
+function reportNightly() {
+  const [run] = nightlies();
+  if (!run) return console.log('No nightly run yet.');
+  const { state, issue } = stateOf(run);
+  const says = { rerun: 'failed, waiting for its rerun', dropped: 'dropped by GitHub' }[state] ?? state;
+  console.log(`Nightly of ${dayOf(run)}: ${says}. ${run.url}`);
+  if (state === 'failed') console.log(issue ? `Issue: ${issue.html_url}` : 'No issue yet.');
 }
 
 // Each step moves every batch on by one event. Nothing waits, so the workflow runs it on each label, each finished
 // Swift run and a schedule, and a missed event costs only time.
-function auto() {
+function stepBatches() {
   git(['fetch', '-q', '--prune', 'origin', 'main', '+refs/heads/swift-batch/*:refs/remotes/origin/swift-batch/*',
     '+refs/heads/swift-passed/*:refs/remotes/origin/swift-passed/*']);
   const refs = lines(git(['for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin/swift-batch', 'refs/remotes/origin/swift-passed']));
@@ -235,10 +321,10 @@ function auto() {
 
   const results = refs.map(parseBatch).filter(Boolean).map(advance);
   const running = results.flatMap(r => r.running);
-  // One new Mac batch at a time, so a long iPhone run holds up only its own PRs. A halved batch restarts anyway, to keep
-  // its halving. Each batch stacks on main, and a session's check after its rebase catches a PR whose Swift files another
-  // batch changed.
-  if (running.some(b => b.phase === 'mac')) return;
+  // One new batch at a time, though an old iphone batch holds up only its own PRs. A halved batch restarts anyway, to
+  // keep its halving. Each batch stacks on main, and a session's check after its rebase catches a PR whose Swift files
+  // another batch changed.
+  if (running.some(b => b.phase !== 'iphone')) return;
   const skip = new Set([...results.flatMap(r => r.done), ...running.flatMap(b => b.prs)]);
   const ready = JSON.parse(gh(['pr', 'list', '--label', 'swift-ready', '--state', 'open', '-L', '100', '--json', 'number,isCrossRepository']))
     .filter(p => !skip.has(String(p.number)));
@@ -246,6 +332,11 @@ function auto() {
   const queue = ready.filter(p => !p.isCrossRepository).map(p => String(p.number)).sort((a, b) => a - b);
   if (queue.length) startBatch(queue);
   else console.log('Nothing to batch.');
+}
+
+function auto() {
+  // A batch step that fails still leaves the nightly looked at.
+  try { stepBatches(); } finally { stepNightly(); }
 }
 
 function check(n, tested) {
@@ -261,6 +352,7 @@ function check(n, tested) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'auto' && !args.length) auto();
+  else if (command === 'nightly' && !args.length) reportNightly();
   else if (command === 'check' && args.length === 2 && /^\d+$/.test(args[0]) && /^[0-9a-f]{7,40}$/.test(args[1])) check(args[0], args[1]);
-  else fail('Usage: node bin/swift-batch.mjs auto\n       node bin/swift-batch.mjs check <pr> <commit>');
+  else fail('Usage: node bin/swift-batch.mjs auto\n       node bin/swift-batch.mjs nightly\n       node bin/swift-batch.mjs check <pr> <commit>');
 }
