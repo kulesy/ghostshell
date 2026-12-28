@@ -808,6 +808,14 @@ test('a batch comment is read by id, and its body is given only when GitHub Acti
   assert.equal(await pulls.batchComment(pr(12), 'IC_1'), null);
 });
 
+test('a batch comment gh cannot give is undefined, told once', async () => {
+  const f = activityFake(() => { throw Object.assign(new Error('x'), { stderr: 'HTTP 502\n' }); });
+  const { pulls, told } = maker({ fake: f });
+  assert.equal(await pulls.batchComment(pr(12), 'IC_1'), undefined);
+  assert.equal(await pulls.batchComment(pr(12), 'IC_1'), undefined);
+  assert.deepEqual(told, [`Could not read the batch comment on ${pr(12)}: HTTP 502`]);
+});
+
 test('the viewer is the login the pull request lookups use', async () => {
   const { pulls, f } = maker();
   assert.equal(await pulls.viewer(), 'octocat');

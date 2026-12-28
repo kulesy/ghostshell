@@ -32,7 +32,9 @@ function github(clock) {
   world.activity = async urls => new Map(urls.map(url => [url, `stamp-${world.stamp}`]));
   world.activityItems = async () => newsOf({ labels: { nodes: world.labels.map(name => ({ name })) }, comments: { nodes: world.comments } });
   world.pullStates = async urls => { world.asked.push(urls); return new Map(urls.filter(u => world.states[u]).map(u => [u, world.states[u]])); };
-  world.batchComment = async (url, id) => world.bodies[id] ?? null;
+  // `unread` stands for a gh call that failed.
+  world.unread = 0;
+  world.batchComment = async (url, id) => (world.unread-- > 0 ? undefined : world.bodies[id] ?? null);
   return world;
 }
 
@@ -105,7 +107,7 @@ test('swift-passed wakes the session once, linking the pull request and the batc
   await labelled(w, 'swift-passed');
   assert.equal(w.sent.length, 1);
   assert.equal(w.sent[0].id, 'a');
-  assert.match(w.sent[0].text, /^<session-message from="ghostshell" from-name="GhostShell">\nThe Swift batch labelled your pull request https:\/\/github\.com\/example-org\/example-repo\/pull\/12 swift-passed: https:\/\/github\.com\/example-org\/example-repo\/pull\/12#issuecomment-1\nIf the pull request is yours, follow Shipping in CLAUDE\.md from swift-passed\./);
+  assert.match(w.sent[0].text, /^<session-message from="ghostshell" from-name="GhostShell">\nThe Swift batch labelled https:\/\/github\.com\/example-org\/example-repo\/pull\/12 swift-passed: https:\/\/github\.com\/example-org\/example-repo\/pull\/12#issuecomment-1\nIf the pull request is yours, follow Shipping in CLAUDE\.md from swift-passed\./);
   await w.tick();
   w.world.stamp++;
   await w.tick();
@@ -165,7 +167,7 @@ test('a conflict behind pull requests still in the batch says to wait, then says
   w.world.ahead('MERGED');
   await w.tick(w.make());
   assert.equal(w.sent.length, 2);
-  assert.match(w.sent[1].text, /ahead of your pull request \S+\/pull\/12 in the Swift batch \(#7, #8\) have all merged/);
+  assert.match(w.sent[1].text, /ahead of \S+\/pull\/12 in the Swift batch \(#7, #8\) have all merged/);
   const calls = w.world.asked.length;
   await w.tick();
   await w.tick(w.make());
@@ -258,4 +260,18 @@ test('a label store that cannot be read is told once and leaves the comments goi
   assert.equal(w.sent.length, 1);
   assert.match(w.sent[0].text, /A comment from @hubot/);
   assert.equal(w.told.filter(m => m.startsWith('Swift batch labels for')).length, 2, 'once for the session and once for the waiting ones');
+});
+
+test('a conflict comment that could not be read is read again at the next tick before the session is told', async () => {
+  const w = setup();
+  w.world.ahead('OPEN', 'swift-ready');
+  w.world.unread = 1;
+  await labelled(w, 'swift-failed', CONFLICT);
+  assert.deepEqual(w.sent, []);
+  await w.tick();
+  assert.equal(w.sent.length, 1);
+  assert.match(w.sent[0].text, /conflict with #7, #8, which went in the batch ahead of it/);
+  w.world.ahead('MERGED');
+  await w.tick();
+  assert.equal(w.sent.length, 2);
 });
