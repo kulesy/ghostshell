@@ -45,6 +45,7 @@
   {"iphone": "composer-5-bang", "page": "composer-5-bang", "note": "The iPhone shows its keyboard"},
   {"iphone": "composer-6-slash-loading", "page": "composer-6-slash-loading", "note": "The iPhone shows its keyboard"},
   {"iphone": "composer-7-context-mcp", "page": "composer-7-context-mcp", "note": "The iPhone's popover is a card over the chat, the page's a panel over the box"},
+  {"iphone": "composer-8-slash-menu", "page": "4-slash-menu", "note": "The iPhone shows its keyboard, so its list is shorter"},
   {"iphone": "new-session-1", "page": "new-session-1"},
   {"iphone": "new-session-2-keyboard", "page": "new-session-2-keyboard", "note": "Both focus the box; the page has no on-screen keyboard"},
   {"iphone": "terminal-0-chat", "page": "term-chat"},

@@ -20,7 +20,7 @@ struct ComposerChips: View {
                             .padding([.horizontal, .top], Self.inset)
                     }
                     if !model.attachments.isEmpty {
-                        ChipFlow(spacing: Self.gap) { attachmentChips }.padding([.horizontal, .top], Self.inset)
+                        ChipFlow(spacing: Self.gap, stretches: true) { attachmentChips }.padding([.horizontal, .top], Self.inset)
                     }
                 }
             }
@@ -62,6 +62,8 @@ struct ComposerChips: View {
 /// Lays the chips out left to right and starts a new line when the next one does not fit.
 struct ChipFlow: Layout {
     let spacing: CGFloat
+    /// Offers each chip its line's height, so one that can grow ends level with the tallest, as the page's wrapped rows do.
+    var stretches = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let placed = arrange(in: proposal.width ?? .infinity, subviews)
@@ -73,12 +75,15 @@ struct ChipFlow: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let placed = arrange(in: bounds.width, subviews)
         for (subview, origin) in zip(subviews, placed.origins) {
-            subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+            let proposal = stretches ? ProposedViewSize(width: nil, height: placed.heights[origin.y]) : .unspecified
+            subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: proposal)
         }
     }
 
-    private func arrange(in width: CGFloat, _ subviews: Subviews) -> (origins: [CGPoint], size: CGSize) {
+    private func arrange(in width: CGFloat, _ subviews: Subviews) -> (origins: [CGPoint], heights: [CGFloat: CGFloat], size: CGSize) {
         var origins: [CGPoint] = []
+        // Each line's height, by the line's top.
+        var heights: [CGFloat: CGFloat] = [:]
         var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, widest: CGFloat = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
@@ -86,9 +91,10 @@ struct ChipFlow: Layout {
             origins.append(CGPoint(x: x, y: y))
             x += size.width + spacing
             lineHeight = max(lineHeight, size.height)
+            heights[y] = lineHeight
             widest = max(widest, x - spacing)
         }
-        return (origins, CGSize(width: widest, height: y + lineHeight))
+        return (origins, heights, CGSize(width: widest, height: y + lineHeight))
     }
 }
 
@@ -175,7 +181,7 @@ private struct FileChip: View {
         #if os(macOS)
         FileFace(name: item.name, line: item.working ? "Uploading" : ChatFiles.cardLine(name: item.name, size: item.size), working: item.working)
             .padding(EdgeInsets(top: 0.5 * rem, leading: 0.5 * rem, bottom: 0.5 * rem, trailing: 2.5 * rem))
-            .frame(width: 14 * rem, alignment: .leading)
+            .frame(width: 14 * rem, alignment: .leading).frame(maxHeight: .infinity)
             .background(Color.ghost.card, in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(Color.ghost.border))
             .overlay(alignment: .trailing) { RemoveButton(label: "Remove \(item.name)", action: remove).padding(.trailing, 0.5 * rem) }
@@ -212,6 +218,27 @@ private struct QuoteChip: View {
     let remove: () -> Void
 
     var body: some View {
+        #if os(macOS)
+        HStack(alignment: .top, spacing: 0.5 * rem) {
+            PageIcon(.quote, size: 0.875 * rem).foregroundStyle(Color.ghost.mutedForeground).padding(.top, 0.3125 * rem)
+            VStack(alignment: .leading, spacing: 0) {
+                if quote.fromID != here {
+                    Text("From \(quote.fromTitle.isEmpty ? "another session" : quote.fromTitle)")
+                        .font(.geist(0.75 * rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1).frame(height: 1.25 * rem)
+                }
+                Text(verbatim: quote.text).font(Self.face.font).lineSpacing(Self.leading).lineLimit(2).padding(.vertical, Self.leading / 2)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(EdgeInsets(top: 0.5 * rem, leading: 0.625 * rem, bottom: 0.5 * rem, trailing: 2.5 * rem))
+        .overlay(alignment: .topTrailing) { RemoveButton(label: "Remove quote", action: remove).padding([.top, .trailing], 0.5 * rem) }
+        .padding(1)
+        .background(Color.ghost.card, in: GhostCorner(GhostMetrics.current.xl))
+        .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(Color.ghost.border))
+        .help(quote.text)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Quote: \(quote.text)")
+        #else
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "quote.opening").font(ChatStyle.caption).foregroundStyle(.secondary).padding(.top, 2)
             VStack(alignment: .leading, spacing: 1) {
@@ -221,11 +248,7 @@ private struct QuoteChip: View {
                 }
                 Text(verbatim: quote.text).font(ChatStyle.small).lineLimit(quote.fromID != here ? 1 : 2)
             }
-            #if os(macOS)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            #else
             .frame(maxWidth: 220, alignment: .leading)
-            #endif
             RemoveButton(label: "Remove quote", action: remove)
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
@@ -234,5 +257,13 @@ private struct QuoteChip: View {
         .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(Color.ghost.border))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quote: \(quote.text)")
+        #endif
     }
+
+    #if os(macOS)
+    private let rem = GhostMetrics.current.rem
+    private static let face = GhostFace.sans(0.8125 * GhostMetrics.current.rem)
+    /// What the page's 1.5 line height adds to the font's own line.
+    private static let leading = 1.5 * face.size - face.lineHeight
+    #endif
 }
