@@ -42,7 +42,7 @@ Scripts, styles, images, fonts and `fetch` load from these four hosts and nowher
 - `https://cdn.jsdelivr.net`
 - `https://unpkg.com`
 
-Google Fonts is also allowed, for styles (`fonts.googleapis.com`) and fonts (`fonts.gstatic.com`). Every other request is blocked, your own APIs included. Put the data in the code as JavaScript values.
+Google Fonts is also allowed, for styles (`fonts.googleapis.com`) and fonts (`fonts.gstatic.com`). Every other request is blocked, your own APIs included. Put the data in the code as JavaScript values, or for GitHub data that changes use Live data below.
 
 Chart.js comes from cdnjs as a script tag:
 
@@ -173,6 +173,47 @@ Build the text from what the user chose, and write it as their own message (`Com
 
 Never set `location` or `location.href`. The frame would leave your page, and GhostShell closes the widget and shows a note in its place.
 
+## Live data from GitHub
+
+A widget can keep itself fresh with `data_source`, an argument of `show_widget`. GhostShell runs the query with `gh` on its own server and passes the answer into the frame. The frame never gets a token, and it still reaches no host beyond those above. Use it for a list or a board that should stay current.
+
+`onData(fn)` calls `fn(data, { at, error })` with the latest answer, and again with each later one. `at` is when GhostShell read GitHub, in milliseconds. On an error, `error` says why and `data` is the last good answer, or `null` if there is none. Draw something sensible before the first call.
+
+There are three queries:
+
+- `{ query: 'github_status', urls }` takes up to 40 pull request or issue addresses. `data` is a list in the same order, each `{ url, kind, title, state, facts, next }`. `facts` is a list of short lines such as `Checks: Passing`. An address that is still being read, or cannot be read, has a `note` and no `title`.
+- `{ query: 'github_pulls', repo, labels }` lists the open pull requests of `owner/name` that carry any of 1 to 5 labels. Each is `{ number, title, url, draft, head, labels, updated_at }`.
+- `{ query: 'github_actions', repo, workflow, branch, limit }` lists recent runs of a workflow file such as `ci.yml`, newest first. `branch` is optional, and `*` in it matches any characters, searching the newest 300 runs. `limit` is 1 to 30, or 10 when you leave it out. Each run is `{ id, name, display_title, head_branch, head_sha, event, status, conclusion, run_attempt, created_at, updated_at, html_url, attempts }`. `attempts` is a list of `{ attempt, jobs }`, and each job is `{ name, status, conclusion, started_at, completed_at, html_url }`.
+
+Add `every_seconds` to any query to set how often it is fetched. It is 60 when you leave it out, at least 30 and at most 3600. `github_status` sees a change on GitHub within two minutes at the soonest. After an error, or an address still being read, it is fetched again in about 10 seconds. Fetching stops while no page shows the widget.
+
+A list of pull requests that refreshes takes this `data_source`:
+
+```json
+{ "query": "github_pulls", "repo": "octo/app", "labels": ["ready"], "every_seconds": 120 }
+```
+
+and this `widget_code`:
+
+```html
+<p id="note">Reading GitHub</p>
+<ul id="list"></ul>
+<script>
+onData((pulls, { error }) => {
+  document.getElementById('note').textContent = error || (pulls.length ? '' : 'No open pull requests');
+  if (!pulls) return;
+  document.getElementById('list').replaceChildren(...pulls.map(pull => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = pull.url;
+    link.textContent = `#${pull.number} ${pull.title}`;
+    item.append(link);
+    return item;
+  }));
+});
+</script>
+```
+
 ## Asking for answers with a form
 
 When you need several answers from the user at once, call `show_form` instead of writing a widget. GhostShell draws the form from the questions you send and puts the answers in the user's next message, so end your turn after the call and wait for it.
@@ -212,3 +253,4 @@ Call `widget_guide` once per chat. Call `show_widget` with its arguments in this
 1. `loading_messages`: one to four short phrases of a few words each, such as `Plotting the three values`. GhostShell shows them in a placeholder while you write the code. Put this field first, so it arrives before the long code does.
 2. `title`: a short snake_case name. It becomes the frame's accessible name.
 3. `widget_code`: the fragment.
+4. `data_source`: optional, a query from Live data from GitHub.

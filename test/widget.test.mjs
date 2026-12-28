@@ -577,3 +577,32 @@ test('the height a frame reports is rounded up and held between 40 and 4000, and
   assert.equal(clampHeight(4000), 4000);
   for (const h of [NaN, Infinity, '300', null, undefined, {}]) assert.equal(clampHeight(h), null, String(h));
 });
+
+// ---- the data_source ---------------------------------------------------------------------------------------------------------
+
+test('onData hands a widget the latest answer and each later one, and keeps the last good data through an error', () => {
+  const { window, fire } = boot();
+  const data = m => fire('message', { source: window.parent, data: { capcom: 'data', ...m } });
+  const early = [];
+  window.onData((got, about) => early.push([got, about]));
+  assert.deepEqual(early, []);
+  data({ error: 'No answer yet' });
+  assert.deepEqual(JSON.parse(JSON.stringify(early)), [[null, { at: null, error: 'No answer yet' }]]);
+  data({ data: [1], at: 10 });
+  data({ error: 'GitHub took too long' });
+  const late = [];
+  window.onData((got, about) => late.push([got, about]));
+  assert.deepEqual(JSON.parse(JSON.stringify(early.slice(1))), [[[1], { at: 10, error: null }], [[1], { at: 10, error: 'GitHub took too long' }]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(late)), [[[1], { at: 10, error: 'GitHub took too long' }]]);
+});
+
+test('an onData callback that throws does not stop the others, and a message from anywhere else is not data', () => {
+  const { window, fire } = boot();
+  const got = [];
+  window.onData(() => { throw new Error('widget bug'); });
+  window.onData(value => got.push(value));
+  window.onData('not a function');
+  fire('message', { source: {}, data: { capcom: 'data', data: 'forged', at: 1 } });
+  fire('message', { source: window.parent, data: { capcom: 'data', data: 'real', at: 2 } });
+  assert.deepEqual(got, ['real']);
+});

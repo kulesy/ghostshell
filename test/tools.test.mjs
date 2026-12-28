@@ -42,13 +42,24 @@ test('the list the CLI is given has a guide tool that takes no input', () => {
 
 test('the widget tool takes loading messages first and still needs only a title and the code', () => {
   const { inputSchema, description } = listed().show_widget;
-  assert.deepEqual(Object.keys(inputSchema.properties), ['loading_messages', 'title', 'widget_code']);
+  assert.deepEqual(Object.keys(inputSchema.properties), ['loading_messages', 'title', 'widget_code', 'data_source']);
   assert.deepEqual(inputSchema.required, ['title', 'widget_code']);
   assert.equal(inputSchema.properties.loading_messages.type, 'array');
   assert.equal(inputSchema.properties.loading_messages.items.type, 'string');
   assert.match(inputSchema.properties.loading_messages.description, /a few words/);
   assert.match(description, /widget_guide/, 'the description does not send the model to the guide');
   assert.ok(description.length < 400, 'the description is sent with every request, so it stays short');
+});
+
+test('show_widget says data will follow for a data_source it allows, and why not for one it refuses', () => {
+  const show = data_source => call('tools/call', { name: 'show_widget', arguments: { title: 'x', widget_code: '<p></p>', data_source } }).result;
+  const good = show({ query: 'github_pulls', repo: 'octo/app', labels: ['ready'] });
+  assert.equal(good.content[0].text, 'The widget is showing in the chat. Its data will follow through onData.');
+  assert.ok(!good.isError);
+  const bad = show({ query: 'github_pulls', repo: 'nope', labels: ['ready'] });
+  assert.equal(bad.isError, true);
+  assert.match(bad.content[0].text, /^The widget is showing in the chat, but it will get no data\. repo must be a repository as owner\/name\./);
+  assert.equal(show('github_pulls').isError, true);
 });
 
 test('the tools Capcom serves are all allowed without asking, the guide included', () => {

@@ -43,7 +43,9 @@ final class WidgetStore {
                     return WidgetController.failed
                 }
             },
-            loadIcons: { [icons, client] in await icons.load(with: client) })
+            loadIcons: { [icons, client] in await icons.load(with: client) },
+            dataSource: tool.input["data_source"],
+            loadData: { [client] source in try await client.widgetData(source: source) })
         controllers[tool.id] = made
         return made
     }

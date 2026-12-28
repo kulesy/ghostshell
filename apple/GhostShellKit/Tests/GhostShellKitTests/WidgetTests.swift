@@ -271,6 +271,33 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(json["mode"]?.string, "plan")
     }
 
+    func testWidgetDataPostsTheSourceAsWrittenAndGivesBackTheReplyAsWritten() async throws {
+        let reply = #"{"data":[{"number":4,"draft":false,"head":null}],"at":1798000000000}"#
+        WidgetStub.reset(body: reply)
+        let written = #"{"query":"github_pulls","repo":"octo/app","labels":["ready"],"every_seconds":90}"#
+        let source = try XCTUnwrap(JSONOrder.parse(Data(written.utf8)))
+        let answer = try await signedInClient().widgetData(source: source)
+        XCTAssertEqual(answer, reply)
+        let request = try XCTUnwrap(WidgetStub.requests().first)
+        XCTAssertEqual(request.url?.absoluteString, "https://ghost.example.com/api/widget-data")
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://ghost.example.com")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(request.timeoutInterval, 120)
+        let body = try XCTUnwrap(request.httpBodyStream)
+        body.open(); defer { body.close() }
+        var data = Data(); var buffer = [UInt8](repeating: 0, count: 256)
+        while body.hasBytesAvailable { let n = body.read(&buffer, maxLength: 256); if n <= 0 { break }; data.append(buffer, count: n) }
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), #"{"source":\#(written)}"#)
+    }
+
+    func testWidgetDataRefusesAReplyThatIsNotAnObject() async {
+        WidgetStub.reset(body: "<html></html>")
+        do { _ = try await signedInClient().widgetData(source: .object(["query": .string("github_status")])); XCTFail("read") } catch {
+            XCTAssertEqual(error as? GhostShellError, .server(status: 0))
+        }
+    }
+
     func testSendPromptRefusesAnIDWithASlash() async {
         do { _ = try await signedInClient().sendPrompt(sessionID: "a/b", text: "Hi", mode: nil); XCTFail("sent") } catch { XCTAssertEqual(error as? GhostShellError, .badPath("a/b")) }
         XCTAssertTrue(WidgetStub.requests().isEmpty || WidgetStub.requests().allSatisfy { !($0.url?.path.contains("a/b") ?? false) })
