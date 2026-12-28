@@ -233,9 +233,12 @@ public enum SidebarOutline {
 
     // MARK: Views
 
-    /// Waiting if a session in the view needs you, else working if one runs. Pinned rows are left out because they show in every view.
+    /// Waiting if a chat in the view needs you, else working if one runs. Its groups' own chats count, and for Home so do the built-in
+    /// sections' chats, as the page's lampOf has it. Pinned rows and Pinned's chat are left out because they show in every view.
     public static func lamp(of view: String?, in index: SessionIndex) -> ViewLamp? {
-        let states = viewRows(view, in: index).map(\.state)
+        let chats = index.groups.filter { self.view($0.project, in: index) == view }.compactMap(\.session?.state)
+            + (view == nil ? index.sections.filter { $0.id != "pinned" }.compactMap(\.session?.state) : [])
+        let states = viewRows(view, in: index).map(\.state) + chats
         return states.contains(.waiting) ? .waiting : states.contains(.working) ? .working : nil
     }
 
