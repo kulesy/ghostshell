@@ -2510,7 +2510,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let plus = app.buttons["New session in \(group)"].firstMatch
         XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
         plus.tap()
-        dismissKeyboardIntro(app)
         XCTAssertTrue(contains(app, "Starts on ").waitForExistence(timeout: 15), "The draft names the computer\n\(app.debugDescription)")
         if shooting { shot("linked-draft") }
         focusField(message(app), in: app)

@@ -3,6 +3,7 @@
 // `variant` changes what api/computers answers: none (no computer is online) or fail (the list could not be read).
 // GET /__mode?to=cardsoff says the first waiting session's prompts do not reach this server, and ?to=reset puts every card back, for the next run.
 import http from 'node:http';
+import { openEvents } from './sse.mjs';
 
 const LAPTOP = { id: 'laptop', name: 'Work laptop', folder: 'C:\\Users\\sam\\Projects\\app' };
 const DESKTOP = { id: 'desktop', name: 'Home desktop', folder: 'C:\\Users\\sam\\Projects\\website' };
@@ -129,7 +130,7 @@ export async function startLinkedStub(variant = '') {
         for (const open of streams.get(id) ?? []) { send(open, 'approval-resolved', { requestId, decision }); send(open, 'status', statusOf(id)); }
         return json(res, statusOf(id));
       }
-      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+      openEvents(res);
       send(res, 'status', statusOf(id));
       streams.set(id, (streams.get(id) ?? new Set()).add(res));
       res.on('close', () => streams.get(id)?.delete(res));
