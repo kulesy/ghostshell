@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEEDS, NEXT_STEP_JOB, NIGHTLY_TITLE, changedSinceRun, isNightly, isSwift, issueForRun, nightlyIssue, nightlyVerdict, onlyDropped,
-  onlyKnownFailures, parseBatch, rerunsFailed, swiftPaths } from '../bin/swift-batch.mjs';
+import { NEEDS, NEXT_STEP_JOB, NIGHTLY_TITLE, changedSinceRun, isNightly, isSwift, issueForRun, mergeVerdict, nightlyIssue, nightlyVerdict,
+  onlyDropped, onlyKnownFailures, parseBatch, rerunsFailed, swiftPaths } from '../bin/swift-batch.mjs';
 
 const workflow = fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8');
 const paths = swiftPaths(workflow);
@@ -106,12 +106,34 @@ const fs = require('node:fs');
 const args = process.argv.slice(2), line = args.join(' ');
 const state = JSON.parse(fs.readFileSync(process.env.FAKE_GH, 'utf8'));
 const out = value => console.log(JSON.stringify(value));
+const git = (...a) => require('node:child_process').execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+const origin = (...a) => git('--git-dir', process.env.ORIGIN, ...a);
+const save = () => fs.writeFileSync(process.env.FAKE_GH, JSON.stringify(state));
+const merged = n => (state.merged || []).includes(n);
 const label = line.match(/issues[/](\\d+)[/]labels(?:[/](.*)| -f labels..=(.*))$/);
 if (line.startsWith('pr list')) out(Object.keys(state.labels).filter(n => state.labels[n].includes('swift-ready')).map(n => ({ number: Number(n), isCrossRepository: false })));
-else if (line.startsWith('pr view') && line.includes('state')) console.log('OPEN');
+else if (line.startsWith('pr view') && line.includes('headRefOid')) out({ state: merged(args[2]) ? 'MERGED' : 'OPEN', headRefOid: origin('rev-parse', 'refs/pull/' + args[2] + '/head'), labels: state.labels[args[2]].map(name => ({ name })) });
+else if (line.startsWith('pr view') && line.includes('state')) console.log(merged(args[2]) ? 'MERGED' : 'OPEN');
 else if (line.startsWith('pr view')) out({ labels: state.labels[args[2]].map(name => ({ name })) });
 else if (line.startsWith('pr comment')) state.comments[args[2]] = args[4];
+else if (line.startsWith('workflow run') && args[4] === 'main') {
+  if (state.dieOn === args[2]) { delete state.dieOn; save(); process.exit(1); }
+  state.onMain = [...(state.onMain || []), args[2] + ' after ' + origin('log', '-1', '--format=%s', 'main')];
+}
 else if (line.startsWith('workflow run')) state.dispatched.push(args[4] + ' ' + args[6]);
+else if (line.startsWith('api -X PUT repos/{owner}/{repo}/pulls/')) {
+  const n = args[3].split('/')[4], head = origin('rev-parse', 'refs/pull/' + n + '/head');
+  if ((state.refuse || []).includes(n) || merged(n) || !args.includes('sha=' + head)) process.exit(1);
+  const dir = process.env.ORIGIN + '-merge-' + n;
+  origin('worktree', 'add', '-q', '--detach', dir, 'main');
+  git('-C', dir, 'merge', '-q', '--squash', head);
+  git('-C', dir, 'commit', '-qm', 'Squash #' + n);
+  origin('update-ref', 'refs/heads/main', git('-C', dir, 'rev-parse', 'HEAD'));
+  origin('worktree', 'remove', '--force', dir);
+  state.merged = [...(state.merged || []), n];
+}
+// A same-repo branch's pull request also leaves a skipped run on its head, newer than the push's.
+else if (line.startsWith('run list -w node.yml')) out(line.includes(' -e push ') ? [state.suites?.[args[5]] || { status: 'completed', conclusion: 'success' }] : [{ status: 'completed', conclusion: 'skipped' }]);
 else if (line.startsWith('run list') && line.includes(' -b main ')) out(state.nightlies || []);
 else if (line.startsWith('run list')) out(state.lost ? [] : [{ databaseId: 1, status: state.status || 'completed', conclusion: state.conclusion, attempt: 2, url: 'https://run.invalid/1', createdAt: state.createdAt }]);
 else if (line.startsWith('run view') && line.endsWith('--json jobs')) out({ jobs: [{ name: 'mac-shots', status: state.status === 'queued' ? 'queued' : 'in_progress' }] });
@@ -128,9 +150,9 @@ else if (args[3] === 'repos/{owner}/{repo}/issues') {
   const field = name => args.find(a => a.startsWith(name + '=')).slice(name.length + 1);
   state.issues = [...(state.issues || []), { number: 9, state: 'open', title: field('title'), body: field('body'), label: field('labels[]'), html_url: 'https://issue.invalid/9' }];
 }
-else if (label && label[3]) state.labels[label[1]].push(label[3]);
+else if (label && label[3]) state.labels[label[1]] = [...new Set([...state.labels[label[1]], label[3]])];
 else if (label) state.labels[label[1]] = state.labels[label[1]].filter(l => l !== label[2]);
-fs.writeFileSync(process.env.FAKE_GH, JSON.stringify(state));
+save();
 `;
 
 function fakeRepo(t, prs) {
@@ -140,7 +162,7 @@ function fakeRepo(t, prs) {
   fs.mkdirSync(path.join(dir, 'path'));
   fs.writeFileSync(path.join(dir, 'path/gh'), FAKE_GH, { mode: 0o755 });
   fs.writeFileSync(stateFile, JSON.stringify({ labels: Object.fromEntries(Object.keys(prs).map(n => [n, ['swift-ready']])), comments: {}, dispatched: [] }));
-  const env = { ...process.env, PATH: `${path.join(dir, 'path')}${path.delimiter}${process.env.PATH}`, FAKE_GH: stateFile,
+  const env = { ...process.env, PATH: `${path.join(dir, 'path')}${path.delimiter}${process.env.PATH}`, FAKE_GH: stateFile, ORIGIN: path.join(dir, 'origin'),
     GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
   const git = (...args) => execFileSync('git', args, { cwd: clone, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   const commit = files => {
@@ -155,7 +177,7 @@ function fakeRepo(t, prs) {
   execFileSync('git', ['init', '-qb', 'main', clone]);
   git('remote', 'add', 'origin', path.join(dir, 'origin'));
   commit({ 'bin/swift-batch.mjs': fs.readFileSync(new URL('../bin/swift-batch.mjs', import.meta.url), 'utf8'), '.github/workflows/swift.yml': workflow,
-    'apple/Shared.swift': 'a\n\n\n\n\nz\n' });
+    'apple/Shared.swift': 'a\n\n\n\n\nz\n', 'apple/notes.md': 'a\n\n\n\n\nz\n' });
   git('push', '-q', 'origin', 'main');
   for (const [n, files] of Object.entries(prs)) {
     git('checkout', '-qb', `pr-${n}`, 'main');
@@ -181,12 +203,14 @@ function fakeRepo(t, prs) {
     git('checkout', '-q', 'main');
   };
   const branches = () => git('ls-remote', '--heads', 'origin', 'swift-batch/*').split('\n').filter(Boolean).map(l => l.split('refs/heads/')[1]);
-  return { git, script, step, age, branches };
+  // Someone else's commit reaching main after the batch started.
+  const moveMain = files => { commit(files); git('push', '-q', 'origin', 'main'); };
+  return { git, commit, script, step, age, branches, moveMain };
 }
 const batchCommit = comment => comment.match(/batch commit is (\w+)/)[1];
 
-test('a batch runs the smoke sets once and passes every PR in it', t => {
-  const { git, script, step } = fakeRepo(t, {
+test('a batch runs the smoke sets once and merges every PR in it, in stack order', t => {
+  const { step, branches } = fakeRepo(t, {
     348: { 'apple/GhostShellKit/A.swift': 'a\n', 'apple/Shared.swift': 'a\n\n\n\n\nz 348\n' },
     377: { 'apple/GhostShelliPhone/B.swift': 'b\n' },
     438: { 'apple/Shared.swift': 'a 438\n\n\n\n\nz\n' },
@@ -194,18 +218,125 @@ test('a batch runs the smoke sets once and passes every PR in it', t => {
   assert.deepEqual(step().dispatched, ['swift-batch/smoke-348-377-438 smoke=true']);
 
   const passed = step('success');
+  assert.deepEqual(passed.merged, ['348', '377', '438']);
   assert.deepEqual(passed.labels, { 348: ['swift-passed'], 377: ['swift-passed'], 438: ['swift-passed'] });
-  assert.match(passed.comments[438], /batch with #348, #377, #438 passed: .* Merge them in that order/);
+  assert.match(passed.comments[438], /batch with #348, #377, #438 passed: https:\/\/run\.invalid\/1\. This PR is merged into main\./);
+  assert.deepEqual(passed.onMain, ['node.yml after Squash #348', 'node.yml after Squash #377', 'node.yml after Squash #438',
+    'swift-nightly.yml after Squash #438', 'swift.yml after Squash #438']);
   assert.equal(passed.dispatched.length, 1);
+  assert.deepEqual(branches(), []);
+});
 
-  // The first PR merges, and the one behind it still passes its check.
-  git('merge', '-q', '--squash', 'pr-348');
-  git('commit', '-qm', 'Squashed 348');
-  git('push', '-q', 'origin', 'main');
-  git('checkout', '-q', 'pr-438');
-  git('rebase', '-q', 'main');
-  git('push', '-qf', 'origin', 'HEAD:refs/pull/438/head');
-  script('check', '438', batchCommit(passed.comments[438]));
+test('a merge that changes no Swift file starts no Swift run on main', t => {
+  const { step } = fakeRepo(t, { 348: { 'ui.txt': 'u\n' } });
+  step();
+  assert.deepEqual(step('success').onMain, ['node.yml after Squash #348', 'swift-nightly.yml after Squash #348']);
+});
+
+test("a PR whose Swift file main changed is left unmerged and goes first in the next batch", t => {
+  const { git, step, moveMain } = fakeRepo(t, {
+    300: { 'apple/GhostShellKit/C.swift': 'c\n' },
+    348: { 'apple/Shared.swift': 'a\n\n\n\n\nz 348\n' },
+    377: { 'apple/GhostShelliPhone/B.swift': 'b\n' },
+  });
+  step(undefined, { labels: { 300: [], 348: ['swift-ready'], 377: ['swift-ready'] } });
+  moveMain({ 'apple/Shared.swift': 'a main\n\n\n\n\nz\n' });
+  const passed = step('success', { labels: { 300: ['swift-ready'], 348: ['swift-ready'], 377: ['swift-ready'] } });
+  assert.deepEqual(passed.merged, ['377']);
+  assert.deepEqual(passed.labels[348], ['swift-ready']);
+  assert.match(passed.comments[348], /^🔁 [^]*no longer match what batch commit \w+ tested: apple\/Shared\.swift\. It goes first/);
+  assert.equal(passed.dispatched.at(-1), 'swift-batch/smoke-348-300 smoke=true');
+  // The new batch is stacked on the main that has this step's merge.
+  git('fetch', '-q', 'origin');
+  git('merge-base', '--is-ancestor', 'origin/main', 'origin/swift-batch/smoke-348-300');
+});
+
+test('a change on main to markdown under apple/ does not stop the merge', t => {
+  const { step, moveMain } = fakeRepo(t, { 348: { 'apple/notes.md': 'a 348\n\n\n\n\nz\n' } });
+  step();
+  moveMain({ 'apple/notes.md': 'a\n\n\n\n\nz main\n' });
+  assert.deepEqual(step('success').merged, ['348']);
+});
+
+test('a PR the batch cannot merge is handed back to its session with the check to run', t => {
+  const { git, commit, script, step, moveMain } = fakeRepo(t, {
+    348: { 'apple/GhostShellKit/A.swift': 'a\n' },
+    377: { 'apple/GhostShelliPhone/B.swift': 'b\n' },
+    400: { 'ui.txt': 'pr\n' },
+    410: { 'apple/GhostShellKit/D.swift': 'd\n' },
+    438: { 'apple/GhostShellKit/E.swift': 'e\n' },
+  });
+  step();
+  const head = git('rev-parse', 'pr-348');
+  git('checkout', '-q', 'pr-377');
+  commit({ 'late.txt': 'late\n' });
+  git('push', '-qf', 'origin', 'HEAD:refs/pull/377/head');
+  git('checkout', '-q', 'main');
+  moveMain({ 'ui.txt': 'main\n' });
+
+  const passed = step('success', { suites: { [head]: { status: 'completed', conclusion: 'failure' } }, refuse: ['410'] });
+  assert.deepEqual(passed.merged, ['438']);
+  assert.deepEqual(passed.labels, Object.fromEntries(['348', '377', '400', '410', '438'].map(n => [n, ['swift-passed']])));
+  const why = { 348: /the Node suite is not green on \w{8}/, 377: /its head moved to \w{8}/, 400: /it conflicts with main/, 410: /GitHub refused the merge/ };
+  for (const [n, reason] of Object.entries(why)) {
+    assert.match(passed.comments[n], reason, n);
+    assert.match(passed.comments[n], /Merge #348, #377, #400, #410 in that order\. This PR's batch commit is \w+, so run `node bin\/swift-batch\.mjs check/, n);
+  }
+
+  git('checkout', '-q', 'pr-348');
+  git('pull', '-q', '--rebase', 'origin', 'main');
+  git('push', '-qf', 'origin', 'HEAD:refs/pull/348/head');
+  script('check', '348', batchCommit(passed.comments[348]));
+});
+
+test('a step that dies after a merge reports it on the next one, and merges nothing twice', t => {
+  const { step, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' }, 377: { 'ui.txt': 'u\n' } });
+  step();
+  assert.throws(() => step('success', { dieOn: 'node.yml' }));
+  const after = step('success');
+  assert.deepEqual(after.merged, ['348', '377']);
+  assert.deepEqual(after.labels, { 348: ['swift-passed'], 377: ['swift-passed'] });
+  assert.match(after.comments[348], /This PR is merged into main/);
+  assert.deepEqual(after.onMain.slice(-2), ['swift-nightly.yml after Squash #377', 'swift.yml after Squash #377']);
+  assert.deepEqual(branches(), []);
+});
+
+test('a PR merges only on the batched head, with a green Node suite, when the run still counts', () => {
+  const ok = { head: 'a'.repeat(40), batched: 'a'.repeat(40), suite: { status: 'completed', conclusion: 'success' } };
+  assert.deepEqual(mergeVerdict(ok), { merge: true });
+  assert.deepEqual(mergeVerdict({ ...ok, changed: ['apple/A.swift'] }), { requeue: ['apple/A.swift'] });
+  assert.match(mergeVerdict({ ...ok, conflicts: true }).handBack, /conflicts with main/);
+  assert.match(mergeVerdict({ ...ok, head: 'b'.repeat(40) }).handBack, /head moved to bbbbbbbb/);
+  for (const suite of [undefined, { status: 'in_progress', conclusion: '' }, { status: 'completed', conclusion: 'skipped' }]) {
+    assert.match(mergeVerdict({ ...ok, suite }).handBack, /Node suite is not green/);
+  }
+});
+
+test('a Node suite run dispatched on main tests only what the last commit changed, and elsewhere runs in full', t => {
+  const node = read('.github/workflows/node.yml');
+  const block = node.slice(node.indexOf('      - id: diff\n'));
+  const script = block.slice(block.indexOf('        run: |\n') + 15, block.indexOf('\n  #')).replace(/^ {10}/gm, '');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'node-changes-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  const git = (...args) => execFileSync('git', args, { cwd: dir, env });
+  const commit = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+    git('add', file);
+    git('commit', '-qm', file);
+  };
+  git('init', '-qb', 'main');
+  commit('bin/test.mjs', "const MAC_ONLY = [\n  'a.test.mjs',\n];\n");
+  commit('docs/a.md', 'a\n');
+  const mac = ref => {
+    const output = path.join(dir, 'output');
+    fs.writeFileSync(output, '');
+    execFileSync('bash', ['-e', '-c', script], { cwd: dir, env: { ...env, EVENT: 'workflow_dispatch', GITHUB_REF: ref, MAIN: 'main', GITHUB_OUTPUT: output } });
+    return fs.readFileSync(output, 'utf8').trim();
+  };
+  assert.equal(mac('refs/heads/main'), 'mac=false');
+  assert.equal(mac('refs/heads/a-branch'), 'mac=true');
 });
 
 test('a failed batch halves until the PR that broke it runs alone', t => {
@@ -226,6 +357,7 @@ test('an iphone batch started before the smoke run finishes as one phase', t => 
   age('swift-batch/smoke-348', 'swift-batch/iphone-348');
   const passed = step('success');
   assert.deepEqual(passed.labels, { 348: ['swift-passed'] });
+  assert.deepEqual(passed.merged, ['348']);
   assert.equal(passed.dispatched.length, 1);
   assert.deepEqual(branches(), []);
 });
@@ -399,6 +531,10 @@ test('a rebase keeps the run unless main changed one of the PR\'s Swift files', 
 
   commit('apple/A.swift', 'a pr fixed\n\n\n\n\nz main\n');
   assert.deepEqual(changedSinceRun({ tested: git('rev-parse', 'HEAD~1'), head: 'pr', base: 'main', paths, cwd: dir }), ['apple/A.swift']);
+
+  // Markdown under apple/ is never built.
+  commit('apple/README.md', 'pr\n');
+  assert.deepEqual(changedSinceRun({ tested: git('rev-parse', 'HEAD~1'), head: 'pr', base: 'main', paths, cwd: dir }), []);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

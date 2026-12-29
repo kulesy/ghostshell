@@ -1,6 +1,7 @@
 name: Swift batch
 
-# Puts the PRs labelled swift-ready on one Swift smoke run, so nobody starts a run per PR.
+# Puts the PRs labelled swift-ready on one Swift smoke run, so nobody starts a run per PR, and squash merges them when it
+# passes, so a pass isn't lost to main moving. See https://github.com/kulesy/ghostshell/issues/478.
 # Each run moves the batch and the nightly on by one step. See bin/swift-batch.mjs, Shipping in CLAUDE.md and
 # https://github.com/kulesy/ghostshell/issues/407.
 on:
