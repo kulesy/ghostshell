@@ -44,8 +44,8 @@ extension GhostShellClient {
         case .answer(let answers): body = DecisionBody(requestId: requestID, decision: "answer", answers: answers)
         }
         do {
-            let data = try await data("POST", "api/sessions/\(sessionID)/approve", body: try JSONEncoder().encode(body), contentType: "application/json")
-            let reply: DecisionReply? = try? decode(data)
+            let response = try await data("POST", "api/sessions/\(sessionID)/approve", body: try JSONEncoder().encode(body), contentType: "application/json")
+            let reply: DecisionReply? = try? decode(response)
             if let card = reply?.pending.first(where: { $0.requestID == requestID && $0.remote != nil }) { return .sent(card) }
             return .resolved
         } catch GhostShellError.server(status: 410) {
