@@ -131,7 +131,7 @@ export const freePort = () => new Promise(resolve => {
 });
 
 // Desktop's records and the CLI's transcripts for `sessions`, Capcom's layout over them, and a CLI that logs how it was started, what it was sent
-// and when its input closed. It answers an initialize request with CLI_COMMANDS and CLI_MODELS, and a change of model or setting with success, logging the settings.
+// and when its input closed. It answers an initialize request with CLI_COMMANDS and CLI_MODELS, and a change of model, permission mode or setting with success, logging the settings.
 // It refuses a switch to the model `refused-by-the-fake`, and a request for fast mode when it was started on the model `no-fast-by-the-fake`.
 // Started on `late-no-fast-by-the-fake` it refuses that request too, but holds the refusal until it is sent anything after 'begin a session'.
 // Sent 'finish the turn with fast mode off' it ends the turn as 'finish the turn' does, with a result that reports fast mode off.
@@ -357,7 +357,7 @@ function furnish(home, state, { sessions = [], groups = [], layout = {}, claude 
     "    if (m.type === 'control_request' && m.request.subtype === 'decide_held_peer_message') say({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { outcome: m.request.decision === 'deliver' ? 'delivered' : 'denied' } } });",
     "    if (m.type === 'control_response') note({ response: m.response.response?.behavior || m.response.subtype, requestId: m.response.request_id, ...(m.response.response?.mcp_response && { mcp: m.response.response.mcp_response }), ...(m.response.response?.updatedPermissions && { rules: m.response.response.updatedPermissions }) });",
     "    if (m.type === 'control_request' && m.request.settings) note({ settings: m.request.settings });",
-    "    if (m.type === 'control_request' && ['set_model', 'apply_flag_settings'].includes(m.request.subtype)) {",
+    "    if (m.type === 'control_request' && ['set_model', 'set_permission_mode', 'apply_flag_settings'].includes(m.request.subtype)) {",
     "      const noFast = m.request.settings?.fastMode === true && ['no-fast-by-the-fake', 'late-no-fast-by-the-fake'].includes(startedOn);",
     "      const error = m.request.model === 'refused-by-the-fake' ? 'The fake refused that model.' : noFast ? 'The fake refused fast mode.' : '';",
     "      const reply = { type: 'control_response', response: error ? { subtype: 'error', request_id: m.request_id, error } : { subtype: 'success', request_id: m.request_id } };",
@@ -367,6 +367,9 @@ function furnish(home, state, { sessions = [], groups = [], layout = {}, claude 
     "    if (m.type !== 'user') return;",
     "    note({ user: m.message.content });",
     "    const said = Array.isArray(m.message.content) ? m.message.content.filter(b => b.type === 'text').map(b => b.text).join('\\n') : String(m.message.content);",
+    // The real one says init as it begins a turn on each message. A session it has yet to name says it only for the messages below that begin one.
+    "    const known = namedId || (process.argv.includes('--resume') ? process.argv[process.argv.indexOf('--resume') + 1] : null);",
+    "    if (known) say({ type: 'system', subtype: 'init', session_id: known, model: 'stub' });",
     // A session named by --session-id writes its transcript when it takes its first message, as the real one does.
     "    if (namedId && !transcriptOf(namedId)) {",
     "      fs.mkdirSync(path.join(projects, '-group-folder'), { recursive: true });",

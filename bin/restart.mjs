@@ -1,11 +1,11 @@
-// Restarts the launchd service once, when no chat is running. It never schedules anything: a submitted or KeepAlive job would relaunch itself.
+// Restarts the launchd service once, when no chat is mid-turn. It never schedules anything: a submitted or KeepAlive job would relaunch itself.
 // A chat that runs this is killed by the restart, so unless --foreground it hands the work to one detached worker and returns at once.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { cfg } from '../lib/config.mjs';
-import { dropToken, FALLBACK_LABEL, guard, holdWords, labelOf, launchdList, listenerPid, lockHolder, MIN_UPTIME_MS, parseArgs, POLL_MS, psRows, readWait, runningChats, TOKEN_FILE, USAGE, writeToken } from '../lib/restart.mjs';
+import { dropToken, FALLBACK_LABEL, GRACE_MS, guard, holdWords, labelOf, launchdList, listenerPid, lockHolder, MIN_UPTIME_MS, parseArgs, POLL_MS, psRows, readWait, runningChats, TOKEN_FILE, USAGE, writeToken } from '../lib/restart.mjs';
 
 if (process.platform !== 'darwin') { console.error('launchd is macOS only.'); process.exit(1); }
 
@@ -18,6 +18,7 @@ const tokenFile = path.join(cfg.stateDir, TOKEN_FILE);
 const launchctl = process.env.CAPCOM_LAUNCHCTL || 'launchctl';
 const minUptimeMs = Number(process.env.CAPCOM_RESTART_MIN_UPTIME_MS ?? MIN_UPTIME_MS);
 const pollMs = Number(process.env.CAPCOM_RESTART_POLL_MS || POLL_MS);
+const graceMs = Number(process.env.CAPCOM_RESTART_GRACE_MS ?? GRACE_MS);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = text => console.log(`${new Date().toISOString()} ${text}`);
 
@@ -79,17 +80,29 @@ else {
     const token = writeToken(tokenFile);
     process.on('exit', () => dropToken(tokenFile, token));
     let clear = 0;
+    let quietSince = null;
     let waitingOn = '';
+    let ending = '';
     log(`Waiting for no chat to be running (server pid ${oldPid}, up to ${opts.wait} minutes).`);
-    // Two clear polls in a row, because a chat can go mid-turn between one check and the restart.
-    while (clear < 2 && !goNow) {
-      const busy = await runningChats(oldPid, await readWait(cfg.port, token));
-      clear = busy.length ? 0 : clear + 1;
-      const list = busy.map(holdWords).join(', ');
+    while (!goNow) {
+      const waits = await readWait(cfg.port, token);
+      const busy = await runningChats(oldPid, waits);
+      // A server that holds new turns lets a restart end background jobs, so jobs alone hold only with one that does not.
+      const holding = waits.drains ? busy.filter(c => c.reason !== 'jobs') : busy;
+      const lost = busy.filter(c => !holding.includes(c));
+      // Two clear polls in a row, because a chat can go mid-turn between one check and the restart.
+      clear = holding.length ? 0 : clear + 1;
+      quietSince = holding.length ? null : quietSince ?? Date.now();
+      const list = holding.map(holdWords).join(', ');
       if (list && list !== waitingOn) log(`Waiting for ${list}.`);
-      if (busy.length && Date.now() >= deadline) fail(`Gave up after ${opts.wait} minutes without restarting. Still running: ${list}.`);
+      const cut = lost.map(holdWords).join(', ');
+      if (cut && cut !== ending) log(`Restarting will end the background work in ${cut}, once no chat has been mid-turn for ${graceMs / 1000} seconds.`);
       waitingOn = list;
-      if (clear < 2) await sleep(pollMs);
+      ending = cut;
+      // Jobs still running get a grace, since one about to end starts a turn that reports it.
+      if (clear >= 2 && (!lost.length || Date.now() - quietSince >= graceMs)) break;
+      if (holding.length && Date.now() >= deadline) fail(`Gave up after ${opts.wait} minutes without restarting. Still running: ${list}.`);
+      await sleep(pollMs);
     }
     if (goNow) log('Told to stop waiting, so restarting now.');
   }

@@ -33,6 +33,22 @@ function turnOf({ status, outside }) {
   return state === 'working' ? 'own' : state === 'idle' && outside ? 'outside' : '';
 }
 
+const HELD_NOTE = 'Sends once GhostShell has restarted.';
+
+// The messages a waiting restart is holding, each drawn as a message still being sent, with a line under it that says why. `why` is the
+// server's reason for one it could not deliver after the restart.
+// The server sends how many pictures one has and never the pictures.
+function heldRows(held) {
+  return held.flatMap(m => {
+    const waits = m.why ? `Not sent yet: ${m.why.replace(/\.$/, '')}. GhostShell tries again every minute.` : HELD_NOTE;
+    const note = m.images ? `With ${m.images === 1 ? '1 picture' : `${m.images} pictures`}. ${waits}` : waits;
+    const at = m.items.findLastIndex(i => i.kind === 'user');
+    const rows = m.items.map((item, n) => ({ key: `held-${m.key}-${n}`, item: item.kind === 'user' ? { ...item, sending: true, ...(n === at && { note }) } : item }));
+    // A message from GhostShell or another session draws as a notice, so the line has a row of its own.
+    return at < 0 ? [...rows, { key: `held-${m.key}-note`, item: { kind: 'divider', text: note } }] : rows;
+  });
+}
+
 // How long the turn has run, the tokens of the replies Claude has finished, and what it is doing now, after the lamps that run.
 function Working({ work, since, on, outside, names }) {
   useClock(on, since);
@@ -97,6 +113,7 @@ export function Transcript({ ctrl, quoting }) {
   );
   // Until the server says it serves linked files, a path in a reply stays text.
   const fileUrl = fileLinks ? ctrl.fileUrl : null;
+  const held = useStore(ctrl.store, s => s.status?.held);
   const rows = useMemo(() => display(items), [items]);
   const turn = useStore(ctrl.store, turnOf);
   const today = useToday();
@@ -200,7 +217,8 @@ export function Transcript({ ctrl, quoting }) {
       <button class="btn earlier" data-variant="outline" id="earlier" type="button" hidden=${!hasEarlier} disabled=${loadingEarlier} onClick=${loadEarlier}>Load earlier</button>
       <ol class="items" id="items">
         ${rows.map((i, n) => html`<${Row} key=${i.key} item=${i} chip=${isChip(i) ? chips.get(i.id) : undefined} form=${isForm(i) ? forms.get(i.id) : undefined} onForm=${ctrl.form} cwd=${isChip(i) ? session?.cwd : undefined} fallback=${isChip(i) ? accountDefault : undefined} computer=${isChip(i) ? computerDefault : undefined} onChip=${ctrl.chip} imageUrl=${ctrl.imageUrl} onImage=${viewImage} connectors=${session?.connectors} onPrompt=${ctrl.prompt} running=${live && n === rows.length - 1 && i.kind === 'group'} fileUrl=${fileUrl} term=${ctrl.term} terminal=${terminal} today=${today} />`)}
-        ${ctrl.term ? html`<${BangRuns} ctrl=${ctrl} items=${items} hasEarlier=${hasEarlier} />` : null}
+        ${ctrl.term ? html`<${BangRuns} ctrl=${ctrl} items=${items} held=${held} hasEarlier=${hasEarlier} />` : null}
+        ${heldRows(held ?? []).map(h => html`<${Row} key=${h.key} item=${h.item} term=${ctrl.term} terminal=${terminal} imageUrl=${ctrl.imageUrl} onImage=${viewImage} />`)}
         ${sending.map((m, n) => html`<${Row} key=${`sending${n}`} item=${{ kind: 'user', text: m.text, images: m.images, files: m.files, sending: true }} onImage=${viewImage} />`)}
       </ol>
       <${Live} ctrl=${ctrl} box=${box} pin=${pin} fileUrl=${fileUrl} />

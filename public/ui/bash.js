@@ -53,9 +53,9 @@ const BangRun = memo(function BangRun({ run, term }) {
   return html`<${Block} command=${run.command} chunks=${run.output} state=${runState(run)} foot=${runStanding(run)} tools=${html`${stop}${tools({ command: run.command, term, terminal: true, run })}`} />`;
 }, (a, b) => a.run === b.run && a.term === b.term);
 
-export function BangRuns({ ctrl, items, hasEarlier }) {
+export function BangRuns({ ctrl, items, held, hasEarlier }) {
   const runs = useStore(ctrl.term.store, s => s.runs);
-  const shown = useMemo(() => pendingBangs({ runs, items, hasEarlier }), [runs, items, hasEarlier]);
+  const shown = useMemo(() => pendingBangs({ runs, items, held, hasEarlier }), [runs, items, held, hasEarlier]);
   return shown.map(run => html`<${BangRun} key=${run.key} run=${run} term=${ctrl.term} />`);
 }
 

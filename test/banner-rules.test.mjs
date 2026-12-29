@@ -116,9 +116,16 @@ test('the page polls fast while a sign-in waits or a restart is under way, and s
   assert.equal(pollMs({ chrome: null }), SLOW_MS);
 });
 
+test('a restart that holds new turns says so after what it waits for, and not once it waits for nothing', () => {
+  const said = busy => updateBanner(update({ stage: 'restarting', busy, jobs: [], draining: true })).progress;
+  assert.equal(said(2), 'Restarting once 2 running chats finish. New messages wait until then.');
+  assert.equal(said(1), 'Restarting once 1 running chat finishes. New messages wait until then.');
+  assert.equal(said(0), 'Restarting now.');
+});
+
 test('a failed read while restarting keeps the banner and drops the count of chats, since the server is gone', () => {
   const before = { login: { stage: 'idle' }, update: { stage: 'restarting', busy: 2, jobs: ['A'], show: true } };
-  assert.deepEqual(keptWhileRestarting(before).update, { stage: 'restarting', busy: 0, jobs: [], force: false, show: true });
+  assert.deepEqual(keptWhileRestarting(before).update, { stage: 'restarting', busy: 0, jobs: [], draining: false, force: false, show: true });
   const idle = { update: { stage: 'idle', busy: 0 } };
   assert.equal(keptWhileRestarting(idle), idle);
   assert.equal(keptWhileRestarting(null), null);

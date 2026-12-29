@@ -255,6 +255,11 @@ test('a message to an idle sub session is delivered as a peer message from its p
   assert.equal(sent[0][1], '<session-message from="top" from-name="Session top (your parent session)">\nPlease rebase.\nThen push.\n</session-message>');
 });
 
+test('a message held for a restart says it is queued until GhostShell is back, and not that a turn started', () => {
+  const text = send({ session_id: 'b', message: 'Please rebase.' }, { send: sender('held') });
+  assert.equal(text, 'Queued for "Session b" [b]. GhostShell is waiting to restart, and delivers it once it is back. This call did not wait for a reply: use read_sub_session later to see it.');
+});
+
 test('the text sent shows in the receiving chat as the message from another session, named for its parent', () => {
   sent.length = 0;
   send({ session_id: 'b', message: 'Please rebase.' }, { send: sender('idle') });

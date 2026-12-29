@@ -57,7 +57,7 @@ const MONDAY_EARLY = new Date(2026, 10, 2, 8, 0);
 function rig(over = {}) {
   const r = { ...repos(), restarts: [], busy: 0, jobs: [], locked: false, at: SATURDAY, uptime: 3600, ...over };
   r.update = makeUpdate({
-    root: r.live, restart: (root, minutes) => { r.restarts.push([root, minutes]); return Promise.resolve(''); }, locked: () => r.locked, busy: () => r.busy, jobs: () => r.jobs, now: () => r.at, uptime: () => r.uptime, graceMs: r.graceMs ?? 60_000, log: r.log,
+    root: r.live, restart: (root, minutes) => { r.restarts.push([root, minutes]); return Promise.resolve(''); }, locked: () => r.locked, busy: () => r.busy, jobs: () => r.jobs, draining: () => r.draining, turns: () => r.turns, now: () => r.at, uptime: () => r.uptime, graceMs: r.graceMs ?? 60_000, log: r.log,
     ...(r.git && { git: r.git(r.live) }),
   });
   return r;
@@ -169,6 +169,16 @@ test('a server change is merged, then the restart helper is asked once, to wait 
   assert.deepEqual([state.kind, state.stage, state.busy, state.problem], ['pulled', 'restarting', 2, '']);
   assert.deepEqual(await r.update.update(), { problem: 'A restart is already under way.' });
   assert.equal(r.restarts.length, 1);
+});
+
+test('while a restart holds new turns, the state counts running turns only, names no job and says it is draining', async () => {
+  const r = rig({ busy: 3, jobs: ['A build'], draining: true, turns: 1 });
+  r.merge('Change the server (#2)', { 'lib/a.mjs': 'export const a = 2;\n' });
+  await r.update.check();
+  const fields = () => { const s = r.update.state(); return [s.busy, s.jobs, s.draining]; };
+  assert.deepEqual(fields(), [1, [], true]);
+  r.draining = false;
+  assert.deepEqual(fields(), [3, ['A build'], undefined], 'as it was for a server that is not draining');
 });
 
 test('a restart is asked for with the minutes left before the next weekday 07:00', async () => {

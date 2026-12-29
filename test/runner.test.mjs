@@ -2226,6 +2226,17 @@ test('the idle sweep keeps a connected chat\'s process, a restart does not wait 
   assert.equal(getChat(id), null);
 });
 
+test('a chat without Remote Control is at rest once it has been idle for a minute, and not mid-turn', async t => {
+  const { chat, frame } = remoteChat(t);
+  frame(result);
+  await until(() => chat.status().running && chat.state === 'idle');
+  assert.equal(atRest(chat), false, 'not within a minute of its last word');
+  chat.lastActive = Date.now() - 61_000;
+  assert.equal(atRest(chat), true);
+  chat.state = 'working';
+  assert.equal(atRest(chat), false);
+});
+
 test('a refused Remote Control says why, is swept, stays failed without being asked again, and is cleared by switching off', async t => {
   const { id, chat, recorded } = remoteChat(t, { refuse: 'Remote Control is not enabled for this account.' });
   chat.setRemote(true);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { keepList, takeList, wakeIn } from '../lib/resume.mjs';
+import { keepList, RESUME_NOTE, restartNote, takeList, wakeIn } from '../lib/resume.mjs';
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'capcom-resume-test-'));
 
@@ -12,11 +12,11 @@ test('the list is written for its owner alone, and only when it changes', () => 
   const dir = folder();
   const file = path.join(dir, 'resume.json');
   const keep = keepList(file);
-  keep(['a']);
-  assert.equal(fs.readFileSync(file, 'utf8'), '["a"]');
+  keep([{ id: 'a', jobs: [] }]);
+  assert.equal(fs.readFileSync(file, 'utf8'), '[{"id":"a","jobs":[]}]');
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   fs.unlinkSync(file);
-  keep(['a']);
+  keep([{ id: 'a', jobs: [] }]);
   assert.ok(!fs.existsSync(file), 'the same list is not written again');
   keep([]);
   assert.equal(fs.readFileSync(file, 'utf8'), '[]');
@@ -44,10 +44,18 @@ test('taking the list removes it and drops anything that is not a session id', t
     return got;
   };
   assert.deepEqual(takeList(file), [], 'no file');
-  assert.deepEqual(take('["a-1","b_2",3,null,"../c","d e","","' + 'x'.repeat(201) + '"]'), ['a-1', 'b_2']);
+  const bare = id => ({ id, jobs: [] });
+  assert.deepEqual(take('["a-1","b_2",3,null,"../c","d e","","' + 'x'.repeat(201) + '"]'), [bare('a-1'), bare('b_2')], 'the form from before jobs were listed');
+  assert.deepEqual(take(JSON.stringify([{ id: 'a', jobs: ['Watch', 3, null] }, { id: 'b' }, { id: '../c', jobs: [] }, { jobs: ['x'] }])), [{ id: 'a', jobs: ['Watch'] }, bare('b')]);
   assert.deepEqual(take('{"a":1}'), []);
   assert.deepEqual(take('not json'), []);
   assert.equal(take(JSON.stringify(Array.from({ length: 600 }, (_, i) => `s${i}`))).length, 500);
+});
+
+test('the note names the background jobs that were lost, and names none when none was', () => {
+  assert.equal(restartNote([]), RESUME_NOTE);
+  assert.equal(restartNote(['Watch the deploy']), `${RESUME_NOTE}\nThe background job it lost was:\n- Watch the deploy`);
+  assert.equal(restartNote(['a', 'b\nc']), `${RESUME_NOTE}\nThe background jobs it lost were:\n- a\n- b c`);
 });
 
 test('a ScheduleWakeup call is due after its delay, kept between 60 and 3600 seconds, and a stop clears it', () => {

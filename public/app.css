@@ -2146,6 +2146,8 @@ body.dragging .rows .more { opacity: 0; }
 
 .msg.user.sending { opacity: 0.6; }
 
+.held-note { margin: 0; font-size: 0.75rem; line-height: 1rem; }
+
 .bubble {
   width: fit-content;
   max-width: 80%;

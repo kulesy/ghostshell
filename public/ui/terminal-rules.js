@@ -289,7 +289,8 @@ export function endedAloud(run) {
 }
 
 // What the server did with the result of a command run with !, in the words the footer uses.
-export const deliveredWords = delivered => (delivered === 'sent' ? 'Sent to Claude' : delivered === 'held' ? 'Added to your next message' : '');
+const DELIVERED = { sent: 'Sent to Claude', held: 'Added to your next message', queued: 'Sends once GhostShell has restarted' };
+export const deliveredWords = delivered => (Object.hasOwn(DELIVERED, delivered) ? DELIVERED[delivered] : '');
 
 // ---- the transcript's bash items ---------------------------------------------------------------------------
 
@@ -332,14 +333,16 @@ export function landedRuns(runs, items) {
 }
 
 // The runs started with ! that the transcript does not hold yet, to be drawn after it. When earlier messages are not loaded, a run that
-// started before the oldest message on show may be in them, so it is left out.
-export function pendingBangs({ runs, items, hasEarlier }) {
+// started before the oldest message on show may be in them, so it is left out. A run in `held`, the messages a restart is holding, is drawn there.
+export function pendingBangs({ runs, items, held, hasEarlier }) {
   const bangs = runs.filter(r => r.source === 'bang');
   if (!bangs.length) return bangs;
   const landed = landedRuns(bangs, items);
   const times = items.map(i => Date.parse(i.at)).filter(t => !Number.isNaN(t));
   const oldest = hasEarlier && times.length ? Math.min(...times) : -Infinity;
-  return bangs.filter(r => !landed.has(r.id) && r.startedAt >= oldest);
+  const pending = bangs.filter(r => !landed.has(r.id) && r.startedAt >= oldest);
+  const waiting = landedRuns(pending, (held ?? []).flatMap(m => m.items));
+  return pending.filter(r => !waiting.has(r.id));
 }
 
 // The run in the panel that a bash item in the transcript came from, or null: the latest run with its command that started before it.

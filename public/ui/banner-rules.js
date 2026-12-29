@@ -26,13 +26,14 @@ export function daysLeft(ms, now = Date.now()) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // `busy` counts the running chats and the idle chats whose background work holds the restart, and `jobs` is the titles of the second kind.
-// The Mac and iPhone apps say the same words in BannerRules.swift.
-function restartingWords({ busy, jobs = [] }) {
+// While `draining`, new messages are held and `busy` counts only running chats. The Mac and iPhone apps say the same words in BannerRules.swift,
+// apart from the draining sentence.
+function restartingWords({ busy, jobs = [], draining = false }) {
   const turns = Math.max(0, busy - jobs.length);
   const quoted = jobs.map(t => `“${t}”`);
   const named = quoted.length <= 2 ? quoted.join(' and ') : `${quoted[0]}, ${quoted[1]} and ${plural(quoted.length - 2, 'more chat', 'more chats')}`;
   const parts = [turns > 0 && `${plural(turns, 'running chat', 'running chats')} ${turns === 1 ? 'finishes' : 'finish'}`, jobs.length > 0 && `the background work in ${named} ends`].filter(Boolean);
-  return parts.length ? `Restarting once ${parts.join(' and ')}.` : 'Restarting now.';
+  return parts.length ? `Restarting once ${parts.join(' and ')}.${draining ? ' New messages wait until then.' : ''}` : 'Restarting now.';
 }
 
 // The sign-in banner for the server's `login`, or null when there is none to show. `action` is the one button, which is busy while
@@ -102,5 +103,5 @@ export const pollMs = banners => (banners?.login?.stage === 'waiting' || ['updat
 
 // The server is down for a moment while it restarts, so a failed read keeps the banner and says only that it is restarting.
 export function keptWhileRestarting(banners) {
-  return banners?.update?.stage === 'restarting' ? { ...banners, update: { ...banners.update, busy: 0, jobs: [], force: false } } : banners;
+  return banners?.update?.stage === 'restarting' ? { ...banners, update: { ...banners.update, busy: 0, jobs: [], draining: false, force: false } } : banners;
 }

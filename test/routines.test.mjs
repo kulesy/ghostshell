@@ -37,10 +37,10 @@ function rig({ cron, jitter, armed = T0, enabled = true, patch = {}, body = 'Che
   put(state, [fixture(file, state, { ...(cron && { cron }), ...(jitter !== undefined && { jitterSeconds: jitter }) })]);
   if (enabled) store.update('demo', { enabled: true, armedAt: localIso(armed) });
   if (Object.keys(patch).length) store.update('demo', patch);
-  const r = { state, file, raw, store, clock: { t: T0 }, calls: [], logs: [], warns: [], working: new Set(), waiting: new Set(), stops: [], taken: new Set(), onStart: null };
+  const r = { state, file, raw, store, clock: { t: T0 }, calls: [], logs: [], warns: [], working: new Set(), waiting: new Set(), stops: [], taken: new Set(), onStart: null, draining: false };
   r.boot = () => {
     r.sched = makeScheduler({
-      store, now: () => r.clock.t, log: l => r.logs.push(l), warn: l => r.warns.push(l),
+      store, now: () => r.clock.t, log: l => r.logs.push(l), warn: l => r.warns.push(l), draining: () => r.draining,
       start: async (routine, text) => {
         const id = `s${r.calls.length + 1}`;
         r.calls.push({ routine, text, id });
@@ -1647,6 +1647,25 @@ test('no retry starts while a restart is under way, and it starts once the resta
   await r.tickAt(FRIDAY + 4 * MINUTE);
   assert.equal(r.calls.length, 2);
   assert.equal(r.demo().retry, null);
+});
+
+test('a due run stays due while a restart holds new turns, says why once, and starts after it, while Run now starts at once', async () => {
+  const r = rig({ cron: '0 7 * * *', jitter: 0 });
+  const due = at(2026, 10, 16, 7);
+  r.draining = true;
+  await r.tickAt(due);
+  await r.tickAt(due + MINUTE);
+  assert.equal(r.calls.length, 0);
+  assert.deepEqual([r.demo().skipped, r.demo().lastRunAt], [null, null], 'neither skipped nor used up');
+  assert.equal(r.logs.filter(l => /waiting until GhostShell has restarted/.test(l)).length, 1, 'said once');
+  r.draining = false;
+  await r.tickAt(due + 2 * MINUTE);
+  assert.equal(r.calls.length, 1);
+
+  const pressed = rig({ cron: '0 7 * * *', jitter: 0 });
+  pressed.draining = true;
+  await pressed.sched.runNow('demo');
+  assert.equal(pressed.calls.length, 1);
 });
 
 test('a retry waits while the routine is running, or a run is still starting, and never makes a second run', async () => {

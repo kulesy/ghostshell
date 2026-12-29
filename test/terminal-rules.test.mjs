@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  appendChunks, bangMode, endedAloud, ending, folderOf, hasHiddenCharacters, historyOf, inHome, inputTarget, joinBash, KEEP, landedRuns, lastRunning,
+  appendChunks, bangMode, deliveredWords, endedAloud, ending, folderOf, hasHiddenCharacters, historyOf, inHome, inputTarget, joinBash, KEEP, landedRuns, lastRunning,
   leaveBang, mergeOutput, opensByDefault, PANEL, panelMode, panelName, panelTabs, pendingBangs, pinAfter, recall, replaceRuns, runnableBlock, runOfItem, tabByKey, tabPress,
   tabShown, textOf, took, upsertRun, clampWidth, widestPanel, widthByKey, runStanding, runState,
 } from '../public/ui/terminal-rules.js';
@@ -342,6 +342,13 @@ test('with earlier messages not loaded, a run that began before the oldest messa
   assert.deepEqual(pendingBangs({ runs, items: [{ kind: 'assistant', text: 'hi' }], hasEarlier: true }).map(r => r.id), ['old', 'new'], 'with no time to compare, none is left out');
 });
 
+test('a run in a message the restart holds is left out, and an earlier run of the same command does not stand in for it', () => {
+  const runs = [run('old', { source: 'bang', command: 'ls', startedAt: 1000 }), run('new', { source: 'bang', command: 'ls', startedAt: 9000 }), run('other', { source: 'bang', command: 'pwd', startedAt: 9500 })];
+  const items = [{ kind: 'assistant', text: 'hi', at: new Date(5000).toISOString() }];
+  const held = [{ key: 'm', items: [{ kind: 'bash', command: 'ls', stdout: '', stderr: '' }] }];
+  assert.deepEqual(pendingBangs({ runs, items, held, hasEarlier: true }).map(r => r.id), ['other']);
+});
+
 test('the run a bash item came from is the latest ! run with its command that began before it', () => {
   const runs = [run('a', { source: 'bang', command: 'ls', startedAt: 1000 }), run('b', { source: 'bang', command: 'ls', startedAt: 5000 }), run('c', { source: 'panel', command: 'ls', startedAt: 6000 })];
   const item = at => ({ kind: 'bash', command: 'ls', at: new Date(at).toISOString() });
@@ -457,4 +464,9 @@ test('a run is running, stopped, ok on exit 0, or failed, and its footer says ho
   assert.equal(runStanding(run('a', { running: false, exitCode: 0, startedAt: 1000, endedAt: 1400 })), 'Exit 0 · 0.4s');
   assert.equal(runStanding(run('a', { running: false, exitCode: 1, startedAt: 0, endedAt: 75_000, truncated: true, delivered: 'sent' })), 'Exit 1 · 1m 15s · Output cut · Sent to Claude');
   assert.equal(runStanding(run('a', { running: false, stopped: true, startedAt: 0, endedAt: 2000, delivered: 'held' })), 'Stopped · 2.0s · Added to your next message');
+});
+
+test('the footer of a ! run says where its result went, and nothing for a word it does not know', () => {
+  assert.deepEqual(['sent', 'held', 'queued'].map(deliveredWords), ['Sent to Claude', 'Added to your next message', 'Sends once GhostShell has restarted']);
+  assert.deepEqual([null, 'constructor'].map(deliveredWords), ['', '']);
 });

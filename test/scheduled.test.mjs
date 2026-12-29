@@ -23,7 +23,7 @@ function rig({ entry = {}, limit = Infinity } = {}) {
   const state = fs.mkdtempSync(path.join(base, 'state-'));
   const store = makeScheduledFile(state);
   store.add({ id: 'rnd', title: 'Look at the R&D doc', at: localIso(MONDAY), cwd: state, prompt: 'Read the R&D doc and summarise it.', model: 'haiku', effort: 'low', mode: 'plan', ...entry });
-  const r = { state, store, clock: { t: T0 }, calls: [], logs: [], warns: [], placed: [], working: new Set(), waiting: new Set(), onStart: null, placeResult: true, restarting: false, groups: GROUPS };
+  const r = { state, store, clock: { t: T0 }, calls: [], logs: [], warns: [], placed: [], working: new Set(), waiting: new Set(), onStart: null, placeResult: true, restarting: false, draining: false, groups: GROUPS };
   r.sched = makeScheduledSessions({
     store, limit, now: () => r.clock.t, log: l => r.logs.push(l), warn: l => r.warns.push(l),
     start: async (s, text) => {
@@ -37,6 +37,7 @@ function rig({ entry = {}, limit = Infinity } = {}) {
     working: id => r.working.has(id),
     waiting: id => r.waiting.has(id),
     restarting: () => r.restarting,
+    draining: () => r.draining,
     check: s => (s.cwd === '/no/such/folder' ? 'The folder does not exist.' : null),
     fieldProblems: s => ({
       ...(s.cwd === '/no/such/folder' || !fs.existsSync(s.cwd) ? { cwd: 'The folder does not exist.' } : {}),
@@ -262,6 +263,18 @@ test('no retry starts while a restart is under way, and it starts once the resta
   r.restarting = false;
   await r.tickAt(MONDAY + 6 * 60_000);
   assert.equal(r.calls.length, 2);
+});
+
+test('a due entry stays pending while a restart holds new turns, says why once, and starts after it', async () => {
+  const r = rig();
+  r.draining = true;
+  await r.tickAt(MONDAY);
+  await r.tickAt(MONDAY + 30_000);
+  assert.equal(r.calls.length, 0);
+  assert.equal(r.logs.filter(l => /waiting until GhostShell has restarted/.test(l)).length, 1, 'said once');
+  r.draining = false;
+  await r.tickAt(MONDAY + 60_000);
+  assert.equal(r.calls.length, 1);
 });
 
 test('a refusal, such as a folder that is gone, is shown as a problem and skipped, never retried', async () => {
