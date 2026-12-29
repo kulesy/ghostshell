@@ -721,7 +721,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Recent folders"].exists, "There is no Recent folders menu")
         XCTAssertLessThanOrEqual(meta.frame.maxX, XCUIScreen.main.screenshot().image.size.width, "The meta line fits the screen")
         // The page focuses the box of a new session, so the keyboard comes up with it.
-        dismissKeyboardIntro(app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "A new session's box has the focus\n\(app.debugDescription)")
         shot("new-session-1")
         message(app).typeText("Start from the phone")
