@@ -90,10 +90,10 @@ func macOr<T>(_ mac: @autoclosure () -> T, _ phone: @autoclosure () -> T) -> T {
 }
 
 extension View {
-    /// The page's `.routines-body` column for a screen with no rows: 1.25rem above, 1rem at the sides and centred at 46rem. A phone keeps 16pt around it.
-    func emptyColumn() -> some View {
+    /// The page's `.routines-body` column for a screen with no rows: 1.25rem above, 1rem at the sides and centred at `width` rem (46 for a list, 40 for a form, 50 for Chips). A phone keeps 16pt around it.
+    func emptyColumn(width: CGFloat = 46) -> some View {
         let rem = GhostMetrics.current.rem
-        return frame(maxWidth: macOr(46 * rem, .infinity), alignment: .leading)
+        return frame(maxWidth: macOr(width * rem, .infinity), alignment: .leading)
             .padding(.horizontal, rem)
             .padding(.top, macOr(1.25 * rem, 16))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: macOr(.top, .topLeading))
@@ -104,6 +104,7 @@ extension View {
 struct FlatEmpty<Action: View>: View {
     let title: String
     let text: String
+    var width: CGFloat = 46
     @ViewBuilder var action: Action
 
     var body: some View {
@@ -119,7 +120,7 @@ struct FlatEmpty<Action: View>: View {
             .padding(.vertical, macOr(0.85 * rem, 14))
             Rule()
         }
-        .emptyColumn()
+        .emptyColumn(width: width)
     }
 }
 

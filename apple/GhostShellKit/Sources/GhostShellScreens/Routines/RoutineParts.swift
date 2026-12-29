@@ -59,9 +59,10 @@ extension View {
 
 struct LoadingLine: View {
     let text: String
+    var width: CGFloat = 46
 
     var body: some View {
-        Text(text).ghostMuted(GhostMetrics.current.rem).rowLine(16).emptyColumn()
+        Text(text).ghostMuted(GhostMetrics.current.rem).rowLine(16).emptyColumn(width: width)
     }
 }
 
@@ -69,6 +70,7 @@ struct ListFailure: View {
     let text: String
     var button = "Try again"
     var ruled = true
+    var width: CGFloat = 46
     var action: (() -> Void)?
 
     var body: some View {
@@ -83,7 +85,7 @@ struct ListFailure: View {
             .padding(.vertical, ruled ? macOr(0.85 * rem, 14) : 0)
             if ruled { Rule() }
         }
-        .emptyColumn()
+        .emptyColumn(width: width)
         .accessibilityElement(children: .contain)
     }
 }
@@ -103,7 +105,7 @@ struct RowAlert: View {
     }
 }
 
-// The page sizes a form's labels, hints and gaps in rem (app.css `.routine-field`, `.routine-hint`). A phone's rem is 16, which gives its old 14 and 13.
+// The page sizes a form's labels, hints and gaps in rem (app.css `.routine-field`, `.routine-hint`).
 var labelSize: CGFloat { 0.875 * GhostMetrics.current.rem }
 var hintSize: CGFloat { 0.8125 * GhostMetrics.current.rem }
 

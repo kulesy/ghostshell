@@ -6,7 +6,7 @@ struct ScheduledFormScreen: View {
     @Environment(AppModel.self) private var model
     let id: String?
 
-    private enum Load { case loading, ready(ScheduledSummary?), missing, failed(String), settled(String) }
+    private enum Load { case loading, ready(ScheduledSummary?), missing, failed(String), settled(String), unsupported }
     @State private var load = Load.loading
 
     /// The page heads an edit with the entry's own title (`scheduled.js:192`).
@@ -18,9 +18,11 @@ struct ScheduledFormScreen: View {
     var body: some View {
         Group {
             switch load {
-            case .loading: LoadingLine(text: "Loading the scheduled session")
+            case .loading: LoadingLine(text: "Loading the scheduled session", width: 40)
             case .missing: unavailable("That scheduled session is not here any more.")
             case .failed(let why), .settled(let why): unavailable(why)
+            // The page says this before it draws any form (`ScheduledPane` in scheduled.js).
+            case .unsupported: ListFailure(text: "This GhostShell does not have scheduled sessions.", ruled: false)
             case .ready(let was): ScheduledFields(was: was, zone: model.routines.serverZone ?? .current)
             }
         }
@@ -34,12 +36,13 @@ struct ScheduledFormScreen: View {
     }
 
     private func unavailable(_ text: String) -> some View {
-        ListFailure(text: text, button: "Back to scheduled sessions", ruled: false) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
+        ListFailure(text: text, button: "Back to scheduled sessions", ruled: false, width: 40) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
     }
 
     private func open() async {
         let store = model.routines
         if store.scheduled == nil { await store.refresh() }
+        if store.featuresLoaded && !store.features.scheduled { load = .unsupported; return }
         guard let id else { load = .ready(nil); return }
         guard let s = store.scheduled?.first(where: { $0.id == id }) else {
             load = store.scheduled == nil ? .failed("Could not load scheduled sessions: \(store.scheduledFailure ?? "no answer")") : .missing
@@ -104,7 +107,7 @@ private struct ScheduledFields: View {
                     .focused($focus, equals: .prompt)
                     .accessibilityLabel("Prompt")
             }
-            if let notice { Notice(text: notice) }
+            if let notice { Notice(text: notice, size: labelSize) }
             FormButtons(canDelete: was != nil, saving: saving, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
         }
         .disabled(saving)

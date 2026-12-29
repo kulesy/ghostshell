@@ -15,7 +15,7 @@ struct RoutineFormScreen: View {
     var body: some View {
         Group {
             switch load {
-            case .loading: LoadingLine(text: id == nil ? "Loading" : "Loading the routine")
+            case .loading: LoadingLine(text: id == nil ? "Loading" : "Loading the routine", width: 40)
             case .missing: unavailable("That routine is not here any more.")
             case .failed(let why): unavailable(why)
             case .ready(let baseline):
@@ -37,7 +37,7 @@ struct RoutineFormScreen: View {
     }
 
     private func unavailable(_ text: String) -> some View {
-        ListFailure(text: text, button: "Back to routines", ruled: false) { model.navigator.show(page: "routines") { RoutinesScreen() } }
+        ListFailure(text: text, button: "Back to routines", ruled: false, width: 40) { model.navigator.show(page: "routines") { RoutinesScreen() } }
     }
 
     private func open() async {
@@ -161,7 +161,7 @@ private struct RoutineFields: View {
                 Text(adding ? "A new routine starts counting from the moment it is on." : "Off keeps the routine here without running it.")
                     .ghostMuted(hintSize).fixedSize(horizontal: false, vertical: true)
             }
-            if let notice { Notice(text: notice) }
+            if let notice { Notice(text: notice, size: labelSize) }
             FormButtons(canDelete: !adding, saving: saving, canSave: store.featuresLoaded, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
         }
         .disabled(saving)
