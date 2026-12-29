@@ -188,6 +188,29 @@ test('a held file that cannot be read, and a message whose session is archived, 
   await until(() => heldFiles(s).length === 3);
 });
 
+test('a ! command held for the restart is drawn once, across a reload', { skip: chromium ? false : notFound(), timeout: 60_000 }, async t => {
+  const { s, drain } = await open(['bang']);
+  const page = await browser.open(s.origin);
+  t.after(() => page.close());
+  await page.until(`document.readyState === 'complete' && !!document.querySelector('#password')`);
+  await page.evaluate(`document.querySelector('#password').value = ${JSON.stringify(PASSWORD)}`);
+  await page.click('.gate-actions button[type=submit]');
+  await page.until(`!document.querySelector('#boot') && !!document.querySelector('.list-foot')`, 10_000);
+  await page.evaluate(`location.hash = '#/s/bang'`);
+  await page.until(`!!document.querySelector('#text')`);
+  await drain(s);
+  await page.evaluate(`(el => { el.value = '!echo build passed'; el.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('#text'))`);
+  await page.until(`!document.querySelector('#send').disabled`);
+  await page.click('#send');
+  const held = `document.querySelector('#items').innerText.includes('Sends once GhostShell has restarted.')`;
+  const blocks = `document.querySelectorAll('#items li.bash').length`;
+  await page.until(held, 15_000);
+  assert.equal(await page.evaluate(blocks), 1);
+  await page.reload();
+  await page.until(`${held} && document.querySelector('.bash-foot')?.textContent.includes('Exit 0')`, 15_000);
+  assert.equal(await page.evaluate(blocks), 1);
+});
+
 test('a chat shows a held message as sending once, across a reload, until it is delivered', { skip: chromium ? false : notFound(), timeout: 60_000 }, async t => {
   const { s, drain } = await open(['live']);
   const page = await browser.open(s.origin);

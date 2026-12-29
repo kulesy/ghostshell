@@ -217,7 +217,7 @@ export function Transcript({ ctrl, quoting }) {
       <button class="btn earlier" data-variant="outline" id="earlier" type="button" hidden=${!hasEarlier} disabled=${loadingEarlier} onClick=${loadEarlier}>Load earlier</button>
       <ol class="items" id="items">
         ${rows.map((i, n) => html`<${Row} key=${i.key} item=${i} chip=${isChip(i) ? chips.get(i.id) : undefined} form=${isForm(i) ? forms.get(i.id) : undefined} onForm=${ctrl.form} cwd=${isChip(i) ? session?.cwd : undefined} fallback=${isChip(i) ? accountDefault : undefined} computer=${isChip(i) ? computerDefault : undefined} onChip=${ctrl.chip} imageUrl=${ctrl.imageUrl} onImage=${viewImage} connectors=${session?.connectors} onPrompt=${ctrl.prompt} running=${live && n === rows.length - 1 && i.kind === 'group'} fileUrl=${fileUrl} term=${ctrl.term} terminal=${terminal} today=${today} />`)}
-        ${ctrl.term ? html`<${BangRuns} ctrl=${ctrl} items=${items} hasEarlier=${hasEarlier} />` : null}
+        ${ctrl.term ? html`<${BangRuns} ctrl=${ctrl} items=${items} held=${held} hasEarlier=${hasEarlier} />` : null}
         ${heldRows(held ?? []).map(h => html`<${Row} key=${h.key} item=${h.item} term=${ctrl.term} terminal=${terminal} imageUrl=${ctrl.imageUrl} onImage=${viewImage} />`)}
         ${sending.map((m, n) => html`<${Row} key=${`sending${n}`} item=${{ kind: 'user', text: m.text, images: m.images, files: m.files, sending: true }} onImage=${viewImage} />`)}
       </ol>

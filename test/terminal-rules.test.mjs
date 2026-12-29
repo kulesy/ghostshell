@@ -342,6 +342,13 @@ test('with earlier messages not loaded, a run that began before the oldest messa
   assert.deepEqual(pendingBangs({ runs, items: [{ kind: 'assistant', text: 'hi' }], hasEarlier: true }).map(r => r.id), ['old', 'new'], 'with no time to compare, none is left out');
 });
 
+test('a run in a message the restart holds is left out, and an earlier run of the same command does not stand in for it', () => {
+  const runs = [run('old', { source: 'bang', command: 'ls', startedAt: 1000 }), run('new', { source: 'bang', command: 'ls', startedAt: 9000 }), run('other', { source: 'bang', command: 'pwd', startedAt: 9500 })];
+  const items = [{ kind: 'assistant', text: 'hi', at: new Date(5000).toISOString() }];
+  const held = [{ key: 'm', items: [{ kind: 'bash', command: 'ls', stdout: '', stderr: '' }] }];
+  assert.deepEqual(pendingBangs({ runs, items, held, hasEarlier: true }).map(r => r.id), ['other']);
+});
+
 test('the run a bash item came from is the latest ! run with its command that began before it', () => {
   const runs = [run('a', { source: 'bang', command: 'ls', startedAt: 1000 }), run('b', { source: 'bang', command: 'ls', startedAt: 5000 }), run('c', { source: 'panel', command: 'ls', startedAt: 6000 })];
   const item = at => ({ kind: 'bash', command: 'ls', at: new Date(at).toISOString() });
