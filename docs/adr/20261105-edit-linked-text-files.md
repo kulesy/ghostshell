@@ -1,6 +1,6 @@
 # Edit a linked text file in the viewer, and keep the places that run code or hold secrets read only
 
-- Status: Accepted
+- Status: Accepted, amended 2026-12-29
 - Deciders: Eli
 - Date: 2026-11-05
 - Tags: files, security, viewer
@@ -89,6 +89,8 @@ One exception: the `.claude/worktrees/<name>` folders inside a repo count as ord
 **On a conflict** GhostShell says the file changed, keeps the text on screen and offers a copy of it and a link to the new version. There is no way to overwrite from the viewer: the owner cancels, reopens the file and pastes.
 
 **No dependency.** A plain text area does the job. An editor library would add highlighting, which nobody asked for, and a large package in a repo that has one vendored front end library.
+
+**Amended 2026-12-29.** The Mac and iPhone apps used to keep unsaved text in memory only, so quitting the app lost it. They now keep each draft as a file in a private folder of their own, named by a hash of the chat and path and written with owner-only permissions, so a draft survives quitting the app. Sign out deletes the folder. A draft that cannot be written is reported in the same words, with "GhostShell" for "this browser". See https://github.com/kulesy/ghostshell/issues/299.
 
 ### Consequences
 

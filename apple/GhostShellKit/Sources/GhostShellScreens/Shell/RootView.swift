@@ -31,7 +31,10 @@ public struct RootView: View {
         // A fresh sidebar per sign-in, or the last chat's row stays chosen over an empty pane and a click on it does nothing.
         .onChange(of: model.phase) { _, phase in if phase == .signedOut { sidebarState = SidebarState(defaults: model.defaults) } }
         #if os(iOS)
-        .onChange(of: scenePhase) { _, phase in model.setVisible(phase == .active) }
+        .onChange(of: scenePhase) { _, phase in
+            model.setVisible(phase == .active)
+            if phase != .active { FileDrafts.flush() }
+        }
         .modifier(ReconnectOnWake(model: model))
         #else
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeOcclusionStateNotification)) { _ in
@@ -53,6 +56,8 @@ public struct RootView: View {
             group.notify(queue: .main) { Task { @MainActor in _ = ComposerStore.shared.drop(found.all) } }
             return true
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in FileDrafts.flush() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in FileDrafts.flush() }
         #endif
     }
 
