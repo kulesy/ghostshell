@@ -136,8 +136,10 @@ test('the note of a lost background job goes in front of the first held message,
 test('a held message stays on disk while Claude Code is missing, stops as it starts or cannot resume the session, and goes once when it runs again', async () => {
   const { s, send, drain, statusOf } = await open(['live']);
   const cli = path.join(s.home, 'claude');
+  // Longer than a pipe holds, so a process that exits without reading it breaks the write.
+  const first = `first ${'x'.repeat(400_000)}`;
   await drain(s);
-  await send(s, 'live', 'first');
+  await send(s, 'live', first);
   fs.renameSync(cli, `${cli}.away`);
   const s2 = await restart(s);
   const why = async () => (await statusOf(s2, 'live')).held.map(m => m.why);
@@ -164,7 +166,7 @@ test('a held message stays on disk while Claude Code is missing, stops as it sta
   assert.equal((await send(s2, 'live', 'fourth')).queued, true);
   await until(() => heldFiles(s).length === 0);
   await until(() => users(cliCalls(s)).length === 4);
-  assert.deepEqual(users(cliCalls(s)).map(textOf), ['first', 'second', 'third', 'fourth']);
+  assert.deepEqual(users(cliCalls(s)).map(textOf), [first, 'second', 'third', 'fourth']);
   assert.equal(times(s2.errors(), 'is not delivered yet: Claude Code did not start.'), 1, 'logged once');
 });
 
