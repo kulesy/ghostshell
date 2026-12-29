@@ -202,7 +202,7 @@ test('a ! command held for the restart is drawn once, across a reload', { skip: 
   await page.evaluate(`(el => { el.value = '!echo build passed'; el.dispatchEvent(new Event('input', { bubbles: true })); })(document.querySelector('#text'))`);
   await page.until(`!document.querySelector('#send').disabled`);
   await page.click('#send');
-  const held = `document.querySelector('#items').innerText.includes('Sends once GhostShell has restarted.')`;
+  const held = `!!document.querySelector('#items')?.innerText.includes('Sends once GhostShell has restarted.')`;
   const blocks = `document.querySelectorAll('#items li.bash').length`;
   await page.until(held, 15_000);
   assert.equal(await page.evaluate(blocks), 1);
