@@ -18,6 +18,7 @@ struct TerminalPanel: View {
     private let store: TerminalStore
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var pinned = true
+    @AccessibilityFocusState private var focusedRun: String?
 
     init(chat: ChatContext) {
         self.chat = chat
@@ -82,12 +83,15 @@ struct TerminalPanel: View {
                 VStack(spacing: 0.75 * GhostMetrics.current.rem) {
                     ForEach(state.runs, id: \.key) { run in
                         TerminalRunBlock(run: run, home: state.home, store: store).equatable()
+                            .accessibilityFocused($focusedRun, equals: run.key)
                     }
                 }
+                .scrollTargetLayout()
                 .padding(0.75 * GhostMetrics.current.rem)
             }
         }
         .scrollPosition($position)
+        .task(id: store.goTo) { await goToRun() }
         .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
             ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, content: geometry.contentSize.height,
                           container: geometry.containerSize.height)
@@ -102,6 +106,22 @@ struct TerminalPanel: View {
     }
 
     private static let errorFace = GhostFace.sans(0.8125 * GhostMetrics.current.rem)
+
+    /// Scrolls to the run a bash card asked for, once the panel has it. A panel that was only just opened is still reading its runs.
+    private func goToRun() async {
+        guard let goTo = store.goTo else { return }
+        defer { if store.goTo == goTo { store.shown() } }
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            if state.runs.contains(where: { $0.key == goTo.key }) {
+                pinned = false
+                position.scrollTo(id: goTo.key)
+                focusedRun = goTo.key
+                break
+            }
+        }
+    }
 
     private var errorLine: some View {
         let rem = GhostMetrics.current.rem
