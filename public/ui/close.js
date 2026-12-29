@@ -6,7 +6,8 @@ import { say } from './toast.js';
 
 export const STOP_DETAIL = "Archiving stops Claude's turn and denies any approval it is waiting for. Undo brings the session back, but not the turn.";
 
-export const isRunning = row => row.state === 'working' || row.state === 'waiting';
+// A session on a linked computer never counts, because nothing done here stops it.
+export const isRunning = row => !row.remote && (row.state === 'working' || row.state === 'waiting');
 
 // How many sessions below `id`, at any depth, are running or waiting on the owner, which archiving it would stop too.
 export const subsRunning = (rows, id) => descendantsOf(rows, id).filter(isRunning).length;

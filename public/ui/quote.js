@@ -70,6 +70,8 @@ export function useQuoting(ctrl, pane) {
   useEffect(() => {
     if (ctrl.draft) return undefined;
     const box = pane.current.querySelector('.transcript');
+    // A session on a linked computer draws no transcript.
+    if (!box) return undefined;
     let timer = 0;
     let dragging = false;
     const hide = () => { if (quoting.get().pending) quoting.set({ pending: null }); };

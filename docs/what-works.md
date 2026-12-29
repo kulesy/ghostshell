@@ -52,7 +52,7 @@ The CLI holds a message when one chat bypasses permission prompts and the other 
 
 ## Sessions on another computer
 
-A project can be linked to a computer, so its new sessions run there. Start on a chip, a new session and a spawn from a group's chat all open on that computer, in the folder it was started in, and each tool call is approved in the session, not on this Mac.
+A project can be linked to a computer, so its new sessions run there. Start on a chip, a new session and a spawn from a group's chat all open on that computer, in the folder it was started in. Each tool call still asks first, on claude.ai or [in GhostShell](#approve-its-cards-in-ghostshell).
 
 1. On the other computer, run `claude remote-control` in the folder the work is in, signed in to one of the claude.ai accounts GhostShell has. Leave it running.
 2. In GhostShell, open the project's menu and pick the computer under Runs on.
@@ -60,6 +60,30 @@ A project can be linked to a computer, so its new sessions run there. Start on a
 The session's row opens claude.ai, and that is where you read it and reply. GhostShell cannot read it, message it or tell whether it is working. A chat here can still message it by name while Remote Control is on ([above](#messages-to-another-machine)). When the computer is offline, nothing starts until you choose to start on this Mac. Routines, scheduled sessions and a group's own chat always run on this Mac.
 
 Anthropic does not document this route, so a CLI update can break it ([the record](adr/20261225-sessions-on-a-linked-computer.md) says what you would see).
+
+### Approve its cards in GhostShell
+
+A hook on the other computer sends each permission card to GhostShell, where you press Allow or Deny as you do for a chat on this Mac. The session's row then says it waits on you and opens in GhostShell, with the card in its panel. claude.ai shows the same card, and the first answer counts. The computer needs Node, and no admin rights.
+
+1. On the other computer, copy `laptop/ghostshell-ask.mjs` from this repo to `.claude/ghostshell/ghostshell-ask.mjs` in your home folder.
+2. Add the hook to `.claude/settings.json` in your home folder, with the file's full path. On Windows write the path with forward slashes.
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [
+      { "hooks": [{ "type": "command", "command": "node", "args": ["/full/path/to/.claude/ghostshell/ghostshell-ask.mjs"], "timeout": 86400 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "node", "args": ["/full/path/to/.claude/ghostshell/ghostshell-ask.mjs"] }] }
+    ]
+  }
+}
+```
+
+3. Start a new session from GhostShell. The hook does nothing in a session you started any other way.
+
+The text of a card, such as a command or a changed file, is kept on this Mac too. There is no Always allow, and a card too long to show in full can only be allowed on claude.ai. When GhostShell cannot reach the session, the card says so and links to it. The row then stops saying it waits on you, but it still opens the card. A card you allow on claude.ai goes once the call starts, or once it finishes for a subagent's call. While GhostShell's card mailbox for the account is not connected, the session's panel says to answer prompts on claude.ai. [The record](adr/20261229-cards-from-a-linked-computer.md) says how it works.
 
 ## Slash commands
 

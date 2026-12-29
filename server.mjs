@@ -27,7 +27,7 @@ import { makeWidgetData, readSource } from './lib/widget-data.mjs';
 import { archivedText, makeCommentWatch, scaled as scaledComments } from './lib/pr-comments.mjs';
 import { makeLabelWake } from './lib/batch-labels.mjs';
 import { startPullLinks } from './lib/pull-links.mjs';
-import { indexTranscripts, transcriptFor, readHead, readBefore, readAfter, readImage, listImages, completeEnd } from './lib/transcripts.mjs';
+import { hideTranscripts, indexTranscripts, transcriptFor, readHead, readBefore, readAfter, readImage, listImages, completeEnd } from './lib/transcripts.mjs';
 import { readImages, MAX_BODY_BYTES } from './lib/images.mjs';
 import { isSlashCommand, makeUploads, MAX_FILE_BYTES, MAX_FILES, withMentions } from './lib/uploads.mjs';
 import { createOutside, STALE_MS } from './lib/outside.mjs';
@@ -35,7 +35,9 @@ import { createSubagents } from './lib/subagents.mjs';
 import { agentsKey } from './lib/subagent-rules.mjs';
 import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, onBusy, resumable, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts, useUsage } from './lib/runner.mjs';
 import { listCommands, listModels } from './lib/commands.mjs';
-import { attaches, makeComputers, makeRemoteRows, runsElsewhere } from './lib/computers.mjs';
+import { attaches, computersDir, makeComputers, makeRemoteRows, runsElsewhere, waitsOn } from './lib/computers.mjs';
+import { makeCards } from './lib/cards.mjs';
+import { makeMailboxes } from './lib/mailbox.mjs';
 import { askClaude } from './lib/title-ask.mjs';
 import { makeTitler } from './lib/titler.mjs';
 import { makeAuth, overHttps, sessionCookie } from './lib/auth.mjs';
@@ -43,7 +45,7 @@ import { makePasskeys, PasskeyError } from './lib/passkeys.mjs';
 import { handOffText, makeTerminal } from './lib/terminal.mjs';
 import { EFFORTS, MODEL, makeChips } from './lib/tools.mjs';
 import { makeForms } from './lib/forms.mjs';
-import { lockHolder, TOKEN_FILE, TOKEN_HEADER, tokenAllows } from './lib/restart.mjs';
+import { lockHolder, projectDirName, TOKEN_FILE, TOKEN_HEADER, tokenAllows } from './lib/restart.mjs';
 import { authInfo, cleanEnv, readLoginEnd, REFRESH_MS, startSignIn } from './lib/login.mjs';
 import { makeAccounts } from './lib/accounts.mjs';
 import { makeSendReach } from './lib/send-reach.mjs';
@@ -80,11 +82,37 @@ const envOfAccount = id => accounts.envFor(accounts.find(id) ?? accounts.active)
 useAccounts(chat => accountOfChat(chat));
 const computers = makeComputers({ stateDir: cfg.stateDir, claude: cfg.claude, accounts, signedOut: account => accountLogins.state(account).signedOut, script: cfg.script, listMs: cfg.computerListMs, startMs: cfg.computerStartMs });
 const remoteRows = makeRemoteRows(cfg.stateDir);
+// The card mailboxes are not chats, so their transcripts are kept out of everything that lists them.
+fs.mkdirSync(computersDir(cfg.stateDir), { recursive: true, mode: 0o700 });
+const mailboxFolder = projectDirName(fs.realpathSync(computersDir(cfg.stateDir)));
+hideTranscripts(mailboxFolder);
+// The rows whose start is under way, since a card can arrive before its row is kept.
+const startingRows = new Map();
+const mailboxes = makeMailboxes({
+  stateDir: cfg.stateDir, claude: cfg.claude, accounts, signedOut: account => accountLogins.state(account).signedOut, backoffMs: cfg.mailboxBackoffMs,
+  wanted: () => {
+    const own = layout.read();
+    // An archived session's cards are not waited for, so its account needs no mailbox of its own.
+    const open = remoteRows.read().filter(r => r.cards && !Object.hasOwn(own.archived, r.id));
+    return new Set([...own.projects.map(p => p.runsOn?.account), ...open.map(r => r.account)].filter(Boolean));
+  },
+  onPrompt: (account, prompt) => cards.receive(account, prompt),
+});
+const cards = makeCards({
+  stateDir: cfg.stateDir, rowOf: id => remoteRows.read().find(r => r.id === id) ?? startingRows.get(id), since: mailboxes.since, send: mailboxes.send,
+  emit: (id, type, data) => { for (const fn of viewers.get(id) || []) fn({ type, data }); },
+  doneMs: cfg.cardDoneMs, staleMs: cfg.cardStaleMs, dropMs: cfg.cardDropMs,
+});
+// What a page shows of a session on a linked computer: its cards are all this Mac knows of it.
+const farStatus = id => {
+  const pending = cards.pending(id);
+  return { state: cards.state(id), running: false, live: '', pending };
+};
 retireWhenQuietFor(cfg.retireQuietMs);
 const summaries = makeSummaries({ transcriptFor });
 const pulls = makePulls({ transcriptFor, gh: cfg.gh });
 const widgetData = makeWidgetData({ pulls });
-const pullLinks = startPullLinks({ projectsDir: cfg.projectsDir });
+const pullLinks = startPullLinks({ projectsDir: cfg.projectsDir, hidden: mailboxFolder });
 // A mention of a file in front of /name stops the CLI reading the message as a command.
 const SLASH_WITH_FILES = 'Send a slash command on its own, without files.';
 const MODES = ['manual', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'];
@@ -382,7 +410,11 @@ function buildIndex({ archived = false, whole = false } = {}) {
 
   // A session on a linked computer has no transcript or folder here, only its address on claude.ai.
   for (const s of remoteRows.read()) {
-    rows.set(s.id, { id: s.id, title: s.title || UNTITLED, cwd: '', branch: '', archived: false, lastActivityAt: s.at, sortAt: Math.max(s.at, edgeOf(s.id)), createdAt: s.at, routine: null, source: 'capcom', state: 'idle', remote: { url: s.url, computer: s.computer } });
+    const asked = cards.pending(s.id);
+    // With the mailbox not connected no card can arrive, so the page says to answer prompts on claude.ai.
+    const noCards = s.cards === false || !mailboxes.since(s.account);
+    rows.set(s.id, { id: s.id, title: s.title || UNTITLED, cwd: '', branch: '', archived: false, lastActivityAt: s.at, sortAt: Math.max(s.at, edgeOf(s.id)), createdAt: s.at, routine: null, source: 'capcom', state: cards.state(s.id),
+      remote: { url: s.url, computer: s.computer, ...(asked.length && { waits: waitsOn(pendingLines(asked)) }), ...(noCards && { cards: false }) } });
   }
 
   // Projects, groups and pins are Capcom's own and cover every session, whichever app started it. A group that is gone leaves its
@@ -653,7 +685,9 @@ function computerRefusal(shown, here, linked, next) {
 const linkedStarts = new Set();
 
 // Opens a session on `runsOn` and keeps its row, answering the row's id. An offline computer is refused before anything starts.
-async function startLinked(key, runsOn, { title, prompt }) {
+async function startLinked(key, runsOn, { title, prompt: given }) {
+  // Only the tag added below may name a mailbox, so a line that passes for one is taken out.
+  const prompt = given.replace(/^\[ghostshell [\w-]+ session_\w+\]$/gm, '');
   if (attaches(prompt)) throw refuse(400, 'A message that is only a session id or a claude.ai address cannot start a session.');
   if (linkedStarts.has(key)) throw refuse(409, 'That session is already starting.');
   linkedStarts.add(key);
@@ -664,8 +698,17 @@ async function startLinked(key, runsOn, { title, prompt }) {
     const computer = online.find(c => c.id === runsOn.id);
     if (!computer) throw Object.assign(refuse(409, `${runsOn.name} is offline.`), { offline: { computer: runsOn.name } });
     const name = [...cleanName(title || titleText(prompt.trim()))].slice(0, MAX_TITLE).join('') || 'New session';
-    const url = await computers.start({ computer, title: name, prompt });
-    return remoteRows.add({ url, title: name, computer: computer.name, folder: computer.folder }).id;
+    // The tag tells the hook on that computer which row its cards are for and where to send them, or `none` when they stay on claude.ai.
+    // It always goes last, since the hook trusts the last one.
+    const id = crypto.randomUUID();
+    const mailbox = await mailboxes.ready(computer.account, cfg.mailboxWaitMs);
+    try {
+      startingRows.set(id, { id, account: computer.account });
+      const url = await computers.start({ computer, title: name, prompt: `${prompt}\n\n[ghostshell ${id} ${mailbox || 'none'}]` });
+      return remoteRows.add({ id, url, title: name, computer: computer.name, folder: computer.folder, account: computer.account, cards: !!mailbox }).id;
+    } finally {
+      startingRows.delete(id);
+    }
   } finally {
     linkedStarts.delete(key);
   }
@@ -683,8 +726,8 @@ async function answerLinked(res, start, onMac) {
 
 // ---- sub sessions --------------------------------------------------------------------------------
 
-// What a chat is waiting on for the owner's say-so.
-const pendingOf = id => getChat(id)?.status().pending ?? [];
+// What a chat, or a session on a linked computer, is waiting on for the owner's say-so.
+const pendingOf = id => getChat(id)?.status().pending ?? cards.pending(id);
 
 // Whether another app is running the session, so a process of ours would be a second one on its transcript. A chat of ours with a process is not that.
 // A stopped chat of ours that is kept for a queued send reads as its state in the index, which hides a transcript another app is writing, so that one is judged by the transcript itself:
@@ -1506,7 +1549,7 @@ function events(req, res, id) {
     write(ev.type, ev.data);
   };
   const row = findRow(id);
-  write('status', { ...(chat ? chat.status() : { state: 'idle', running: false, ...settingsFor(id, row), live: '', pending: [], remote: savedRemote(id) }), ...(row?.blocked && { blocked: row.blocked }), outside: first });
+  write('status', { ...(chat ? chat.status() : { state: 'idle', running: false, ...settingsFor(id, row), live: '', pending: [], remote: savedRemote(id), ...(row?.remote && farStatus(id)) }), ...(row?.blocked && { blocked: row.blocked }), outside: first });
   write('subagents', { agents: helpers });
   if (!row?.groupSession) write('terminal', { type: 'state', ...terminal.snapshot(id, row?.cwd || '') });
   if (!viewers.has(id)) viewers.set(id, new Set());
@@ -1517,7 +1560,7 @@ function events(req, res, id) {
   // Sessions running in Desktop or a terminal only show up as a growing file, so the file is watched too.
   let size = transcriptFor(id)?.size ?? -1;
   // A group's session, or a booked parent, has no file until its first message, which a chat of ours sends, so the index is not rescanned for one while no chat of ours runs it.
-  const unwritten = !!findRow(id)?.groupSession || awaitsFirstMessage(id);
+  const unwritten = !!row?.groupSession || !!row?.remote || awaitsFirstMessage(id);
   const watch = setInterval(() => {
     const t = transcriptFor(id) || (unwritten && !getChat(id) ? null : (indexTranscripts(cfg.projectsDir, 3000), transcriptFor(id)));
     if (!t) return;
@@ -2076,10 +2119,22 @@ async function pinComputer(req, res) {
   // A new password can land while the computers are being listed.
   if (!auth.check(req)) return send(res, 401, { error: 'Signed out.' });
   try {
-    return send(res, 200, { id, runsOn: layout.setRunsOn(id, picked).runsOn ?? null });
+    const runsOn = layout.setRunsOn(id, picked).runsOn ?? null;
+    mailboxes.sync();
+    return send(res, 200, { id, runsOn });
   } catch (e) {
     return send(res, e.status || 500, { error: e.message });
   }
+}
+
+// The same request and answers as a chat's approve route. The card stays until the computer says it acted.
+async function approveRemote(req, res, row) {
+  const body = await readJson(req);
+  if (!body) return send(res, 400, { error: 'Send a JSON body.' });
+  const answers = body.decision === 'answer' && body.answers && typeof body.answers === 'object' ? body.answers : undefined;
+  if (body.decision === 'answer' && !answers) return send(res, 400, { error: 'No answers given.' });
+  const { status, error } = cards.answer(row, body.requestId, body.decision, answers);
+  return send(res, status, error ? { error } : { ...farStatus(row.id), remote: savedRemote(row.id) });
 }
 
 // What the CLI lists under `key` for a session or a folder, named in the body as `id` or `cwd`. A chat with a process answers from its own
@@ -2492,7 +2547,8 @@ const commentWatch = makeCommentWatch({
 // The accounts with a pin on a session, group, project or routine, or a running chat. The sign-in banner covers these and the active account.
 const accountsInUse = () => {
   const own = pinsOf(layout.read());
-  return [...Object.values(own.accounts), ...[...own.groups, ...own.projects, ...routineStore.read().routines].map(item => item.account), ...runningChats().map(c => c.account)].filter(Boolean);
+  const linked = own.projects.map(p => p.runsOn?.account);
+  return [...Object.values(own.accounts), ...[...own.groups, ...own.projects, ...routineStore.read().routines].map(item => item.account), ...linked, ...runningChats().map(c => c.account)].filter(Boolean);
 };
 const accountLogins = makeAccountLogins({
   accounts,
@@ -2975,14 +3031,16 @@ async function api(req, res, u) {
   if (!/^[\w-]+$/.test(id)) return send(res, 400, { error: 'Bad session id' });
   const action = parts[3];
   const remote = req.method !== 'GET' && remoteRows.read().find(r => r.id === id);
-  if (remote) return send(res, 409, { error: runsElsewhere(remote) });
+  // Answering a card is the one thing done here to a session on another computer.
+  if (remote && action === 'approve' && req.method === 'POST' && remote.account) return approveRemote(req, res, remote);
+  if (remote) return send(res, 409, { error: runsElsewhere({ ...remote, waits: waitsOn(pendingLines(cards.pending(id))) }) });
   if (action === 'terminal') return terminalApi(req, res, id, parts.slice(4));
   if (req.method === 'GET' && action === 'subagents') return subagentApi(res, id, parts.slice(4));
   if (req.method === 'GET' && action === 'messages') {
     const row = findRow(id);
     const connectors = loadDesktop(cfg.desktopDir).connectors.get(id) || {};
     // fileLinks and terminal tell the page that those routes exist, so a page newer than this server draws nothing that would 404.
-    return send(res, 200, { ...readMessages(id, u.searchParams), fileLinks: true, terminal: !row?.groupSession && !row?.remote, session: row && { id, title: row.title, cwd: row.cwd, branch: row.branch, source: row.source, routine: row.routine, connectors, ...(row.remote && { remote: row.remote }) } });
+    return send(res, 200, { ...readMessages(id, u.searchParams), ...(row?.remote && { pending: cards.pending(id) }), fileLinks: true, terminal: !row?.groupSession && !row?.remote, session: row && { id, title: row.title, cwd: row.cwd, branch: row.branch, source: row.source, routine: row.routine, connectors, ...(row.remote && { remote: row.remote }) } });
   }
   if (req.method === 'GET' && action === 'events') return events(req, res, id);
   if (req.method === 'GET' && action === 'chips') {
@@ -3263,7 +3321,8 @@ server.listen(cfg.port, '127.0.0.1', () => {
   setInterval(checkRoutines, 30_000).unref();
   checkRoutines();
   accounts.prepare(accounts.active);
-  accountLogins.refreshAll();
+  // A mailbox is never started for a signed out account, so the first ones wait to hear who is signed in.
+  accountLogins.refreshAll().then(() => mailboxes.sync()).catch(e => console.error(`The card mailboxes did not start: ${e.message}`));
   setInterval(accountLogins.refreshAll, REFRESH_MS).unref();
   // Only the server that holds the port takes the list, and it takes it before writing its own.
   const resumeFile = path.join(cfg.stateDir, RESUME_FILE);
@@ -3277,12 +3336,12 @@ server.listen(cfg.port, '127.0.0.1', () => {
   setTimeout(chromeCheck.survey, cfg.surveyDelayMs).unref();
   setInterval(chromeCheck.survey, SURVEY_MS).unref();
 });
-setInterval(() => { sweep(cfg.idleMinutes); linkRemotes(); }, 60_000).unref();
+setInterval(() => { sweep(cfg.idleMinutes); linkRemotes(); mailboxes.sync(); }, 60_000).unref();
 setInterval(() => groupUpdates.tick().catch(e => console.error(`Group updates failed: ${e.message}`)), scaled(cfg.groupUpdateScale).tick).unref();
 setInterval(() => commentWatch.tick().catch(e => console.error(`Pull request comments failed: ${e.message}`)), scaledComments(cfg.groupUpdateScale).tick).unref();
 // Whatever the terminal started ends with Capcom, so a restart leaves nothing running behind. A signal ends the process through
 // exit, which kills the command groups; without a handler the default would end it first.
-process.on('exit', () => { terminal.killAll(); accountLogins.stopAll(); });
+process.on('exit', () => { terminal.killAll(); accountLogins.stopAll(); mailboxes.stopAll(); });
 for (const name of ['SIGTERM', 'SIGINT']) process.on(name, () => process.exit(128 + os.constants.signals[name]));
 // With the hand-off on, sessions started before it existed are handed over the first time Capcom starts with it.
 if (cfg.desktopHandoff) for (const s of readStarted()) if (!s.desktopAt && !s.routine && !s.scheduled && !awaitsFirstMessage(s.id)) handOff(s.id).catch(e => console.error(`Hand-off of ${s.id} failed: ${e.message}`));

@@ -63,3 +63,4 @@ One file per decision, named by the day the decision was made. A record that a l
 | 2026-11-11 | [Reload one MCP server in a running chat by switching it off and on](20261111-reload-an-mcp-server-with-toggle.md) | Accepted |
 | 2026-11-24 | [Let the page draw Claude's ask forms from questions sent as data](20261124-page-draws-ask-forms.md) | Accepted |
 | 2026-12-25 | [Open a linked project's sessions on its computer with `claude --cloud`, run through `script`](20261225-sessions-on-a-linked-computer.md) | Accepted |
+| 2026-12-29 | [Answer a linked computer's permission cards through a hook there and messages between sessions](20261229-cards-from-a-linked-computer.md) | Accepted |

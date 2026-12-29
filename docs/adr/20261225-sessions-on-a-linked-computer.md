@@ -46,9 +46,9 @@ Chosen option: "`claude /remote-env` and `claude --cloud`, through `script`", be
 
 - ✅ The other computer needs no admin rights, no open port and no change of permission mode.
 - ✅ No dependency, and nothing changes for a project that is not linked.
-- ❌ GhostShell cannot read, message or tell the state of a session on another computer. The row is a link.
+- ❌ GhostShell cannot read, message or tell the state of a session on another computer. The row is a link. Since 29 Dec 2026 its [permission cards can show in GhostShell](20261229-cards-from-a-linked-computer.md).
 - ❌ A computer that goes offline between the list and the start still leaves one cloud session behind, which GhostShell reports with its link and cannot prevent.
-- ❌ The model, effort, mode and folder chosen on this Mac are not sent, and attachments are refused. GhostShell asks for prompting mode with `--permission-mode default` and leaves the model and effort to the computer. We have not checked that the computer keeps that mode.
+- ❌ The model, effort, mode and folder chosen on this Mac are not sent, and attachments are refused. GhostShell asks for prompting mode with `--permission-mode default` and leaves the model and effort to the computer. On 29 Dec 2026 a session started this way asked before it ran a command, on a Mac and on a Windows computer.
 - ❌ A CLI update can break it, because none of the screen or log text is a promised interface:
 
 | What changes | What the owner sees |

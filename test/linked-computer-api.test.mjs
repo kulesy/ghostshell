@@ -9,7 +9,7 @@ import { snapshotOf, updateText } from '../lib/group-updates.mjs';
 import { findSessions } from '../lib/layout-tools.mjs';
 import { listSubSessions, readSubSession, sendSession } from '../lib/subs.mjs';
 import { everyRow } from '../public/ui/tree.js';
-import { as, cliCalls, request, setCloud, signIn, start, until, withSecondAccount } from './harness.mjs';
+import { as, cliCalls, forCards, request, setCloud, signIn, start, until, withSecondAccount } from './harness.mjs';
 
 const LAPTOP = { id: 'env_01WorkLaptop0000', label: 'WORK-LAPTOP:app-folder:1a2b' };
 const LINK = { id: LAPTOP.id, name: 'WORK-LAPTOP', folder: 'app-folder', account: 'main' };
@@ -40,11 +40,11 @@ const startChip = (c, toolUseId, more) => post(c, '/api/chips/start', { sessionI
 const index = async c => (await get(c, '/api/sessions')).body();
 const rowOf = async (c, id) => everyRow(await index(c)).find(r => r.id === id);
 const chipNow = async (c, id) => (await get(c, '/api/chips')).body().chips.find(x => x.toolUseId === id);
-const started = c => cliCalls(c.s).filter(x => x.started).map(x => x.started);
+const started = c => cliCalls(c.s).filter(x => x.started && !forCards(x.started)).map(x => x.started);
 const cloudStarts = c => started(c).filter(args => args.some(a => a.startsWith('--cloud=')));
 const localStarts = c => started(c).filter(args => !args.includes('/remote-env') && !args.some(a => a.startsWith('--cloud=')));
 const argOf = (args, name) => args[args.indexOf(name) + 1];
-const startedIn = (c, dir) => cliCalls(c.s).filter(x => x.started && x.configDir === dir).length;
+const startedIn = (c, dir) => cliCalls(c.s).filter(x => x.started && x.configDir === dir && !forCards(x.started)).length;
 const pin = async (c, kind, id, account) => {
   const res = await post(c, '/api/layout/account', { kind, id, account });
   assert.equal(res.status, 200, res.text);
@@ -95,7 +95,7 @@ test('a new session in a linked project\'s group opens on the computer and nothi
   assert.equal(res.status, 200, res.text);
   const [args, ...more] = cloudStarts(c);
   assert.equal(more.length, 0);
-  assert.equal(args[0], '--cloud=-v is a prompt, not a flag\nwith a second line');
+  assert.equal(args[0].replace(/\n\n\[ghostshell [0-9a-f-]+ session_\w+\]$/, ''), '--cloud=-v is a prompt, not a flag\nwith a second line');
   assert.deepEqual(JSON.parse(argOf(args, '--settings')), { remote: { defaultEnvironmentId: LAPTOP.id } });
   assert.equal(argOf(args, '--permission-mode'), 'default');
   assert.ok(!fs.existsSync(path.dirname(argOf(args, '--debug-file'))), 'the debug log is removed');

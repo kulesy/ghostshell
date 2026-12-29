@@ -248,6 +248,39 @@ function furnish(home, state, { sessions = [], groups = [], layout = {}, claude 
     "const transcriptOf = id => (fs.existsSync(projects) ? fs.readdirSync(projects).map(d => path.join(projects, d, `${id}.jsonl`)).find(f => fs.existsSync(f)) : undefined);",
     // The real CLI exits at once when --session-id names a session that already has a transcript (checked on CLI 2.1.309).
     "if (namedId && transcriptOf(namedId)) { process.stderr.write(`Error: Session ID ${namedId} is already in use.\\n`); process.exit(1); }",
+    // `-p --cloud <id>` sends its stdin to a session on claude.ai. It is logged as `sent`, and ends with the code in send-exit in the home when it is there.
+    "if (process.argv.includes('--cloud')) {",
+    "  let text = '';",
+    "  for await (const chunk of process.stdin.setEncoding('utf8')) text += chunk;",
+    "  note({ sent: process.argv[process.argv.indexOf('--cloud') + 1], text });",
+    "  const code = path.join(process.env.HOME, 'send-exit');",
+    "  process.exit(fs.existsSync(code) ? Number(fs.readFileSync(code, 'utf8')) : 0);",
+    "}",
+    // The card mailbox is told apart by its settings file. It answers remote_control with an address that stays for its session id, keeps a transcript
+    // as a real session does, and writes to stdout the files a test puts in mailbox-say/<account> in the home, one at a time. See mailboxWrites.
+    // It never connects while a file named mailbox-silent is in the home.
+    "if (process.argv.some(a => a.endsWith('ghostshell-mailbox.json'))) {",
+    "  const id = process.argv[process.argv.indexOf(process.argv.includes('--resume') ? '--resume' : '--session-id') + 1];",
+    "  const box = path.join(process.env.HOME, 'mailbox-say', process.env.CLAUDE_CONFIG_DIR ? path.basename(process.env.CLAUDE_CONFIG_DIR) : 'main');",
+    "  note({ mailbox: process.pid, id, box: path.basename(box), settings: JSON.parse(fs.readFileSync(process.argv[process.argv.indexOf('--settings') + 1], 'utf8')) });",
+    "  fs.mkdirSync(box, { recursive: true });",
+    "  const folder = path.join(process.env.HOME, '.claude', 'projects', process.cwd().replace(/[^A-Za-z0-9]/g, '-'));",
+    "  fs.mkdirSync(folder, { recursive: true });",
+    "  fs.writeFileSync(path.join(folder, `${id}.jsonl`), JSON.stringify({ type: 'user', cwd: process.cwd(), message: { role: 'user', content: 'Mailbox of cards, see https://github.com/example/app/pull/7' } }) + '\\n');",
+    "  readline.createInterface({ input: process.stdin }).on('line', line => {",
+    "    const m = JSON.parse(line);",
+    `    if (m.request?.subtype !== 'remote_control' || fs.existsSync(path.join(process.env.HOME, 'mailbox-silent'))) return;`,
+    "    note({ control: 'remote_control', name: m.request.name });",
+    "    say({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { session_url: `https://claude.ai/code/session_box${id.replaceAll('-', '')}` } } });",
+    "    setInterval(() => {",
+    "      const next = fs.readdirSync(box).filter(name => !name.endsWith('.tmp')).sort()[0];",
+    "      if (!next) return;",
+    "      process.stdout.write(fs.readFileSync(path.join(box, next)));",
+    "      fs.rmSync(path.join(box, next));",
+    "    }, 30);",
+    "  }).on('close', () => { note({ closed: true, mailboxClosed: process.pid }); process.exit(0); });",
+    "  await new Promise(() => {});",
+    "}",
     // `/remote-env` and `--cloud` answer from cloud.json in the account's config folder, or else in the home. See setCloud.
     "const cloudFlag = process.argv.find(a => a.startsWith('--cloud='));",
     "if (process.argv.includes('/remote-env') || cloudFlag) {",
@@ -548,17 +581,29 @@ export async function signIn(s, headers) {
 
 // Linux refuses to open a script for writing while the server is running it (ETXTBSY), so a stub is swapped by renaming a new file over it.
 export function swapFile(file, content, mode) {
-  const next = `${file}.next`;
+  const next = `${file}.next.tmp`;
   fs.writeFileSync(next, content, { mode });
   fs.renameSync(next, file);
 }
 
 // What the fake CLI has logged so far: how it was started, each message and control message it was sent, and when its input closed.
 export const cliCalls = s => (fs.existsSync(s.cliLog) ? jsonLines(s.cliLog) : []);
+// The card mailbox of a linked account and the sends to it are neither a start on a computer nor a chat.
+export const forCards = args => args.includes('--cloud') || args.some(a => a.endsWith('ghostshell-mailbox.json'));
 
 // What the fake CLI says about computers: `computers` as { id, label } online now, `menu` 'hang' or 'trust', `start` 'cloud', 'other', 'nolog',
 // 'hang' or 'fail' for a start that goes wrong, and `wait` in ms before a start answers. `dir` is an account's config folder, or the home.
 export const setCloud = (s, cloud, dir = s.home) => fs.writeFileSync(path.join(dir, 'cloud.json'), JSON.stringify(cloud));
+
+// Has the fake card mailbox of `account` write `chunks` to its stdout, each on its own.
+let written = 0;
+export function mailboxWrites(s, chunks, account = 'main') {
+  const box = path.join(s.home, 'mailbox-say', account);
+  fs.mkdirSync(box, { recursive: true });
+  for (const chunk of chunks) swapFile(path.join(box, String(++written).padStart(6, '0')), chunk, 0o600);
+}
+// The row the CLI writes for a prompt its hook blocked.
+export const blockedRow = prompt => `${JSON.stringify({ type: 'system', subtype: 'informational', content: `UserPromptSubmit operation blocked by hook:\nCard taken by GhostShell.\n\nOriginal prompt: ${prompt}` })}\n`;
 
 // The `open` calls the stub tool has logged: the arguments of each.
 export const openCalls = s => {
