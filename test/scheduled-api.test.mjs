@@ -141,7 +141,8 @@ test('the check at start catches up one that came due while GhostShell was down,
   const third = await restart(d.s);
   await signIn(third);
   await new Promise(resolve => setTimeout(resolve, 300));
-  assert.equal(cliCalls(third).filter(x => x.started).length, 2, 'a restart starts none of them again');
+  // Both were cut mid-turn, so each is resumed to carry on. Neither is started a second time.
+  assert.equal(cliCalls(third).filter(x => x.started && !x.started.includes('--resume')).length, 2, 'a restart starts none of them again');
 });
 
 test('every write refuses a cross-site request and a request with no session, and a read needs the session too', async () => {
