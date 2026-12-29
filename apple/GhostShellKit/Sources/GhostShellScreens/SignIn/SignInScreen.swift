@@ -10,6 +10,7 @@ public struct SignInScreen: View {
     @State private var offer = PasskeyOffer(options: false, why: "")
     @State private var passkeyWorking = false
     @FocusState private var focus: Field?
+    @Environment(\.colorScheme) private var scheme
 
     private enum Field { case address, password }
     private static let top = "top"
@@ -36,8 +37,9 @@ public struct SignInScreen: View {
             ScrollViewReader { scroll in
                 ScrollView {
                     card
-                        .frame(maxWidth: 384)
-                        .padding(24)
+                        .frame(maxWidth: 24 * Self.rem)
+                        // The page's gate pads 2.5rem from 48rem wide and 1.5rem below, which the phone's 24 already is.
+                        .padding(macOr(screen.size.width >= 768 ? 2.5 * Self.rem : 1.5 * Self.rem, 24))
                         .frame(maxWidth: .infinity, minHeight: screen.size.height, alignment: .center)
                         .id(Self.top)
                 }
@@ -72,28 +74,22 @@ public struct SignInScreen: View {
     }
 
     private var card: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 6) {
-                ShellMark().frame(width: 42, height: 42).foregroundStyle(Color.ghost.foreground).padding(.bottom, 6)
-                // The page draws the name as a Geist Mono wordmark graphic on two lines.
-                VStack(spacing: -6) {
-                    Text("GHOST")
-                    Text("SHELL")
-                }
-                .font(.geistMono(Self.wordmarkSize, weight: Self.wordmarkWeight, relativeTo: .title))
-                .tracking(Self.wordmarkSize > 24 ? 4 : 3)
-                .foregroundStyle(Color.ghost.foreground)
-                .padding(.bottom, 6)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("GhostShell")
-                .accessibilityAddTraits(.isHeader)
+        VStack(spacing: 1.5 * Self.rem) {
+            VStack(spacing: 0.375 * Self.rem) {
+                ShellMark().frame(width: 2.625 * Self.rem, height: 2.625 * Self.rem).foregroundStyle(Color.ghost.foreground).padding(.bottom, 0.375 * Self.rem)
+                wordmark
+                    .padding(.bottom, 0.375 * Self.rem)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("GhostShell")
+                    .accessibilityAddTraits(.isHeader)
                 Text("Sign in to talk to your sessions on this Mac.")
-                    .font(.geist(14, relativeTo: .subheadline))
+                    .font(.geist(0.875 * Self.rem, relativeTo: .subheadline))
+                    .ghostLeading(0.875 * Self.rem, macOr(1.25 / 0.875, 1.3))
                     .foregroundStyle(Color.ghost.mutedForeground)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Self.rem) {
                 field("Address", problem: addressProblem, focused: focus == .address) {
                     TextField("Address", text: $address, prompt: Text(Self.addressPrompt).foregroundStyle(Color.ghost.mutedForeground))
                         .focused($focus, equals: .address)
@@ -118,14 +114,14 @@ public struct SignInScreen: View {
                 }
             }
             // The page's order: Sign in, then the outline passkey button where the server has a passkey, then the reason when it has none.
-            VStack(spacing: 12) {
+            VStack(spacing: 0.75 * Self.rem) {
                 Button(action: signIn) {
                     HStack(spacing: 8) {
                         if working { ProgressView().controlSize(.small) }
                         Text(working ? "Signing in" : "Sign in")
                     }
                 }
-                .buttonStyle(.ghost(.primary, radius: Self.fieldRadius, fills: true))
+                .buttonStyle(.ghost(.primary, radius: Self.fieldRadius, fills: true, rounded: true))
                 .keyboardShortcut(.defaultAction)
                 .disabled(working || passkeyWorking)
                 #if os(iOS)
@@ -133,11 +129,11 @@ public struct SignInScreen: View {
                     Button(action: signInWithPasskey) {
                         Text(passkeyWorking ? "Signing in" : "Sign in with a passkey")
                     }
-                    .buttonStyle(.ghost(.outline, radius: Self.fieldRadius, fills: true))
+                    .buttonStyle(.ghost(.outline, radius: Self.fieldRadius, fills: true, rounded: true))
                     .disabled(working || passkeyWorking)
                 } else if !offer.why.isEmpty {
                     Text(offer.why)
-                        .font(.geist(14, relativeTo: .subheadline))
+                        .font(.geist(0.875 * Self.rem, relativeTo: .subheadline))
                         .foregroundStyle(Color.ghost.mutedForeground)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -147,65 +143,87 @@ public struct SignInScreen: View {
             }
         }
         .textFieldStyle(.plain)
-        .padding(24)
-        .background(Self.cardFill, in: GhostShape(Self.cardRadius))
-        .overlay(GhostShape(Self.cardRadius).strokeBorder(Self.line, lineWidth: 1))
+        .padding(1.5 * Self.rem)
+        .background(Self.cardFill, in: GhostShape(Self.cardRadius, rounded: true))
+        .overlay(GhostShape(Self.cardRadius, rounded: true).strokeBorder(Self.line, lineWidth: 1))
         .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
     }
 
     // NOTE: [11 Nov 2026] EK - The sign-in page loads only app.css, so it keeps shadcn's own radii (14 card, 8 field) and not the 2 to 4 of GhostRadius.
-    // On the Mac the page draws both bevelled, 11 on the card and 5 on a field, in app.css's own palette, which GhostPalette does not hold.
+    // It has no `ghost.css`, so the Mac page rounds the card and field too, from `--radius` in app.css's own palette, which GhostPalette does not hold.
+    private static let rem = GhostMetrics.current.rem
     #if os(macOS)
-    private static let cardRadius = GhostRadius.xl
-    private static let fieldRadius = GhostRadius.sm
-    private static let fieldHeight: CGFloat = 36
-    private static let fieldSize: CGFloat = 14
-    private static let wordmarkSize: CGFloat = 22
-    private static let wordmarkWeight = Font.Weight.regular
-    private static let ringRadius = GhostRadius.sm
-    private static let labelGap: CGFloat = 8
+    private static let cardRadius = 0.625 * rem + 4
+    private static let fieldRadius = 0.625 * rem - 2
+    private static let fieldHeight = 2.25 * rem
+    private static let fieldSize = 0.875 * rem
+    private static let ringRadius = fieldRadius + 3
     private static let inputLine = Color(light: .init(0.922), dark: .init(1, alpha: 0.15))
+    // app.css's `--ring`, which is lighter than the palette's, and the dark field's 30% tint of `--input`.
+    private static let ring = Color(light: .init(0.708), dark: .init(0.556))
+    private static let fieldTint = Color(light: .init(1, alpha: 0), dark: .init(1, alpha: 0.045))
     #else
     private static let cardRadius: CGFloat = 14
     private static let fieldRadius: CGFloat = 8
     private static let fieldHeight: CGFloat = 44
     private static let fieldSize: CGFloat = 16
     private static let wordmarkSize: CGFloat = 26
-    private static let wordmarkWeight = Font.Weight.medium
     private static let ringRadius: CGFloat = 9.5
-    private static let labelGap: CGFloat = 12
     private static let inputLine = Color.ghost.input
+    private static let ring = Color.ghost.ring
+    private static let fieldTint = Color.clear
     #endif
+    private var problemRing: Double { macOr(scheme == .dark ? 0.4 : 0.2, 0.2) }
+
+    // The page's wordmark graphic. The phone sets it as Geist Mono on two lines.
+    @ViewBuilder private var wordmark: some View {
+        #if os(macOS)
+        Wordmark().fill(Color.ghost.foreground).aspectRatio(3440.0 / 1742.0, contentMode: .fit).frame(width: 6 * Self.rem)
+        #else
+        VStack(spacing: -6) {
+            Text("GHOST")
+            Text("SHELL")
+        }
+        .font(.geistMono(Self.wordmarkSize, weight: .medium, relativeTo: .title))
+        .tracking(4)
+        .foregroundStyle(Color.ghost.foreground)
+        #endif
+    }
     // The page's own light grey and white, which GhostPalette's muted, card and border are a shade off.
     private static let ground = Color(light: .init(0.97), dark: .init(0.269))
     private static let cardFill = Color(light: .init(1), dark: .init(0.205))
     private static let line = Color(light: .init(0.922), dark: .init(1, alpha: 0.10))
 
     private func field<Input: View>(_ label: String, problem: String?, focused: Bool, @ViewBuilder input: () -> Input) -> some View {
-        VStack(alignment: .leading, spacing: Self.labelGap) {
-            Text(label).font(.geist(14, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
+        // The page's label and input are one grid, 0.75rem apart on a one-line label, and its notice sits 0.5rem below. The phone gaps the three alike.
+        VStack(alignment: .leading, spacing: macOr(0, 12)) {
+            Text(label).font(.geist(0.875 * Self.rem, weight: .medium, relativeTo: .subheadline)).foregroundStyle(Color.ghost.foreground)
             input()
                 .font(.geist(Self.fieldSize))
                 .foregroundStyle(Color.ghost.cardForeground)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, macOr(0.75 * Self.rem, 12))
                 .frame(minHeight: Self.fieldHeight)
-                .background(Self.cardFill, in: GhostShape(Self.fieldRadius))
-                .overlay(GhostShape(Self.fieldRadius)
-                    .strokeBorder(problem != nil ? Color.ghost.destructive : focused ? Color.ghost.ring : Self.inputLine, lineWidth: 1))
+                .background(Self.fieldTint, in: GhostShape(Self.fieldRadius, rounded: true))
+                .background(Self.cardFill, in: GhostShape(Self.fieldRadius, rounded: true))
+                .overlay(GhostShape(Self.fieldRadius, rounded: true)
+                    .strokeBorder(problem != nil ? Color.ghost.destructive : focused ? Self.ring : Self.inputLine, lineWidth: 1))
                 .overlay {
                     if problem != nil || focused {
-                        GhostShape(Self.ringRadius)
-                            .strokeBorder((problem != nil ? Color.ghost.destructive : Color.ghost.ring).opacity(problem != nil ? 0.2 : 0.5), lineWidth: 3)
+                        GhostShape(Self.ringRadius, rounded: true)
+                            .strokeBorder((problem != nil ? Color.ghost.destructive : Self.ring).opacity(problem != nil ? problemRing : 0.5), lineWidth: 3)
                             .padding(-3)
                             .allowsHitTesting(false)
                     }
                 }
                 .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
+                .padding(.top, macOr(0.75 * Self.rem - 0.3 * 0.875 * Self.rem, 0))
             if let problem {
                 Text(problem)
-                    .font(.geist(14, relativeTo: .subheadline))
+                    .font(.geist(0.875 * Self.rem, relativeTo: .subheadline))
+                    .ghostLeading(0.875 * Self.rem, macOr(1.25 / 0.875, 1.3))
                     .foregroundStyle(Color.ghost.destructive)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, macOr(0.5 * Self.rem, 0))
                     .accessibilityLabel("\(label) problem. \(problem)")
             }
         }

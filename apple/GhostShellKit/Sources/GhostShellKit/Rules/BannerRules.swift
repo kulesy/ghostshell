@@ -164,10 +164,10 @@ public func shownBanners(_ cards: [BannerCard], accounts: Bool, accountsOpen: Bo
     }
 }
 
-/// The page keeps the smaller of 200pt and 35 percent of the screen for the session list while a banner shows (public/app.css:769).
+/// The page keeps the smaller of 12.5rem and 35 percent of the screen for the session list while a banner shows (public/app.css:769).
 /// `chrome` is the height the header and footer take, so the stack gets only what is left.
-public func bannerStackLimit(screen: CGFloat, chrome: CGFloat) -> CGFloat {
-    max(0, screen - min(200, screen * 0.35) - chrome)
+public func bannerStackLimit(screen: CGFloat, chrome: CGFloat, rem: CGFloat = 16) -> CGFloat {
+    max(0, screen - min(12.5 * rem, screen * 0.35) - chrome)
 }
 
 public let bannerFastPoll: TimeInterval = 2

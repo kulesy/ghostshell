@@ -16,13 +16,16 @@ import SwiftUI
 /// The phone radii 2, 3 and 4 stand for the page's `--radius-md`, `--radius-lg` and `--radius-xl`, which are 5, 7 and 11 there.
 public struct GhostShape: InsettableShape {
     var radius: CGFloat
+    var rounded: Bool
     var inset: CGFloat = 0
 
-    public init(_ radius: CGFloat) { self.radius = radius }
+    /// `rounded` draws a true round at `radius` for the screens whose page does not load `ghost.css`, such as the sign-in card.
+    public init(_ radius: CGFloat, rounded: Bool = false) { (self.radius, self.rounded) = (radius, rounded) }
 
     private var cut: CGFloat { radius <= 2 ? 5 : radius <= 3 ? 7 : 11 }
 
     public func path(in rect: CGRect) -> Path {
+        if rounded { return RoundedRectangle(cornerRadius: max(0, radius - inset), style: .circular).path(in: rect.insetBy(dx: inset, dy: inset)) }
         let r = rect.insetBy(dx: inset, dy: inset)
         let c = max(0, min(cut, r.width / 2, r.height / 2))
         var p = Path()
@@ -47,12 +50,12 @@ public struct GhostShape: InsettableShape {
 #else
 import SwiftUI
 
-/// The page's corner at the radius a phone uses: a continuous round, since Safari has no bevelled corner.
+/// The page's corner at the radius a phone uses: a continuous round, since Safari has no bevelled corner. `rounded` only matters on the Mac.
 public struct GhostShape: InsettableShape {
     var radius: CGFloat
     var inset: CGFloat = 0
 
-    public init(_ radius: CGFloat) { self.radius = radius }
+    public init(_ radius: CGFloat, rounded: Bool = false) { self.radius = radius }
 
     public func path(in rect: CGRect) -> Path {
         RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect.insetBy(dx: inset, dy: inset))
