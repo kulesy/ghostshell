@@ -182,12 +182,16 @@ const failedLog = ({ databaseId }) => {
 function advance({ branch, phase, prs }) {
   const still = { done: [], running: [{ phase, prs }] };
   const sha = git(['rev-parse', `origin/${branch}`]);
-  let [last] = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-c', sha, '-e', 'workflow_dispatch', '-L', '1',
-    '--json', RUN_FIELDS]));
+  const found = gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-c', sha, '-e', 'workflow_dispatch', '-L', '1', '--json', RUN_FIELDS]);
+  let [last] = JSON.parse(found);
   if (!last) {
     // A dispatch takes a few seconds to show, so only a batch older than five minutes has lost its run.
     if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) <= 300) return still;
-    if (phase === 'smoke') { dispatch(branch); return still; }
+    if (phase === 'smoke') {
+      console.log(`${branch} has no swift.yml run on ${sha.slice(0, 8)} (the lookup returned ${found}), so it gets a smoke run again.`);
+      dispatch(branch);
+      return still;
+    }
     // An old batch's swift.yml has no smoke input, so GitHub would refuse the run. Its PRs go in a new batch instead.
     remove(branch);
     return { done: [], running: [] };
