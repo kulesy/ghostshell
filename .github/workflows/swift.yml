@@ -72,9 +72,11 @@ permissions:
   contents: read
 
 # The nightly has its own group, so a push to main doesn't cancel it and it cancels no push's run.
+# A push cancels the branch's older run. A dispatch waits for it instead, so a second start can't throw away hours of Mac jobs,
+# except mac-watch's move to GitHub's Macs, which must replace its stalled run. See https://github.com/kulesy/ghostshell/issues/482.
 concurrency:
   group: swift-${{ github.ref }}${{ inputs.nightly && '-nightly' || '' }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || (inputs.runner == 'github' && github.actor == 'github-actions[bot]') }}
 
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -427,12 +429,22 @@ jobs:
             if ! grep -qx queued <<< "$jobs" || grep -qx in_progress <<< "$jobs" || ! mac_idle; then since=; continue; fi
             since=${since:-$SECONDS}
             (( SECONDS - since < 15 * 60 )) && continue
+            # A run started by hand may wait behind this one, and the restart below would drop it, so that run goes first.
+            if [[ "$NIGHTLY" != true ]]; then
+              waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/swift.yml/runs?branch=$GITHUB_REF_NAME&event=workflow_dispatch&per_page=20" \
+                --jq "[.workflow_runs[] | select(.id > $GITHUB_RUN_ID and .status != \"completed\" and .display_title != \"Swift app nightly\")] | length") || continue
+              if (( waiting > 0 )); then
+                echo "A job has waited 15 minutes for the Mac while it ran nothing, and a newer run waits behind this one, so this run stops for it."
+                gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" && exit 0
+                continue
+              fi
+            fi
             echo "A job has waited 15 minutes for the Mac while it ran nothing, so this run starts again on GitHub's Macs."
             args=(-f runner=github)
             if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
               args+=(-f "mac=$MAC" -f "iphone=$IPHONE" -f "watch=$WATCH" -f "tests=$TESTS" -f "device=$DEVICE" -f "appearance=$APPEARANCE" -f "flows=$FLOWS" -f "smoke=$SMOKE" -f "nightly=$NIGHTLY")
             fi
-            # The new run shares this one's concurrency group, so GitHub cancels this one. A failed start is tried again.
+            # The new run shares this one's concurrency group and cancels this one, as the rule at the top allows. A failed start is tried again.
             gh workflow run swift.yml --ref "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" "${args[@]}" && exit 0
           done
           exit 0
