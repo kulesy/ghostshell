@@ -44,7 +44,7 @@ struct RoutineRowMenu: View {
 struct ScheduledSection: View {
     @Environment(AppModel.self) private var model
     @Environment(SidebarState.self) private var state
-    private let id = "scheduled"
+    static let id = "scheduled"
 
     /// Home draws the Routines heading with the page's rule when this section sits above it.
     static func isShown(_ model: AppModel, project: String?) -> Bool {
@@ -55,8 +55,8 @@ struct ScheduledSection: View {
     var body: some View {
         let shown = ordered(inSidebar(model.routines.scheduled ?? []))
         if model.routines.features.scheduled, !shown.isEmpty {
-            HeadingRow(heading: SidebarHeading(id: id, title: "Scheduled", kind: .other), count: shown.count, first: true)
-            if state.isOpen(id) { ForEach(shown) { ScheduledSidebarRow(entry: $0) } }
+            HeadingRow(heading: SidebarHeading(id: Self.id, title: "Scheduled", kind: .other), count: shown.count, first: true)
+            if state.isOpen(Self.id) { ForEach(shown) { ScheduledSidebarRow(entry: $0) } }
         }
     }
 }
