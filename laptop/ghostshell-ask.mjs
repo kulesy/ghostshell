@@ -5,6 +5,8 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 // The longest text one field of a card carries. The page shows less, and says when there is more.
 const FIELD = 100_000;
@@ -13,10 +15,13 @@ const POLL_MS = Number(process.env.GHOSTSHELL_POLL_MS) || 500;
 const RETRY_MS = Number(process.env.GHOSTSHELL_RETRY_MS) || 10_000;
 const BEAT_MS = Number(process.env.GHOSTSHELL_BEAT_MS) || 180_000;
 const SEND_MS = 60_000;
+// The tool call waits for this script to exit, so the report that a card is over is tried only this often.
+const DONE_TRIES = 3;
 // The tools whose answer the owner gives as part of the call's own input.
 const QUESTIONS = ['AskUserQuestion', 'ExitPlanMode'];
 
 const hook = JSON.parse(fs.readFileSync(0, 'utf8'));
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const rowsOf = file => {
   let text = '';
@@ -40,7 +45,9 @@ function claude(args) {
   const windows = process.platform === 'win32';
   const dirs = (process.env.PATH ?? '').split(path.delimiter);
   const exe = !windows || dirs.some(dir => dir && fs.existsSync(path.join(dir, 'claude.exe')));
-  return spawn(exe ? 'claude' : 'claude.cmd', args, { shell: !exe, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true, timeout: SEND_MS });
+  // Windows' shell looks in the current folder first, so this runs beside the hook and never finds a claude.cmd in the project.
+  const cwd = path.dirname(fileURLToPath(import.meta.url));
+  return spawn(exe ? 'claude' : 'claude.cmd', args, { cwd, shell: !exe, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true, timeout: SEND_MS });
 }
 
 function send(mailbox, kind, body) {
@@ -66,12 +73,22 @@ function cardOf({ session }, code) {
 // A subagent's tool calls are in a file of their own, while messages always reach the session's.
 const calls = hook.agent_id ? path.join(hook.transcript_path.replace(/\.jsonl$/, ''), 'subagents', `agent-${hook.agent_id}.jsonl`) : hook.transcript_path;
 
-// The hook is told no id for the call it asks about, so it is the last call with the same tool and input.
-function callId() {
-  const input = JSON.stringify(hook.tool_input);
-  return rowsOf(calls).flatMap(partsOf).findLast(part => part.type === 'tool_use' && part.name === hook.tool_name && JSON.stringify(part.input) === input)?.id;
+const resultOf = part => (part.type === 'tool_result' ? part.tool_use_id : undefined);
+// An identical call that had already finished is never the one asked about, and this hook's own is not in the transcript yet when it starts.
+const finished = new Set(rowsOf(calls).flatMap(partsOf).map(resultOf));
+// The transcript can lack a default the hook is given, so every key it has must match. An empty copy of a row matches only an empty input.
+function sameInput(logged = {}, asked = {}) {
+  const keys = Object.keys(logged);
+  return keys.length ? keys.every(key => isDeepStrictEqual(logged[key], asked[key])) : !Object.keys(asked).length;
 }
-const settled = id => !!id && rowsOf(calls).flatMap(partsOf).some(part => part.type === 'tool_result' && part.tool_use_id === id);
+
+// The hook is told no id for the call it asks about, so it is the last unfinished call with the same tool and input.
+function callId() {
+  return rowsOf(calls).flatMap(partsOf)
+    .findLast(part => part.type === 'tool_use' && part.name === hook.tool_name && !finished.has(part.id) && sameInput(part.input, hook.tool_input))?.id;
+}
+// A call allowed on claude.ai is logged as started long before a slow command has its result. A subagent's call gets no such row.
+const settled = id => !!id && rowsOf(calls).some(row => (row.type === 'call-started' && row.toolUseId === id) || partsOf(row).some(part => resultOf(part) === id));
 
 // The answer is matched by this card's own code, which only GhostShell has been sent.
 function answerIn(code) {
@@ -105,8 +122,8 @@ async function ask() {
   beat();
   let answer = null;
   let id;
-  // Claude Code leaves this running when the card is answered on claude.ai, so the call's own result ends the wait too.
-  while (!(answer = answerIn(code)) && !settled(id ??= callId())) await new Promise(resolve => setTimeout(resolve, POLL_MS));
+  // Claude Code leaves this running when the card is answered on claude.ai, so the call starting or finishing ends the wait too.
+  while (!(answer = answerIn(code)) && !settled(id ??= callId())) await sleep(POLL_MS);
   open = false;
   clearTimeout(next);
   if (answer) {
@@ -117,8 +134,9 @@ async function ask() {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
   }
   await sending;
-  // Sent once: the tool call waits for this script to exit, and GhostShell drops a card it stops hearing from.
-  if (accepted) await send(to.mailbox, 'done', { session: to.session, code, behavior: answer?.behavior ?? null });
+  // GhostShell drops a card it stops hearing from, so a report that never gets through still clears in the end.
+  const done = { session: to.session, code, behavior: answer?.behavior ?? null };
+  for (let tries = 1; accepted && !(await send(to.mailbox, 'done', done)) && tries < DONE_TRIES; tries++) await sleep(Math.min(RETRY_MS, 2000));
 }
 
 // An answer is for this script, so Claude never reads it as a message from someone else.

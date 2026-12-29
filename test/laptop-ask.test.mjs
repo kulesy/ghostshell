@@ -36,7 +36,7 @@ function setUp(t, rows, { status = 0 } = {}) {
   setStatus(status);
   fs.mkdirSync(bin);
   fs.writeFileSync(fake, `import fs from 'node:fs';
-fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({ args: process.argv.slice(2), text: fs.readFileSync(0, 'utf8') }) + '\\n');
+fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), text: fs.readFileSync(0, 'utf8') }) + '\\n');
 process.exit(Number(fs.readFileSync(${JSON.stringify(statusFile)}, 'utf8')));
 `);
   if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'claude.cmd'), `@"${process.execPath}" "${fake}" %*\r\n`);
@@ -49,14 +49,15 @@ process.exit(Number(fs.readFileSync(${JSON.stringify(statusFile)}, 'utf8')));
     await sleep(200);
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   });
+  const written = () => (fs.existsSync(sentFile) ? fs.readFileSync(sentFile, 'utf8').trim().split('\n').map(line => JSON.parse(line)) : []);
   return {
     add,
     setStatus,
-    sent: () => (fs.existsSync(sentFile) ? fs.readFileSync(sentFile, 'utf8').trim().split('\n').map(line => {
-      const { args, text } = JSON.parse(line);
+    folders: () => written().map(x => x.cwd),
+    sent: () => written().map(({ args, text }) => {
       const [, name, body] = /^ghostshell-(\w+) (\S+)$/.exec(text);
       return { args, name, body: JSON.parse(Buffer.from(body, 'base64').toString('utf8')) };
-    }) : []),
+    }),
     run(input, env) {
       const child = spawn(process.execPath, [HOOK], { env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, GHOSTSHELL_POLL_MS: '50', ...env }, stdio: ['pipe', 'pipe', 'inherit'] });
       running.push(child);
@@ -86,7 +87,7 @@ for (const behavior of ['allow', 'deny']) {
     s.add(answer({ code: card.body.code, behavior }));
     const { decision } = (await ran).out.hookSpecificOutput;
     assert.equal(decision.behavior, behavior);
-    assert.deepEqual(s.sent()[1], { args: card.args, name: 'done', body: { session: 'row-1', code: card.body.code, behavior } });
+    assert.deepEqual(s.sent().slice(1), [{ args: card.args, name: 'done', body: { session: 'row-1', code: card.body.code, behavior } }]);
   });
 }
 
@@ -97,6 +98,58 @@ test('a card answered on claude.ai is reported as gone and gives no decision', a
   s.add(result('t1'));
   assert.equal((await ran).out, '');
   assert.equal(s.sent()[1].body.behavior, null);
+});
+
+const PLAN = { plan: 'Tidy' };
+const EDIT = { file_path: 'a.txt', old_string: 'a', new_string: 'b', replace_all: false };
+const ROWS = [
+  ['a call allowed on claude.ai is over once it starts, before it has a result', 'Bash', RUN,
+    [call('t1', 'Bash', RUN)], { type: 'call-started', toolUseId: 't1', name: 'Bash', input: RUN }],
+  ['a call logged in another key order and without a default is still found', 'Edit', EDIT,
+    [call('t1', 'Edit', { new_string: 'b', old_string: 'a', file_path: 'a.txt' })], result('t1')],
+  ['an empty copy of a row is not taken for a call with an input', 'ExitPlanMode', PLAN,
+    [call('t1', 'ExitPlanMode', PLAN), call('t2', 'ExitPlanMode', {})], result('t1')],
+];
+for (const [name, tool, input, before, over] of ROWS) {
+  test(name, async t => {
+    const s = setUp(t, [STARTED, ...before]);
+    s.run(asks(tool, input));
+    await until('the card', () => s.sent()[0]);
+    s.add(over);
+    assert.equal((await until('the report', () => s.sent()[1])).body.behavior, null);
+  });
+}
+
+test('the same command run before does not make its next card look answered', async t => {
+  const s = setUp(t, [STARTED, call('t0', 'Bash', RUN), result('t0')]);
+  const ran = s.run(asks('Bash', RUN));
+  await until('the card', () => s.sent()[0]);
+  // The CLI logs the call a moment after the hook starts.
+  await sleep(300);
+  s.add(call('t1', 'Bash', RUN));
+  await sleep(300);
+  assert.deepEqual(s.sent().map(m => m.name), ['ask']);
+  s.add(result('t1'));
+  await ran;
+  assert.deepEqual(s.sent().map(m => m.name), ['ask', 'done']);
+});
+
+test('a report that a card is over is tried 3 times when none arrives', async t => {
+  const s = setUp(t, [STARTED, call('t1', 'Bash', RUN)]);
+  const ran = s.run(asks('Bash', RUN), { GHOSTSHELL_RETRY_MS: '100' });
+  const { body } = await until('the card', () => s.sent()[0]);
+  await sleep(300);
+  s.setStatus(1);
+  s.add(answer({ code: body.code, behavior: 'allow' }));
+  assert.equal((await ran).out.hookSpecificOutput.decision.behavior, 'allow');
+  assert.deepEqual(s.sent().map(m => m.name), ['ask', 'done', 'done', 'done']);
+});
+
+test('the send runs in the folder of the hook, so no claude.cmd in the project is found first', async t => {
+  const s = setUp(t, [STARTED]);
+  s.run(asks('Bash', RUN));
+  const [folder] = await until('the card', () => s.folders().length && s.folders());
+  assert.equal(fs.realpathSync(folder), fs.realpathSync(path.dirname(HOOK)));
 });
 
 test('a session GhostShell did not start sends nothing', async t => {
