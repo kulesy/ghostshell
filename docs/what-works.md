@@ -83,7 +83,7 @@ A hook on the other computer sends each permission card to GhostShell, where you
 
 3. Start a new session from GhostShell. The hook does nothing in a session you started any other way.
 
-The text of a card, such as a command or a changed file, is kept on this Mac too. There is no Always allow, and a card too long to show in full can only be allowed on claude.ai. When GhostShell cannot reach the session, the card says so and links to it. [The record](adr/20261229-cards-from-a-linked-computer.md) says how it works.
+The text of a card, such as a command or a changed file, is kept on this Mac too. There is no Always allow, and a card too long to show in full can only be allowed on claude.ai. When GhostShell cannot reach the session, the card says so and links to it. The row then stops saying it waits on you, but it still opens the card. A card you allow on claude.ai goes once the call starts, or once it finishes for a subagent's call. While GhostShell's card mailbox for the account is not connected, the session's panel says to answer prompts on claude.ai. [The record](adr/20261229-cards-from-a-linked-computer.md) says how it works.
 
 ## Slash commands
 
