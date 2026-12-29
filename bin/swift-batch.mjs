@@ -182,13 +182,15 @@ const failedLog = ({ databaseId }) => {
 function advance({ branch, phase, prs }) {
   const still = { done: [], running: [{ phase, prs }] };
   const sha = git(['rev-parse', `origin/${branch}`]);
-  const found = gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-c', sha, '-e', 'workflow_dispatch', '-L', '1', '--json', RUN_FIELDS]);
-  let [last] = JSON.parse(found);
+  let [last] = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-c', sha, '-e', 'workflow_dispatch', '-L', '1',
+    '--json', RUN_FIELDS]));
   if (!last) {
     // A dispatch takes a few seconds to show, so only a batch older than five minutes has lost its run.
     if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) <= 300) return still;
     if (phase === 'smoke') {
-      console.log(`${branch} has no swift.yml run on ${sha.slice(0, 8)} (the lookup returned ${found}), so it gets a smoke run again.`);
+      // The lookup above came back empty, so log the branch's newest runs unfiltered to show why.
+      const recent = gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-L', '3', '--json', 'databaseId,status,event,headSha,createdAt']);
+      console.log(`${branch} has no swift.yml dispatch on ${sha.slice(0, 8)}, so it gets a smoke run again. Its newest runs: ${recent}`);
       dispatch(branch);
       return still;
     }
