@@ -1806,7 +1806,8 @@ const SCREENS = {
   routines: [
     ['sidebar-routines', (page, ctx) => ctx.go('#/')],
     ['routines-list', (page, ctx) => ctx.go('#/routines')],
-    ['routine-form', async (page, ctx) => { await ctx.go('#/routines'); await page.getByText('Weekly report').locator('visible=true').first().click(); await sleep(1000); }],
+    // By address, because at 640 the page's narrow list doesn't open the form from the title.
+    ['routine-form', async (page, ctx) => { await ctx.go('#/routines/weekly'); await page.getByLabel('Title', { exact: true }).waitFor(); await sleep(1000); }],
     ['scheduled-list', (page, ctx) => ctx.go('#/scheduled')],
     ['organise-project-menu', async (page, ctx) => {
       await ctx.go('#/');
