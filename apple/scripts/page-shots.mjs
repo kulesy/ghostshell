@@ -1874,10 +1874,10 @@ const SCREENS = {
     ['9-scheduled-loading', async (page, ctx) => { await ctx.go('#/scheduled'); await page.getByText('Loading scheduled sessions').first().waitFor(); }],
   ],
   // The stub refuses every save with field problems, as the Mac's 9-routine-refused does after a title change.
+  // These open the form by its address, because at 640 the page's narrow list doesn't open it from the title.
   routinerefused: [
     ['9-routine-refused', async (page, ctx) => {
-      await ctx.go('#/routines');
-      await page.getByText('Weekly report').locator('visible=true').first().click();
+      await ctx.go('#/routines/weekly');
       await page.getByLabel('Title', { exact: true }).fill('Weekly report, Mondays');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('Use five fields, such as 30 7 * * 1-5.').first().waitFor();
@@ -1885,8 +1885,7 @@ const SCREENS = {
   ],
   routinenotice: [
     ['9-routine-notice', async (page, ctx) => {
-      await ctx.go('#/routines');
-      await page.getByText('Weekly report').locator('visible=true').first().click();
+      await ctx.go('#/routines/weekly');
       await page.getByLabel('Title', { exact: true }).fill('Weekly report, Mondays');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await page.getByText('The server could not save that right now.').first().waitFor();
@@ -1895,8 +1894,7 @@ const SCREENS = {
   ],
   routinescheduledform: [
     ['9-scheduled-form', async (page, ctx) => {
-      await ctx.go('#/scheduled');
-      await page.getByText('Quarterly review').locator('visible=true').first().click();
+      await ctx.go('#/scheduled/review');
       await page.getByLabel('Title', { exact: true }).waitFor();
       await sleep(1000);
     }],
