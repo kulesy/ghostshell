@@ -2598,7 +2598,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Starting"].firstMatch.waitForExistence(timeout: 5), "The card waits on the computer\n\(app.debugDescription)")
         shot("linked-chip-starting")
 
-        app.buttons["Sub sessions"].firstMatch.tap()
+        subSessions(app).tap()
         XCTAssertTrue(contains(app, "On another computer").waitForExistence(timeout: 10), app.debugDescription)
         sleep(1)
         shot("linked-subs")
