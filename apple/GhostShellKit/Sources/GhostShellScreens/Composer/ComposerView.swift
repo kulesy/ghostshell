@@ -253,11 +253,22 @@ private struct SendButton: View {
 
     var body: some View {
         let stop = model.showsStop
+        #if os(macOS)
+        // The page reads Send on a new chat and Starting, with a turning ring and the disc kept solid, while the session starts.
+        let starting = model.chat == nil && model.sending
+        let label = starting ? "Starting" : (stop ? "Stop" : (model.bang != nil ? "Run command" : "Send"))
+        #else
+        let starting = false
         let label = model.chat == nil ? "Start session" : (stop ? "Stop" : (model.bang != nil ? "Run command" : "Send"))
+        #endif
         Button { Task { if stop { await model.stop() } else { await model.send() } } } label: {
             ZStack {
-                Circle().fill(fill(ready: stop || model.canSend))
-                if model.sending {
+                Circle().fill(fill(ready: stop || model.canSend || starting))
+                if starting {
+                    #if os(macOS)
+                    StartingRing().foregroundStyle(glyph(ready: true))
+                    #endif
+                } else if model.sending {
                     Spinner().tint(scheme == .dark ? .black : .white)
                 } else if !stop, model.bang != nil {
                     PageIcon(.play, size: Self.disc / 2).foregroundStyle(glyph(ready: model.canSend))
@@ -284,6 +295,21 @@ private struct SendButton: View {
 /// The plain style dims a disabled label by itself, which faded the half strength disc a second time.
 struct SolidStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.8 : 1) }
+}
+
+/// The page's `Ring`: a round stroke with a gap, turning once every 900 ms, still under Reduce Motion.
+private struct StartingRing: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || LiveMotion.still)) { now in
+            let turn = reduceMotion || LiveMotion.still ? 0 : now.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.9) / 0.9 * 360
+            Circle().trim(from: 0, to: 30 / (2 * .pi * 6.5)).stroke(style: StrokeStyle(lineWidth: 2 * 0.8, lineCap: .round))
+                .frame(width: 13 * 0.8, height: 13 * 0.8).rotationEffect(.degrees(turn))
+                .frame(width: 16, height: 16)
+        }
+        .accessibilityHidden(true)
+    }
 }
 #endif
 
