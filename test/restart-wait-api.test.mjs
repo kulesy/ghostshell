@@ -144,6 +144,24 @@ test('a restart goes through while idle chats keep being sent to, cuts no turn, 
   assert.equal(said().filter(t => t.includes('- Watch the deploy') && t.endsWith('\njob 1')).length, 1, 'the lost job goes with the first held message');
 });
 
+test('a message sent just before the restart holds it while Claude Code is still starting', async () => {
+  const { s, say, said, ended, worker, restarted } = await withWorker(['a']);
+  const cli = path.join(s.home, 'claude');
+  fs.renameSync(cli, `${cli}-real`);
+  fs.writeFileSync(cli, '#!/bin/sh\nsleep 2\nexec "$0-real" "$@"\n', { mode: 0o755 });
+  ended('a');
+  await say(s, 'a', 'just sent');
+  const w = worker(['--wait', '1']);
+  try {
+    await until(() => /Waiting for "Session a" \(mid-turn\)\./.test(w.out()), 10_000);
+    await until(() => said().includes('just sent'), 10_000);
+    assert.ok(!restarted());
+    await say(s, 'a', 'finish the turn');
+    await until(restarted, 10_000);
+  } finally { w.child.kill(); }
+  await w.done;
+});
+
 test('a worker that gives up leaves the service running, and what was held goes once its lease runs out', async () => {
   const { s, say, said, worker, restarted } = await withWorker(['busy', 'a']);
   await say(s, 'busy', 'hello');

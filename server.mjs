@@ -3257,7 +3257,7 @@ function restartWait(req, res, query) {
   if (req.method !== 'GET' || !tokenAllows(req.headers[TOKEN_HEADER], path.join(cfg.stateDir, TOKEN_FILE))) return send(res, 403, { error: 'Not allowed.' });
   const drains = query.get('drain') === '1';
   if (drains) heldMessages.drain();
-  return send(res, 200, { ...(drains && { drains }), chats: processChats().map(c => ({ pid: c.proc.pid, jobs: c.jobs, title: findRow(c.id)?.title || UNTITLED, atRest: atRest(c) })) });
+  return send(res, 200, { ...(drains && { drains }), chats: processChats().map(c => ({ pid: c.proc.pid, jobs: c.jobs, title: findRow(c.id)?.title || UNTITLED, turn: c.state !== 'idle', atRest: atRest(c) })) });
 }
 
 const server = http.createServer(async (req, res) => {

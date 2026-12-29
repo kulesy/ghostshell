@@ -133,6 +133,33 @@ test('the note of a lost background job goes in front of the first held message,
   assert.equal(users(cliCalls(s).slice(before)).length, 1, 'no note of its own');
 });
 
+test('a held message stays on disk while Claude Code is missing or stops as it starts, and goes once when it runs again', async () => {
+  const { s, send, drain, statusOf } = await open(['live']);
+  const cli = path.join(s.home, 'claude');
+  await drain(s);
+  await send(s, 'live', 'first');
+  fs.renameSync(cli, `${cli}.away`);
+  const s2 = await restart(s);
+  const why = async () => (await statusOf(s2, 'live')).held.map(m => m.why);
+  await until(async () => (await why())[0] === 'Claude Code did not start');
+  assert.equal(heldFiles(s).length, 1);
+
+  fs.writeFileSync(cli, '#!/bin/sh\necho x >> "$0.runs"\nexit 3\n', { mode: 0o755 });
+  // A new message has the held ones tried again at once.
+  assert.equal((await send(s2, 'live', 'second')).queued, true);
+  await until(() => fs.existsSync(`${cli}.runs`));
+  await until(async () => (await statusOf(s2, 'live')).state === 'idle');
+  assert.deepEqual(await why(), ['Claude Code did not start', 'Claude Code did not start']);
+  assert.equal(heldFiles(s).length, 2);
+
+  fs.renameSync(`${cli}.away`, cli);
+  assert.equal((await send(s2, 'live', 'third')).queued, true);
+  await until(() => heldFiles(s).length === 0);
+  await until(() => users(cliCalls(s)).length === 3);
+  assert.deepEqual(users(cliCalls(s)).map(textOf), ['first', 'second', 'third']);
+  assert.equal(times(s2.errors(), 'is not delivered yet: Claude Code did not start.'), 1, 'logged once');
+});
+
 test('a held file that cannot be read, and a message whose session is archived, stay on disk, are logged once and stop no other', async () => {
   const { s, send, drain, statusOf } = await open(['live', 'gone']);
   await drain(s);
