@@ -187,7 +187,15 @@ function advance({ branch, phase, prs }) {
   if (!last) {
     // A dispatch takes a few seconds to show, so only a batch older than five minutes has lost its run.
     if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) <= 300) return still;
-    if (phase === 'smoke') { dispatch(branch); return still; }
+    if (phase === 'smoke') {
+      // The lookup above came back empty, so log the branch's newest runs unfiltered to show why.
+      let recent;
+      try { recent = gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-L', '3', '--json', 'databaseId,status,event,headSha,createdAt']); }
+      catch (e) { recent = `unknown (${e.message.split('\n')[0]})`; }
+      console.log(`${branch} has no swift.yml dispatch on ${sha.slice(0, 8)}, so it gets a smoke run again. Its newest runs: ${recent}`);
+      dispatch(branch);
+      return still;
+    }
     // An old batch's swift.yml has no smoke input, so GitHub would refuse the run. Its PRs go in a new batch instead.
     remove(branch);
     return { done: [], running: [] };

@@ -113,8 +113,8 @@ else if (line.startsWith('pr view')) out({ labels: state.labels[args[2]].map(nam
 else if (line.startsWith('pr comment')) state.comments[args[2]] = args[4];
 else if (line.startsWith('workflow run')) state.dispatched.push(args[4] + ' ' + args[6]);
 else if (line.startsWith('run list') && line.includes(' -b main ')) out(state.nightlies || []);
-else if (line.startsWith('run list')) out(state.lost ? [] : [{ databaseId: 1, status: 'completed', conclusion: state.conclusion, attempt: 2, url: 'https://run.invalid/1' }]);
-else if (line.startsWith('run view') && line.endsWith('--json jobs')) out({ jobs: [{ name: 'mac-shots', status: 'in_progress' }] });
+else if (line.startsWith('run list')) out(state.lost ? [] : [{ databaseId: 1, status: state.status || 'completed', conclusion: state.conclusion, attempt: 2, url: 'https://run.invalid/1', createdAt: state.createdAt }]);
+else if (line.startsWith('run view') && line.endsWith('--json jobs')) out({ jobs: [{ name: 'mac-shots', status: state.status === 'queued' ? 'queued' : 'in_progress' }] });
 else if (line.startsWith('run rerun')) state.reruns = [...(state.reruns || []), args[2]];
 else if (line.includes('--log-failed')) console.log(state.log || '');
 else if (line.includes('/attempts/')) out({ jobs: state.jobs || [{ name: 'shots', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }] });
@@ -168,8 +168,8 @@ function fakeRepo(t, prs) {
   // Runs one step after the batch's last run ended this way, and returns the fake GitHub afterwards.
   const step = (conclusion, more) => {
     fs.writeFileSync(stateFile, JSON.stringify({ ...state(), conclusion, ...more }));
-    script('auto');
-    return state();
+    const log = script('auto');
+    return { ...state(), log };
   };
   // Renames a batch branch on GitHub, as if it had been started under that name long enough ago to have lost its run.
   const age = (from, to) => {
@@ -251,14 +251,26 @@ test('an old iphone batch passes when only the known page shots failed', t => {
   assert.deepEqual(branches(), []);
 });
 
-test('a batch that lost its run gets a smoke run again', t => {
+test('a batch that lost its run gets a smoke run again, and says what the lookup found', t => {
   const { step, age, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' } });
   step();
   age('swift-batch/smoke-348', 'swift-batch/smoke-348');
-  assert.deepEqual(step(undefined, { lost: true }).dispatched, ['swift-batch/smoke-348 smoke=true', 'swift-batch/smoke-348 smoke=true']);
+  const lost = step(undefined, { lost: true });
+  assert.deepEqual(lost.dispatched, ['swift-batch/smoke-348 smoke=true', 'swift-batch/smoke-348 smoke=true']);
+  assert.match(lost.log, /swift-batch\/smoke-348 has no swift\.yml dispatch on \w{8}, so it gets a smoke run again\. Its newest runs: \[\]/);
   // An old branch's swift.yml has no smoke input, so its PRs go in a new batch.
   age('swift-batch/smoke-348', 'swift-batch/iphone-348');
   assert.equal(step().dispatched.at(-1), 'swift-batch/smoke-348 smoke=true');
+  assert.deepEqual(branches(), ['swift-batch/smoke-348']);
+});
+
+test('a batch whose run has queued for over an hour with no runner is left alone', t => {
+  const { step, age, branches } = fakeRepo(t, { 348: { 'apple/GhostShellKit/A.swift': 'a\n' } });
+  step();
+  age('swift-batch/smoke-348', 'swift-batch/smoke-348');
+  const queued = step(undefined, { status: 'queued', createdAt: new Date(Date.now() - 2 * 3600e3).toISOString() });
+  assert.deepEqual(queued.dispatched, ['swift-batch/smoke-348 smoke=true']);
+  assert.deepEqual(queued.labels, { 348: ['swift-ready'] });
   assert.deepEqual(branches(), ['swift-batch/smoke-348']);
 });
 
