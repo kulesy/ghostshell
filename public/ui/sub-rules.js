@@ -73,7 +73,7 @@ export function treeOf(rows, id, now = Date.now()) {
 // How a list of sessions adds up. Archived ones are left out of the counts. `dot` is the most urgent mark among the rest, or null.
 export function tally(rows, now = Date.now()) {
   const live = rows.filter(row => !row.archived);
-  const roll = { total: live.length, needs: 0, working: 0, recent: 0, idle: 0, dot: mostUrgent(live) };
+  const roll = { total: live.length, needs: 0, working: 0, recent: 0, idle: 0, elsewhere: 0, dot: mostUrgent(live) };
   for (const row of live) roll[bucketOf(row, now)]++;
   return roll;
 }
@@ -84,7 +84,7 @@ export const rollupOf = (rows, id, now = Date.now()) => tally(descendantsOf(rows
 const plural = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 // "3 sub sessions, 2 waiting on you, 1 working", leaving out a part with nothing in it. A group's chat counts "session" in place of "sub session".
-export const rollupLine = ({ total, needs, working }, noun = 'sub session') => (total ? [plural(total, noun), needs && `${needs} waiting on you`, working && `${working} working`].filter(Boolean).join(', ') : '');
+export const rollupLine = ({ total, needs, working, elsewhere }, noun = 'sub session') => (total ? [plural(total, noun), needs && `${needs} waiting on you`, working && `${working} working`, elsewhere && `${elsewhere} on another computer`].filter(Boolean).join(', ') : '');
 
 // What a folded family's row shows: the most urgent mark among its head and the sessions nested under it.
 export const familyDot = row => mostUrgent(withKids([row]));

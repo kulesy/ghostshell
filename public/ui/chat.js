@@ -5,6 +5,7 @@ import { Approvals } from './approvals.js';
 import { ArchiveButton } from './chat-archive.js';
 import { copyText } from './clipboard.js';
 import { Composer } from './composer.js';
+import { askHere, draftComputer } from './computers.js';
 import { HOME } from './env.js';
 import { folderName, settingsLine } from './format.js';
 import { NameForm } from './forms.js';
@@ -82,6 +83,16 @@ function startOutside() {
   document.getElementById('text')?.focus();
 }
 
+// A session on a linked computer has no chat on this Mac: where it runs, and the link to it.
+const Elsewhere = ({ computer, url }) => html`<div data-slot="empty">
+  <div data-slot="empty-header">
+    <div data-slot="empty-icon" data-variant="icon">${draw(icons.laptop)}</div>
+    <div data-slot="empty-title">This session runs on ${computer}</div>
+    <div data-slot="empty-description">Read it and reply to it on claude.ai.</div>
+  </div>
+  <div data-slot="empty-content"><a class="btn" href=${url} target="_blank" rel="noopener noreferrer">Open on claude.ai</a></div>
+</div>`;
+
 // `kind` names the chat in place of its folder and branch, as a group's session does. `rename` is { label, max, save(text) } when the title
 // can be renamed here, and `save` resolves { problem }.
 function ChatHead({ ctrl, kind, rename }) {
@@ -96,17 +107,20 @@ function ChatHead({ ctrl, kind, rename }) {
   const subs = useStore(sessionIndex, s => subsOffered(s.ix, ctrl.id));
   const agents = useAgentsOffered(ctrl);
   const state = status?.state || 'idle';
+  const remote = session?.remote;
+  const startsOn = useStore(sessionIndex, s => (draft ? draftComputer(s.ix, group, parent) : null));
   useDocumentTitle(draft ? 'New session · GhostShell' : session?.title ? `${session.title} · GhostShell` : 'GhostShell');
   const place = kind ? [kind] : session ? [folderName(session.cwd, HOME), session.branch, session.routine ? `${session.routine} routine` : ''] : [];
-  const meta = draft
-    ? `Starts Claude Code in ${folderName(folder, HOME) || 'your home folder'}`
+  const meta = startsOn ? `Starts on ${startsOn.name} in ${startsOn.folder}`
+    : draft ? `Starts Claude Code in ${folderName(folder, HOME) || 'your home folder'}`
+    : remote ? `Runs on ${remote.computer}`
     : session ? [...place, settingsLine(status)].filter(Boolean).join('  ') : '';
   const title = draft ? 'New session' : session?.title || 'Session';
   const renamable = !!rename && !draft && !!session;
   const archivable = !draft && !kind && !!session;
   // Every chat but a draft or a group's has a terminal, so its button's place is held until the chat loads and Sub sessions stays put under a
   // tap. Subagents comes in late too, so it draws to the left of Sub sessions. See https://github.com/kulesy/ghostshell/issues/354.
-  const holdsTerminal = !draft && !kind;
+  const holdsTerminal = !draft && !kind && !remote;
   useLayoutEffect(() => { if (!renamable) setRenaming(false); }, [renamable]);
   useLayoutEffect(() => {
     if (!renaming && refocus.current) pencil.current?.focus({ preventScroll: true });
@@ -132,7 +146,7 @@ function ChatHead({ ctrl, kind, rename }) {
       <p class="chat-meta" id="meta">${meta}</p>
       ${draft && (groupName || parentName) ? html`<span class="start-group">${draw(parentName ? icons.indentIncrease : pinning ? icons.pin : icons.folder, 'icon')}<span class="name">${parentName || groupName}</span><button class="btn" id="startOutside" type="button" data-variant="ghost" data-size="icon-xs" aria-label=${pinning ? 'Start without pinning' : `Start outside ${parentName || groupName}`} data-tip=${pinning ? 'Start without pinning' : `Start outside the ${parentName ? 'parent' : 'group'}`} onClick=${startOutside}>${draw(icons.x, 'icon')}</button></span>` : null}
     </div>
-    ${archivable || terminal || holdsTerminal || subs || agents ? html`<div class="chat-tools">${archivable ? html`<${ArchiveButton} id=${ctrl.id} state=${state} title=${session.title} />` : null}${agents ? html`<${AgentsButton} ctrl=${ctrl} />` : null}${subs ? html`<${SubsButton} ctrl=${ctrl} />` : null}${terminal ? html`<${TerminalButton} ctrl=${ctrl} />` : holdsTerminal ? html`<span class="btn terminal-slot" data-size="icon-sm" aria-hidden="true"></span>` : null}${lamp}</div>` : lamp}
+    ${archivable || terminal || holdsTerminal || subs || agents ? html`<div class="chat-tools">${archivable ? html`<${ArchiveButton} id=${ctrl.id} state=${state} title=${session.title} />` : null}${agents ? html`<${AgentsButton} ctrl=${ctrl} />` : null}${subs && !remote ? html`<${SubsButton} ctrl=${ctrl} />` : null}${terminal ? html`<${TerminalButton} ctrl=${ctrl} />` : holdsTerminal ? html`<span class="btn terminal-slot" data-size="icon-sm" aria-hidden="true"></span>` : null}${lamp}</div>` : lamp}
   </header>`;
 }
 
@@ -170,10 +184,11 @@ function Notice({ ctrl }) {
 export const ChatPane = memo(function ChatPane({ id, row, title, refreshIndex, meta, aside, group = null, parent = null, beside = null, rename }) {
   const held = useRef(null);
   const pane = useRef(null);
-  if (!held.current) held.current = createChat({ id, draft: id === null, row, refreshIndex, pins: () => supportsPins(sessionIndex.get().ix), toast });
+  if (!held.current) held.current = createChat({ id, draft: id === null, row, refreshIndex, pins: () => supportsPins(sessionIndex.get().ix), toast, offline: askHere });
   const ctrl = held.current;
   const named = useStore(ctrl.store, s => s.session?.title);
   const terminal = useStore(ctrl.store, s => s.terminal);
+  const remote = useStore(ctrl.store, s => s.session?.remote);
   const onBlock = useCallback(e => blockClick(ctrl, e), [ctrl]);
   const quoting = useQuoting(ctrl, pane);
   useLayoutEffect(() => {
@@ -196,6 +211,7 @@ export const ChatPane = memo(function ChatPane({ id, row, title, refreshIndex, m
     const { session } = ctrl.store.get();
     if (title && session && session.title !== title) ctrl.store.set({ session: { ...session, title } });
   }, [ctrl, title, named]);
+  if (remote) return html`<section class="session" id="session" ref=${pane}><${ChatHead} ctrl=${ctrl} rename=${rename} /><${Elsewhere} ...${remote} /></section>`;
   return html`<section class="session" id="session" ref=${pane} data-terminal=${terminal ? '' : undefined} onClick=${onBlock}>
     <${ChatHead} ctrl=${ctrl} kind=${meta} rename=${rename} />
     ${aside}

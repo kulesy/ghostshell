@@ -231,7 +231,9 @@ function Line({ node, shared }) {
   const heard = said.get(row.id);
   const roll = rollupLine(rollupOf(rows, row.id));
   const name = row.title || UNTITLED;
-  const state = DOT_LABEL[row.dot] ?? STATE_LABEL[row.state];
+  // A session on another computer can only be opened on claude.ai, as its row in the list does.
+  const { remote } = row;
+  const state = remote ? null : DOT_LABEL[row.dot] ?? STATE_LABEL[row.state];
   const pill = pillOf(row);
   const main = mainPull(known.get(row.id)?.pulls);
   const step = nextStep(row, heard, main);
@@ -256,10 +258,11 @@ function Line({ node, shared }) {
   const under = `${body}-subs`;
   const sendBox = `${body}-send`;
   const showSubs = open && subs.length > 0;
+  const controls = [!remote && body, showSubs && under].filter(Boolean).join(' ');
   return html`<li class=${open ? 'sub open' : 'sub'}>
     <div class="sub-card">
       <div class="sub-head">
-        <a class="sub-title" href=${`#/s/${enc(row.id)}`} data-sub-card=${row.id}>${name}${state ? html`<span class="sr">, ${state}</span>` : null}</a>
+        <a class="sub-title" href=${remote ? remote.url : `#/s/${enc(row.id)}`} target=${remote ? '_blank' : null} rel=${remote ? 'noopener noreferrer' : null} data-sub-card=${row.id}>${name}${state ? html`<span class="sr">, ${state}</span>` : null}</a>
         <time class="status-time">${when(row.lastActivityAt)}</time>
       </div>
       <span class="sub-pill" data-tone=${pill.tone}>${pill.label}</span>
@@ -269,13 +272,15 @@ function Line({ node, shared }) {
       <div class="sub-foot">
         ${roll ? html`<p class="sub-roll"><${Words} text=${roll} /></p>` : null}
         <div class="sub-acts">
-          <button class="btn sub-answer" data-variant="ghost" data-size="xs" type="button" data-reply-card=${row.id} aria-expanded=${!!box.open} aria-controls=${box.open ? sendBox : null} aria-label=${`Reply to ${name}`} data-tip=${`Reply to ${name}`} onClick=${() => flipBox(row.id)}>${draw(icons.messageSquare)}Reply</button>
+          ${remote
+            ? html`<a class="btn sub-answer" data-variant="ghost" data-size="xs" href=${remote.url} target="_blank" rel="noopener noreferrer">${draw(icons.externalLink)}Open on claude.ai</a>`
+            : html`<button class="btn sub-answer" data-variant="ghost" data-size="xs" type="button" data-reply-card=${row.id} aria-expanded=${!!box.open} aria-controls=${box.open ? sendBox : null} aria-label=${`Reply to ${name}`} data-tip=${`Reply to ${name}`} onClick=${() => flipBox(row.id)}>${draw(icons.messageSquare)}Reply</button>`}
           ${archive ? html`<button class="btn sub-archive" data-variant="ghost" data-size="xs" type="button" data-archive-card=${row.id} aria-label=${`${running || below ? 'Stop and archive' : 'Archive'} ${name}`} data-tip=${`${running || below ? 'Stop and archive' : 'Archive'} ${name}`} onClick=${e => (e.detail > 1 ? null : close(e.currentTarget))}>${draw(icons.archive)}Archive</button>` : null}
-          <button class="btn sub-fold" data-variant="ghost" data-size="xs" type="button" aria-expanded=${open} aria-controls=${open ? (showSubs ? `${body} ${under}` : body) : null} aria-label=${`Details of ${name}`} data-tip=${`Details of ${name}`} onClick=${() => flip(row.id)}>Details${chevron()}</button>
+          ${!remote || subs.length ? html`<button class="btn sub-fold" data-variant="ghost" data-size="xs" type="button" aria-expanded=${open} aria-controls=${open ? controls : null} aria-label=${`Details of ${name}`} data-tip=${`Details of ${name}`} onClick=${() => flip(row.id)}>Details${chevron()}</button>` : null}
         </div>
       </div>
-      ${open ? html`<div class="sub-open" id=${body}><${Reply} row=${row} active=${active} /></div>` : null}
-      ${box.open ? html`<${ReplyBox} row=${row} name=${name} box=${box} id=${sendBox} />` : null}
+      ${open && !remote ? html`<div class="sub-open" id=${body}><${Reply} row=${row} active=${active} /></div>` : null}
+      ${box.open && !remote ? html`<${ReplyBox} row=${row} name=${name} box=${box} id=${sendBox} />` : null}
     </div>
     ${showSubs ? html`<div class="sub-under" id=${under}><${Lines} nodes=${subs} shared=${shared} label=${`Sub sessions of ${name}`} /></div>` : null}
   </li>`;
@@ -291,7 +296,7 @@ function Section({ label, nodes, shared }) {
 }
 
 // Every session at the level, idle ones too. Archived sessions are not in the page's list, so the tab never shows them.
-const PARTS = [...LIVE, ['idle', 'Idle']];
+const PARTS = [...LIVE, ['idle', 'Idle'], ['elsewhere', 'On another computer']];
 
 // `active` is whether the tab is on show, since the panel keeps its tabs mounted and a tab out of sight asks the server for nothing.
 export function SubsTab({ ctrl, active }) {

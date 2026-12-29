@@ -188,7 +188,8 @@ test('a group\'s guide keeps the [rank] lines with the prefix stripped, and a se
     assert.doesNotMatch(section, /Status updates\.|Waiting on the owner|\[rank\]/, id);
     assert.doesNotMatch(section, /\n\n\n/, `${id} has no doubled gap where the rules were`);
   }
-  assert.equal(rankRules().split('\n').length, 8);
+  assert.equal(rankRules().split('\n').length, 9);
+  assert.match(rankRules(), /^A session on another computer has no known state\..*never call it idle or done\.$/m);
   assert.ok(rankRules().startsWith('Status updates.'));
 });
 
