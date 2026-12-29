@@ -137,6 +137,26 @@ test('swift-passed wakes the session once, linking the pull request and the batc
   assert.deepEqual(w.told, []);
 });
 
+test('a pull request the batch merged says to carry on from Live, to a session that has since moved on, however late the label', async () => {
+  let refuse = true;
+  const w = setup({ deliver: () => (refuse ? 'elsewhere' : 'idle') });
+  w.world.label('swift-ready');
+  await w.tick();
+  w.world.current = OTHER;
+  // The batch has merged it and not yet labelled it.
+  w.world.close('MERGED');
+  await w.tick();
+  w.world.result('swift-passed');
+  await w.tick();
+  refuse = false;
+  await w.tick(w.make());
+  await w.tick();
+  assert.equal(w.sent.length, 2, 'refused once, then sent');
+  assert.match(w.sent[1].text, /swift-passed: \S+#issuecomment-1\nIt has merged into main, [^]*carry on from Live in Shipping in CLAUDE\.md \(install, restart, Done comment\)\./);
+  assert.doesNotMatch(w.sent[1].text, /from swift-passed/);
+  assert.deepEqual(w.world.polled, [OTHER]);
+});
+
 test('a later batch comment with swift-failed wakes it again, with nothing about a conflict', async () => {
   const w = setup();
   await labelled(w, 'swift-passed');

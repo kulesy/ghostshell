@@ -1,6 +1,6 @@
-// Batches the PRs labelled swift-ready onto one Swift smoke run, watches the nightly run on main, and says whether a
-// passed Swift run still counts for a PR after a rebase. See Shipping in CLAUDE.md and
-// https://github.com/kulesy/ghostshell/issues/407.
+// Batches the PRs labelled swift-ready onto one Swift smoke run and squash merges them when it passes, watches the
+// nightly run on main, and says whether a passed Swift run still counts for a PR after a rebase. See Shipping in
+// CLAUDE.md, https://github.com/kulesy/ghostshell/issues/407 and https://github.com/kulesy/ghostshell/issues/478.
 //   node bin/swift-batch.mjs auto                  one step of the batch and the nightly, run by .github/workflows/swift-batch.yml
 //   node bin/swift-batch.mjs nightly               where the latest nightly run stands, changing nothing
 //   node bin/swift-batch.mjs check <pr> <commit>   the commit the passed run tested, or the PR's batch commit
@@ -30,7 +30,9 @@ export const isSwift = (file, paths) => paths.some(p => (p.endsWith('/**') ? fil
 
 // The PR's own Swift files that differ between the tested commit and its head. None means the run still counts.
 export function changedSinceRun({ tested, head, base, paths, cwd = ROOT }) {
-  const mine = new Set(lines(git(['diff', '--name-only', `${base}...${head}`], cwd)).filter(f => isSwift(f, paths)));
+  // Markdown under apple/ is never built, so a change to it leaves the run standing.
+  const mine = new Set(lines(git(['diff', '--name-only', `${base}...${head}`], cwd))
+    .filter(f => isSwift(f, paths) && !/^apple\/.*\.md$/.test(f)));
   return lines(git(['diff', '--name-only', tested, head], cwd)).filter(f => mine.has(f));
 }
 
@@ -50,7 +52,11 @@ const paths = () => swiftPaths(fs.readFileSync(path.join(ROOT, '.github/workflow
 const fail = message => { console.error(message); process.exit(1); };
 const push = (sha, branch) => git(['push', '-q', '--force', 'origin', `${sha}:refs/heads/${branch}`]);
 const remove = branch => git(['push', '-q', 'origin', '--delete', branch]);
-const dispatch = branch => gh(['workflow', 'run', 'swift.yml', '--ref', branch, '-f', 'smoke=true']);
+// The Node run too, because the token's push of the batch branch starts none, so nothing else tests the PRs together.
+const dispatch = branch => {
+  gh(['workflow', 'run', 'node.yml', '--ref', branch]);
+  gh(['workflow', 'run', 'swift.yml', '--ref', branch, '-f', 'smoke=true']);
+};
 // REST, because gh pr edit's GraphQL call can fail on the workflow's token.
 const relabel = (n, add) => {
   gh(['api', '-X', 'POST', `repos/{owner}/{repo}/issues/${n}/labels`, '-f', `labels[]=${add}`]);
@@ -135,20 +141,118 @@ export function rerunsFailed(attempts) {
 const stackOf = sha => lines(git(['log', '--first-parent', '--reverse', '--format=%H %s', `origin/main..${sha}`]))
   .map(line => line.match(/^(\w+) Stack #(\d+) /)).filter(Boolean).map(m => ({ n: m[2], commit: m[1] }));
 
-function markPassed(prs, sha) {
-  const stack = stackOf(sha);
-  const ahead = stack.slice(0, stack.findLastIndex(s => prs.includes(s.n)) + 1);
-  const order = ahead.map(s => `#${s.n}`).join(', ');
+// What to do with one PR of a passed batch. `changed` is its Swift files on main that differ from what the batch tested.
+export function mergeVerdict({ head, batched, suite, base = 'main', conflicts = false, changed = [] }) {
+  if (base !== 'main') return { handBack: `it targets ${base}, not main` };
+  if (head !== batched) return { handBack: `its head moved to ${head.slice(0, 8)} after the batch took it` };
+  if (suite?.status !== 'completed' || suite.conclusion !== 'success') {
+    const what = !suite ? 'never started' : suite.status === 'completed' ? "didn't pass" : "hadn't finished";
+    return { handBack: `the Node suite on the batch ${what}${suite?.url ? `: ${suite.url}` : ''}` };
+  }
+  if (conflicts) return { handBack: 'it conflicts with main' };
+  return changed.length ? { requeue: changed } : { merge: true };
+}
+
+// Squashes the head onto the latest main in a throwaway worktree, as the merge would, to see whether the run still counts.
+function squashOnMain(head, tested) {
+  git(['fetch', '-q', 'origin', 'main']);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-'));
+  git(['worktree', 'add', '-q', '--detach', dir, 'origin/main']);
+  try {
+    try { git(['merge', '-q', '--squash', head], dir); } catch { return { conflicts: true }; }
+    git(['commit', '-q', '--allow-empty', '-m', `Squash of ${head}`], dir);
+    return { changed: changedSinceRun({ tested, head: 'HEAD', base: 'origin/main', paths: paths(), cwd: dir }) };
+  } finally {
+    git(['worktree', 'remove', '--force', dir]);
+  }
+}
+
+// The batch's Node run, waited on for up to four minutes of the job's ten. Only tests set the pause.
+function batchSuite(branch, sha) {
+  for (let i = 0; ; i++) {
+    const [suite] = JSON.parse(gh(['run', 'list', '-w', 'node.yml', '-b', branch, '-c', sha, '-e', 'workflow_dispatch', '-L', '1',
+      '--json', 'status,conclusion,url']));
+    if (!suite || suite.status === 'completed' || i === 16) return suite;
+    run('sleep', [process.env.SWIFT_BATCH_SUITE_PAUSE ?? '15']);
+  }
+}
+
+// A step that dies halfway repeats, so a merged PR is never merged again. Returns the PRs to batch again.
+function mergePassed(prs, sha, branch) {
+  const stack = stackOf(sha).filter(s => prs.includes(s.n));
+  const numbers = list => list.map(s => `#${s.n}`).join(', ');
   const runs = JSON.parse(gh(['run', 'list', '-w', 'swift.yml', '-c', sha, '-e', 'workflow_dispatch', '--json', 'url,conclusion']))
     .map(r => r.url).join(' and ');
+  const passed = `The Swift batch with ${numbers(stack)} passed: ${runs}.`;
   // Keeps the batch commits fetchable until the PRs close. Losing it costs only the check's fetch, so it never blocks the pass.
   try { push(sha, `swift-passed/${prs.join('-')}`); } catch (e) { console.warn(`Could not keep the batch commits: ${e.message}`); }
-  const commits = Object.fromEntries(stack.map(s => [s.n, s.commit]));
-  for (const n of prs) {
-    gh(['pr', 'comment', n, '--body', `✅ The Swift batch with ${order} passed: ${runs}.${ahead.length > 1 ? ' Merge them in that order.' : ''} `
-      + `This PR's batch commit is ${commits[n]}, so run \`node bin/swift-batch.mjs check ${n} ${commits[n]}\` before merging.`]);
+  // The relabel comes last, so a merged PR still labelled swift-ready is one a step died before reporting.
+  const report = n => {
+    gh(['pr', 'comment', n, '--body', `✅ ${passed} This PR is merged into main.`]);
+    gh(['workflow', 'run', 'node.yml', '--ref', 'main']);
+    relabel(n, 'swift-passed');
+  };
+
+  const suite = batchSuite(branch, sha);
+  const merged = [], handedBack = [], requeued = [];
+  for (const { n, commit } of stack) {
+    const { state, headRefOid: head, labels, baseRefName: base } = JSON.parse(gh(['pr', 'view', n, '--json', 'state,headRefOid,labels,baseRefName']));
+    if (state === 'MERGED') {
+      merged.push(commit);
+      if (labels.some(l => l.name === 'swift-ready')) report(n);
+    }
+    // Without swift-ready it has left the batch, or an earlier try of this step already handed it back.
+    if (state !== 'OPEN' || !labels.some(l => l.name === 'swift-ready')) continue;
+    const batched = git(['rev-parse', `${commit}^2`]);
+    const judge = () => {
+      const verdict = mergeVerdict({ head, batched, suite, base });
+      return verdict.merge ? mergeVerdict({ head, batched, suite, base, ...squashOnMain(head, commit) }) : verdict;
+    };
+    // REST, for the same reason as relabel. `sha` makes GitHub refuse a head that has moved since.
+    // A merge can go through and still answer with an error, so an error is checked against the PR's state.
+    const merge = () => {
+      try { gh(['api', '-X', 'PUT', `repos/{owner}/{repo}/pulls/${n}/merge`, '-f', 'merge_method=squash', '-f', `sha=${head}`]); return true; }
+      catch (e) {
+        console.warn(`Could not merge #${n}: ${e.message}`);
+        return gh(['pr', 'view', n, '--json', 'state', '-q', '.state']) === 'MERGED';
+      }
+    };
+    let verdict = judge();
+    if (verdict.merge && !merge()) {
+      // One retry, because GitHub can refuse a merge that lands seconds after the one before it as "Base branch was modified".
+      // Main has moved then, so the PR is judged again first.
+      run('sleep', ['5']);
+      verdict = judge();
+      if (verdict.merge && !merge()) verdict = { handBack: 'GitHub refused the merge' };
+    }
+    if (verdict.handBack) handedBack.push({ n, commit, why: verdict.handBack });
+    else if (verdict.requeue) {
+      gh(['pr', 'comment', n, '--body', `🔁 ${passed} These of this PR's Swift files on main no longer match what batch commit `
+        + `${commit} tested: ${verdict.requeue.join(', ')}. It goes first in the next batch.`]);
+      relabel(n, 'swift-ready');
+      requeued.push(n);
+    } else {
+      git(['fetch', '-q', 'origin', 'main']);
+      merged.push(commit);
+      report(n);
+    }
+  }
+
+  const inOrder = handedBack.length > 1 ? ` Merge ${numbers(handedBack)} in that order.` : '';
+  for (const { n, commit, why } of handedBack) {
+    gh(['pr', 'comment', n, '--body', `✅ ${passed} It didn't merge this PR, because ${why}.${inOrder} `
+      + `This PR's batch commit is ${commit}, so run \`node bin/swift-batch.mjs check ${n} ${commit}\` before merging.`]);
     relabel(n, 'swift-passed');
   }
+
+  // NOTE: [29 Dec 2026] EK - A merge by the workflow's token raises no push event, so these and report's node.yml dispatch
+  // stand in for it. Add here any workflow that gets `on: push` to main.
+  if (merged.length) {
+    gh(['workflow', 'run', 'swift-nightly.yml', '--ref', 'main']);
+    const swift = merged.some(c => lines(git(['diff', '--name-only', '--no-renames', `${c}^1...${c}^2`])).some(f => isSwift(f, paths())));
+    if (swift) gh(['workflow', 'run', 'swift.yml', '--ref', 'main']);
+  }
+  return requeued;
 }
 
 // NOTE: [25 Dec 2026] EK - The id of the last job in .github/workflows/swift.yml, which starts the next step while its
@@ -178,7 +282,8 @@ const failedLog = ({ databaseId }) => {
 
 // NOTE: [28 Dec 2026] EK - The mac and iphone phases are transition code for batches started before
 // https://github.com/kulesy/ghostshell/pull/451. Remove it once no swift-batch/mac-* or swift-batch/iphone-* branch is left.
-// Moves one batch on by one event. Returns the PRs it finished with, and the batches still running afterwards.
+// Moves one batch on by one event. Returns the PRs it finished with, the batches still running afterwards, and any PRs to
+// batch again first.
 function advance({ branch, phase, prs }) {
   const still = { done: [], running: [{ phase, prs }] };
   const sha = git(['rev-parse', `origin/${branch}`]);
@@ -218,11 +323,11 @@ function advance({ branch, phase, prs }) {
   }
   // An old iphone batch down to one PR can still hold the PRs that passed after its Mac run, so that PR runs again on its own.
   const alone = stackOf(sha).length <= 1;
-  const done = passed || alone ? prs : [];
-  if (passed) markPassed(prs, sha);
-  else if (alone) drop(prs[0], `The Swift batch run failed with only this PR in it: ${last.url}. Fix it, then add swift-ready again.`);
+  const requeue = passed ? mergePassed(prs, sha, branch) : [];
+  const done = passed || alone ? prs.filter(n => !requeue.includes(n)) : [];
+  if (!passed && alone) drop(prs[0], `The Swift batch run failed with only this PR in it: ${last.url}. Fix it, then add swift-ready again.`);
   remove(branch); // after the results, so a step that dies halfway repeats rather than losing them
-  if (passed || alone) return { done, running: [] };
+  if (passed || alone) return { done, running: [], requeue };
   // Halving finds the PR that broke it. The other half keeps swift-ready and goes in the next batch.
   const half = prs.slice(0, Math.ceil(prs.length / 2));
   console.log(`${branch} failed: ${last.url}. Trying ${half.join(', ')} on their own.`);
@@ -339,7 +444,10 @@ function stepBatches() {
   const ready = JSON.parse(gh(['pr', 'list', '--label', 'swift-ready', '--state', 'open', '-L', '100', '--json', 'number,isCrossRepository']))
     .filter(p => !skip.has(String(p.number)));
   for (const p of ready.filter(p => p.isCrossRepository)) drop(String(p.number), 'Only PRs from branches in this repo go in a Swift batch.');
-  const queue = ready.filter(p => !p.isCrossRepository).map(p => String(p.number)).sort((a, b) => a - b);
+  const sorted = ready.filter(p => !p.isCrossRepository).map(p => String(p.number)).sort((a, b) => a - b);
+  // A passed PR that main moved under has already waited for one run, so it goes first.
+  const again = results.flatMap(r => r.requeue ?? []).filter(n => sorted.includes(n));
+  const queue = [...again, ...sorted.filter(n => !again.includes(n))];
   if (queue.length) startBatch(queue);
   else console.log('Nothing to batch.');
 }
