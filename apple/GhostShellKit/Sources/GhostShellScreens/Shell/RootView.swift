@@ -7,8 +7,13 @@ import AppKit
 public struct RootView: View {
     @Bindable private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    /// The sidebar's state lives here so the Mac's search layer, which sits over the whole window, reads the same view and folds as the sidebar.
+    @State private var sidebarState: SidebarState
 
-    public init(model: AppModel) { self.model = model }
+    public init(model: AppModel) {
+        self.model = model
+        _sidebarState = State(initialValue: SidebarState(defaults: model.defaults))
+    }
 
     public var body: some View {
         Group {
@@ -21,7 +26,10 @@ public struct RootView: View {
         .environment(model)
         .environment(model.toasts)
         .onChange(of: model.visible) { _, visible in model.toasts.visible = visible }
+        .environment(sidebarState)
         .task { await model.start() }
+        // A fresh sidebar per sign-in, or the last chat's row stays chosen over an empty pane and a click on it does nothing.
+        .onChange(of: model.phase) { _, phase in if phase == .signedOut { sidebarState = SidebarState(defaults: model.defaults) } }
         #if os(iOS)
         .onChange(of: scenePhase) { _, phase in model.setVisible(phase == .active) }
         .modifier(ReconnectOnWake(model: model))
@@ -69,7 +77,7 @@ public struct RootView: View {
             detailPane
                 .environment(\.narrowWindow, windowWidth < 768)
         }
-        .overlay(alignment: ToastRegion.corner) { ToastRegion(room: windowWidth - sidebarWidth) }
+        .overlay(alignment: ToastRegion.corner) { if !searchDrawsNote { ToastRegion(room: windowWidth - sidebarWidth) } }
         #if os(macOS)
         .toolbar(removing: .sidebarToggle)
         #endif
@@ -94,10 +102,19 @@ public struct RootView: View {
         #endif
     }
 
+    /// The Mac's search layer covers the note's place, so it draws the note itself.
+    private var searchDrawsNote: Bool {
+        #if os(macOS)
+        model.navigator.searching
+        #else
+        false
+        #endif
+    }
+
     #if os(macOS)
-    /// The viewer and the force-restart question cover the whole window, so they are laid over it from AppKit with what the old pane overlay inherited.
+    /// The viewer, the force-restart question and search cover the whole window, so they are laid over it from AppKit with what the old pane overlay inherited.
     private var windowLayer: some View {
-        let layer = model.navigator.overlay.map { AnyView($0.environment(model).environment(\.narrowWindow, windowWidth < 768)) }
+        let layer = model.navigator.overlay.map { AnyView($0.environment(model).environment(model.toasts).environment(sidebarState).environment(\.narrowWindow, windowWidth < 768)) }
         let navigator = model.navigator
         return WindowLayerInstaller(layer: layer, blur: navigator.overlayBlur) { navigator.overlayKeys?($0) ?? false }
     }

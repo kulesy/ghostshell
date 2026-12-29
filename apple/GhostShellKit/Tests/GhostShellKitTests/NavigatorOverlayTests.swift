@@ -35,6 +35,26 @@ final class NavigatorOverlayTests: XCTestCase {
         XCTAssertNil(navigator.overlay)
     }
 
+    func testFindDoesNothingOverTheViewerOrTheForceQuestion() {
+        let navigator = Navigator()
+        for owner in ["viewer", "force"] {
+            navigator.raise(owner, AnyView(Text("Layer")))
+            navigator.toggleSearch()
+            XCTAssertFalse(navigator.searching)
+            XCTAssertNotNil(navigator.overlay)
+            navigator.lower(owner)
+        }
+    }
+
+    func testEscClosesSearchAndTheOtherKeysPassOn() {
+        let navigator = Navigator()
+        navigator.toggleSearch()
+        XCTAssertEqual(navigator.overlayKeys?(.left), false)
+        XCTAssertTrue(navigator.searching)
+        XCTAssertEqual(navigator.overlayKeys?(.escape), true)
+        XCTAssertFalse(navigator.searching)
+    }
+
     func testOnlyAStartedSessionHandsTheFocusToItsBox() {
         let navigator = Navigator()
         navigator.openSession("new", focusingComposer: true)

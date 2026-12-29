@@ -158,7 +158,7 @@ enum ShotWatcher {
     // NOTE: [8 Nov 2026] EK - cacheDisplay draws a web view blank, so each one is snapshotted by WebKit and laid over the picture.
     private static func picture(of view: NSView) async -> NSImage? {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
-        // The window layer (the image viewer, the force question) must go over the list rows and web views laid below, so it is drawn on its own and last.
+        // The window layer (the image viewer, the force question, search) must go over the list rows and web views laid below, so it is drawn on its own and last.
         let layer = view.subviews.first { $0.identifier?.rawValue == "gs-window-layer" }
         layer?.isHidden = true
         view.cacheDisplay(in: view.bounds, to: rep)

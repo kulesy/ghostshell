@@ -14,13 +14,13 @@ public final class Navigator {
     public private(set) var page: String?
     /// Where the New session screen on show started, so New session on that screen follows the page's rule. Nil on every other screen.
     public private(set) var newSession: NewSessionStart?
-    /// A layer over the whole window that the image viewer and the force-restart question use. Each draws and removes only its own, through `raise` and `lower`.
+    /// A layer over the whole window that the image viewer, the force-restart question and the Mac's search use. Each draws and removes only its own, through `raise` and `lower`.
     public private(set) var overlay: AnyView?
     /// Whether the layer blurs the window behind it, as the page's viewer does.
     public private(set) var overlayBlur = false
     /// What the layer does with a key. It is read when a key arrives, so it is not observed.
     @ObservationIgnored public private(set) var overlayKeys: ((LayerKey) -> Bool)?
-    /// The session whose box takes the focus as it opens, because the page hands the focus on from the box that started it (composer.js:187,192).
+    /// The session whose box takes the focus as it opens, because the page hands the focus on from the box that started it, or from search (composer.js:187,192).
     public private(set) var focusOnOpen: String?
     private var overlayOwner: String?
 
@@ -46,6 +46,26 @@ public final class Navigator {
         focusOnOpen = focusingComposer ? id : nil
         show { ChatScreen(sessionID: id) }
         selectedSessionID = id
+    }
+
+    /// Whether the search dialog is open. A phone draws it over the sidebar, and the Mac as the window's layer.
+    public var searching: Bool { overlayOwner == "search" }
+
+    /// Nothing opens over another layer, because the page's viewer and force-restart question both swallow the find key (viewer.js:92).
+    public func openSearch() {
+        guard overlayOwner == nil else { return }
+        // Esc closes it wherever the focus is in the dialog, as on the page (dialog.js:78).
+        raise("search", keys: { [weak self] key in
+            guard key == .escape else { return false }
+            self?.closeSearch()
+            return true
+        }, AnyView(SearchDialog()))
+    }
+
+    public func closeSearch() { lower("search") }
+
+    public func toggleSearch() {
+        if searching { closeSearch() } else { openSearch() }
     }
 
     /// The owner hands over `keys` here and nowhere else, because a resize can lower and raise the layer in one update, and its views then never appear again.

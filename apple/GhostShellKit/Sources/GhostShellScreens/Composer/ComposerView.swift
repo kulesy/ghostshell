@@ -321,7 +321,7 @@ struct ComposerHost: View {
 
     var body: some View {
         let model = ComposerModel.of(chat) { [app] in await app.refreshIndex() }
-        // The sidebar opens a chat on each arrow key, so a chat's box takes the focus only when a started session hands it on, as on the page (composer.js:187).
+        // The sidebar opens a chat on each arrow key, so a chat's box takes the focus only when a started session or search hands it on, as on the page (composer.js:187).
         ComposerView(model: model, autofocus: app.navigator.focusOnOpen == chat.sessionID)
             .onChange(of: model.text) { _, text in draftTyped?(!text.isEmpty) }
             .onChange(of: GroupRules.typingOffered(app.index, sessionID: chat.sessionID), initial: true) { _, offered in model.typingOffered = offered }
