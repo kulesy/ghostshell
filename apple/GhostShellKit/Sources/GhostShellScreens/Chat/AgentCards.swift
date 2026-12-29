@@ -111,7 +111,7 @@ private struct Chevron: View {
     var body: some View {
         Group {
             #if os(macOS)
-            PageIcon(.chevron, size: size)
+            PageIcon(.chevronRight, size: size)
             #else
             Image(systemName: "chevron.right").font(.system(size: phone, weight: .semibold))
             #endif
