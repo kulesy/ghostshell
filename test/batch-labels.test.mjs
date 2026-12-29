@@ -65,6 +65,7 @@ function setup(options = {}) {
     transcriptFor: id => ({ id, file: path.join(dir, `${id}.jsonl`) }),
     run: async () => JSON.stringify({ data: { repository: { pullRequests: { nodes: world.listed() } } } }),
     log: m => told.push(m),
+    now: () => clock.at,
   });
   const make = () => makeCommentWatch({
     now: () => clock.at,
@@ -82,7 +83,7 @@ function setup(options = {}) {
   });
   const watch = make();
   const tick = async (by = watch) => { clock.at += 3 * MINUTE; await by.tick(); };
-  return { dir, world, clock, sent, told, rows, make, watch, tick };
+  return { dir, world, clock, sent, told, rows, pulls, make, watch, tick };
 }
 
 // A tick before the batch has said anything, then its result.
@@ -451,4 +452,47 @@ test('the session that added swift-ready is told once, though another session na
   await w.tick(w.make());
   assert.deepEqual(w.sent.map(s => s.id).sort(), ['a', 'b'], 'the one that names it hears as before');
   assert.deepEqual(w.told, []);
+});
+
+test('a result already there when the session that added swift-ready is first found is sent once, though it has been active since', async () => {
+  const w = setup({ urls: { a: OTHER } });
+  write(w, 'a.jsonl', bash(START, LOOP));
+  w.clock.at += 1000;
+  w.world.label('swift-ready');
+  w.clock.at += MINUTE;
+  w.world.result('swift-failed', ALONE);
+  w.rows[0] = row('a', { lastActivityAt: w.clock.at + MINUTE });
+  await w.tick();
+  await w.tick();
+  w.world.stamp++;
+  await w.tick(w.make());
+  assert.equal(w.sent.length, 1);
+  assert.match(w.sent[0].text, /labelled \S+\/pull\/12 swift-failed/);
+});
+
+test('a label call counts only as a gh edit that names the pull request', () => {
+  const w = setup();
+  const found = (command, n) => {
+    write(w, 'a.jsonl', bash(START, command));
+    w.clock.at += 1; // A new time for each, as what a file held is kept for each pull request and label time.
+    return w.pulls.labelledBy(['a'], `${REPO}/pull/${n}`, w.clock.at);
+  };
+  assert.equal(found(LOOP, 12), 'a');
+  assert.equal(found(LOOP, 13), 'a');
+  assert.equal(found(`gh issue edit ${PR} --add-label swift-ready`, 12), 'a');
+  assert.equal(found('gh pr edit 14 --add-label swift-ready', 12), null);
+  assert.equal(found('gh pr edit 123 --add-label swift-ready', 12), null);
+  assert.equal(found("grep -- '--add-label swift-ready' notes-12.md", 12), null);
+});
+
+test('a swift-ready more than a day old is not looked for', async () => {
+  const w = setup({ urls: { a: OTHER } });
+  write(w, 'a.jsonl', bash(START, LOOP));
+  w.world.label('swift-ready');
+  w.world.result('swift-passed');
+  w.clock.at += 25 * 60 * MINUTE;
+  w.rows[0] = row('a', { lastActivityAt: w.clock.at });
+  await w.tick();
+  assert.deepEqual(w.world.polled, [OTHER]);
+  assert.deepEqual(w.sent, []);
 });

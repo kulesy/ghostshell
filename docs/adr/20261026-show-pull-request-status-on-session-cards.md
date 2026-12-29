@@ -1,6 +1,6 @@
 # Show pull request status on session cards, read from the gh CLI on the server
 
-- Status: Accepted, amended 2026-11-04, 2026-11-12 and 2026-12-17
+- Status: Accepted, amended 2026-11-04, 2026-11-12, 2026-12-17 and 2026-12-29
 - Deciders: Eli
 - Date: 2026-10-26
 - Tags: sessions, sub-sessions, pull-requests, github, gh, side-panel, caching
@@ -49,6 +49,8 @@ Chosen option: "Run the `gh` CLI on the server, cache its answers, and have the 
 - **How often it speaks.** One message for each session and pull request every 10 minutes. Anything newer waits for the next one.
 - **Archived sessions.** They are not woken. The group's chat hears about it instead, once a page has had that chat open in the last day. Until then the news waits and is not lost.
 - **Remembering.** Each session and pull request keeps the ids it has seen, up to 1,000, so a comment that is deleted and comes back is not told twice.
+
+**Amended 2026-12-29.** For the Swift batch's result, the watch also polls the pull requests held for the batch and the ones a session added `swift-ready` to, whichever pull request that session named last. See https://github.com/kulesy/ghostshell/issues/461.
 
 ### Consequences
 
