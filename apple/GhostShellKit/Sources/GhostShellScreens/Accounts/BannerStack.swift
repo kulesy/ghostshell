@@ -80,9 +80,17 @@ public struct BannerStack: View {
             }
         }
         #if os(macOS)
-        // The page asks in its own dialog over the window. A system alert dims only this pane and sits in a narrow card.
+        // The page asks in its own dialog over the window. A system alert sits in a narrow card.
         .onChange(of: state.asking != nil) { _, open in
-            if open { model.navigator.raise("force", AnyView(ForceDialog(question: state.asking?.question ?? "", cancel: { state.asking = nil }, confirm: confirmForce))) } else { model.navigator.lower("force") }
+            if open {
+                model.navigator.raise("force", keys: { key in
+                    guard key == .escape else { return false }
+                    state.asking = nil
+                    return true
+                }, AnyView(ForceDialog(question: state.asking?.question ?? "", cancel: { state.asking = nil }, confirm: confirmForce)))
+            } else {
+                model.navigator.lower("force")
+            }
         }
         .onDisappear {
             state.asking = nil

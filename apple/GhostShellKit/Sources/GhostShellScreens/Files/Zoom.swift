@@ -53,11 +53,14 @@ final class ZoomScrollView: NSScrollView {
     private var atFit: Bool { abs(magnification - fit) < 0.002 }
     private var canToggle: Bool { fit < 0.999 }
 
+    /// A fitted picture keeps the page's `.viewer-stage` padding: 0.25rem above, 1rem each side and 0.5rem below.
     override func layout() {
         super.layout()
-        guard bounds.width > 1, bounds.height > 1 else { return }
+        let rem = GhostMetrics.current.rem
+        let room = NSSize(width: bounds.width - 2 * rem, height: bounds.height - 0.75 * rem)
+        guard room.width > 1, room.height > 1 else { return }
         let wasFit = !placed || atFit
-        fit = min(1, bounds.width / imageSize.width, bounds.height / imageSize.height)
+        fit = min(1, room.width / imageSize.width, room.height / imageSize.height)
         minMagnification = fit
         maxMagnification = max(4 * fit, 1)
         if wasFit, abs(magnification - fit) > 0.0001 { magnification = fit }
@@ -82,6 +85,8 @@ final class ZoomScrollView: NSScrollView {
     }
 
     private func report() {
+        // The frame keeps its size on screen at every zoom, so it is drawn again.
+        canvas.needsDisplay = true
         let state = (atFit, canToggle)
         guard last?.atFit != state.0 || last?.canToggle != state.1 else { return }
         last = state
@@ -89,13 +94,16 @@ final class ZoomScrollView: NSScrollView {
     }
 }
 
-/// Keeps a picture smaller than the window in the middle of it.
+/// Keeps a picture smaller than the stage in the middle of it, less the page's uneven padding above and below.
 private final class CenteringClipView: NSClipView {
     override func constrainBoundsRect(_ proposed: NSRect) -> NSRect {
         var rect = super.constrainBoundsRect(proposed)
         guard let document = documentView else { return rect }
         if rect.width > document.frame.width { rect.origin.x = (document.frame.width - rect.width) / 2 }
-        if rect.height > document.frame.height { rect.origin.y = (document.frame.height - rect.height) / 2 }
+        if rect.height > document.frame.height {
+            let scale = enclosingScrollView?.magnification ?? 1
+            rect.origin.y = (document.frame.height - rect.height) / 2 + 0.125 * GhostMetrics.current.rem / scale
+        }
         return rect
     }
 }
@@ -115,9 +123,26 @@ private final class CanvasView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// The page's `.viewer-img`: a card behind the picture and a hairline around it, with corners that stay the same size on screen at every zoom.
     override func draw(_ dirtyRect: NSRect) {
-        NSGraphicsContext.current?.imageInterpolation = .high
-        image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        guard let context = NSGraphicsContext.current else { return }
+        let point = abs(convert(NSSize(width: 1, height: 1), from: nil).width)
+        let size = CGRect(x: 0, y: 0, width: bounds.width / point, height: bounds.height / point)
+        let frame = GhostShape(GhostRadius.md).path(in: size).applying(CGAffineTransform(scaleX: point, y: point))
+        // The viewer is dark in both themes.
+        NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance {
+            let card = NSColor(Color.ghost.card), border = NSColor(Color.ghost.border)
+            context.cgContext.addPath(frame.cgPath)
+            context.cgContext.clip()
+            card.setFill()
+            bounds.fill()
+            context.imageInterpolation = .high
+            image.draw(in: bounds, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            // Half of the line falls outside the clip.
+            let line = NSBezierPath(cgPath: frame.cgPath)
+            line.lineWidth = 2 * point
+            for colour in [card, border] { colour.setStroke(); line.stroke() }
+        }
     }
 
     override func mouseDown(with event: NSEvent) {

@@ -452,9 +452,9 @@ struct ToolGroupView: View {
                 .railed(padding: ChatStyle.railPadding)
                 .padding(.leading, ChatStyle.groupIndent)
             } else {
-                let images = group.rows.flatMap { item -> [ChatImageRef] in if case .tool(let c) = item.body { c.images } else { [] } }
-                if !images.isEmpty {
-                    ChatSlots.attachments(ChatAttachments(files: [], images: images, source: .toolResult(tool: "")), model.chat).padding(.leading, macOr(ChatStyle.nestedIndent, 25.6))  // The page's 1.6rem tool-group shots inset.
+                let shots = group.rows.flatMap { item -> [(image: ChatImageRef, tool: String)] in if case .tool(let c) = item.body { c.images.map { (image: $0, tool: c.name) } } else { [] } }
+                if !shots.isEmpty {
+                    ChatSlots.attachments(ChatAttachments(files: [], images: shots.map(\.image), source: .toolResult(tool: ""), imageTools: shots.map(\.tool)), model.chat).padding(.leading, macOr(1.1 * GhostMetrics.current.rem, 25.6))  // The page's 1.6rem inset, less the 0.5rem its group hangs outside the chat column on a Mac.
                 }
             }
         }
