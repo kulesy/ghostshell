@@ -61,7 +61,7 @@ final class ModelMenuRulesTests: XCTestCase {
         for list in without {
             XCTAssertEqual(labels(main(menu(listed: .some(list)))), ["Opus", "Fable", "Sonnet", "Haiku"])
             XCTAssertEqual(main(menu(model: "x", listed: .some(list))).map(\.pick), [.model("opus"), .model("fable"), .model("sonnet"), .model("haiku")])
-            XCTAssertEqual(more(menu(listed: .some(list))).first?.label, "Opus (1M)")
+            XCTAssertEqual(labels(more(menu(model: "opus", listed: .some(list)))), list.map { $0.map(\.label) } ?? ["Loading models"])
         }
         XCTAssertEqual(checked(main(menu(model: "opus", listed: old))), ["Opus"])
     }
@@ -120,26 +120,40 @@ final class ModelMenuRulesTests: XCTestCase {
         XCTAssertEqual(checked(none.rows), [])
     }
 
-    func testMoreModelsIsTheLongOpusThenTheCLIsOthersWithoutTheMainOnes() {
-        XCTAssertEqual(labels(more(menu())), ["Opus 6.0 (1M)", "Haiku 4.5", "Opus 5.5", "Opus 4.8"])
-        XCTAssertEqual(more(menu()).compactMap(\.pick), ["claude-opus-6-0[1m]", "claude-haiku-4-5-20251001", "claude-opus-5-5", "claude-opus-4-8"].map { .model($0) })
+    func testMoreModelsIsTheCLIsOthersWithoutTheMainOnesAndNoAddedRow() {
+        XCTAssertEqual(labels(more(menu())), ["Haiku 4.5", "Opus 5.5", "Opus 4.8"])
+        XCTAssertEqual(more(menu()).compactMap(\.pick), ["claude-haiku-4-5-20251001", "claude-opus-5-5", "claude-opus-4-8"].map { .model($0) })
         XCTAssertEqual(checked(more(menu())), [])
     }
 
-    func testAListWhoseMainModelsHaveNoOpusGetsNoLongRow() {
-        XCTAssertEqual(labels(more(menu(model: "claude-fable-5-2", listed: Array(listed.dropFirst())))), ["Haiku 4.5", "Opus 5.5", "Opus 4.8"])
+    func testAModelInMoreModelsIsCheckedThereAndGetsNoSecondRow() {
+        XCTAssertEqual(checked(more(menu(model: "claude-opus-5-5"))), ["Opus 5.5"])
+        XCTAssertEqual(labels(more(menu(model: "claude-opus-4-8"))), labels(more(menu())))
     }
 
-    func testAModelInMoreModelsIsCheckedThereAndSoIsTheLongOne() {
-        XCTAssertEqual(checked(more(menu(model: "claude-opus-5-5"))), ["Opus 5.5"])
-        XCTAssertEqual(checked(more(menu(model: "claude-opus-6-0[1m]"))), ["Opus 6.0 (1M)"])
-        XCTAssertEqual(checked(main(menu(model: "claude-opus-6-0[1m]"))), [])
-        XCTAssertEqual(labels(more(menu(model: "claude-opus-4-8"))), labels(more(menu())))
+    func testAChatOnALongModelGetsACheckedRowAtTheEndThatPicksNothing() {
+        let cases: [(String, [ListedModel]?, String)] = [("claude-opus-6-0[1m]", listed, "Opus 6.0 (1M)"), ("opus[1m]", listed, "Opus 6.0 (1M)"), ("opus[1m]", nil, "Opus (1M)")]
+        for (model, list, label) in cases {
+            let rows = more(menu(model: model, listed: .some(list))).filter { !$0.disabled }
+            XCTAssertEqual(rows.last?.label, label, model)
+            XCTAssertEqual(checked(rows), [label], model)
+            XCTAssertNil(rows.last?.pick, model)
+            XCTAssertEqual(checked(main(menu(model: model, listed: .some(list)))), [], model)
+        }
+    }
+
+    func testWithNothingForMoreModelsItAndItsSeparatorAreLeftOut() {
+        let mains = listed.filter { $0.alias != nil }
+        XCTAssertNil(submenu(menu(listed: mains), "More models"))
+        XCTAssertEqual(menu(listed: mains).filter { $0 == .separator }.count, 2)
+        guard case .submenu("Effort", _, _, _) = menu(model: "claude-fable-5-2", listed: mains).last else { return XCTFail("a separator hangs at the end") }
+        XCTAssertNotNil(submenu(menu(model: "claude-opus-4-1", listed: mains), "More models"))
+        XCTAssertNotNil(submenu(menu(listed: mains, error: "No models came back."), "More models"))
     }
 
     func testAModelTheListsDoNotHoldGetsACheckedRowAtTheEndNamedByModelLabel() {
         let odd = more(menu(model: "claude-opus-4-1"))
-        XCTAssertEqual(labels(odd), ["Opus 6.0 (1M)", "Haiku 4.5", "Opus 5.5", "Opus 4.8", "Opus 4.1"])
+        XCTAssertEqual(labels(odd), ["Haiku 4.5", "Opus 5.5", "Opus 4.8", "Opus 4.1"])
         XCTAssertEqual(checked(odd), ["Opus 4.1"])
         XCTAssertNil(odd.last?.pick)
         XCTAssertEqual(checked(main(menu(model: "claude-opus-4-1"))), [])
@@ -149,21 +163,19 @@ final class ModelMenuRulesTests: XCTestCase {
         XCTAssertEqual(checked(main(menu(model: "opus"))), ["Opus 6.0"])
         XCTAssertEqual(labels(more(menu(model: "opus"))), labels(more(menu())))
         XCTAssertEqual(checked(more(menu(model: "opus"))), [])
-        XCTAssertEqual(checked(more(menu(model: "opus[1m]"))), ["Opus 6.0 (1M)"])
-        XCTAssertEqual(more(menu(model: "opus[1m]")).count, 4)
         XCTAssertEqual(checked(more(menu(model: "default"))), ["default"], "default is not an alias in this list")
     }
 
     func testTheRowForAnUnlistedModelComesBeforeTheLoadingOrErrorRow() {
-        XCTAssertEqual(labels(more(menu(model: "claude-opus-4-1", listed: .some(nil)))), ["Opus (1M)", "Opus 4.1", "Loading models"])
-        XCTAssertEqual(labels(more(menu(model: "claude-opus-4-1", listed: .some(nil), error: "No models came back."))), ["Opus (1M)", "Opus 4.1", "No models came back."])
+        XCTAssertEqual(labels(more(menu(model: "claude-opus-4-1", listed: .some(nil)))), ["Opus 4.1", "Loading models"])
+        XCTAssertEqual(labels(more(menu(model: "claude-opus-4-1", listed: .some(nil), error: "No models came back."))), ["Opus 4.1", "No models came back."])
     }
 
-    func testTheMainRowsAndTheLongRowKeepTheirIDsWhenTheListArrives() {
+    func testTheMainRowsAndALongChatsOwnRowKeepTheirIDsWhenTheListArrives() {
         XCTAssertEqual(main(menu(listed: .some(nil))).map(\.id), ["model:opus", "model:fable", "model:sonnet", "model:haiku"])
         XCTAssertEqual(main(menu()).map(\.id), main(menu(listed: .some(nil))).map(\.id))
-        XCTAssertEqual(more(menu()).first?.id, "model:opus[1m]")
-        XCTAssertEqual(more(menu(listed: .some(nil))).first?.id, "model:opus[1m]")
+        XCTAssertEqual(more(menu(model: "opus[1m]")).last?.id, "model:opus[1m]")
+        XCTAssertEqual(more(menu(model: "opus[1m]", listed: .some(nil))).first?.id, "model:opus[1m]")
         XCTAssertEqual(efforts(menu()).map(\.id), ["effort:low", "effort:medium", "effort:high", "effort:xhigh", "effort:max"])
         let before = more(menu(model: "claude-opus-4-8", listed: .some(nil))).first(where: \.checked)
         let after = more(menu(model: "claude-opus-4-8")).first(where: \.checked)
@@ -173,23 +185,22 @@ final class ModelMenuRulesTests: XCTestCase {
         XCTAssertEqual(efforts(menu(effort: "ludicrous")).last?.id, "effort:ludicrous")
     }
 
-    func testWhileTheModelsLoadMoreModelsShowsTheLongModelAndADisabledLoadingRow() {
+    func testWhileTheModelsLoadMoreModelsShowsADisabledLoadingRow() {
         let loading = more(menu(model: "opus", listed: .some(nil)))
-        XCTAssertEqual(labels(loading), ["Opus (1M)", "Loading models"])
-        XCTAssertTrue(loading[1].disabled)
-        XCTAssertNil(loading[1].pick)
+        XCTAssertEqual(labels(loading), ["Loading models"])
+        XCTAssertTrue(loading[0].disabled)
+        XCTAssertNil(loading[0].pick)
         XCTAssertFalse(labels(more(menu())).contains("Loading models"))
     }
 
-    func testWhenTheModelsCannotBeLoadedTheErrorShowsInADisabledRowAndTheLongModelStillWorks() {
+    func testWhenTheModelsCannotBeLoadedTheErrorShowsInADisabledRow() {
         let failed = more(menu(model: "opus", listed: .some(nil), error: "Claude did not answer in time."))
-        XCTAssertEqual(labels(failed), ["Opus (1M)", "Claude did not answer in time."])
-        XCTAssertTrue(failed[1].disabled)
-        XCTAssertEqual(failed[0].pick, .model("opus[1m]"))
+        XCTAssertEqual(labels(failed), ["Claude did not answer in time."])
+        XCTAssertTrue(failed[0].disabled)
     }
 
-    func testAnEmptyListLeavesOnlyTheLongModel() {
-        XCTAssertEqual(labels(more(menu(model: "opus", listed: .some([])))), ["Opus (1M)"])
+    func testAnEmptyListLeavesNoMoreModels() {
+        XCTAssertNil(submenu(menu(model: "opus", listed: .some([])), "More models"))
     }
 
     func testTheFastSwitchShowsForAModelThatTakesItAndAPressAsksForTheOther() throws {
@@ -256,9 +267,10 @@ final class ModelMenuRulesTests: XCTestCase {
         XCTAssertEqual(ModelMenuRules.button(model: "claude-opus-5-5", effort: "max", fast: true, listed: nil).label, "Opus 5.5 Fast, Max effort")
     }
 
-    func testTheModelMenuIsToldByItsSubmenusWhateverItsModels() {
+    func testTheModelMenuIsToldByItsEffortSubmenuWhateverItsModels() {
         XCTAssertTrue(ModelMenuRules.isModelMenu(["Opus 6.0", "Fable 5.2", "", "Effort: High", "", "More models"]))
         XCTAssertTrue(ModelMenuRules.isModelMenu(["Opus", "", "Effort", "", "More models"]))
+        XCTAssertTrue(ModelMenuRules.isModelMenu(["Opus", "", "Effort"]))
         XCTAssertFalse(ModelMenuRules.isModelMenu(["Opus 5.5", "Rename"]))
         XCTAssertFalse(ModelMenuRules.isModelMenu([]))
     }

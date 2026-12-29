@@ -1460,7 +1460,7 @@ async function composerStatesFlow(bundle, appearance) {
     const open = app.buttonMenuItems(MODEL_BUTTON);
     check(open.includes('More models'), `the model menu opens while the models are ${variant === 'modelsloading' ? 'loading' : 'failing'}`);
     const nested = app.menuItemsUnder('More models', row);
-    if (!check(nested.includes('Opus (1M)') && nested.includes(row), `More models holds the 1M model and the row "${row}"`)) console.log(nested);
+    if (!check(nested.includes(row), `More models holds the row "${row}"`)) console.log(nested);
     app.closeMenu();
   });
   await moreModels('modelsloading', 'Loading models');

@@ -45,7 +45,8 @@ test('before the list, and from a list that names no alias, the main rows are th
   for (const listed of [null, undefined, [], old]) {
     assert.deepEqual(labels(main({ listed })), ['Opus', 'Fable', 'Sonnet', 'Haiku']);
     assert.deepEqual(main({ listed, model: 'x' }).map(press).flat().map(p => p[1]), ['opus', 'fable', 'sonnet', 'haiku']);
-    assert.equal(more({ listed })[0].label, 'Opus (1M)');
+    const rows = row(menu({ listed, model: 'opus' }), 'More models')?.items ?? [];
+    assert.deepEqual(labels(rows), listed ? listed.map(m => m.label) : ['Loading models']);
   }
   assert.deepEqual(checked(main({ listed: old, model: 'opus' })), ['Opus']);
 });
@@ -99,37 +100,46 @@ test('an effort the list does not hold gets its own checked row at the end, with
   assert.deepEqual(checked(none.items), []);
 });
 
-test('More models is the current Opus (1M) and then the CLI\'s other models in its order, leaving out the main ones', () => {
-  assert.deepEqual(labels(more()), ['Opus 6.0 (1M)', 'Haiku 4.5', 'Opus 5.5', 'Opus 4.8']);
-  assert.deepEqual(more().map(press).flat().map(p => p[1]), ['claude-opus-6-0[1m]', 'claude-haiku-4-5-20251001', 'claude-opus-5-5', 'claude-opus-4-8']);
+test('More models is the CLI\'s other models in its order, leaving out the main ones, with no 1M row added', () => {
+  assert.deepEqual(labels(more()), ['Haiku 4.5', 'Opus 5.5', 'Opus 4.8']);
+  assert.deepEqual(more().map(press).flat().map(p => p[1]), ['claude-haiku-4-5-20251001', 'claude-opus-5-5', 'claude-opus-4-8']);
   assert.deepEqual(checked(more()), [], 'a main model is checked in the main group, not here');
 });
 
-test('a list whose main models have no Opus gets no 1M row', () => {
-  assert.deepEqual(labels(more({ listed: LISTED.slice(1), model: 'claude-fable-5-2' })), ['Haiku 4.5', 'Opus 5.5', 'Opus 4.8']);
+test('a model in More models is checked there and gets no second row', () => {
+  assert.deepEqual(checked(more({ model: 'claude-opus-5-5' })), ['Opus 5.5']);
+  assert.deepEqual(labels(more({ model: 'claude-opus-4-8' })), labels(more()));
 });
 
-test('a model in More models is checked there, and so is the 1M one', () => {
-  assert.deepEqual(checked(more({ model: 'claude-opus-5-5' })), ['Opus 5.5']);
-  assert.deepEqual(checked(more({ model: 'claude-opus-6-0[1m]' })), ['Opus 6.0 (1M)']);
-  assert.deepEqual(checked(main({ model: 'claude-opus-6-0[1m]' })), [], 'the 1M model is not the plain one');
-  assert.deepEqual(labels(more({ model: 'claude-opus-4-8' })), labels(more()), 'a listed model gets no second row');
+test('a chat on a 1M model, by alias or full id, gets its own checked row at the end of More models that picks nothing', () => {
+  for (const [model, listed, label] of [['claude-opus-6-0[1m]', LISTED, 'Opus 6.0 (1M)'], ['opus[1m]', LISTED, 'Opus 6.0 (1M)'], ['opus[1m]', null, 'Opus (1M)']]) {
+    const rows = more({ model, listed }).filter(i => !i.disabled);
+    assert.deepEqual([rows.at(-1).label, checked(rows), rows.at(-1).run], [label, [label], undefined], model);
+    assert.deepEqual(checked(main({ model, listed })), [], 'the 1M model is not the plain one');
+  }
+});
+
+test('with the list loaded and nothing for More models to hold, it and its separator are left out', () => {
+  const mains = LISTED.filter(m => m.alias);
+  const shape = over => menu({ listed: mains, ...over }).map(i => i.group || i.label || 'separator');
+  assert.deepEqual(shape(), ['Model', 'separator', 'Effort', 'separator', 'Fast mode']);
+  assert.deepEqual(shape({ model: 'claude-fable-5-2' }), ['Model', 'separator', 'Effort']);
+  assert.deepEqual(shape({ model: 'claude-opus-4-1' }), ['Model', 'separator', 'Effort', 'separator', 'More models'], 'an unlisted model brings it back');
+  assert.deepEqual(shape({ error: 'No models came back.' }), ['Model', 'separator', 'Effort', 'separator', 'More models', 'separator', 'Fast mode'], 'and so does an error');
 });
 
 test('a model the lists do not hold gets its own checked row at the end of More models, named by modelLabel, and picks nothing', () => {
   const odd = more({ model: 'claude-opus-4-1' });
-  assert.deepEqual(labels(odd), ['Opus 6.0 (1M)', 'Haiku 4.5', 'Opus 5.5', 'Opus 4.8', 'Opus 4.1']);
+  assert.deepEqual(labels(odd), ['Haiku 4.5', 'Opus 5.5', 'Opus 4.8', 'Opus 4.1']);
   assert.deepEqual(checked(odd), ['Opus 4.1']);
   assert.equal(odd.at(-1).run, undefined);
   assert.deepEqual(checked(main({ model: 'claude-opus-4-1' })), []);
 });
 
-test('an alias ticks the row of the model it stands for, with or without [1m], and adds no row', () => {
+test('a plain alias ticks the row of the model it stands for and adds no row', () => {
   assert.deepEqual(checked(main({ model: 'opus' })), ['Opus 6.0']);
   assert.deepEqual(labels(more({ model: 'opus' })), labels(more()));
   assert.deepEqual(checked(more({ model: 'opus' })), []);
-  assert.deepEqual(checked(more({ model: 'opus[1m]' })), ['Opus 6.0 (1M)']);
-  assert.equal(more({ model: 'opus[1m]' }).length, 4);
   assert.deepEqual(checked(more({ model: 'default' })), ['default'], 'default is not an alias in this list');
 });
 
@@ -144,16 +154,16 @@ test('resolveModel turns a listed alias into its id, keeping [1m], and leaves an
 });
 
 test('the row for a model the lists do not hold comes before the Loading or error row', () => {
-  assert.deepEqual(labels(more({ model: 'claude-opus-4-1', listed: null })), ['Opus (1M)', 'Opus 4.1', 'Loading models']);
-  assert.deepEqual(labels(more({ model: 'claude-opus-4-1', listed: null, error: 'No models came back.' })), ['Opus (1M)', 'Opus 4.1', 'No models came back.']);
+  assert.deepEqual(labels(more({ model: 'claude-opus-4-1', listed: null })), ['Opus 4.1', 'Loading models']);
+  assert.deepEqual(labels(more({ model: 'claude-opus-4-1', listed: null, error: 'No models came back.' })), ['Opus 4.1', 'No models came back.']);
 });
 
-test('the main rows and the 1M row keep their ids when the CLI\'s list arrives, so the menu keeps the focus on that row', () => {
+test('the main rows and a 1M chat\'s own row keep their ids when the CLI\'s list arrives, so the menu keeps the focus on that row', () => {
   const ids = items => items.map(i => i.id);
   assert.deepEqual(ids(main({ listed: null })), ['model:opus', 'model:fable', 'model:sonnet', 'model:haiku']);
   assert.deepEqual(ids(main()), ids(main({ listed: null })));
-  assert.equal(more()[0].id, 'model:opus[1m]');
-  assert.equal(more({ listed: null })[0].id, 'model:opus[1m]');
+  assert.equal(more({ model: 'opus[1m]' }).at(-1).id, 'model:opus[1m]');
+  assert.equal(more({ model: 'opus[1m]', listed: null })[0].id, 'model:opus[1m]');
   assert.deepEqual(ids(efforts()), ['effort:low', 'effort:medium', 'effort:high', 'effort:xhigh', 'effort:max']);
   const before = more({ model: 'claude-opus-4-8', listed: null }).find(i => i.checked);
   const after = more({ model: 'claude-opus-4-8' }).find(i => i.checked);
@@ -162,23 +172,22 @@ test('the main rows and the 1M row keep their ids when the CLI\'s list arrives, 
   assert.equal(efforts({ effort: 'ludicrous' }).at(-1).id, 'effort:ludicrous');
 });
 
-test('while the CLI\'s models load, More models shows Opus (1M) and a disabled Loading models row', () => {
+test('while the CLI\'s models load, More models shows a disabled Loading models row', () => {
   const loading = more({ model: 'opus', listed: null });
-  assert.deepEqual(labels(loading), ['Opus (1M)', 'Loading models']);
-  assert.equal(loading[1].disabled, true);
-  assert.equal(loading[1].run, undefined);
+  assert.deepEqual(labels(loading), ['Loading models']);
+  assert.equal(loading[0].disabled, true);
+  assert.equal(loading[0].run, undefined);
   assert.equal(labels(more()).includes('Loading models'), false);
 });
 
-test('when the CLI\'s models cannot be loaded, More models shows the error in a disabled row and Opus (1M) still works', () => {
+test('when the CLI\'s models cannot be loaded, More models shows the error in a disabled row', () => {
   const failed = more({ model: 'opus', listed: null, error: 'Claude did not answer in time.' });
-  assert.deepEqual(labels(failed), ['Opus (1M)', 'Claude did not answer in time.']);
-  assert.equal(failed[1].disabled, true);
-  assert.deepEqual(press(failed[0]), [['model', 'opus[1m]']]);
+  assert.deepEqual(labels(failed), ['Claude did not answer in time.']);
+  assert.equal(failed[0].disabled, true);
 });
 
-test('an empty list from the CLI leaves only Opus (1M)', () => {
-  assert.deepEqual(labels(more({ model: 'opus', listed: [] })), ['Opus (1M)']);
+test('an empty list from the CLI leaves no More models', () => {
+  assert.equal(row(menu({ model: 'opus', listed: [] }), 'More models'), undefined);
 });
 
 test('the fast mode switch shows for a model that takes it, off or on, and a press asks for the other', () => {

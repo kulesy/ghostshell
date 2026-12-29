@@ -127,16 +127,14 @@ final class ComposerOptionsTests: XCTestCase {
 
     func testTheMainModelsAreTheListsOwn() {
         XCTAssertEqual(ComposerOptions.mainModels(listed: cli).map(\.id), ["claude-opus-6-0", "claude-haiku-5-5"])
-        XCTAssertEqual(ComposerOptions.moreModels(listed: cli).map(\.id), ["claude-opus-6-0[1m]", "claude-opus-5-5"])
-        XCTAssertEqual(ComposerOptions.longModel(listed: cli)?.label, "Opus 6.0 (1M)")
-        XCTAssertNil(ComposerOptions.longModel(listed: [cli[1]]))
+        XCTAssertEqual(ComposerOptions.moreModels(listed: cli).map(\.id), ["claude-opus-5-5"])
     }
 
     func testTheAliasesStandInWithoutAList() {
         let without: [[ListedModel]?] = [nil, [], [ListedModel(id: "claude-sonnet-4-5", label: "Sonnet 4.5")]]
         for listed in without {
             XCTAssertEqual(ComposerOptions.mainModels(listed: listed).map(\.id), ["opus", "fable", "sonnet", "haiku"])
-            XCTAssertEqual(ComposerOptions.moreModels(listed: listed).first?.id, "opus[1m]")
+            XCTAssertEqual(ComposerOptions.moreModels(listed: listed).map(\.id), (listed ?? []).map(\.id))
         }
     }
 
