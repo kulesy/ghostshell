@@ -483,6 +483,8 @@ test('a label call counts only as a gh edit that names the pull request', () => 
   assert.equal(found('gh pr edit 14 --add-label swift-ready', 12), null);
   assert.equal(found('gh pr edit 123 --add-label swift-ready', 12), null);
   assert.equal(found("grep -- '--add-label swift-ready' notes-12.md", 12), null);
+  assert.equal(found('gh pr edit 12 --add-label=swift-passed,swift-ready', 12), 'a');
+  assert.equal(found('gh pr edit 12 --add-label docs --remove-label swift-ready', 12), null);
 });
 
 test('a swift-ready more than a day old is not looked for', async () => {
@@ -509,4 +511,11 @@ test('a result already there when the session that added swift-ready and names t
   await w.tick();
   assert.equal(w.sent.length, 1);
   assert.match(w.sent[0].text, /labelled \S+\/pull\/12 swift-failed/);
+});
+
+test('a label call is not credited to the same number in a repository the session does not poll', async () => {
+  const w = setup({ rows: [row('a'), row('b')], urls: { a: 'https://github.com/someone-else/elsewhere/pull/13' } });
+  // b polls a pull request in the labelled one's repository, so that repository is looked at.
+  await added(w, [['a.jsonl', bash(START, LOOP)], ['b.jsonl', entry(START, `Watching ${OTHER}.`)]]);
+  assert.deepEqual(w.sent, []);
 });
