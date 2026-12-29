@@ -8,7 +8,7 @@ import path from 'node:path';
 import { aheadOf, isClear, makeLabelWake, resultOf } from '../lib/batch-labels.mjs';
 import { makeUpdateStore } from '../lib/group-updates.mjs';
 import { makeCommentWatch } from '../lib/pr-comments.mjs';
-import { newsOf } from '../lib/pulls.mjs';
+import { makePulls, newsOf } from '../lib/pulls.mjs';
 
 const MINUTE = 60_000;
 const START = Date.parse('2026-11-05T10:00:00Z');
@@ -23,7 +23,11 @@ const BROKE = `❌ The Swift batch run failed with only this PR in it: ${REPO}/a
 function github(clock) {
   // `current` is the pull request the session names now, and `polled` what the last tick asked about.
   const world = { stamp: 1, state: 'OPEN', labels: [], comments: [], bodies: {}, states: {}, asked: [], current: PR, polled: [] };
-  world.label = (...labels) => { world.labels = labels; world.stamp++; };
+  world.label = (...labels) => {
+    world.events.push(...labels.filter(name => !world.labels.includes(name)).map(name => ({ createdAt: new Date(clock.at).toISOString(), label: { name } })));
+    world.labels = labels;
+    world.stamp++;
+  };
   // The batch comments first, then relabels.
   world.result = (label, body = '✅ passed', n = world.comments.length + 1, author = { login: 'github-actions', __typename: 'Bot' }) => {
     world.comments.push({ id: `IC_${n}`, url: `${PR}#issuecomment-${n}`, createdAt: new Date(clock.at).toISOString(), author });
@@ -31,6 +35,9 @@ function github(clock) {
     world.label(label);
   };
   world.ahead = (state, ...labels) => { for (const n of [7, 8]) world.states[`${REPO}/pull/${n}`] = { state, labels }; };
+  // Every label the pull request was given, as GitHub dates them.
+  world.events = [];
+  world.listed = () => [{ url: PR, labels: { nodes: world.labels.map(name => ({ name })) }, timelineItems: { nodes: world.events } }];
   world.close = state => { world.state = state; world.stamp++; };
   world.activity = async urls => { world.polled = urls; return new Map(urls.map(url => [url, `stamp-${world.stamp}`])); };
   world.activityItems = async url => newsOf(url === PR
@@ -53,23 +60,30 @@ function setup(options = {}) {
   const told = [];
   const rows = options.rows ?? [row('a')];
   const deliver = async (r, text) => { sent.push({ id: r.id, text }); return options.deliver ? options.deliver(r, text) : 'idle'; };
+  // The real lookup, over transcripts in the throwaway folder and GitHub's list of the labelled pull requests.
+  const pulls = makePulls({
+    transcriptFor: id => ({ id, file: path.join(dir, `${id}.jsonl`) }),
+    run: async () => JSON.stringify({ data: { repository: { pullRequests: { nodes: world.listed() } } } }),
+    log: m => told.push(m),
+    now: () => clock.at,
+  });
   const make = () => makeCommentWatch({
     now: () => clock.at,
     enabled: () => true,
     rows: () => rows,
-    urlsFor: () => [world.current],
+    urlsFor: id => [options.urls?.[id] ?? world.current],
     viewer: async () => 'octocat',
     activity: world.activity,
     activityItems: world.activityItems,
     deliver,
     noteArchived: () => {},
     store: makeUpdateStore(dir, 'pr-comments.json'),
-    labels: makeLabelWake({ store: makeUpdateStore(dir, 'pr-labels.json'), deliver, pullStates: world.pullStates, batchComment: world.batchComment, log: m => told.push(m) }),
+    labels: makeLabelWake({ store: makeUpdateStore(dir, 'pr-labels.json'), deliver, pullStates: world.pullStates, batchComment: world.batchComment, labelledPulls: pulls.labelledPulls, labelledBy: pulls.labelledBy, log: m => told.push(m) }),
     log: m => told.push(m),
   });
   const watch = make();
   const tick = async (by = watch) => { clock.at += 3 * MINUTE; await by.tick(); };
-  return { dir, world, clock, sent, told, rows, make, watch, tick };
+  return { dir, world, clock, sent, told, rows, pulls, make, watch, tick };
 }
 
 // A tick before the batch has said anything, then its result.
@@ -363,5 +377,145 @@ test('an archived session is not polled for the pull request it left in a batch'
   w.world.result('swift-passed');
   await w.tick();
   assert.deepEqual(w.world.polled, [OTHER]);
+  assert.deepEqual(w.sent, []);
+});
+
+// ---- the session that added swift-ready ----------------------------------------------------------------------------------------------
+
+const LOOP = 'for n in 12 13; do gh pr edit $n --add-label swift-ready --remove-label swift-passed,swift-failed; done';
+const entry = (at, content, type = 'assistant') => `${JSON.stringify({ type, timestamp: new Date(at).toISOString(), message: { role: type, content } })}\n`;
+const bash = (at, command) => entry(at, [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command } }]);
+const write = (w, name, ...lines) => {
+  fs.mkdirSync(path.dirname(path.join(w.dir, name)), { recursive: true });
+  fs.writeFileSync(path.join(w.dir, name), lines.join(''));
+};
+// Another pull request is watched for each session, and the label goes on a moment after `lines` are written.
+async function added(w, lines) {
+  w.world.current = OTHER;
+  for (const [name, ...rest] of lines) write(w, name, ...rest);
+  w.clock.at += 1000;
+  w.world.label('swift-ready');
+  await w.tick();
+  w.clock.at += MINUTE;
+  w.world.result('swift-passed');
+  await w.tick();
+  await w.tick();
+  await w.tick(w.make());
+}
+
+test('the session that added swift-ready in a loop is told once, though it names another pull request last', async () => {
+  const w = setup({ rows: [row('a'), row('b')] });
+  await added(w, [
+    ['a.jsonl', bash(START, LOOP), entry(START, `Now on ${OTHER}.`)],
+    ['b.jsonl', entry(START, `I added swift-ready to ${PR} with --add-label.`)],
+  ]);
+  assert.equal(w.sent.length, 1);
+  assert.equal(w.sent[0].id, 'a');
+  assert.match(w.sent[0].text, /labelled \S+\/pull\/12 swift-passed: \S+\/pull\/12#issuecomment-1/);
+  assert.deepEqual(w.told, []);
+});
+
+test('a session that only mentions the pull request is told nothing', async () => {
+  const w = setup();
+  await added(w, [['a.jsonl', entry(START, `Run gh pr edit 12 --add-label swift-ready on ${PR}.`), bash(START, `gh pr view ${PR}`)]]);
+  assert.deepEqual(w.sent, []);
+});
+
+test('a subagent\'s label call wakes its parent', async () => {
+  const w = setup();
+  await added(w, [['a.jsonl', entry(START, 'Delegated.')], ['a/subagents/agent-1.jsonl', bash(START, LOOP)]]);
+  assert.deepEqual(w.sent.map(s => s.id), ['a']);
+});
+
+test('a label call outside the window is ignored', async () => {
+  const w = setup({ rows: [row('a'), row('b')] });
+  await added(w, [['a.jsonl', bash(START - 11 * MINUTE, LOOP)], ['b.jsonl', bash(START + 6 * MINUTE, LOOP)]]);
+  assert.deepEqual(w.sent, []);
+});
+
+test('of two sessions that added swift-ready in the window, the one that did so last before the label is told', async () => {
+  const w = setup({ rows: [row('a'), row('b'), row('c')] });
+  await added(w, [['a.jsonl', bash(START - 5 * MINUTE, LOOP)], ['b.jsonl', bash(START, LOOP)], ['c.jsonl', bash(START + MINUTE, LOOP)]]);
+  assert.deepEqual(w.sent.map(s => s.id), ['b']);
+});
+
+test('the session that added swift-ready is told once, though another session names the pull request last', async () => {
+  const w = setup({ rows: [row('a'), row('b')], urls: { a: OTHER } });
+  write(w, 'a.jsonl', bash(START, LOOP));
+  w.clock.at += 1000;
+  w.world.label('swift-ready');
+  await w.tick();
+  w.clock.at += MINUTE;
+  w.world.result('swift-passed');
+  await w.tick();
+  await w.tick();
+  await w.tick(w.make());
+  assert.deepEqual(w.sent.map(s => s.id).sort(), ['a', 'b'], 'the one that names it hears as before');
+  assert.deepEqual(w.told, []);
+});
+
+test('a result already there when the session that added swift-ready is first found is sent once, though it has been active since', async () => {
+  const w = setup({ urls: { a: OTHER } });
+  write(w, 'a.jsonl', bash(START, LOOP));
+  w.clock.at += 1000;
+  w.world.label('swift-ready');
+  w.clock.at += MINUTE;
+  w.world.result('swift-failed', ALONE);
+  w.rows[0] = row('a', { lastActivityAt: w.clock.at + MINUTE });
+  await w.tick();
+  await w.tick();
+  w.world.stamp++;
+  await w.tick(w.make());
+  assert.equal(w.sent.length, 1);
+  assert.match(w.sent[0].text, /labelled \S+\/pull\/12 swift-failed/);
+});
+
+test('a label call counts only as a gh edit that names the pull request', () => {
+  const w = setup();
+  const found = (command, n) => {
+    write(w, 'a.jsonl', bash(START, command));
+    w.clock.at += 1; // A new time for each, as what a file held is kept for each pull request and label time.
+    return w.pulls.labelledBy(['a'], `${REPO}/pull/${n}`, w.clock.at);
+  };
+  assert.equal(found(LOOP, 12), 'a');
+  assert.equal(found(LOOP, 13), 'a');
+  assert.equal(found(`gh issue edit ${PR} --add-label swift-ready`, 12), 'a');
+  assert.equal(found('gh pr edit 14 --add-label swift-ready', 12), null);
+  assert.equal(found('gh pr edit 123 --add-label swift-ready', 12), null);
+  assert.equal(found("grep -- '--add-label swift-ready' notes-12.md", 12), null);
+  assert.equal(found('gh pr edit 12 --add-label=swift-passed,swift-ready', 12), 'a');
+  assert.equal(found('gh pr edit 12 --add-label docs --remove-label swift-ready', 12), null);
+});
+
+test('a swift-ready more than a day old is not looked for', async () => {
+  const w = setup({ urls: { a: OTHER } });
+  write(w, 'a.jsonl', bash(START, LOOP));
+  w.world.label('swift-ready');
+  w.world.result('swift-passed');
+  w.clock.at += 25 * 60 * MINUTE;
+  w.rows[0] = row('a', { lastActivityAt: w.clock.at });
+  await w.tick();
+  assert.deepEqual(w.world.polled, [OTHER]);
+  assert.deepEqual(w.sent, []);
+});
+
+test('a result already there when the session that added swift-ready and names the pull request is first polled is sent once', async () => {
+  const w = setup();
+  write(w, 'a.jsonl', bash(START, LOOP));
+  w.clock.at += 1000;
+  w.world.label('swift-ready');
+  w.clock.at += MINUTE;
+  w.world.result('swift-failed', ALONE);
+  w.rows[0] = row('a', { lastActivityAt: w.clock.at + MINUTE });
+  await w.tick();
+  await w.tick();
+  assert.equal(w.sent.length, 1);
+  assert.match(w.sent[0].text, /labelled \S+\/pull\/12 swift-failed/);
+});
+
+test('a label call is not credited to the same number in a repository the session does not poll', async () => {
+  const w = setup({ rows: [row('a'), row('b')], urls: { a: 'https://github.com/someone-else/elsewhere/pull/13' } });
+  // b polls a pull request in the labelled one's repository, so that repository is looked at.
+  await added(w, [['a.jsonl', bash(START, LOOP)], ['b.jsonl', entry(START, `Watching ${OTHER}.`)]]);
   assert.deepEqual(w.sent, []);
 });
