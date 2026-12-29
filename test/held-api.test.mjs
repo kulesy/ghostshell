@@ -133,7 +133,7 @@ test('the note of a lost background job goes in front of the first held message,
   assert.equal(users(cliCalls(s).slice(before)).length, 1, 'no note of its own');
 });
 
-test('a held message stays on disk while Claude Code is missing or stops as it starts, and goes once when it runs again', async () => {
+test('a held message stays on disk while Claude Code is missing, stops as it starts or cannot resume the session, and goes once when it runs again', async () => {
   const { s, send, drain, statusOf } = await open(['live']);
   const cli = path.join(s.home, 'claude');
   await drain(s);
@@ -152,11 +152,19 @@ test('a held message stays on disk while Claude Code is missing or stops as it s
   assert.deepEqual(await why(), ['Claude Code did not start', 'Claude Code did not start']);
   assert.equal(heldFiles(s).length, 2);
 
-  fs.renameSync(`${cli}.away`, cli);
+  // What the real CLI prints when it cannot resume.
+  const failed = JSON.stringify({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0, errors: ['No conversation found'] });
+  fs.writeFileSync(cli, `#!/bin/sh\necho '${failed}'\necho x >> "$0.failed"\nexit 1\n`, { mode: 0o755 });
   assert.equal((await send(s2, 'live', 'third')).queued, true);
+  await until(() => fs.existsSync(`${cli}.failed`));
+  await until(async () => (await statusOf(s2, 'live')).state === 'idle');
+  assert.equal(heldFiles(s).length, 3);
+
+  fs.renameSync(`${cli}.away`, cli);
+  assert.equal((await send(s2, 'live', 'fourth')).queued, true);
   await until(() => heldFiles(s).length === 0);
-  await until(() => users(cliCalls(s)).length === 3);
-  assert.deepEqual(users(cliCalls(s)).map(textOf), ['first', 'second', 'third']);
+  await until(() => users(cliCalls(s)).length === 4);
+  assert.deepEqual(users(cliCalls(s)).map(textOf), ['first', 'second', 'third', 'fourth']);
   assert.equal(times(s2.errors(), 'is not delivered yet: Claude Code did not start.'), 1, 'logged once');
 });
 

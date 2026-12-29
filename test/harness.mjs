@@ -367,6 +367,9 @@ function furnish(home, state, { sessions = [], groups = [], layout = {}, claude 
     "    if (m.type !== 'user') return;",
     "    note({ user: m.message.content });",
     "    const said = Array.isArray(m.message.content) ? m.message.content.filter(b => b.type === 'text').map(b => b.text).join('\\n') : String(m.message.content);",
+    // The real one says init as it begins a turn on each message. A session it has yet to name says it only for the messages below that begin one.
+    "    const known = namedId || (process.argv.includes('--resume') ? process.argv[process.argv.indexOf('--resume') + 1] : null);",
+    "    if (known) say({ type: 'system', subtype: 'init', session_id: known, model: 'stub' });",
     // A session named by --session-id writes its transcript when it takes its first message, as the real one does.
     "    if (namedId && !transcriptOf(namedId)) {",
     "      fs.mkdirSync(path.join(projects, '-group-folder'), { recursive: true });",
