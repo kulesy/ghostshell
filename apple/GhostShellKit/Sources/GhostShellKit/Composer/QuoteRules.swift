@@ -51,4 +51,15 @@ public enum QuoteRules {
         if !quotes.isEmpty && SlashRules.isCommand(text) { return (text, quotes) }
         return (message(quotes, text: text, here: here), [])
     }
+
+    /// Where the Quote button goes, all in one space: below the last line of the selection with its left edge at the line's end, or above the first line
+    /// when there is no room below, and inside `view`, the part of the thread on show. `fade` is the strip at the foot of the thread where text fades out.
+    /// This mirrors placeButton in public/ui/quote-rules.js.
+    public static func placeButton(first: CGRect, last: CGRect, view: CGRect, size: CGSize, gap: CGFloat = 6, fade: CGFloat = 40) -> CGPoint {
+        let below = last.maxY + gap + size.height <= view.maxY - fade
+        func clamp(_ value: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat { max(low, min(value, high)) }
+        return CGPoint(
+            x: clamp(below ? last.maxX : first.minX, view.minX + gap, view.maxX - size.width - gap),
+            y: clamp(below ? last.maxY + gap : first.minY - gap - size.height, view.minY + gap, view.maxY - fade - size.height))
+    }
 }

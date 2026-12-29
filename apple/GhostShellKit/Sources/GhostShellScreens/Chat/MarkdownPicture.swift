@@ -144,6 +144,7 @@ struct InlineRuns: View {
     let inlines: [MDInline]
     let face: GhostFace
     var lineSpacing: CGFloat = 0
+    var kind = LeafKind.block
 
     var body: some View {
         let runs = refused.isEmpty ? inlines : MarkdownPieces.linking(refused, in: inlines)
@@ -161,17 +162,18 @@ struct InlineRuns: View {
         }
     }
 
-    private func text(_ run: [MDInline]) -> some View { InlineText(inlines: run, face: face, lineSpacing: lineSpacing) }
+    private func text(_ run: [MDInline]) -> some View { InlineText(inlines: run, face: face, lineSpacing: lineSpacing, kind: kind) }
 }
 
 struct InlineText: View {
     let inlines: [MDInline]
     let face: GhostFace
     var lineSpacing: CGFloat = 0
+    var kind = LeafKind.block
 
     var body: some View {
         let text = MarkdownText.attributed(inlines, face: face)
-        Text(text).lineSpacing(lineSpacing).fixedSize(horizontal: false, vertical: true).linkActions(text)
+        Text(text).lineSpacing(lineSpacing).fixedSize(horizontal: false, vertical: true).linkActions(text).threadLeaf(text, kind: kind, spacing: lineSpacing)
     }
 }
 
