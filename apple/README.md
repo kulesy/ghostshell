@@ -84,7 +84,7 @@ The workflow's token can only read, and no step reads a secret, so a run from a 
 
 ### Where the Mac jobs run
 
-The `Swift app` run's Mac jobs go to the `ghostshell-mac` runner on the owner's Mac when it is on, and to GitHub's `xcode-27` Macs otherwise. The Mac counts as on when `SWIFT_RUNNER` is `mac` and `SWIFT_RUNNER_BEAT` is less than 10 minutes old. Pull request runs and every rerun go to GitHub. To force GitHub, start the run with `-f runner=github`. When a job waits 15 minutes for a Mac that is running nothing, the `mac-watch` job starts the run again on GitHub, and that start cancels the stalled run. A run anyone else starts by hand waits for the branch's run still going instead of cancelling it, and only a push cancels it. A rerun needs no watcher, because it never waits for the owner's Mac.
+The `Swift app` run's Mac jobs go to the `ghostshell-mac` runner on the owner's Mac when it is on, and to GitHub's `xcode-27` Macs otherwise. The Mac counts as on when `SWIFT_RUNNER` is `mac` and `SWIFT_RUNNER_BEAT` is less than 10 minutes old. Pull request runs and every rerun go to GitHub. To force GitHub, start the run with `-f runner=github`. When a job waits 15 minutes for a Mac that is running nothing, the `mac-watch` job starts the run again on GitHub, and that start cancels the stalled run. When a newer run waits behind the stalled one, the watcher cancels its own run instead, so the waiting run starts. A run anyone else starts by hand cancels nothing and waits for the branch's run still going. A rerun needs no watcher, because it never waits for the owner's Mac.
 
 GitHub cancels a job on its own Macs when it can't find one for it, sometimes after exactly 15 minutes. No step has run by then, and the job's annotation says "The job was not acquired by Runner of type hosted even after multiple attempts". Rerun it with `gh run rerun <run> --failed`. The Swift batch does that by itself.
 
@@ -116,7 +116,7 @@ gh workflow run swift.yml --ref <branch> -f iphone=true -f tests=<name>,<name> -
 
 No PR needs the full set before it merges, because the nightly runs every test on both devices in both appearances. When a test fails at random, `gh run rerun "$run" --failed` runs the failed job again in the same run.
 
-A branch holds one Swift run at a time, apart from the nightly on main. Starting a run cancels the one a push started, and runs `build-and-test` again itself. A new push or another run started by hand cancels the one still going.
+A branch holds one Swift run at a time, apart from the nightly on main. A push cancels the run still going. A run started by hand waits for it to finish, then runs `build-and-test` again itself. A later push or run started by hand drops one still waiting.
 
 ### Pair run
 
