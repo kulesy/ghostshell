@@ -170,7 +170,7 @@ struct SuggestField<Tag: Hashable>: View {
             }
             #endif
         }
-        .ghostInput(invalid: invalid, scale: GhostMetrics.current.scale)
+        .ghostInput(invalid: invalid)
     }
 
     @ViewBuilder private var field: some View {
@@ -207,7 +207,7 @@ struct ChoicePicker: View {
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.up.chevron.down").font(.footnote).foregroundStyle(Color.ghost.mutedForeground)
             }
-            .ghostInput(scale: GhostMetrics.current.scale)
+            .ghostInput()
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
@@ -223,7 +223,7 @@ struct ChoicePicker: View {
 let defaultFollowsNote = "Default follows Claude Desktop's settings for the folder."
 
 /// The page's 40rem column (`.routines-form-inner`) with its 16pt sides.
-var routineFormWidth: CGFloat { macOr(40 * GhostMetrics.current.rem + 32, 576) }
+var routineFormWidth: CGFloat { macOr(40 * GhostMetrics.current.rem + 32, phoneFormWidth) }
 
 /// `--radius-md` of 0.4375rem less 2px, as the page has it at phone width. The Mac's bevel ignores it.
 let pageButtonRadius: CGFloat = 5

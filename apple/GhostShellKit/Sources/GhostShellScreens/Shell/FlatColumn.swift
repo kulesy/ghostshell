@@ -142,9 +142,10 @@ extension View {
     }
 
     /// A one-line input as the page draws it: 16pt text (14pt on the Mac), 12pt at the sides, boxed. Geist Mono for a folder or a schedule.
-    /// `scale` is `GhostMetrics.current.scale` for a screen that sizes in rem, so the box follows the page's 15pt rem on the Mac.
-    func ghostInput(mono: Bool = false, invalid: Bool = false, scale: CGFloat = 1) -> some View {
-        font(mono ? .geistMono(ghostBodySize * scale) : .geist(ghostBodySize * scale))
+    /// It sizes in rem, so the box follows the page's 15pt rem on the Mac.
+    func ghostInput(mono: Bool = false, invalid: Bool = false) -> some View {
+        let scale = GhostMetrics.current.scale
+        return font(mono ? .geistMono(ghostBodySize * scale) : .geist(ghostBodySize * scale))
             .foregroundStyle(Color.ghost.foreground)
             .textFieldStyle(.plain)
             .fieldSurface(Color.ghost.card)
@@ -171,10 +172,13 @@ extension View {
     }
 }
 
+/// How wide a phone lets a form's column grow.
+let phoneFormWidth: CGFloat = 576
+
 /// A screen's one column of fields on the page ground, 20pt apart unless told otherwise, as the page lays a form out.
 struct FlatForm<Content: View>: View {
     var spacing: CGFloat = 20
-    var maxWidth: CGFloat = 576
+    var maxWidth: CGFloat = phoneFormWidth
     @ViewBuilder var content: Content
 
     var body: some View {

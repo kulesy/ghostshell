@@ -78,7 +78,7 @@ public struct AccountsScreen: View {
                     .onChange(of: name) { _, text in if text.count > addNameLimit { name = String(text.prefix(addNameLimit)) } }
                     .onSubmit { add(clean, list) }
                     .focused($addField)
-                    .ghostInput(scale: GhostMetrics.current.scale)
+                    .ghostInput()
                 Button("Add and sign in") { add(clean, list) }
                     .disabled(clean.isEmpty || list.waiting || state.pending.contains("add"))
                     .buttonStyle(.ghost(.primary))

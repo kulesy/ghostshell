@@ -110,7 +110,7 @@ private struct RoutineFields: View {
                 }
             }
             FormField(label: "Title", message: problems["title"]) {
-                TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .title)
+                TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
             }
             if store.features.routineHeadings {
                 FormField(label: "Group", hint: "Routines with the same group show under one heading in Home. Leave it empty for none.", message: problems["heading"]) {
@@ -120,16 +120,16 @@ private struct RoutineFields: View {
             FormField(label: "Schedule", hint: "Five fields: minute, hour, day of the month, month and day of the week, \(serverZoneWords). For example 30 7 * * 1-5.",
                       message: problems["cron"] ?? previewProblem) {
                 VStack(alignment: .leading, spacing: 6) {
-                    TextField("Schedule", text: $draft.cron, prompt: Text("30 7 * * 1-5")).labelsHidden().autocorrectionDisabled().ghostInput(mono: true, invalid: problems["cron"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .cron)
+                    TextField("Schedule", text: $draft.cron, prompt: Text("30 7 * * 1-5")).labelsHidden().autocorrectionDisabled().ghostInput(mono: true, invalid: problems["cron"] != nil).phoneField($focus, .cron)
                     previewView
                 }
             }
             FormField(label: "Jitter in seconds", hint: "Added to every fire time, so runs do not all start on the minute.",
                       message: problems["jitterSeconds"] ?? (jitter == nil ? jitterProblem : nil)) {
-                TextField("Jitter in seconds", text: $draft.jitterSeconds).labelsHidden().ghostInput(invalid: problems["jitterSeconds"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .jitterSeconds).frame(maxWidth: 10 * GhostMetrics.current.rem)
+                TextField("Jitter in seconds", text: $draft.jitterSeconds).labelsHidden().ghostInput(invalid: problems["jitterSeconds"] != nil).phoneField($focus, .jitterSeconds).frame(maxWidth: 10 * GhostMetrics.current.rem)
             }
             FormField(label: "Folder", hint: "The full path of the folder each run starts in.", message: problems["cwd"]) {
-                TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .cwd)
+                TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
             }
             FieldGrid {
                 FormField(label: "Model", message: problems["model"]) {
@@ -185,7 +185,7 @@ private struct RoutineFields: View {
                 PhoneRadios(selection: $draft.promptKind, options: [("GhostShell's own text", .text), ("A prompt file", .file)])
                 if fileMode {
                     TextField("", text: $draft.file, prompt: Text("/Users/you/prompts/daily-scrum.md")).accessibilityLabel("Full path of the prompt file").noAutoCaps()
-                        .ghostInput(mono: true, invalid: problems["file"] != nil, scale: GhostMetrics.current.scale).phoneField($focus, .file)
+                        .ghostInput(mono: true, invalid: problems["file"] != nil).phoneField($focus, .file)
                 } else {
                     promptEditor(label: "Prompt text")
                 }
