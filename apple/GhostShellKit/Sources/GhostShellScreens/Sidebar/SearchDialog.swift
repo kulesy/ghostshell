@@ -515,9 +515,10 @@ private struct KeyCap: View {
             .background(Color.ghost.muted, in: GhostCorner(metrics.sm))
     }
 }
+#endif
 
 /// Gives its one view the width it asks for, up to `width`.
-private struct Capped: Layout {
+struct Capped: Layout {
     let width: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
@@ -528,7 +529,6 @@ private struct Capped: Layout {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
-#endif
 
 /// One result, as wide as the card. A view or group has its second line under its name in a narrow window and beside it in a wide one.
 private struct SearchHit: View {

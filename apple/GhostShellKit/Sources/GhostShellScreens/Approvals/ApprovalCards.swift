@@ -76,11 +76,17 @@ private struct FarNotes: View {
         let lines = LinkedRules.farNotes(prompt).joined(separator: " ")
         let link = LinkedRules.farLink(prompt)
         if !lines.isEmpty || link != nil {
-            VStack(alignment: .leading, spacing: ChatStyle.labelGap) {
-                if !lines.isEmpty { Text(verbatim: lines).font(ChatStyle.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-                if let link { Link("Open on claude.ai", destination: link).font(ChatStyle.body).underline() }
-            }
+            Text(sentence(lines, link)).font(ChatStyle.body).tint(Color.ghost.primary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
+    }
+
+    /// The page's link runs on after the sentence.
+    private func sentence(_ lines: String, _ link: URL?) -> AttributedString {
+        guard let link else { return AttributedString(lines) }
+        var more = AttributedString("Open on claude.ai")
+        more.link = link
+        more.swiftUI.underlineStyle = .single
+        return AttributedString(lines.isEmpty ? "" : "\(lines) ") + more
     }
 }
 

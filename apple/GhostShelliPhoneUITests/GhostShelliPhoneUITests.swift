@@ -2359,7 +2359,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     /// Opens a row that waits on a card from a linked computer, whose panel stands where the thread would.
     private func openFar(_ app: XCUIApplication, _ title: String, showing text: String, file: StaticString = #filePath, line: UInt = #line) {
-        open(app, title, expecting: "This session runs on Work laptop")
+        // A short phone drops the panel's icon and title while a card is up, so the line under them is waited on.
+        open(app, title, expecting: "Read it and reply to it on claude.ai.")
         XCTAssertTrue(contains(app, text).waitForExistence(timeout: 10), "\(title) shows \(text)\n\(app.debugDescription)", file: file, line: line)
         XCTAssertFalse(message(app).exists, "A session on another computer has no message box", file: file, line: line)
     }

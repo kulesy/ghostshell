@@ -57,7 +57,10 @@ struct SidebarSessionRow: View {
                 .padding(.trailing, metrics.touch ? 10 : trails ? metrics.inset - metrics.gap : 0)
                 if let start = row.turnStart { TurnTimer(start: start) }
                 else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
-                else if note?.isEmpty != false, let remote = row.remote { RemoteMark(remote: remote, away: LinkedRules.isAway(row)) }
+                else if note?.isEmpty != false, let remote = row.remote {
+                    // The page's `max-width: 9rem`, so a long name can't push the title out.
+                    Capped(width: 9 * metrics.rem) { RemoteMark(remote: remote, away: LinkedRules.isAway(row)) }
+                }
                 // The page's button on a parent's row: always on a touch screen, else with the chevron and the menu button, while the row is hovered or its menu is open.
                 if startsUnder, !state.editing {
                     Button { app.navigator.startSession(NewSessionStart(parent: row.id)) } label: {

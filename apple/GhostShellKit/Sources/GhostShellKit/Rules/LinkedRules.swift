@@ -54,6 +54,9 @@ public enum LinkedRules {
         remote.cards ? "Read it and reply to it on claude.ai." : "Read it, reply to it and answer its prompts on claude.ai."
     }
 
+    /// The page's `max-height: 48rem`, where a media query's rem is always 16: a short window with the dock up drops the icon and title.
+    public static func elsewhereShort(windowHeight: Double, docked: Bool) -> Bool { docked && windowHeight <= 48 * 16 }
+
     public static func startsOn(_ computer: LinkedComputer) -> String { "Starts on \(computer.name) in \(computer.folder)" }
 
     /// The computer a new session will start on, as `/api/new` works it out: through its group's project, or else its parent's. Nil is this Mac.

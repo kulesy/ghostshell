@@ -186,7 +186,7 @@ private struct ChatLayout: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             #endif
             if let remote {
-                ElsewhereView(remote: remote)
+                ElsewhereView(remote: remote, chat: chat)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
             } else {
                 ChatThreadView()

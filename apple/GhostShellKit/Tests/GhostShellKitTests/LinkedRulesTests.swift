@@ -117,6 +117,9 @@ final class LinkedRulesTests: XCTestCase {
         XCTAssertEqual(LinkedRules.elsewhereTitle(host()), "This session runs on Studio laptop")
         XCTAssertEqual(LinkedRules.elsewhereDescription(host()), "Read it and reply to it on claude.ai.")
         XCTAssertEqual(LinkedRules.elsewhereDescription(host(cards: false)), "Read it, reply to it and answer its prompts on claude.ai.")
+        XCTAssertTrue(LinkedRules.elsewhereShort(windowHeight: 768, docked: true))
+        XCTAssertFalse(LinkedRules.elsewhereShort(windowHeight: 769, docked: true))
+        XCTAssertFalse(LinkedRules.elsewhereShort(windowHeight: 420, docked: false))
     }
 
     func testADraftTakesTheComputerOfItsGroupsProjectOrItsParents() {
