@@ -61,6 +61,7 @@ struct HeadingRow: View {
         .modifier(HeadingSlot(heading: heading))
         .sidebarListRow()
         .selectionDisabled()
+        .id(heading.id)
     }
 }
 

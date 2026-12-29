@@ -233,6 +233,16 @@ final class SidebarOutlineTests: XCTestCase {
         XCTAssertNil(SidebarOutline.othersLamp(shown: "p2", in: try index(#"{"projects": [{"id": "p2", "name": "B"}]}"#)))
     }
 
+    func testAViewsLampCountsItsGroupChatsAndHomesSectionChats() throws {
+        let ix = try index("""
+        {"projects": [{"id": "p1", "name": "A"}],
+         "groups": [{"id": "g1", "name": "G", "project": "p1", "sessions": [{"id": "a", "state": "idle"}], "session": {"id": "gc", "state": "waiting"}}],
+         "sections": [{"id": "pinned", "session": {"id": "pc", "state": "waiting"}}, {"id": "started", "session": {"id": "sc", "state": "working"}}]}
+        """)
+        XCTAssertEqual(SidebarOutline.lamp(of: "p1", in: ix), .waiting, "the group's own chat waits")
+        XCTAssertEqual(SidebarOutline.lamp(of: nil, in: ix), .working, "Started's chat works and Pinned's is left out")
+    }
+
     // Deploy has two runs and is in project p1, Backup has a run on Home, Gone is homed in a project the list no longer has, and Idle1 and Idle2 never ran.
     private let homed = """
     {"projects": [{"id": "p1", "name": "A"}, {"id": "p2", "name": "B"}],
