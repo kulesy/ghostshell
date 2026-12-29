@@ -70,7 +70,7 @@ You can edit `scheduled.json` directly. The file is an object with a `scheduled`
 | `at` | Yes | When to start, as a date and time with the Mac's offset, such as `2026-11-02T09:00:00+10:00`. | None |
 | `cwd` | Yes | The full path of an existing folder. | None |
 | `prompt` | Yes | The text the session starts with. | None |
-| `model` | No | A model name such as `claude-opus-5-5`, or `null`. | `null`, the model a new session in that folder gets |
+| `model` | No | An alias such as `opus`, which follows the newest model, a full id such as `claude-opus-5-5`, or `null`. | `null`, the model a new session in that folder gets |
 | `effort` | No | `low`, `medium`, `high`, `xhigh` or `max`, or `null`. | `null` |
 | `mode` | No | `manual`, `acceptEdits`, `plan`, `auto` or `bypassPermissions`, or `null`. | `null` |
 | `group` | No | The id of a group, or `null` to start on Home. | `null` |

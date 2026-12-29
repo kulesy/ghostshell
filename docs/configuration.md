@@ -38,7 +38,7 @@ The settings in `config.json` and `config.local.json`, and the eleven environmen
 
 ### `autoTitle`
 
-`autoTitle` is `true` by default. GhostShell then names each session it starts: a session started with a title keeps it, and one you start by typing is named once its first reply finishes (see [naming a new session](session-list.md#naming-a-new-session)). That costs one short call to Haiku 5.5 for each typed session. Set it to `false` to make no such call and leave the first line of the first message as the title.
+`autoTitle` is `true` by default. GhostShell then names each session it starts: a session started with a title keeps it, and one you start by typing is named once its first reply finishes (see [naming a new session](session-list.md#naming-a-new-session)). That costs one short call to Haiku for each typed session. Set it to `false` to make no such call and leave the first line of the first message as the title.
 
 ### `desktopHandoff`
 

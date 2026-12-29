@@ -147,11 +147,11 @@ final class ComposerEndpointTests: XCTestCase {
         XCTAssertEqual(commands[0].aliases, ["c"])
         XCTAssertEqual(commands[1].hint, "")
         XCTAssertEqual(try json(ComposerStub.last()?.body) as? [String: String], ["id": "s9"])
-        ComposerStub.reset { _ in (200, #"{"models":[{"id":"claude-x-1","label":"X 1","fast":true},{"id":"claude-y-1"}]}"#) }
+        ComposerStub.reset { _ in (200, #"{"models":[{"id":"claude-x-1","label":"X 1","fast":true},{"id":"claude-y-1","alias":null},{"id":"claude-z-1","label":"Z 1","alias":"opus"}]}"#) }
         let models = try await c.models(.folder("/work"))
         XCTAssertEqual(ComposerStub.last()?.request.url?.path, "/api/models")
         XCTAssertEqual(try json(ComposerStub.last()?.body) as? [String: String], ["cwd": "/work"])
-        XCTAssertEqual(models, [ListedModel(id: "claude-x-1", label: "X 1", fast: true), ListedModel(id: "claude-y-1", label: "claude-y-1")])
+        XCTAssertEqual(models, [ListedModel(id: "claude-x-1", label: "X 1", fast: true), ListedModel(id: "claude-y-1", label: "claude-y-1"), ListedModel(id: "claude-z-1", label: "Z 1", alias: "opus")])
     }
 
     func testUploadSendsRawBytesWithAPercentEncodedName() async throws {

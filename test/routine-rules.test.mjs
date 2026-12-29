@@ -244,9 +244,10 @@ test('a refusal gives each field its sentence, in the form\'s order, and ignores
 });
 
 test('each select offers Default first and keeps a value the lists do not hold', () => {
-  assert.deepEqual(modelChoices('').map(([id]) => id), ['', 'claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5[1m]']);
+  assert.deepEqual(modelChoices('').map(([id]) => id), ['', 'opus', 'fable', 'sonnet', 'haiku', 'opus[1m]']);
   assert.equal(modelChoices('')[0][1], 'Default');
-  assert.deepEqual(modelChoices('claude-opus-5-5[1m]').length, 6);
+  assert.deepEqual(modelChoices('opus[1m]').length, 6);
+  assert.deepEqual(modelChoices('claude-opus-5-5').at(-1), ['claude-opus-5-5', 'Opus 5.5']);
   const odd = modelChoices('claude-opus-4-8');
   assert.deepEqual(odd.at(-1), ['claude-opus-4-8', 'Opus 4.8']);
   assert.deepEqual(effortChoices(null).map(([id]) => id), ['', 'low', 'medium', 'high', 'xhigh', 'max']);

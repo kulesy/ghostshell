@@ -116,7 +116,7 @@ final class ComposerModel {
     var shownModel: String? { chat != nil ? (status?.shownModel ?? status?.model) : fresh.model }
     var effort: String? { chat != nil ? status?.effort : fresh.effort }
     var fast: Bool { chat != nil ? status?.fast ?? false : fresh.fast }
-    var listedModels: [ListedModel]? { store.modelLists[listKey ?? ""] }
+    var listedModels: [ListedModel]? { store.modelLists[listKey ?? ""]?.list ?? store.lastModels }
     var takesFast: Bool { ComposerOptions.takesFast(shownModel, listed: listedModels) }
 
     // MARK: The slash list
@@ -147,20 +147,23 @@ final class ComposerModel {
         }
     }
 
-    /// Why the CLI's models could not be read, shown in More models in place of the loading row. It belongs to the list it failed for, so it goes when that list
-    /// arrives from a newer load or the chat or folder changes.
+    /// Why the CLI's models could not be read, shown at the end of More models. It belongs to the list it failed for, so it goes when that list
+    /// arrives from a newer load or the chat or folder changes. Another chat's list filling the names does not hide it, as on the page.
     var modelsError: String? {
-        guard let failure = modelsFailure, failure.key == listKey, listedModels == nil else { return nil }
+        guard let failure = modelsFailure, failure.key == listKey else { return nil }
+        if let held = store.modelLists[failure.key], held.at >= failure.asked { return nil }
         return failure.message
     }
-    private var modelsFailure: (key: String, message: String)?
+    private var modelsFailure: (key: String, asked: Date, message: String)?
 
     func loadModels() async {
-        guard let key = listKey, let target, store.modelLists[key] == nil else { return }
+        guard let key = listKey, let target else { return }
+        if let held = store.modelLists[key], Date().timeIntervalSince(held.at) < 60 { return }
+        let asked = Date()
         // The last failure stays up until this load ends, because an open Mac menu does not redraw and would hold a loading row for good.
         do { store.store(models: try await client.models(target), for: key) } catch {
             // A load dropped for a newer one says nothing.
-            if !Task.isCancelled { modelsFailure = (key, error.localizedDescription) }
+            if !Task.isCancelled { modelsFailure = (key, asked, error.localizedDescription) }
         }
     }
 

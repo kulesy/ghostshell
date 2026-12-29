@@ -6,8 +6,8 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { findChromium, launch, notFound, serve } from './browser.mjs';
 
-// The CLI's model list has not arrived, so More models ends in the disabled Loading models row.
-const LISTED = null;
+const LISTED = [['opus', 'claude-opus-5-5', 'Opus 5.5', true], ['fable', 'claude-fable-5-2', 'Fable 5.2'], ['sonnet', 'claude-sonnet-5-5', 'Sonnet 5.5'], ['haiku', 'claude-haiku-5-5', 'Haiku 5.5']]
+  .map(([alias, id, label, fast = false]) => ({ id, label, fast, alias }));
 const ORDER = ['Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5', 'Effort', 'More models', 'Enable fast mode'];
 const MAIN = '.menu:not([data-sub])';
 const SUB = '.menu[data-sub]';
@@ -15,7 +15,7 @@ const FOCUSED = `(el => (el.matches('[role^=menuitem]') ? el.querySelector('.men
 const EFFORT = `[...document.querySelectorAll('${MAIN} .menu-item')].find(el => el.querySelector('.menu-text').textContent === 'Effort')`;
 
 // composer.js's model menu: popModel and pickSetting as it writes them, over the items from modelMenu, with each pick kept in window.picked.
-const PAGE = `<!doctype html>
+const pageWith = (listed, model) => `<!doctype html>
 <meta charset="utf-8">
 <link rel="stylesheet" href="/app.css">
 <script type="importmap">{ "imports": { "preact": "/vendor/preact.mjs", "preact/hooks": "/vendor/hooks.mjs", "htm": "/vendor/htm.mjs" } }</script>
@@ -30,14 +30,16 @@ window.picked = [];
 function Page() {
   const opened = useRef(0);
   const [shown, setShown] = useState(null);
-  const [now, setNow] = useState({ model: 'claude-opus-5-5', effort: 'high', fast: false });
+  const [listed, setListed] = useState(${JSON.stringify(listed)});
+  window.arrive = setListed;
+  const [now, setNow] = useState({ model: ${JSON.stringify(model)}, effort: 'high', fast: false });
   const popModel = (button, entry) => setShown(open => (open && !entry ? null : { id: 'composer-' + ++opened.current, anchor: button, entry }));
   const pickSetting = (kind, value) => {
     shown.anchor.focus({ preventScroll: true });
     window.picked.push([kind, value]);
     setNow(was => ({ ...was, [kind]: value }));
   };
-  const items = shown ? modelMenu({ ...now, listed: ${JSON.stringify(LISTED)}, pick: pickSetting }) : null;
+  const items = shown ? modelMenu({ ...now, listed, pick: pickSetting }) : null;
   return h(Fragment, null,
     h('button', { id: 'open', type: 'button', style: 'position: fixed; right: 24px; bottom: 24px', ...opener(popModel) }, 'Model'),
     h(Menu, { menu: shown && { ...shown, label: 'Model and effort', items }, onClose: () => setShown(null) }));
@@ -54,7 +56,7 @@ let browser;
 
 before(async () => {
   if (skip) return;
-  site = await serve({ '/': PAGE });
+  site = await serve({ '/': pageWith(LISTED, 'claude-opus-5-5'), '/unlisted': pageWith(null, 'opus') });
   browser = await launch(chromium);
 });
 
@@ -64,8 +66,8 @@ after(async () => {
 });
 
 // A new page with the focus on the button, as the composer leaves it.
-async function menuPage(t) {
-  const page = await browser.open(`${site.origin}/`);
+async function menuPage(t, path = '/') {
+  const page = await browser.open(`${site.origin}${path}`);
   t.after(() => page.close());
   await page.until(`document.readyState === 'complete' && !!document.getElementById('open')`);
   await page.evaluate(`document.getElementById('open').focus()`);
@@ -158,18 +160,35 @@ test('the arrows move the focus through the items in order and stop at either en
   assert.deepEqual(page.problems, []);
 });
 
+for (const [count, listed] of [['fewer', LISTED.slice(0, 2)], ['more', [...LISTED, { id: 'claude-nova-1', label: 'Nova 1', fast: false, alias: 'nova' }]]]) {
+  test(`an open sub-menu and its focus stay when the CLI's list arrives with ${count} main models`, { skip, timeout }, async t => {
+    const page = await menuPage(t, '/unlisted');
+    await page.press('ArrowDown');
+    await reach(page, 'More models');
+    await page.press('ArrowRight');
+    await focusIs(page, 'Opus (1M)');
+    await page.evaluate(`window.arrive(${JSON.stringify(listed)})`);
+    await page.until(`document.querySelectorAll('${MAIN} .menu-item').length === ${listed.length + 3}`);
+    await focusIs(page, 'Opus 5.5 (1M)');
+    assert.equal((await subMenu(page)).state, 'open');
+    await page.press('ArrowLeft');
+    await focusIs(page, 'More models');
+    assert.deepEqual(page.problems, []);
+  });
+}
+
 test('More models ends in a disabled Loading models row until the CLI\'s list arrives, and the arrows and End pass over it', { skip, timeout }, async t => {
-  const page = await menuPage(t);
+  const page = await menuPage(t, '/unlisted');
   await page.press('ArrowDown');
   await reach(page, 'More models');
   await page.press('ArrowRight');
-  await focusIs(page, 'Opus 5.5 (1M)');
-  assert.deepEqual((await rows(page, SUB)).map(r => r.label), ['Opus 5.5 (1M)', 'Loading models']);
+  await focusIs(page, 'Opus (1M)');
+  assert.deepEqual((await rows(page, SUB)).map(r => r.label), ['Opus (1M)', 'Loading models']);
   assert.deepEqual(await disabled(page, SUB), ['Loading models']);
   await page.press('ArrowDown');
-  await focusIs(page, 'Opus 5.5 (1M)');
+  await focusIs(page, 'Opus (1M)');
   await page.press('End');
-  await focusIs(page, 'Opus 5.5 (1M)');
+  await focusIs(page, 'Opus (1M)');
   assert.deepEqual(page.problems, []);
 });
 
