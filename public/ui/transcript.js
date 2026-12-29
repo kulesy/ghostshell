@@ -35,11 +35,13 @@ function turnOf({ status, outside }) {
 
 const HELD_NOTE = 'Sends once GhostShell has restarted.';
 
-// The messages a waiting restart is holding, each drawn as a message still being sent, with a line under it that says why.
+// The messages a waiting restart is holding, each drawn as a message still being sent, with a line under it that says why. `why` is the
+// server's reason for one it could not deliver after the restart.
 // The server sends how many pictures one has and never the pictures.
 function heldRows(held) {
   return held.flatMap(m => {
-    const note = m.images ? `With ${m.images === 1 ? '1 picture' : `${m.images} pictures`}. ${HELD_NOTE}` : HELD_NOTE;
+    const waits = m.why ? `Not sent yet: ${m.why.replace(/\.$/, '')}. GhostShell tries again every minute.` : HELD_NOTE;
+    const note = m.images ? `With ${m.images === 1 ? '1 picture' : `${m.images} pictures`}. ${waits}` : waits;
     const at = m.items.findLastIndex(i => i.kind === 'user');
     const rows = m.items.map((item, n) => ({ key: `held-${m.key}-${n}`, item: item.kind === 'user' ? { ...item, sending: true, ...(n === at && { note }) } : item }));
     // A message from GhostShell or another session draws as a notice, so the line has a row of its own.

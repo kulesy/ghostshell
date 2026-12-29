@@ -134,7 +134,7 @@ test('the note of a lost background job goes in front of the first held message,
 });
 
 test('a held file that cannot be read, and a message whose session is archived, stay on disk, are logged once and stop no other', async () => {
-  const { s, send, drain } = await open(['live', 'gone']);
+  const { s, send, drain, statusOf } = await open(['live', 'gone']);
   await drain(s);
   await send(s, 'gone', 'for the archived one');
   await send(s, 'live', 'for the live one');
@@ -145,6 +145,7 @@ test('a held file that cannot be read, and a message whose session is archived, 
   const s2 = await restart(s);
   await until(() => users(cliCalls(s)).includes('for the live one'));
   await until(() => times(s2.errors(), 'is not delivered yet: its session is archived.') === 1);
+  assert.equal((await statusOf(s2, 'gone')).held[0].why, 'its session is archived', 'the page can say why');
   for (const name of Object.keys(bad)) assert.equal(times(s2.errors(), `${name} in place`), 1, s2.errors());
   assert.deepEqual(users(cliCalls(s)), ['for the live one']);
   await until(() => heldFiles(s).length === 3);
