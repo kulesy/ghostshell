@@ -2450,6 +2450,8 @@ const labelWake = makeLabelWake({
   deliver: sendToSession,
   pullStates: pulls.pullStates,
   batchComment: pulls.batchComment,
+  labelledPulls: pulls.labelledPulls,
+  labelledBy: pulls.labelledBy,
 });
 
 const commentWatch = makeCommentWatch({
