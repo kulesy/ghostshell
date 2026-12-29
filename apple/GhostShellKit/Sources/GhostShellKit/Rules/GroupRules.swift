@@ -8,7 +8,7 @@ public enum GroupTone: String, Hashable, Sendable { case needs, error, working, 
 
 /// The parts of a group's list, most urgent first. Archived sessions are not in the index, so the list never shows that part.
 public enum GroupBucket: String, CaseIterable, Hashable, Sendable {
-    case needs, working, recent, idle, archived
+    case needs, working, recent, idle, elsewhere, archived
 
     public var label: String {
         switch self {
@@ -16,12 +16,13 @@ public enum GroupBucket: String, CaseIterable, Hashable, Sendable {
         case .working: "Working"
         case .recent: "Recent activity"
         case .idle: "Idle"
+        case .elsewhere: "On another computer"
         case .archived: "Archived"
         }
     }
 
     /// The parts the list draws.
-    public static let shown: [GroupBucket] = [.needs, .working, .recent, .idle]
+    public static let shown: [GroupBucket] = [.needs, .working, .recent, .idle, .elsewhere]
 }
 
 /// A session and the sessions below it, to any depth, in the order the list shows them.
@@ -35,7 +36,7 @@ public struct SubLine: Hashable, Sendable, Identifiable {
 
 /// How a list of sessions adds up. Archived sessions are left out of the counts.
 public struct GroupRoll: Hashable, Sendable {
-    public var total = 0, needs = 0, working = 0, recent = 0, idle = 0
+    public var total = 0, needs = 0, working = 0, recent = 0, idle = 0, elsewhere = 0
     public init() {}
 }
 
@@ -177,6 +178,8 @@ public enum GroupRules {
 
     public static func bucket(of row: SessionRow, now: Date = Date()) -> GroupBucket {
         if row.archived { return .archived }
+        // A session on another computer reads as idle, but nothing here knows its state unless it waits on a card.
+        if row.remote != nil, row.state != .waiting { return .elsewhere }
         if row.state == .waiting || row.dot == .awaiting { return .needs }
         if row.state == .working { return .working }
         if row.state == .active { return .recent }
@@ -219,10 +222,11 @@ public enum GroupRules {
     }
 
     private static func place(_ line: SubLine, now: Date) -> Int {
-        ([GroupBucket.allCases.firstIndex(of: bucket(of: line.row, now: now)) ?? 4] + line.subs.map { place($0, now: now) }).min() ?? 4
+        let own = GroupBucket.allCases.firstIndex(of: bucket(of: line.row, now: now)) ?? GroupBucket.allCases.count
+        return line.subs.map { place($0, now: now) }.reduce(own, min)
     }
 
-    /// Lines that need the owner first, then working, recent and idle, judged by the most urgent session in the line and under it. Newest first in each part.
+    /// Lines that need the owner first, then working, recent, idle and those on another computer, judged by the most urgent session in the line and under it. Newest first in each part.
     public static func ordered(_ lines: [SubLine], now: Date = Date()) -> [SubLine] {
         let places = Dictionary(lines.map { ($0.id, place($0, now: now)) }, uniquingKeysWith: { first, _ in first })
         return lines.sorted { a, b in
@@ -311,6 +315,7 @@ public enum GroupRules {
             case .needs: roll.needs += 1
             case .working: roll.working += 1
             case .recent: roll.recent += 1
+            case .elsewhere: roll.elsewhere += 1
             default: roll.idle += 1
             }
         }
@@ -320,7 +325,9 @@ public enum GroupRules {
     /// "3 sub sessions, 2 waiting on you, 1 working", leaving out a part with nothing in it. A group's chat counts "session".
     public static func rollupLine(_ roll: GroupRoll, noun: String = "sub session") -> String {
         guard roll.total > 0 else { return "" }
-        return ([plural(roll.total, noun, "\(noun)s")] + [roll.needs > 0 ? "\(roll.needs) \(waiting)" : nil, roll.working > 0 ? "\(roll.working) working" : nil].compactMap { $0 }).joined(separator: ", ")
+        let counts = [roll.needs > 0 ? "\(roll.needs) \(waiting)" : nil, roll.working > 0 ? "\(roll.working) working" : nil,
+                      roll.elsewhere > 0 ? "\(roll.elsewhere) on another computer" : nil]
+        return ([plural(roll.total, noun, "\(noun)s")] + counts.compactMap { $0 }).joined(separator: ", ")
     }
 
     /// The roll-up of the sessions below `id` at any depth, as a card's foot says it.
@@ -342,7 +349,8 @@ public enum GroupRules {
     // MARK: Cards
 
     public static func pill(_ row: SessionRow) -> StatePill {
-        if row.state == .waiting || row.dot == .awaiting { return StatePill(label: "Waiting on you", tone: .needs) }
+        if let remote = row.remote, row.state != .waiting { return StatePill(label: "Runs on \(remote.computer)", tone: .idle) }
+        if row.state == .waiting || row.dot == .awaiting { return StatePill(label: ["Waiting on you", row.remote?.computer].compactMap { $0 }.joined(separator: " · "), tone: .needs) }
         if row.dot == .error { return StatePill(label: "Failed", tone: .error) }
         if row.state == .working { return StatePill(label: "Working", tone: .working) }
         if row.dot == .ready { return StatePill(label: "Unread", tone: .ready) }
@@ -351,7 +359,7 @@ public enum GroupRules {
 
     /// What the owner does next about a session, or nil while nothing has been heard of it. `pull` is its main pull request, if any. The first rule that fits wins.
     public static func nextStep(_ row: SessionRow, heard: SessionSummary?, pull: PullStatus?) -> NextStep? {
-        guard let heard else { return nil }
+        guard let heard, row.remote == nil || row.state == .waiting else { return nil }
         if row.state == .waiting {
             guard let first = heard.pending.first else { return NextStep(text: "Open it, it's waiting on you", tone: .needs, source: .pending) }
             let more = heard.pending.count > 1 ? " (and \(heard.pending.count - 1) more)" : ""
@@ -467,7 +475,9 @@ public enum GroupRules {
     }
 
     /// The card's "Starts in" line in the page's words (ChipCard in public/ui/rows.js). `home` is the server's, and empty until it is known.
-    public static func chipStartsIn(folder: String, home: String, model: String?, effort: String?) -> String {
+    /// A card for a linked computer names it instead, as its folder, model and effort are not sent there.
+    public static func chipStartsIn(folder: String, home: String, model: String?, effort: String?, computer: String? = nil, started: Bool = false) -> String {
+        if let computer { return "\(started ? "Started" : "Starts") on \(computer)" }
         let place = folder.isEmpty ? "the session folder" : TerminalRules.inHome(folder, home: home)
         return "Starts in \(place)\(model.map { " on \(ComposerOptions.modelName($0))" } ?? "")\(effort.map { " at \(ComposerOptions.effortName($0)) effort" } ?? "")"
     }
@@ -475,7 +485,8 @@ public enum GroupRules {
     /// A chip not from GhostShell's own tool is Claude Desktop's, in a Desktop session resumed here.
     public static func chipKind(tool: String) -> String { tool.hasPrefix("mcp__capcom__") ? "Suggested task" : "Suggested task from Desktop" }
 
-    public static func isRunning(_ row: SessionRow) -> Bool { row.state == .working || row.state == .waiting }
+    /// A session on another computer cannot be stopped from here, so it never counts.
+    public static func isRunning(_ row: SessionRow) -> Bool { row.remote == nil && (row.state == .working || row.state == .waiting) }
 
     /// How many sessions below `id`, at any depth, are running or waiting on the owner, which archiving it would stop too.
     public static func runningBelow(_ rows: [SessionRow], _ id: String) -> Int { descendants(rows, of: id).filter(isRunning).count }

@@ -12,6 +12,7 @@ struct ChatHeader: View {
     /// "Group" or "Section" for a group's own chat, which the line under the name says in place of the folder.
     var kind: String?
     var renamer: ChatRenamer?
+    var remote: RemoteHost?
     @State private var found: Bool?
 
     private static let rem = GhostMetrics.current.rem
@@ -29,10 +30,10 @@ struct ChatHeader: View {
             .accessibilityElement(children: .contain)
             HStack(spacing: 0.5 * Self.rem) {
                 if archivable { archiveButton(chat, named: shown) }
-                SubsButton(chat: chat)
+                if remote == nil { SubsButton(chat: chat) }
                 AgentsButton()
                 // A group's own chat never gets a terminal, and one opened as a plain session says so once it loads.
-                TerminalToggle(chat: chat, holdsPlace: archivable && model.phase != .loaded)
+                if remote == nil { TerminalToggle(chat: chat, holdsPlace: archivable && model.phase != .loaded) }
                 ChatLamp(state: lampState(chat)).accessibilityHidden(true)
             }
         }
@@ -52,7 +53,8 @@ struct ChatHeader: View {
     private func archiveButton(_ chat: ChatContext, named: String) -> some View {
         let row = app.index.flatMap { OrganiseRules.find($0, chat.sessionID) }
         if let index = app.index, let organise = app.organise, let archived = OrganiseRules.isArchived(listed: row != nil, found: found) {
-            let running = chat.status?.state == .working || chat.status?.state == .waiting
+            // A linked computer's session cannot be stopped from here, so it is only ever archived.
+            let running = remote == nil && (chat.status?.state == .working || chat.status?.state == .waiting)
             let below = row.map { OrganiseRules.subsRunning(OrganiseRules.every(index), $0.id) } ?? 0
             let label = OrganiseRules.archiveLabel(archived: archived, running: running, below: below)
             Button {
@@ -80,6 +82,7 @@ struct ChatHeader: View {
 
     /// The folder, branch, routine, model and effort, as the page joins them.
     private func subtitle(_ chat: ChatContext) -> String {
+        if let remote { return "Runs on \(remote.computer)" }
         let session = chat.session
         let modelLabel = (chat.status?.shownModel ?? chat.status?.model).map { ComposerOptions.modelName($0) }
         let settings = [modelLabel, chat.status?.effort.map { "\($0) effort" }].compactMap { $0 }.joined(separator: ", ")

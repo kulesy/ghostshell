@@ -152,7 +152,7 @@ public actor WatchRelayHandler {
         let answers = Approvals.answers(for: [asked], picks: [ApprovalPick(other: text)])
         return await deliver(answerID) {
             switch try await client.decide(sessionID: id, requestID: requestID, .answer(answers)) {
-            case .resolved: return .sent
+            case .resolved, .sent: return .sent
             case .answeredElsewhere: return .answeredElsewhere
             }
         }

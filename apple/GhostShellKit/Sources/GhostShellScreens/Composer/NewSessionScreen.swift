@@ -44,7 +44,7 @@ private struct NewSessionBody: View {
         self.parent = parent
         self.besideFolder = besideFolder
         // The page sends the group in the start only when the server pins on start, and else moves the session after.
-        _model = State(initialValue: ComposerModel.newSession(client: client, group: group, parent: parent, joinsGroup: { [weak app] in app?.index?.features?.accountPins == true }, refreshIndex: { [app] in await app.refreshIndex() },
+        _model = State(initialValue: ComposerModel.newSession(client: client, group: group, parent: parent, linked: { [weak app] in LinkedRules.draftComputer(app?.index, group: $0, parent: $1) }, joinsGroup: { [weak app] in app?.index?.features?.accountPins == true }, refreshIndex: { [app] in await app.refreshIndex() },
                                                                   notGrouped: { [weak app] why in app?.organise?.say("Started the session, but could not put it in the group: \(why)", problem: true) },
                                                                   notNested: { [weak app] in app?.organise?.say("Started the session, but could not nest it under its parent.", problem: true) },
                                                                   notPinned: { [weak app] why in app?.organise?.say("Started the session, but could not pin it: \(why)", problem: true) }) { app.navigator.openSession($0, focusingComposer: true) })
@@ -66,7 +66,7 @@ private struct NewSessionBody: View {
                     #if os(macOS)
                     Text(verbatim: "New session").font(.geist(Self.rem, weight: .bold)).foregroundStyle(Color.ghost.foreground).lineLimit(1).accessibilityAddTraits(.isHeader)
                     #endif
-                    Text(verbatim: "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
+                    Text(verbatim: model.startsOn.map(LinkedRules.startsOn) ?? "Starts Claude Code in \(startsIn)").font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
                     if let name = startName {
                         StartGroupChip(name: name, pinning: model.parent == nil && model.group == ComposerModel.pinnedSection, nested: model.parent != nil) { app.navigator.startSession(NewSessionStart()) }
                     }
@@ -87,6 +87,7 @@ private struct NewSessionBody: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             ComposerView(model: model, autofocus: true)
         }
+        .modifier(OfflineAlert(question: Binding(get: { model.offline }, set: { model.offline = $0 })) { question in Task { await model.send(here: question) } })
         .navigationTitle("New session")
         #if os(macOS)
         .background(Color.ghost.background)

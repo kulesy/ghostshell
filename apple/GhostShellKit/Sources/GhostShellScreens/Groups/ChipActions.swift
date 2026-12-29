@@ -7,6 +7,13 @@ import SwiftUI
 final class ChipStore {
     private(set) var chips: [String: ChipRecord] = [:]
     private(set) var busy: Set<String> = []
+    /// The busy chips whose press was Start.
+    private(set) var starting: Set<String> = []
+    /// The linked computer a chip the server has not stored starts on.
+    private(set) var computerDefault: String?
+    /// The question a Start whose computer is offline asks, by chip, and the press that a yes sends again.
+    var offline: [String: OfflineQuestion] = [:]
+    @ObservationIgnored private var retries: [String: ChipRequest] = [:]
     private(set) var problems: [String: String] = [:]
     /// The words for a chip the server has not stored, and the accounts the card's line and menu name. The names come only from the accounts list.
     private(set) var accountDefault: ChipAccountCard?
@@ -56,12 +63,16 @@ final class ChipStore {
             if let list = found {
                 for chip in list.chips { chips[chip.toolUseId] = chip }
                 accountDefault = list.accountDefault
+                computerDefault = list.computerDefault
             }
         }
         inflight = task
         await task.value
         inflight = nil
     }
+
+    /// The computer a card names. A stored chip says for itself, and one the server has not stored takes its session's project's.
+    func computer(_ record: ChipRecord?) -> String? { record.map(\.computer) ?? computerDefault }
 
     func pick(_ choice: ChipPick, for toolID: String) { picks[toolID] = choice }
 
@@ -102,7 +113,8 @@ final class ChipStore {
         let input = call.input
         func text(_ key: String) -> String? { input[key]?.string.flatMap { $0.isEmpty ? nil : $0 } }
         let request = ChipRequest(sessionID: sessionID, toolUseID: call.id, title: text("title") ?? "", tldr: text("tldr") ?? "", prompt: text("prompt") ?? "", cwd: text("cwd"),
-                                  folder: folder, model: text("model"), effort: text("effort"), account: start ? line?.post : nil)
+                                  folder: folder, model: text("model"), effort: text("effort"), account: start ? line?.post : nil,
+                                  on: start ? StartPlace(computer: computer(chips[call.id])) : nil)
         return await send(start: start, request, line: line)
     }
 
@@ -110,22 +122,43 @@ final class ChipStore {
     @discardableResult
     func press(start: Bool, _ chip: ChipRecord, folder: String, line: ChipAccountLine? = nil) async -> Bool {
         let request = ChipRequest(sessionID: chip.sessionId, toolUseID: chip.toolUseId, title: chip.title, tldr: chip.tldr, prompt: chip.prompt, cwd: chip.cwd.flatMap { $0.isEmpty ? nil : $0 },
-                                  folder: folder, model: chip.model.flatMap { $0.isEmpty ? nil : $0 }, effort: chip.effort.flatMap { $0.isEmpty ? nil : $0 }, account: start ? line?.post : nil)
+                                  folder: folder, model: chip.model.flatMap { $0.isEmpty ? nil : $0 }, effort: chip.effort.flatMap { $0.isEmpty ? nil : $0 }, account: start ? line?.post : nil,
+                                  on: start ? StartPlace(computer: chip.computer) : nil)
         return await send(start: start, request, line: line)
     }
+
+    /// Takes a linked computer's chip on this Mac, with the folder and account the offline question showed.
+    @discardableResult
+    func startHere(_ id: String, _ question: OfflineQuestion) async -> Bool {
+        guard var request = retries[id] else { return false }
+        (request.folder, request.account, request.here) = (question.folder, question.account, true)
+        return await send(start: true, request, line: nil)
+    }
+
+    func offlineBinding(_ id: String) -> Binding<OfflineQuestion?> { Binding(get: { self.offline[id] }, set: { self.offline[id] = $0 }) }
 
     /// True when the server took the press, false when it was refused or never sent.
     private func send(start: Bool, _ request: ChipRequest, line: ChipAccountLine?) async -> Bool {
         if start, let line, !line.ok { return false }
         let id = request.toolUseID
         guard busy.insert(id).inserted else { return false }
-        defer { busy.remove(id) }
+        if start { starting.insert(id) }
+        defer { busy.remove(id); starting.remove(id) }
         problems[id] = nil
         do {
             let result = start ? try await client.startChip(request) : try await client.dismissChip(request)
             chips[id] = result.chip ?? ChipRecord(toolUseId: id, sessionId: request.sessionID, status: start ? .started : .dismissed, startedId: result.id)
             await refreshIndex()
             return true
+        } catch let refusal as StartRefusal {
+            // The link changed under the card, which is read again to say where it starts now.
+            if refusal.moved { await reload() }
+            if let asked = refusal.offline {
+                retries[id] = request
+                offline[id] = await OfflineQuestion.reading(asked, changed: request.here, client: client)
+            } else {
+                problems[id] = refusal.message
+            }
         } catch GhostShellError.refused(let status, let message, _, _) where status == 409 || (status == 400 && start && line != nil) {
             // Another screen settled it first, or the account the card showed is not the one it would start on. The refusal's body is not kept, so the list says how.
             // The card and the accounts are read again and nothing is posted a second time.
@@ -171,7 +204,8 @@ struct ChipActions: View {
         let state = store.state(call.id, record: record)
         VStack(alignment: .leading, spacing: macOr(ChatStyle.chipGap, 6)) {
             Text(verbatim: GroupRules.chipStartsIn(folder: folder, home: store.home, model: GroupRules.chipValue(record: record?.model, input: call.input["model"]?.string),
-                                                   effort: GroupRules.chipValue(record: record?.effort, input: call.input["effort"]?.string)))
+                                                   effort: GroupRules.chipValue(record: record?.effort, input: call.input["effort"]?.string),
+                                                   computer: store.computer(record), started: record?.status == .started))
                 .font(ChatStyle.monoSmall)
                 .foregroundStyle(Self.quiet)
                 .pageLeading(4.4)
@@ -193,6 +227,7 @@ struct ChipActions: View {
         .padding(.top, macOr(0, 6))
         .task(id: call.id) { await store.load(call.id) }
         .chipCardTasks(store: store, state: state)
+        .modifier(OfflineAlert(question: store.offlineBinding(call.id)) { question in Task { await store.startHere(call.id, question) } })
     }
 
     /// The page's button height and colours on the Mac, and its 0.75rem over the buttons less the gap above them.
@@ -258,7 +293,8 @@ struct ChipButtons: View {
                 .pageLeading(pageLook ? 1.8 : 0).preference(key: ChipDismissed.self, value: true)
         default:
             ChipFlow(spacing: pageLook ? 8 * GhostMetrics.current.scale : 8) {
-                Button("Start session") { press(true) }
+                // A linked computer takes its time to answer a start, so the button says it is under way.
+                Button(store.starting.contains(id) && store.computer(record) != nil ? "Starting" : "Start session") { press(true) }
                     .buttonStyle(.ghost(.primary, size: size))
                     .disabled(busy || (state.line.map { !$0.ok } ?? false))
                 if let line = state.line, let card = state.card, let accounts = store.accounts {

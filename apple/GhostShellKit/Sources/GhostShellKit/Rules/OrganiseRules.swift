@@ -94,7 +94,7 @@ public enum OrganiseRules {
         return found
     }
 
-    public static func isRunning(_ row: SessionRow) -> Bool { row.state == .working || row.state == .waiting }
+    public static func isRunning(_ row: SessionRow) -> Bool { GroupRules.isRunning(row) }
 
     public static func subsRunning(_ rows: [SessionRow], _ id: String) -> Int { descendants(rows, of: id).filter(isRunning).count }
 

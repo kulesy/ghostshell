@@ -126,6 +126,11 @@ public actor GhostShellClient {
         try await call(method, path, query: query, body: body, contentType: contentType, headers: headers, timeout: timeout)
     }
 
+    /// A start's POST, whose refusal can throw `StartRefusal`.
+    func startData(_ path: String, json body: some Encodable & Sendable, timeout: TimeInterval?) async throws -> Data {
+        try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json", asks: true, timeout: timeout)
+    }
+
     /// Opens a stream and hands back its bytes. Reaching `api/sessions/<id>/events` this way has a side effect, see Endpoints/Sessions.swift.
     func openStream(_ path: String) async throws -> AsyncThrowingStream<UInt8, Error> {
         await loadToken()
@@ -154,7 +159,7 @@ public actor GhostShellClient {
     // MARK: Inside
 
     private func call(_ method: String, _ path: String, query: [URLQueryItem] = [], body: Data? = nil, contentType: String? = nil,
-                      headers: [String: String] = [:], mayHaveLanded: Bool = false, keepsWords: Bool = false, timeout: TimeInterval? = nil) async throws -> Data {
+                      headers: [String: String] = [:], mayHaveLanded: Bool = false, keepsWords: Bool = false, asks: Bool = false, timeout: TimeInterval? = nil) async throws -> Data {
         await loadToken()
         guard let token else { throw GhostShellError.signedOut }
         var request = try build(method, path, query: query, body: body, contentType: contentType, headers: headers, token: token)
@@ -162,7 +167,8 @@ public actor GhostShellClient {
         let (data, response) = try await transport(request, mayHaveLanded: mayHaveLanded)
         if response.statusCode == 401 { await forget(); throw GhostShellError.signedOut }
         guard (200..<300).contains(response.statusCode) else {
-            throw Self.refusal(response.statusCode, data, keepsWords: keepsWords)
+            let refused = Self.refusal(response.statusCode, data, keepsWords: keepsWords)
+            throw asks ? StartRefusal.reading(data, else: refused) : refused
         }
         return data
     }

@@ -29,7 +29,11 @@ struct SidebarSessionRow: View {
 
     var body: some View {
         let name = title.isEmpty ? "Untitled session" : title
-        let line = [tip, SidebarOutline.tooltip(row, title: title)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        let detail = SidebarOutline.tooltip(row, title: title)
+        let line = [tip, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        // The computer is named at the row's end, so only the hover text says it in words.
+        let hover = [tip, row.remote.map { "Runs on \($0.computer)" }, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+        let trails = row.turnStart != nil || note?.isEmpty == false || row.remote != nil
         let current = app.navigator.selectedSessionID == row.id
         let menuOpen = state.menuRow == row.id
         let lit = hovered || menuOpen || state.selection.contains(row.id)
@@ -50,9 +54,13 @@ struct SidebarSessionRow: View {
                 .padding(.leading, metrics.inset)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // With the buttons' gap, the space between the title and the timer or note: 16pt for a finger and the page's half rem for a pointer.
-                .padding(.trailing, metrics.touch ? 10 : row.turnStart != nil || note?.isEmpty == false ? metrics.inset - metrics.gap : 0)
+                .padding(.trailing, metrics.touch ? 10 : trails ? metrics.inset - metrics.gap : 0)
                 if let start = row.turnStart { TurnTimer(start: start) }
                 else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
+                else if note?.isEmpty != false, let remote = row.remote {
+                    // The page's `max-width: 9rem`, so a long name can't push the title out.
+                    Capped(width: 9 * metrics.rem) { RemoteMark(remote: remote, away: LinkedRules.isAway(row)) }
+                }
                 // The page's button on a parent's row: always on a touch screen, else with the chevron and the menu button, while the row is hovered or its menu is open.
                 if startsUnder, !state.editing {
                     Button { app.navigator.startSession(NewSessionStart(parent: row.id)) } label: {
@@ -87,9 +95,23 @@ struct SidebarSessionRow: View {
         .frame(minHeight: metrics.row)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
-        .help(line)
+        .help(hover)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(name)
+        .accessibilityLabel(row.remote.map { "\(name), Runs on \($0.computer)" } ?? name)
+    }
+}
+
+/// The computer a session runs on, with the page's icon for where the row opens: the browser, or the panel while a card waits.
+private struct RemoteMark: View {
+    let remote: RemoteHost
+    let away: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            PageIcon(away ? .externalLink : .laptop, size: 12)
+            Text(remote.computer).font(GhostMetrics.current.touch ? .geist(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).lineLimit(1)
+        }
+        .foregroundStyle(Color.ghost.sidebarMuted)
     }
 }
 

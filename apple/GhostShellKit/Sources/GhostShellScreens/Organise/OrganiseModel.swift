@@ -99,6 +99,26 @@ final class OrganiseModel {
 
     func loadAccounts() async { await app?.loadAccounts() }
 
+    /// The computers a project's "Runs on" menu lists. Nil until the first answer.
+    private(set) var computers: ComputerList?
+    @ObservationIgnored private var computersAsked: Date?
+
+    // NOTE: [29 Dec 2026] EK - The page asks as the submenu opens, which a native menu says nothing of. So it is asked as the menu comes within
+    // reach, and not again for a few seconds, because each ask starts a CLI on the Mac.
+    func loadComputers() {
+        guard features.linkedComputers, let client = app?.client, computersAsked.map({ Date().timeIntervalSince($0) > 15 }) ?? true else { return }
+        computersAsked = Date()
+        Task {
+            do { computers = try await client.computers() } catch is CancellationError {} catch {
+                computers = ComputerList(failed: [.init(error: error.localizedDescription)])
+            }
+        }
+    }
+
+    func setRunsOn(_ project: SessionProject, computer: String?) {
+        run { try await $0.setRunsOn(project: project.id, computer: computer) }
+    }
+
     // MARK: Notes
 
     /// Says what just happened, or why it did not, in the window's toast. A note with an Undo lasts longer, as on the page, so the person can reach it.

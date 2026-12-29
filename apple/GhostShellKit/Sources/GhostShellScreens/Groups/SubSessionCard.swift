@@ -19,15 +19,18 @@ struct SubSessionCard: View {
         let pill = GroupRules.pill(row)
         let roll = GroupRules.rollup(rows, of: row.id, now: now)
         let running = GroupRules.isRunning(row)
+        // A session on another computer is replied to on claude.ai. Its title opens there too, unless it has a card open, as its row in the list does.
+        let remote = row.remote
+        let away = LinkedRules.browser(row)
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Button { app.navigator.openSession(row.id) } label: {
+                    Button { if let away { ChatLinks.openInBrowser(.web(away)) } else { app.navigator.openSession(row.id) } } label: {
                         Text(verbatim: name).font(.system(size: CardType.name, weight: .semibold)).multilineTextAlignment(.leading).lineLimit(3)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(name), \(pill.label)")
-                    .accessibilityHint("Opens the session")
+                    .accessibilityHint(away == nil ? "Opens the session" : "Opens claude.ai")
                     Spacer(minLength: 4)
                     Text(SidebarOutline.when(row.lastActivityAt, now: now)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
@@ -44,15 +47,23 @@ struct SubSessionCard: View {
             if !roll.isEmpty { Words(text: roll).font(.caption).foregroundStyle(.secondary) }
             HStack(spacing: 4) {
                 Spacer(minLength: 4)
-                CardButton(title: "Reply", icon: "bubble.left", label: "Reply to \(name)", pressed: cards.box(row.id).open) { if cards.box(row.id).open { dismissKeyboard() }; cards.flipBox(row.id) }
+                if let remote {
+                    if let url = LinkedRules.page(remote.url) {
+                        CardButton(title: "Open on claude.ai", icon: "arrow.up.right.square", label: "Open on claude.ai") { ChatLinks.openInBrowser(.web(url)) }
+                    }
+                } else {
+                    CardButton(title: "Reply", icon: "bubble.left", label: "Reply to \(name)", pressed: cards.box(row.id).open) { if cards.box(row.id).open { dismissKeyboard() }; cards.flipBox(row.id) }
+                }
                 CardButton(title: "Archive", icon: "archivebox", label: "\(running || GroupRules.runningBelow(rows, row.id) > 0 ? "Stop and archive" : "Archive") \(name)") {
                     Task { await cards.archive(row, running: running, rows: rows) }
                 }
                 .disabled(cards.archiving.contains(row.id))
-                CardButton(title: "Details", icon: open ? "chevron.down" : "chevron.right", label: "Details of \(name)", expanded: open) { cards.flip(row.id) }
+                if remote == nil || !node.subs.isEmpty {
+                    CardButton(title: "Details", icon: open ? "chevron.down" : "chevron.right", label: "Details of \(name)", expanded: open) { cards.flip(row.id) }
+                }
             }
-            if open { DetailsView(row: row) }
-            if cards.box(row.id).open { GroupReplyBox(row: row, name: name) }
+            if open, remote == nil { DetailsView(row: row) }
+            if cards.box(row.id).open, remote == nil { GroupReplyBox(row: row, name: name) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

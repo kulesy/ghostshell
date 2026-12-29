@@ -42,6 +42,10 @@ final class ComposerModel {
     var group: String?
     /// The session a new session is nested under, set from the row's New session under button.
     var parent: String?
+    /// The computer the group or parent above puts a new session on, or nil for this Mac.
+    @ObservationIgnored private let linked: @MainActor (_ group: String?, _ parent: String?) -> LinkedComputer?
+    /// What to ask before a start on this Mac, while the linked computer is offline.
+    var offline: OfflineQuestion?
     /// Reads the session list again after a write, so the sidebar does not wait for the next poll.
     @ObservationIgnored private let refreshIndex: @MainActor () async -> Void
 
@@ -66,11 +70,12 @@ final class ComposerModel {
     private var dismissed: String?
     private var chosen: (query: String?, at: Int) = (nil, 0)
 
-    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, parent: String? = nil, joinsGroup: @escaping @MainActor () -> Bool = { true }, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void, notGrouped: @escaping @MainActor (String) -> Void = { _ in }, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }) {
+    private init(client: GhostShellClient, chat: ChatContext?, group: String? = nil, parent: String? = nil, linked: @escaping @MainActor (String?, String?) -> LinkedComputer? = { _, _ in nil }, joinsGroup: @escaping @MainActor () -> Bool = { true }, refreshIndex: @escaping @MainActor () async -> Void, started: @escaping (String) -> Void, notGrouped: @escaping @MainActor (String) -> Void = { _ in }, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }) {
         self.client = client
         self.chat = chat
         self.group = group
         self.parent = parent
+        self.linked = linked
         self.refreshIndex = refreshIndex
         self.started = started
         self.joinsGroup = joinsGroup
@@ -86,8 +91,8 @@ final class ComposerModel {
     }
 
     /// The composer of the New Session screen. `started` hears the id of the session the server made, `group` is where it starts and `parent` the session it nests under.
-    static func newSession(client: GhostShellClient, group: String?, parent: String? = nil, joinsGroup: @escaping @MainActor () -> Bool = { true }, refreshIndex: @escaping @MainActor () async -> Void, notGrouped: @escaping @MainActor (String) -> Void = { _ in }, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }, started: @escaping (String) -> Void) -> ComposerModel {
-        ComposerModel(client: client, chat: nil, group: group, parent: parent, joinsGroup: joinsGroup, refreshIndex: refreshIndex, started: started, notGrouped: notGrouped, notNested: notNested, notPinned: notPinned)
+    static func newSession(client: GhostShellClient, group: String?, parent: String? = nil, linked: @escaping @MainActor (String?, String?) -> LinkedComputer? = { _, _ in nil }, joinsGroup: @escaping @MainActor () -> Bool = { true }, refreshIndex: @escaping @MainActor () async -> Void, notGrouped: @escaping @MainActor (String) -> Void = { _ in }, notNested: @escaping @MainActor () -> Void = {}, notPinned: @escaping @MainActor (String) -> Void = { _ in }, started: @escaping (String) -> Void) -> ComposerModel {
+        ComposerModel(client: client, chat: nil, group: group, parent: parent, linked: linked, joinsGroup: joinsGroup, refreshIndex: refreshIndex, started: started, notGrouped: notGrouped, notNested: notNested, notPinned: notPinned)
     }
 
     /// The id the Pinned heading starts a session in.
@@ -100,6 +105,8 @@ final class ComposerModel {
 
     var attachments: [Attachment] { store.attachments[draftID] ?? [] }
     var quotes: [Quote] { store.quotes }
+    /// The computer a new session's first message goes to. Such a draft takes none of the pickers.
+    var startsOn: LinkedComputer? { chat == nil ? linked(group, parent) : nil }
     var preparing: Bool { attachments.contains(where: \.working) }
     var status: ChatStatus? { chat?.status }
     /// Working or waiting on the person, as the page counts it.
@@ -261,7 +268,8 @@ final class ComposerModel {
 
     // MARK: Sending
 
-    func send() async {
+    /// `here` is the answered offline question, for a start brought to this Mac.
+    func send(here: OfflineQuestion? = nil) async {
         guard canSend else { return }
         if let command = bang { return await run(command) }
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -280,7 +288,7 @@ final class ComposerModel {
         if !fresh { clear() }
         notice = ""
         sending = true
-        let sent = await deliver(message)
+        let sent = await deliver(message, here: here)
         sending = false
         if sent && fresh { clear() }
         guard !sent, !fresh else { return }
@@ -289,7 +297,7 @@ final class ComposerModel {
         store.setQuotes(heldQuotes + store.quotes.filter { q in !heldQuotes.contains { $0.key == q.key } })
     }
 
-    private func deliver(_ message: OutgoingMessage) async -> Bool {
+    private func deliver(_ message: OutgoingMessage, here: OfflineQuestion?) async -> Bool {
         if let chat {
             let mine = chat.beginSending(SendingMessage(text: message.text, imageCount: message.images.count, fileCount: message.files.count))
             do {
@@ -311,11 +319,18 @@ final class ComposerModel {
         let pinning = group == ComposerModel.pinnedSection
         // The page puts the session in its group on the start only when the server pins on start, and else moves it after.
         let joins = !pinning && group != nil && joinsGroup()
-        let request = NewSessionRequest(cwd: place.isEmpty ? nil : place, message: message,
-                                        model: fresh.touched.contains("model") ? fresh.model : nil,
-                                        effort: fresh.touched.contains("effort") ? fresh.effort : nil,
-                                        fast: fresh.touched.contains("fast") ? fresh.fast : nil, group: joins ? group : nil,
-                                        account: fresh.touched.contains("account") ? fresh.account : nil, parent: parent)
+        let on = here?.computer ?? startsOn?.name
+        // A linked computer takes none of the picks, and a start brought back to this Mac takes this Mac's defaults, so neither posts any.
+        let picks = on == nil
+        var first = message
+        if !picks { first.mode = nil }
+        func picked(_ kind: String) -> Bool { picks && fresh.touched.contains(kind) }
+        let request = NewSessionRequest(cwd: here?.folder ?? (place.isEmpty ? nil : place), message: first,
+                                        model: picked("model") ? fresh.model : nil,
+                                        effort: picked("effort") ? fresh.effort : nil,
+                                        fast: picked("fast") ? fresh.fast : nil, group: joins ? group : nil,
+                                        account: here != nil ? here?.account?.account : (picked("account") ? fresh.account : nil), parent: parent,
+                                        on: StartPlace(computer: on), here: here != nil, confirmCwd: here?.folder, confirmAccount: here?.account?.confirmAccount)
         do {
             let made = try await client.startSession(request)
             var pinFailure: String?
@@ -331,6 +346,15 @@ final class ComposerModel {
             if let pinFailure { notPinned(pinFailure) }
             if let moveFailure { notGrouped(moveFailure) }
             return true
+        } catch let refusal as StartRefusal {
+            if let asked = refusal.offline {
+                offline = await OfflineQuestion.reading(asked, changed: here != nil, client: client)
+            } else {
+                // A project's link changed under the draft, so the list is read again for it to say where it starts now.
+                if refusal.moved { await refreshIndex() }
+                notice = refusal.message
+            }
+            return false
         } catch {
             notice = error.localizedDescription
             return false

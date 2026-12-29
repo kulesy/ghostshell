@@ -23,6 +23,7 @@ import { JOURNEYS, shotName, verbOf } from './journeys.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
 import { startSettingsStub } from './settings-fixtures.mjs';
 import { startSidebarStub } from './sidebar-fixtures.mjs';
+import { startLinkedStub } from './linked-fixtures.mjs';
 import { BANNER_STATES, bannerState, bannersFixture } from './banner-fixtures.mjs';
 import { CHROME_CLOSED, LIST_FAILED, RENAME_REFUSED, startAccountsStub } from './accounts-fixtures.mjs';
 import { startScratch } from './test-server.mjs';
@@ -287,6 +288,14 @@ const SETS = {
   chipslist: () => SETS.chipspage('list'),
   chipsempty: () => SETS.chipspage('empty'),
   chipserror: () => SETS.chipspage('error'),
+  // Sessions on a linked computer, named after the Mac linked flow's shots. The variants change what the Runs on menu lists.
+  async linked(variant = '') {
+    const stub = await startLinkedStub(variant);
+    const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList() });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
+  linkednone: () => SETS.linked('none'),
+  linkedfail: () => SETS.linked('fail'),
   async groups(variant = '') {
     const stub = await startGroupStub(variant);
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList() });
@@ -543,7 +552,73 @@ const groupStub = (hash, text) => async (page, ctx) => { await ctx.go(hash); awa
 
 const chipsShot = text => async (page, ctx) => { await ctx.go('#/chips'); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
 
+// A session on a linked computer, waiting for `text`, which the sidebar may also hold out of sight.
+const linkedScreen = (hash, text, after = async () => {}) => async (page, ctx) => {
+  await ctx.go(hash);
+  await visible(page, text).first().waitFor({ timeout: 15_000 });
+  await after(page, ctx);
+};
+// A new session in a group whose project runs on an offline computer, sent so the page asks about it.
+const offlineStart = (group, computer) => linkedScreen(`#/new/${group}`, `Starts on ${computer} in`, async page => {
+  await page.locator('#text').fill('Add a footer to the page');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByText(`${computer} is offline`).first().waitFor({ timeout: 15_000 });
+});
+const closeSubs = async page => {
+  const close = page.getByRole('button', { name: 'Close panel', exact: true }).locator('visible=true');
+  if (await close.count()) await close.click();
+  await visible(page, 'Started on Work laptop').first().waitFor({ timeout: 15_000 });
+};
+// The Website project's Runs on menu, open on its list of computers.
+const runsOnMenu = text => async (page, ctx) => {
+  await ctx.go('#/');
+  await openProjects(page);
+  await page.locator('button.more[aria-label="Actions for Website"]').click();
+  await page.getByRole('menuitem', { name: /^Runs on/ }).click();
+  await page.getByText(text).first().waitFor({ timeout: 15_000 });
+};
+
 const SCREENS = {
+  linked: [
+    ['17-linked-rows', linkedScreen('#/', 'Choose a logo colour')],
+    ['17-linked-card', linkedScreen('#/s/r-wait', 'npm test')],
+    ['17-linked-away', linkedScreen('#/s/r-wait', 'npm test', async page => {
+      await page.getByRole('button', { name: 'Allow', exact: true }).click();
+      await visible(page, 'Open on claude.ai').first().waitFor({ timeout: 15_000 });
+    })],
+    // The stub's card was allowed by the screen before, so only what the computer says about its prompts changes here.
+    ['17-linked-cardsoff', async (page, ctx) => {
+      await fetch(`${ctx.address}/__mode?to=cardsoff`);
+      await linkedScreen('#/s/r-wait', 'answer its prompts on claude.ai')(page, ctx);
+    }],
+    ['17-linked-cut', linkedScreen('#/s/r-cut', 'This is too long to show in full.')],
+    ['17-linked-answering', linkedScreen('#/s/r-answering', 'Your answer is on its way to Work laptop.')],
+    ['17-linked-unreachable', linkedScreen('#/s/r-unreachable', 'GhostShell could not reach the session on Work laptop.')],
+    ['17-linked-question', linkedScreen('#/s/r-question', 'Which colour should the logo use?')],
+    ['17-linked-subs', groupPanel('On another computer')],
+    // At phone width the Sub sessions panel covers the chat until it is closed.
+    ['17-linked-chip', linkedScreen('#/g/g1', 'Two tasks are left.', closeSubs)],
+    ['17-linked-chip-starting', linkedScreen('#/g/g1', 'Started on Work laptop', async page => {
+      await page.getByRole('button', { name: 'Start session', exact: true }).first().click();
+      await page.getByRole('button', { name: 'Starting' }).waitFor({ timeout: 15_000 });
+    })],
+    ['17-linked-chips-page', chipsShot('Cover the retry with a test')],
+    ['17-linked-chips-starting', async (page, ctx) => {
+      await chipsShot('Cover the retry with a test')(page, ctx);
+      await page.getByRole('button', { name: 'Start session', exact: true }).last().click();
+      await page.getByRole('button', { name: 'Starting' }).waitFor({ timeout: 15_000 });
+    }],
+    ['17-linked-draft', linkedScreen('#/new/g2', 'Starts on Home desktop in')],
+    ['17-linked-offline', offlineStart('g2', 'Home desktop')],
+    ['17-linked-cannot', offlineStart('g3', 'Office PC')],
+    ['17-linked-runs-on', runsOnMenu('Offline')],
+  ],
+  linkednone: [
+    ['17-linked-runs-on-none', runsOnMenu('No computer is online.')],
+  ],
+  linkedfail: [
+    ['17-linked-runs-on-fail', runsOnMenu('claude.ai could not be reached.')],
+  ],
   chipslist: [
     ['chips-tab', async (page, ctx) => { await ctx.go('#/'); await page.locator('a.chips-tab').waitFor({ timeout: 15_000 }); }],
     ['chips-page', chipsShot('Add a retry to the upload step')],

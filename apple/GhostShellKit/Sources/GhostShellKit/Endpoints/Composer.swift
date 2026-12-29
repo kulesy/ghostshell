@@ -142,18 +142,28 @@ public struct NewSessionRequest: Sendable, Equatable {
     public var group: String?
     public var account: String?
     public var parent: String?
+    /// Where the draft said it starts. The server refuses the start when that has changed.
+    public var on: StartPlace?
+    /// Takes a linked computer's session on this Mac instead, with the folder and account the offline question showed.
+    public var here: Bool
+    public var confirmCwd: String?
+    public var confirmAccount: String?
 
-    public init(cwd: String?, message: OutgoingMessage, model: String? = nil, effort: String? = nil, fast: Bool? = nil, group: String? = nil, account: String? = nil, parent: String? = nil) {
+    public init(cwd: String?, message: OutgoingMessage, model: String? = nil, effort: String? = nil, fast: Bool? = nil, group: String? = nil, account: String? = nil, parent: String? = nil,
+                on: StartPlace? = nil, here: Bool = false, confirmCwd: String? = nil, confirmAccount: String? = nil) {
         (self.cwd, self.message, self.model, self.effort, self.fast, self.group, self.account, self.parent) = (cwd, message, model, effort, fast, group, account, parent)
+        (self.on, self.here, self.confirmCwd, self.confirmAccount) = (on, here, confirmCwd, confirmAccount)
     }
 
     fileprivate var body: Body {
         Body(cwd: cwd, text: message.text, mode: message.mode, model: model, effort: effort, fast: fast, group: group, account: account, parent: parent,
-             images: message.images.isEmpty ? nil : message.images, files: message.files.isEmpty ? nil : message.files)
+             images: message.images.isEmpty ? nil : message.images, files: message.files.isEmpty ? nil : message.files,
+             confirmComputer: on, here: here ? true : nil, confirmCwd: confirmCwd, confirmAccount: confirmAccount)
     }
     fileprivate struct Body: Encodable, Sendable {
         var cwd: String?; var text: String; var mode: String?; var model: String?; var effort: String?; var fast: Bool?; var group: String?; var account: String?; var parent: String?
         var images: [OutgoingImage]?; var files: [String]?
+        var confirmComputer: StartPlace?; var here: Bool?; var confirmCwd: String?; var confirmAccount: String?
     }
 }
 
@@ -225,7 +235,7 @@ extension GhostShellClient {
 
     /// Starts a session with its first message. `notNested` is true when the server started it but could not nest it under its parent.
     public func startSession(_ request: NewSessionRequest) async throws -> StartedSession {
-        let reply: NewReply = try await post("api/new", json: request.body)
+        let reply: NewReply = try decode(try await startData("api/new", json: request.body, timeout: request.on?.startTimeout))
         return StartedSession(id: reply.id, notNested: reply.notNested == true)
     }
 

@@ -210,14 +210,16 @@ public struct ChatSessionInfo: Hashable, Sendable {
     public var routine: String?
     /// A claude.ai connector's id to its name, so a tool from one reads by name.
     public var connectors: [String: String]
+    /// Set for a session that runs on another computer.
+    public var remote: RemoteHost?
 
-    public init(id: String, title: String = "", cwd: String = "", branch: String = "", source: String? = nil, routine: String? = nil, connectors: [String: String] = [:]) {
-        (self.id, self.title, self.cwd, self.branch, self.source, self.routine, self.connectors) = (id, title, cwd, branch, source, routine, connectors)
+    public init(id: String, title: String = "", cwd: String = "", branch: String = "", source: String? = nil, routine: String? = nil, connectors: [String: String] = [:], remote: RemoteHost? = nil) {
+        (self.id, self.title, self.cwd, self.branch, self.source, self.routine, self.connectors, self.remote) = (id, title, cwd, branch, source, routine, connectors, remote)
     }
 }
 
 extension ChatSessionInfo: Decodable {
-    private enum Key: String, CodingKey { case id, title, cwd, branch, source, routine, connectors }
+    private enum Key: String, CodingKey { case id, title, cwd, branch, source, routine, connectors, remote }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         id = (try? c.decode(String.self, forKey: .id)) ?? ""
@@ -227,6 +229,7 @@ extension ChatSessionInfo: Decodable {
         source = try? c.decode(String.self, forKey: .source)
         routine = try? c.decode(String.self, forKey: .routine)
         connectors = (try? c.decode([String: String].self, forKey: .connectors)) ?? [:]
+        remote = c.value(.remote)
     }
 }
 
@@ -349,9 +352,17 @@ public struct PendingApproval: Hashable, Sendable, Decodable, Identifiable {
     public var at: Double?
     /// A send from another session that waits for the owner without holding the turn.
     public var queued: Bool
+    /// The computer whose card this is, when the session runs on another one.
+    public var remote: RemoteHost?
+    /// Too long to have arrived in full, so it can only be denied here.
+    public var cut: Bool
+    /// The answer is on its way to that computer.
+    public var answering: Bool
+    /// The answer was not confirmed, so the card can be answered again.
+    public var unreachable: Bool
     public var id: String { requestID }
 
-    private enum Key: String, CodingKey { case requestId, tool, label, input, summary, description, suggestions, always, at, queued }
+    private enum Key: String, CodingKey { case requestId, tool, label, input, summary, description, suggestions, always, at, queued, remote, cut, answering, unreachable }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         requestID = try c.decode(String.self, forKey: .requestId)
@@ -365,10 +376,16 @@ public struct PendingApproval: Hashable, Sendable, Decodable, Identifiable {
         always = (try? c.decode(Bool.self, forKey: .always)) ?? false
         at = try? c.decode(Double.self, forKey: .at)
         queued = (try? c.decode(Bool.self, forKey: .queued)) ?? false
+        remote = c.value(.remote)
+        cut = c.value(.cut) ?? false
+        answering = c.value(.answering) ?? false
+        unreachable = c.value(.unreachable) ?? false
     }
 
-    public init(requestID: String, tool: String, input: JSONValue = .null, label: String? = nil, summary: String? = nil, description: String? = nil, always: Bool = false, queued: Bool = false) {
+    public init(requestID: String, tool: String, input: JSONValue = .null, label: String? = nil, summary: String? = nil, description: String? = nil, always: Bool = false, queued: Bool = false,
+                remote: RemoteHost? = nil, cut: Bool = false, answering: Bool = false, unreachable: Bool = false) {
         (self.requestID, self.tool, self.input, self.label, self.summary, self.description, self.always, self.queued) = (requestID, tool, input, label, summary, description, always, queued)
+        (self.remote, self.cut, self.answering, self.unreachable) = (remote, cut, answering, unreachable)
     }
 }
 

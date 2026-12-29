@@ -2341,4 +2341,140 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(done.waitForNonExistence(timeout: 5), "Archive leaves edit mode")
         shot("organise-select-5-after-archive")
     }
+
+    // MARK: Linked computers
+
+    private func linkedApp(_ stub: String = "linked") -> XCUIApplication {
+        let app = launch(stub: stub)
+        signIn(app, stub: stub, expecting: "Write the changelog")
+        return app
+    }
+
+    private func pickProject(_ app: XCUIApplication, _ name: String) {
+        app.buttons["Projects"].tap()
+        let project = app.buttons[name]
+        XCTAssertTrue(project.waitForExistence(timeout: 5), "The projects sheet lists \(name)\n\(app.debugDescription)")
+        project.tap()
+    }
+
+    /// Opens a row that waits on a card from a linked computer, whose panel stands where the thread would.
+    private func openFar(_ app: XCUIApplication, _ title: String, showing text: String, file: StaticString = #filePath, line: UInt = #line) {
+        // A short phone drops the panel's icon and title while a card is up, so the line under them is waited on.
+        open(app, title, expecting: "Read it and reply to it on claude.ai.")
+        XCTAssertTrue(contains(app, text).waitForExistence(timeout: 10), "\(title) shows \(text)\n\(app.debugDescription)", file: file, line: line)
+        XCTAssertFalse(message(app).exists, "A session on another computer has no message box", file: file, line: line)
+    }
+
+    func testSessionsOnALinkedComputer() async throws {
+        // Every device and appearance shares the stub, so the cards are put back first.
+        _ = try await get("/__mode?to=reset", stub: "linked")
+        let app = linkedApp()
+        sleep(1)
+        shot("linked-rows")
+
+        openFar(app, "Add a dark mode", showing: "npm test")
+        sleep(1)
+        shot("linked-card")
+        app.buttons["Allow"].firstMatch.tap()
+        XCTAssertTrue(contains(app, "Read it and reply to it on claude.ai.").waitForExistence(timeout: 15), "The answered card leaves\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Allow"].firstMatch.waitForNonExistence(timeout: 10))
+        shot("linked-away")
+        _ = try await get("/__mode?to=cardsoff", stub: "linked")
+        XCTAssertTrue(contains(app, "answer its prompts on claude.ai").waitForExistence(timeout: 30), "The panel says the prompts stay there\n\(app.debugDescription)")
+        shot("linked-cardsoff")
+        back(app)
+
+        openFar(app, "Migrate the database", showing: "This is too long to show in full.")
+        XCTAssertFalse(app.buttons["Allow"].firstMatch.exists, "A cut card has no Allow")
+        shot("linked-cut")
+        back(app)
+        openFar(app, "Update the dependencies", showing: "Your answer is on its way to Work laptop.")
+        shot("linked-answering")
+        back(app)
+        openFar(app, "Rebuild the search index", showing: "GhostShell could not reach the session on Work laptop.")
+        shot("linked-unreachable")
+        back(app)
+        openFar(app, "Choose a logo colour", showing: "Which colour should the logo use?")
+        sleep(1)
+        shot("linked-question")
+    }
+
+    func testSubSessionsAndChipsOnALinkedComputer() throws {
+        let app = linkedApp()
+        openGroupChat(app)
+        XCTAssertTrue(contains(app, "Started on Work laptop").waitForExistence(timeout: 15), "The started chip names the computer\n\(app.debugDescription)")
+        XCTAssertTrue(contains(app, "Starts on Work laptop").waitForExistence(timeout: 5), app.debugDescription)
+        sleep(1)
+        shot("linked-chip")
+        tapClearOfTheBars(app, reveal(app, app.buttons["Start session"].firstMatch))
+        XCTAssertTrue(app.buttons["Starting"].firstMatch.waitForExistence(timeout: 5), "The card waits on the computer\n\(app.debugDescription)")
+        shot("linked-chip-starting")
+
+        app.buttons["Sub sessions"].firstMatch.tap()
+        XCTAssertTrue(contains(app, "On another computer").waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        shot("linked-subs")
+        app.buttons["Close panel"].firstMatch.tap()
+        back(app)
+
+        openChipsPage(app, waiting: 2)
+        XCTAssertTrue(contains(app, "Starts on Work laptop").waitForExistence(timeout: 10), app.debugDescription)
+        sleep(1)
+        shot("linked-chips-page")
+        // The other chip is already starting from the chat, so this one is pressed.
+        let start = chipButton(app, "Start session", under: "Cover the retry with a test")
+        reveal(app, start).tap()
+        XCTAssertTrue(app.buttons["Starting"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        shot("linked-chips-starting")
+    }
+
+    func testStartingOnALinkedComputer() throws {
+        // The Runs on menu for each answer the computer list can give.
+        for (stub, expected) in [("linked", "Work laptop"), ("linkednone", "No computer is online"), ("linkedfail", "claude.ai could not be reached")] {
+            let app = linkedApp(stub)
+            app.buttons["Projects"].tap()
+            let actions = app.buttons["Actions for Website"]
+            XCTAssertTrue(actions.waitForExistence(timeout: 5), app.debugDescription)
+            // A menu does not redraw while open, so the list loads first.
+            sleep(2)
+            actions.tap()
+            let runsOn = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Runs on'")).firstMatch
+            XCTAssertTrue(runsOn.waitForExistence(timeout: 5), "The project menu has Runs on\n\(app.debugDescription)")
+            runsOn.tap()
+            XCTAssertTrue(contains(app, expected).waitForExistence(timeout: 5), app.debugDescription)
+            sleep(1)
+            switch stub {
+            case "linked": shot("linked-runs-on")
+            case "linkednone": shot("linked-runs-on-none")
+            default: shot("linked-runs-on-fail")
+            }
+        }
+
+        let app = linkedApp()
+        pickProject(app, "Website")
+        startOffline(app, in: "Launch", shooting: true)
+        XCTAssertTrue(app.buttons["Start on this Mac"].waitForExistence(timeout: 10), app.debugDescription)
+        shot("linked-offline")
+        app.buttons["Cancel"].firstMatch.tap()
+        back(app)
+
+        pickProject(app, "Scripts")
+        startOffline(app, in: "Cleanup", shooting: false)
+        XCTAssertTrue(app.buttons["Close"].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(app.buttons["Start on this Mac"].exists, "A folder this Mac lacks offers no start here")
+        shot("linked-cannot")
+    }
+
+    /// Starts a session in `group`, whose project runs on a computer that turns out to be offline.
+    private func startOffline(_ app: XCUIApplication, in group: String, shooting: Bool) {
+        let plus = app.buttons["New session in \(group)"].firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
+        plus.tap()
+        dismissKeyboardIntro(app)
+        XCTAssertTrue(contains(app, "Starts on ").waitForExistence(timeout: 15), "The draft names the computer\n\(app.debugDescription)")
+        if shooting { shot("linked-draft") }
+        focusField(message(app), in: app)
+        message(app).typeText("Run the tests")
+        app.buttons["Start session"].firstMatch.tap()
+    }
 }

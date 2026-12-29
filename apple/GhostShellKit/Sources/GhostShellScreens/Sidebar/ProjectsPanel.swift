@@ -45,6 +45,9 @@ struct ProjectsPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Color.ghost.sidebar.ignoresSafeArea())
+        // The computers a project's "Runs on" menu lists, asked for as the panel shows and as the pointer reaches a project.
+        .task(id: organise.features.linkedComputers) { organise.loadComputers() }
+        .onChange(of: hovered) { _, key in if let key, key != "home", key != "new" { organise.loadComputers() } }
         #if os(iOS)
         .overlay(alignment: .trailing) { Rectangle().fill(Color.ghost.sidebarBorder).frame(width: 1).ignoresSafeArea() }
         .gesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.width < -45 { rail.closeSheet() } })

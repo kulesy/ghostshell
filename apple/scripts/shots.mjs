@@ -26,6 +26,7 @@ import { CHROME_CLOSED, LIST_FAILED, RENAME_REFUSED, startAccountsStub } from '.
 import { routinesStub } from './routines-fixtures.mjs';
 import { settingsFixture } from './settings-fixtures.mjs';
 import { marksData, startSidebarStub } from './sidebar-fixtures.mjs';
+import { startLinkedStub } from './linked-fixtures.mjs';
 import { copyTranscript, startScratch, TEST_CWD } from './test-server.mjs';
 
 const argv = process.argv.slice(2);
@@ -33,7 +34,7 @@ const option = name => (argv.includes(name) ? argv[argv.indexOf(name) + 1] ?? ''
 const here = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(option('--out') || path.join(here, '..', 'screenshots'));
 const FLOW = option('--flow')?.split(',');
-const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'search', 'rail', 'find', 'drag', 'sidebar', 'journeys'];
+const FLOWS = ['main', 'marks', 'chats', 'widgets', 'accounts', 'approvals', 'organise', 'routines', 'files', 'groups', 'terminal', 'composer', 'chips', 'search', 'rail', 'find', 'drag', 'sidebar', 'linked', 'journeys'];
 if (argv.includes('--flow') && (!FLOW[0] || FLOW.some(flow => !FLOWS.includes(flow)))) {
   console.error(`${FLOW[0] ? `Unknown --flow ${FLOW.join(',')}.` : '--flow needs a value.'} The flows are: ${FLOWS.join(', ')}.`);
   process.exit(2);
@@ -2832,6 +2833,102 @@ async function chipsFlow(bundle, appearance) {
   }
 }
 
+// Sessions on a linked computer, on linked-fixtures.mjs: their rows, cards and panel, a group's chips and sub sessions, the Chips page, a new session
+// whose computer is offline, and a project's Runs on menu, whose items are read since a native menu can't be shot while it is open.
+async function linkedFlow(bundle, appearance) {
+  const stub = await startLinkedStub();
+  console.log(`\n== ${appearance}: linked computers`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '17' });
+  const sees = text => app.hasText(text) || app.hasHeading(text) || !!app.find(node => node.desc === text || node.title === text);
+  const open = async (title, shown) => check(await until(`${title} opens`, () => {
+    const n = app.rowTitled(title);
+    return n >= 0 && app.chooseRow(n) && sees(shown);
+  }, 15), `${title} opens and shows ${shown}`) || app.dump();
+  const wait = async (text, label) => check(await until(label, () => sees(text), 20), label) || app.dump();
+  try {
+    await signInToChatStub(app, stub);
+    await app.both('linked-rows');
+
+    await open('Add a dark mode', 'npm test');
+    check(app.hasButton('Allow') && !app.hasButton('Send'), 'a waiting session has its card and no composer');
+    await app.both('linked-card');
+    check(app.press('Allow'), 'Allow is pressed');
+    check(await until('answered', () => !app.hasButton('Allow') && sees('Open on claude.ai'), 15), 'the card goes and the panel says where the session runs') || app.dump();
+    await app.both('linked-away');
+    await fetch(`${stub.address}/__mode?to=cardsoff`);
+    check(await until('cards off', () => app.hasText('answer its prompts on claude.ai'), 20), 'a computer whose prompts do not come here says to answer them on claude.ai') || app.dump();
+    await app.both('linked-cardsoff');
+
+    await open('Migrate the database', 'This is too long to show in full.');
+    check(!app.hasButton('Allow'), 'a cut card has no Allow');
+    await app.both('linked-cut');
+    await open('Update the dependencies', 'Your answer is on its way to Work laptop.');
+    await app.both('linked-answering');
+    await open('Rebuild the search index', 'GhostShell could not reach the session on Work laptop.');
+    await app.both('linked-unreachable');
+    await open('Choose a logo colour', 'Claude is asking');
+    await app.both('linked-question');
+
+    // On the runner (macOS 27.0.1) a press on the sidebar's Release heading opens nothing, so the chat is opened from the Chips page.
+    check(app.press('Chips') && await until('chips page', () => app.press('Release'), 10), 'the Release chat is opened from the Chips page');
+    await wait('Two tasks are left.', 'the group chat loads');
+    if (!sees('On another computer')) check(app.press('Sub sessions: ', { prefix: true }), 'the Sub sessions button is pressed');
+    await wait('On another computer', 'the sub sessions list the ones on another computer');
+    await app.both('linked-subs');
+    if (app.hasButton('Close panel')) app.press('Close panel');
+    await wait('Starts on Work laptop', 'an open chip says where it starts');
+    await wait('Started on Work laptop', 'a started chip says where it started');
+    await app.both('linked-chip');
+    check(app.press('Start session') && await until('starting', () => app.hasButton('Starting'), 10), 'a chip for another computer says Starting');
+    await app.both('linked-chip-starting');
+
+    check(app.press('Chips'), 'the Chips tab opens the page');
+    await wait('Cover the retry with a test', 'the Chips page lists the chips');
+    await app.both('linked-chips-page');
+    check(app.press('Start session', { last: true }) && await until('starting', () => app.hasButton('Starting'), 10), 'a chip on the page says Starting');
+    await app.both('linked-chips-starting');
+
+    for (const [project, group, computer, state] of [['Website', 'Launch', 'Home desktop', 'offline'], ['Scripts', 'Cleanup', 'Office PC', 'cannot']]) {
+      check(app.pickView(project) && await until('group', () => app.hasButton(`New session in ${group}`), 10), `${project} is picked`);
+      check(app.press(`New session in ${group}`), `New session in ${group} is pressed`);
+      await wait(`Starts on ${computer} in`, 'the new session says where it starts');
+      if (state === 'offline') await app.both('linked-draft');
+      app.setComposer('Add a footer to the page');
+      check(app.press('Send'), 'Send is pressed');
+      await wait(`${computer} is offline`, 'the start asks about the offline computer');
+      check(app.hasButton('Start on this Mac') === (state === 'offline'), `Start on this Mac is ${state === 'offline' ? 'offered' : 'not offered'}`);
+      await sleep(600);
+      if (state === 'offline') await app.both('linked-offline');
+      else await app.both('linked-cannot');
+      check(app.press(state === 'offline' ? 'Cancel' : 'Close'), 'the question is closed');
+      app.setComposer('');
+    }
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+
+  for (const [variant, expected] of [['', ['This Mac', 'Work laptop', 'Home desktop']], ['none', ['No computer is online.']], ['fail', ['Main: claude.ai could not be reached.']]]) {
+    const menuStub = await startLinkedStub(variant);
+    const menuApp = new App(bundle, { address: menuStub.address, appearance, tag: '17' });
+    let items = [];
+    try {
+      await signInToChatStub(menuApp, menuStub);
+      check(menuApp.openRail(), 'the projects rail opens');
+      check(await until('runs on', () => {
+        if (!menuApp.openMenuButton('Actions for Website')) return false;
+        const item = menuApp.waitFor(node => node.role === 'AXMenuItem' && node.title?.startsWith('Runs on'));
+        items = item ? menuApp.menuItemsUnder(item.title) : [];
+        menuApp.closeMenu();
+        return expected.every(name => items.some(title => title?.startsWith(name)));
+      }, 30), `Runs on lists ${expected.join(', ')}`) || console.log(items);
+    } finally {
+      await menuApp.quit();
+      menuStub.stop();
+    }
+  }
+}
+
 // The Chips tab and page against the stub's list: its tab and count, the page's list, its failure and its empty state, and Start and Dismiss on the chips of a chat the Mac no longer has.
 async function chipsPageFlow(bundle, appearance) {
   const stub = await startChipStub({ list: true });
@@ -3243,6 +3340,7 @@ try {
     if (flows.includes('find')) await findFlow(bundle, appearance);
     if (flows.includes('drag')) await dragFlow(bundle, appearance);
     if (flows.includes('sidebar')) await sidebarFlow(bundle, appearance);
+    if (flows.includes('linked')) await linkedFlow(bundle, appearance);
     if (flows.includes('journeys') && appearance === 'light') await journeysFlow(bundle, appearance);
   }
   // watch() has already failed a check for each app that came forward.

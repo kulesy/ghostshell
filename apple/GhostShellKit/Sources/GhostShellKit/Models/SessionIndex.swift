@@ -97,12 +97,14 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
     /// The pinned account that is out of usage, while the session runs on its overflow instead.
     public var accountSpill: String?
     public var blocked: SessionBlock?
+    /// Set for a session that runs on another computer, which has no chat on this Mac.
+    public var remote: RemoteHost?
     public var children: [SessionRow]
     /// When the open turn began by this device's clock, present while a turn runs. The server sends how long it has run, so this is that long ago.
     public var turnStart: Date?
 
     private enum Key: String, CodingKey {
-        case id, title, cwd, branch, state, dot, lastActivityAt, sortAt, archivedAt, pinned, archived, group, parent, routine, source, account, accountPin, accountOverflow, accountFrom, accountSpill, blocked, children, turnMs
+        case id, title, cwd, branch, state, dot, lastActivityAt, sortAt, archivedAt, pinned, archived, group, parent, routine, source, account, accountPin, accountOverflow, accountFrom, accountSpill, blocked, remote, children, turnMs
     }
 
     /// Only the id is required. Anything else the server leaves out or words differently reads as empty.
@@ -129,6 +131,7 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
         accountFrom = try? c.decode(String.self, forKey: .accountFrom)
         accountSpill = try? c.decode(String.self, forKey: .accountSpill)
         blocked = try? c.decode(SessionBlock.self, forKey: .blocked)
+        remote = c.value(.remote)
         children = lossy(c, .children)
         turnStart = (try? c.decode(Double.self, forKey: .turnMs)).map { Self.turnStart(ms: $0) }
     }
@@ -136,13 +139,14 @@ public struct SessionRow: Hashable, Sendable, Identifiable, Decodable {
     public init(id: String, title: String = "", cwd: String = "", branch: String = "", state: SessionState = .idle, dot: SessionDot? = nil,
                 lastActivityAt: Date? = nil, sortAt: Date? = nil, archivedAt: Date? = nil, pinned: Bool = false, archived: Bool = false, group: String? = nil,
                 parent: String? = nil, routine: String? = nil, source: String? = nil, account: String? = nil, accountPin: String? = nil, accountOverflow: String? = nil, children: [SessionRow] = [], turnStart: Date? = nil,
-                accountFrom: String? = nil, accountSpill: String? = nil, blocked: SessionBlock? = nil) {
+                accountFrom: String? = nil, accountSpill: String? = nil, blocked: SessionBlock? = nil, remote: RemoteHost? = nil) {
         (self.id, self.title, self.cwd, self.branch, self.state, self.dot) = (id, title, cwd, branch, state, dot)
         (self.lastActivityAt, self.sortAt, self.pinned, self.archived) = (lastActivityAt, sortAt, pinned, archived)
         (self.group, self.parent, self.routine, self.source, self.children, self.turnStart) = (group, parent, routine, source, children, turnStart)
         self.archivedAt = archivedAt
         (self.account, self.accountPin, self.accountOverflow) = (account, accountPin, accountOverflow)
         (self.accountFrom, self.accountSpill, self.blocked) = (accountFrom, accountSpill, blocked)
+        self.remote = remote
     }
 
     // The server sends how long the turn has run, so the start moves with every poll. Whole seconds keep two polls of one turn equal, and the feed skips an equal index.
@@ -213,7 +217,22 @@ public struct SessionProject: Hashable, Sendable, Identifiable, Decodable {
     public var name: String
     public var account: String?
     public var overflow: String?
-    public init(id: String, name: String, account: String? = nil, overflow: String? = nil) { (self.id, self.name, self.account, self.overflow) = (id, name, account, overflow) }
+    /// The computer this project's new sessions run on, or nil for this Mac.
+    public var runsOn: LinkedComputer?
+
+    private enum Key: String, CodingKey { case id, name, account, overflow, runsOn }
+    // A `runsOn` the app cannot read leaves the project in the list.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        account = c.value(.account)
+        overflow = c.value(.overflow)
+        runsOn = c.value(.runsOn)
+    }
+    public init(id: String, name: String, account: String? = nil, overflow: String? = nil, runsOn: LinkedComputer? = nil) {
+        (self.id, self.name, self.account, self.overflow, self.runsOn) = (id, name, account, overflow, runsOn)
+    }
 }
 
 /// Which edits and reads the server takes, so the app offers only those, as the page does. A flag the server does not send reads as false.
@@ -233,8 +252,9 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
     public var accounts: Bool
     public var chips: Bool
     public var groupUpdates: Bool
+    public var linkedComputers: Bool
 
-    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent, accounts, chips, groupUpdates }
+    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent, accounts, chips, groupUpdates, linkedComputers }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         many = (try? c.decode(Bool.self, forKey: .many)) ?? false
@@ -252,14 +272,16 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
         accounts = (try? c.decode(Bool.self, forKey: .accounts)) ?? false
         chips = (try? c.decode(Bool.self, forKey: .chips)) ?? false
         groupUpdates = (try? c.decode(Bool.self, forKey: .groupUpdates)) ?? false
+        linkedComputers = (try? c.decode(Bool.self, forKey: .linkedComputers)) ?? false
     }
     public init(many: Bool = false, groupEdits: Bool = false, groupRename: Bool = false, accountPins: Bool = false,
                 groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, routineProjects: Bool = false, sendReach: Bool = false,
-                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false, chips: Bool = false, groupUpdates: Bool = false) {
+                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false, chips: Bool = false, groupUpdates: Bool = false, linkedComputers: Bool = false) {
         (self.many, self.groupEdits, self.groupRename, self.accountPins) = (many, groupEdits, groupRename, accountPins)
         (self.groupSessions, self.sectionSessions, self.subStatus, self.pullStatus) = (groupSessions, sectionSessions, subStatus, pullStatus)
         (self.routineProjects, self.sendReach) = (routineProjects, sendReach)
         (self.projectOrder, self.newParent, self.accounts, self.chips, self.groupUpdates) = (projectOrder, newParent, accounts, chips, groupUpdates)
+        self.linkedComputers = linkedComputers
     }
 }
 

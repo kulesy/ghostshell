@@ -12,6 +12,7 @@ extension EnvironmentValues {
 /// The frame all three cards share: a waiting lamp, a title, the body and the buttons. The body takes the height it needs and scrolls only when the dock is short.
 private struct CardFrame<Content: View, Actions: View>: View {
     let title: String
+    let prompt: PendingApproval
     let state: ApprovalCardState
     /// A card with notes, such as a nest's consequences, lays its body out in full and lets the stack scroll, so Allow cannot be pressed with a line cut off above it.
     var uncapped = false
@@ -42,12 +43,14 @@ private struct CardFrame<Content: View, Actions: View>: View {
                 }
             }
             .padding(.top, startsWithPath ? ChatStyle.pathMargin.top : 0)
+            FarNotes(prompt: prompt)
             // The page's `.approval-actions` is a wrapping flex row. On a phone the buttons of a line share its width.
             FlowLayout(spacing: 8, fills: GhostMetrics.current.touch) {
                 actions
                 if state.busy { Spinner().flowKeepsSize() }
             }
-            .disabled(state.busy)
+            // A linked computer's card stays up while its answer travels.
+            .disabled(state.busy || prompt.answering)
             .padding(.top, ChatStyle.actionsMargin)
         }
         .padding(ChatStyle.cardPadding)
@@ -62,6 +65,28 @@ private struct CardFrame<Content: View, Actions: View>: View {
     private var lines: some View {
         VStack(alignment: .leading, spacing: ChatStyle.cardGap) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What stands between the owner and an answer to a linked computer's card. Every other card draws nothing here.
+private struct FarNotes: View {
+    let prompt: PendingApproval
+
+    var body: some View {
+        let lines = LinkedRules.farNotes(prompt).joined(separator: " ")
+        let link = LinkedRules.farLink(prompt)
+        if !lines.isEmpty || link != nil {
+            Text(sentence(lines, link)).font(ChatStyle.body).tint(Color.ghost.primary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+    }
+
+    /// The page's link runs on after the sentence.
+    private func sentence(_ lines: String, _ link: URL?) -> AttributedString {
+        guard let link else { return AttributedString(lines) }
+        var more = AttributedString("Open on claude.ai")
+        more.link = link
+        more.swiftUI.underlineStyle = .single
+        return AttributedString(lines.isEmpty ? "" : "\(lines) ") + more
     }
 }
 
@@ -145,7 +170,7 @@ struct PermissionCard: View {
     var body: some View {
         let parts = Approvals.parts(of: prompt, connectors: chat.session.connectors, place: Approvals.place(groupKind: chat.groupKind))
         let id = prompt.requestID
-        CardFrame(title: parts.title, state: state, uncapped: !parts.notes.isEmpty, startsWithPath: parts.path?.isEmpty == false) {
+        CardFrame(title: parts.title, prompt: prompt, state: state, uncapped: !parts.notes.isEmpty, startsWithPath: parts.path?.isEmpty == false) {
             if let path = parts.path, !path.isEmpty {
                 Text(verbatim: Approvals.breakable(path)).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted)
                     .accessibilityLabel(Text(verbatim: path)).padding(.leading, ChatStyle.pathMargin.leading)
@@ -168,8 +193,10 @@ struct PermissionCard: View {
             }
             AllInput(prompt: prompt, state: state)
         } actions: {
-            Button("Allow") { model.decide(.allow, requestID: id, in: chat) }
-                .decisionButton(primary: true).accessibilityHint(Text(verbatim: parts.title))
+            if !prompt.cut {
+                Button("Allow") { model.decide(.allow, requestID: id, in: chat) }
+                    .decisionButton(primary: true).accessibilityHint(Text(verbatim: parts.title))
+            }
             if prompt.always {
                 Button("Always allow") { model.decide(.always, requestID: id, in: chat) }
                     .decisionButton().accessibilityHint(Text(verbatim: parts.title))
@@ -193,19 +220,21 @@ struct QuestionCard: View {
         let id = prompt.requestID
         let answers = Approvals.answers(for: questions, picks: picks(questions.count))
         // Its own scroll below takes the cap, so the frame adds none.
-        CardFrame(title: "Claude is asking", state: state, uncapped: true) {
+        CardFrame(title: "Claude is asking", prompt: prompt, state: state, uncapped: true) {
             // The page's `.ask-body`: it scrolls inside min(45% of the window, 28rem) and fades at an edge that has more.
             HuggingScroll(maxHeight: min(Approvals.askBodyMax(windowHeight: windowHeight, rem: GhostMetrics.current.rem), bodyCap), fades: .vertical) {
                 VStack(alignment: .leading, spacing: ChatStyle.askGap) {
                     ForEach(Array(questions.enumerated()), id: \.offset) { n, question in
-                        QuestionBlock(question: question, pick: pickBinding(n, questions.count), busy: state.busy)
+                        QuestionBlock(question: question, pick: pickBinding(n, questions.count), busy: state.busy || prompt.answering || prompt.cut)
                     }
                 }
             }
             .padding(.top, ChatStyle.askMargin)
         } actions: {
-            Button("Send answers") { model.decide(.answer(answers), requestID: id, in: chat) }
-                .decisionButton(primary: true).disabled(!Approvals.isComplete(questions, answers: answers))
+            if !prompt.cut {
+                Button("Send answers") { model.decide(.answer(answers), requestID: id, in: chat) }
+                    .decisionButton(primary: true).disabled(!Approvals.isComplete(questions, answers: answers))
+            }
             Button("Skip") { model.decide(.deny, requestID: id, in: chat) }.decisionButton()
         }
     }

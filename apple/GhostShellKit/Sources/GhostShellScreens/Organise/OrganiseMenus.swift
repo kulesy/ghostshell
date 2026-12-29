@@ -18,8 +18,37 @@ struct ProjectActionsMenu: View {
         if OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: project.account), let accounts = organise.accounts {
             PinAccountMenu(accounts: accounts, kind: .project, id: project.id, pin: project.account, overflow: project.overflow)
         }
+        if organise.features.linkedComputers { RunsOnMenu(project: project) }
         Divider()
         Button("Delete project", systemImage: "trash", role: .destructive) { organise.delete(project) }
+    }
+}
+
+/// Where a project's new sessions run: this Mac, or a linked computer that is online.
+private struct RunsOnMenu: View {
+    @Environment(OrganiseModel.self) private var organise
+    let project: SessionProject
+
+    var body: some View {
+        let list = organise.computers
+        let notes = LinkedRules.runsOnNotes(list)
+        Menu {
+            ForEach(LinkedRules.runsOnItems(linked: project.runsOn, list: list)) { item in
+                Toggle(isOn: Binding(get: { item.checked }, set: { _ in if !item.checked { organise.setRunsOn(project, computer: item.computer) } })) {
+                    // Two texts, so a menu draws the second as a subtitle.
+                    Text(item.label)
+                    if let value = item.value, !value.isEmpty { Text(value) }
+                }
+            }
+            if !notes.isEmpty {
+                Divider()
+                ForEach(notes, id: \.self) { Text($0) }
+            }
+        } label: {
+            Text("Runs on")
+            Text(project.runsOn?.name ?? "This Mac")
+            PageIconShape.laptop.image()
+        }
     }
 }
 
@@ -67,7 +96,8 @@ private struct SingleRowMenu: View {
         } else {
             Button("Pin", systemImage: "pin") { organise.pin(row) }
         }
-        if OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: row.accountPin), let accounts = organise.accounts {
+        // A session on another computer is signed in there, so no account of this Mac is picked for it.
+        if row.remote == nil, OrganiseRules.offersAccountPick(organise.features, organise.accounts, pin: row.accountPin), let accounts = organise.accounts {
             AccountMenu(accounts: accounts, row: row)
         }
         Button(picked ? "Deselect" : "Select", systemImage: "checkmark.square") {

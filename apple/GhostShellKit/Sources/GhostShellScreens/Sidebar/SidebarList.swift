@@ -1,5 +1,8 @@
 import GhostShellKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// The list itself. One chosen row opens its session, and several stay chosen for bulk actions.
 struct SidebarList: View {
@@ -60,13 +63,23 @@ struct SidebarList: View {
             }
         }
         .onChange(of: state.selection) { _, chosen in
-            if !state.editing, chosen.count == 1, let id = chosen.first, id != model.navigator.selectedSessionID { model.navigator.openSession(id) }
+            guard !state.editing, chosen.count == 1, let id = chosen.first, id != model.navigator.selectedSessionID else { return }
+            if openInBrowser(id) { state.selection = model.navigator.selectedSessionID.map { [$0] } ?? [] } else { model.navigator.openSession(id) }
         }
         .modifier(ScrollToRevealed())
         .onChange(of: model.navigator.selectedSessionID) { _, id in
             if let id, !state.selection.contains(id) { state.selection = [id] } else if id == nil { state.selection = [] }
             if let id { reveal(id) }
         }
+    }
+
+    // A click or a tap on a session away on another computer opens it on claude.ai, and the chosen row stays. The arrow keys open its panel, as the page's walk does.
+    private func openInBrowser(_ id: String) -> Bool {
+        #if os(macOS)
+        if NSApp.currentEvent?.type == .keyDown { return false }
+        #endif
+        guard let url = model.rows.first(where: { $0.id == id }).flatMap(LinkedRules.browser) else { return false }
+        return ChatLinks.openInBrowser(.web(url))
     }
 
     // The first heading scrolls with the block, so the distance between them is what the sections take. A heading out of view stops reporting, so the last height stays.
