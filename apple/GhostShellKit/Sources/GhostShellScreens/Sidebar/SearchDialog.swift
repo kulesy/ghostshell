@@ -383,6 +383,7 @@ struct SearchDialog: View {
                 .font(.geist(font, relativeTo: .body))
                 // Without it AppKit draws the query in its own black, which reads heavier than the page's ink.
                 .foregroundStyle(Color.ghost.foreground)
+                .fieldSurface(Color.ghost.popover)
                 // The browser's own start padding on the page's input.
                 .padding(.leading, 2)
                 .focused($focused)

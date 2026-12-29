@@ -205,6 +205,7 @@ public struct SignInScreen: View {
             input()
                 .font(.geist(Self.fieldSize))
                 .foregroundStyle(Color.ghost.cardForeground)
+                .fieldSurface(Self.cardFill, tint: Self.fieldTint)
                 .padding(.horizontal, macOr(0.75 * Self.rem, 12))
                 .frame(minHeight: Self.fieldHeight)
                 .background(Self.fieldTint, in: GhostShape(Self.fieldRadius, rounded: true))

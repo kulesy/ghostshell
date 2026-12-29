@@ -77,6 +77,7 @@ struct TerminalInput: View {
                       prompt: Self.ownPrompt ? nil : Text(placeholder).foregroundStyle(Self.promptInk), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(ChatStyle.mono)
+                .fieldSurface(Color.ghost.background, tint: scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear)
                 .lineLimit(1...8)
                 .focused($focused)
                 .autocorrectionDisabled()
