@@ -29,7 +29,9 @@ struct SidebarNameField: View {
     private let fill = Color.ghost.background
     #else
     private var box: GhostShape { GhostShape(GhostRadius.md) }
-    private let fill = Color.clear
+    @Environment(\.colorScheme) private var scheme
+    // The page's dark `.input`: its input colour at 30%.
+    private var fill: Color { scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear }
     #endif
     /// The rail says what is being named, as the page's field does. The other fields keep their short prompt.
     private var label: String { rail ? naming.title : naming.prompt }
