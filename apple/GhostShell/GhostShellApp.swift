@@ -9,6 +9,8 @@ struct GhostShellApp: App {
     @State private var notifier: SessionNotifier
 
     init() {
+        // The page draws all its text with -webkit-font-smoothing: antialiased. Without this, AppKit's fields and text views embolden theirs.
+        UserDefaults.standard.register(defaults: ["AppleFontSmoothing": 0])
         #if DEBUG
         let model = DebugHooks.makeModel()
         let settings = NotificationSettings(model: model, enabledByDefault: DebugHooks.notificationsOnByDefault)
