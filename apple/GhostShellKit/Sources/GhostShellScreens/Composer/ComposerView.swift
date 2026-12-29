@@ -127,14 +127,16 @@ struct ComposerView: View {
             .overlay(alignment: .top) { if model.menuOpen { SlashMenu.above(model, limit: menuLimit) } }
             // As on the page, the row wraps when it does not fit: the mode on one line, the account, model and effort under it at the right.
             // The ring sits outside the choice so it is built once and keeps its popover open.
-            HStack(alignment: .bottom, spacing: 0.1 * rem) {
-                ViewThatFits(in: .horizontal) {
-                    ComposerPickers(model: model, compact: false)
-                    ComposerPickers(model: model, compact: false, wrapped: true)
+            if model.startsOn == nil {
+                HStack(alignment: .bottom, spacing: 0.1 * rem) {
+                    ViewThatFits(in: .horizontal) {
+                        ComposerPickers(model: model, compact: false)
+                        ComposerPickers(model: model, compact: false, wrapped: true)
+                    }
+                    if let chat = model.chat { ContextMeter(sessionID: chat.sessionID) }
                 }
-                if let chat = model.chat { ContextMeter(sessionID: chat.sessionID) }
+                .padding(.horizontal, 0.25 * rem).padding(.top, 0.3 * rem)
             }
-            .padding(.horizontal, 0.25 * rem).padding(.top, 0.3 * rem)
         }
     }
 
@@ -229,7 +231,7 @@ struct ComposerView: View {
                 Task { await attach(picked) }
             }
             #endif
-            if pickers { ComposerPickers(model: model, compact: compact) }
+            if pickers, model.startsOn == nil { ComposerPickers(model: model, compact: compact) }
             Spacer(minLength: 8)
             SendButton(model: model)
         }

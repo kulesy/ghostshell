@@ -31,8 +31,10 @@ private struct ChatHost: View {
 
     var body: some View {
         let title = named ?? app.rows.first { $0.id == sessionID }?.title ?? ""
+        // The list's row first, so the panel does not wait for the chat to load, and it hears when the computer's cards come and go.
+        let remote = app.rows.first { $0.id == sessionID }?.remote ?? model?.chat.session.remote
         Group {
-            if let model { ChatLayout(model: model, title: title, archivable: groupKind == nil && named == nil, kind: groupKind, renamer: renamer).environment(model) } else { Color.clear }
+            if let model { ChatLayout(model: model, title: title, archivable: groupKind == nil && named == nil, kind: groupKind, renamer: renamer, remote: remote).environment(model) } else { Color.clear }
         }
         .navigationTitle(title.isEmpty ? "Untitled" : title)
         #if os(macOS)
@@ -43,7 +45,9 @@ private struct ChatHost: View {
         // See https://github.com/kulesy/ghostshell/issues/148.
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let groupKind, let model { ToolbarItem(placement: .principal) { GroupTitle(name: title, kind: groupKind, chat: model.chat) } }
+            if let model, let meta = headMeta(remote, model.chat) {
+                ToolbarItem(placement: .principal) { HeadTitle(name: title.isEmpty ? "Untitled" : title, meta: meta) }
+            }
         }
         #endif
         .task {
@@ -61,6 +65,19 @@ private struct ChatHost: View {
         }
     }
 }
+
+#if os(iOS)
+extension ChatHost {
+    /// The line under the title, which a phone draws for a group's own chat and for a session on a linked computer.
+    private func headMeta(_ remote: RemoteHost?, _ chat: ChatContext) -> String? {
+        if let groupKind {
+            let model = (chat.status?.shownModel ?? chat.status?.model).map { ComposerOptions.modelName($0) }
+            return ["\(groupKind) session", model].compactMap { $0 }.joined(separator: " \u{00B7} ")
+        }
+        return remote.map { "Runs on \($0.computer)" }
+    }
+}
+#endif
 
 extension ChatHost {
     /// What the head renames this chat with, as the page's `renamerFor`: a session by its id, a group by the group's, and a built-in section not at all.
@@ -101,17 +118,15 @@ extension EnvironmentValues {
 }
 
 #if os(iOS)
-/// A group chat's title as the page draws it: the name, then "Group session" and the model in muted mono.
-private struct GroupTitle: View {
+/// A chat's title as the page draws it: the name, then a line in muted mono, such as "Group session" and the model.
+private struct HeadTitle: View {
     let name: String
-    let kind: String
-    let chat: ChatContext
+    let meta: String
 
     var body: some View {
-        let model = (chat.status?.shownModel ?? chat.status?.model).map { ComposerOptions.modelName($0) }
         VStack(spacing: 0) {
             Text(name).font(.geist(17, weight: .bold, relativeTo: .headline)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
-            Text(["\(kind) session", model].compactMap { $0 }.joined(separator: " \u{00B7} ")).font(.geistMono(12, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
+            Text(meta).font(.geistMono(12, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
         }
         .accessibilityElement(children: .combine)
     }
@@ -125,6 +140,8 @@ private struct ChatLayout: View {
     let archivable: Bool
     var kind: String?
     var renamer: ChatRenamer?
+    /// The linked computer the session runs on. Its chat has no thread and no message box.
+    var remote: RemoteHost?
     @State private var height = EnvironmentValues().chatHeight
     @State private var windowHeight = EnvironmentValues().windowHeight
     @State private var threadHeight = EnvironmentValues().threadHeight
@@ -165,14 +182,19 @@ private struct ChatLayout: View {
     private func stack(_ chat: ChatContext) -> some View {
         VStack(spacing: 0) {
             #if os(macOS)
-            ChatHeader(title: title, archivable: archivable, kind: kind, renamer: renamer)
+            ChatHeader(title: title, archivable: archivable, kind: kind, renamer: renamer, remote: remote)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             #endif
-            ChatThreadView()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
-            #if os(iOS)
-            AgentStrip()
-            #endif
+            if let remote {
+                ElsewhereView(remote: remote)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
+            } else {
+                ChatThreadView()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
+                #if os(iOS)
+                AgentStrip()
+                #endif
+            }
             #if os(macOS)
             // The dock starts under the header, so a taller cap would put a card's buttons past the window's edge.
             ChatSlots.prompts(chat).environment(\.chatHeight, height - headerHeight)
@@ -180,7 +202,7 @@ private struct ChatLayout: View {
             ChatSlots.prompts(chat)
             #endif
             ChatNotices()
-            ChatSlots.composer(chat)
+            if remote == nil { ChatSlots.composer(chat) } else { ElsewhereNotice(chat: chat) }
         }
         #if os(iOS)
         .coordinateSpace(.named(ComposerView.screen))
@@ -192,10 +214,12 @@ private struct ChatLayout: View {
     /// As the page does (public/ui/panel.js): the panel sits beside the header and the thread in a pane 704pt wide or more, and covers them in a narrower one.
     private func column(_ chat: ChatContext) -> some View {
         // A panel kept open waits for the pane's real width, so it never draws beside the chat in a narrow window first.
-        let open = measured && chat.shownTab != nil
+        // A session on a linked computer has nothing for the panel.
+        let tab = remote == nil ? chat.shownTab : nil
+        let open = measured && tab != nil
         let width = PanelRules.clamp(chat.panels.width, paneWidth)
         // A chat under the panel takes no keys, as the page makes it inert.
-        return thread(chat).disabled(over && chat.shownTab != nil)
+        return thread(chat).disabled(over && tab != nil)
         .padding(.trailing, open && !over ? width : 0)
         // One panel for both places, so a window resized past the break keeps the panel's drafts, scroll and open cards.
         .overlay(alignment: .trailing) {
@@ -208,7 +232,7 @@ private struct ChatLayout: View {
         .onChange(of: Settle(offered: GroupRules.subsOffered(app.index, chat: chat.sessionID), side: !over, measured: measured), initial: true) { _, now in
             chat.subsOffered = now.offered
             chat.panelOver = !now.side
-            guard now.measured else { return }
+            guard now.measured, remote == nil else { return }
             if PanelRules.opensByDefault(saved: chat.panels.isSaved(chat.sessionID), offered: now.offered, mode: now.side ? .side : .over) {
                 chat.panels.openQuietly(chat.sessionID, .subs)
             } else if !now.offered || !now.side {
@@ -244,7 +268,7 @@ private struct ChatLayout: View {
         .toolbarBackground(Color.ghost.background, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         #else
-        .toolbar { ToolbarItemGroup { ChatSlots.fileToolbar(chat); ChatSlots.terminalToolbar(chat) } }
+        .toolbar { ToolbarItemGroup { if remote == nil { ChatSlots.fileToolbar(chat); ChatSlots.terminalToolbar(chat) } } }
         #endif
         #if os(iOS)
         // NOTE: [9 Nov 2026] EK - A phone has no room beside the thread, so the file panel and the terminal fill the screen and their close buttons return to the chat. They are not

@@ -126,6 +126,7 @@ private struct ChipRow: View {
         .overlay(alignment: .bottom) { Rule() }
         .accessibilityElement(children: .contain)
         .chipCardTasks(store: cards, state: state)
+        .modifier(OfflineAlert(question: cards.offlineBinding(id)) { question in Task { said(await cards.startHere(id, question), start: true, line: nil) } })
     }
 
     private func info(state: ChipCardState, folder: String) -> some View {
@@ -139,7 +140,7 @@ private struct ChipRow: View {
             if !chip.tldr.isEmpty {
                 Text(chip.tldr).font(.geist(0.875 * k)).foregroundStyle(Color.ghost.foreground).fixedSize(horizontal: false, vertical: true)
             }
-            meta(GroupRules.chipStartsIn(folder: folder, home: cards.home, model: GroupRules.chipValue(record: chip.model, input: nil), effort: GroupRules.chipValue(record: chip.effort, input: nil)))
+            meta(GroupRules.chipStartsIn(folder: folder, home: cards.home, model: GroupRules.chipValue(record: chip.model, input: nil), effort: GroupRules.chipValue(record: chip.effort, input: nil), computer: chip.computer))
                 .accessibilityIdentifier("chip-starts-in")
             if let opens = chip.opensIn, !opens.isEmpty { meta(chipOpensWords(opens)) }
             if let line = state.line { ChipAccountLineView(line: line, tint: Color.ghost.foreground) }
@@ -165,9 +166,13 @@ private struct ChipRow: View {
 
     /// Start and Dismiss go through the chat card's own press. A refusal with no account line to carry it is said in the toast, and a settled chip is said there too.
     private func press(start: Bool, folder: String, line: ChipAccountLine?) async {
+        said(await cards.press(start: start, chip, folder: folder, line: line), start: start, line: line)
+    }
+
+    private func said(_ done: Bool, start: Bool, line: ChipAccountLine?) {
         let id = chip.toolUseId
         let title = chip.title
-        if await cards.press(start: start, chip, folder: folder, line: line) {
+        if done {
             model.routines.say(RoutineNote(text: "\(start ? "Started" : "Dismissed") “\(title)”.", open: start ? cards.chips[id]?.startedId : nil))
         } else if line == nil, let problem = cards.problems[id] {
             model.routines.say(RoutineNote(text: problem, isProblem: true))

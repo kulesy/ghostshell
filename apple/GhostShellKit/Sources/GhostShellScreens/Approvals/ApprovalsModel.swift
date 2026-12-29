@@ -36,12 +36,26 @@ final class ApprovalsModel {
         let state = state(for: requestID)
         guard !state.busy else { return }
         state.busy = true
+        let card = chat.status?.pending.first { $0.requestID == requestID }
         Task {
             do {
                 let outcome = try await chat.client.decide(sessionID: chat.sessionID, requestID: requestID, decision)
-                guard outcome == .answeredElsewhere, var fresh = chat.status else { return }
-                fresh.pending.removeAll { $0.requestID == requestID }
-                chat.apply(status: fresh)
+                if var fresh = chat.status {
+                    switch outcome {
+                    case .answeredElsewhere:
+                        fresh.pending.removeAll { $0.requestID == requestID }
+                        chat.apply(status: fresh)
+                    case .sent(let now):
+                        // The reply sets `answering` in case a dropped stream loses its event. An event since the press is newer, so it wins.
+                        if let card, let at = fresh.pending.firstIndex(of: card) {
+                            fresh.pending[at] = now
+                            chat.apply(status: fresh)
+                        }
+                    case .resolved: break
+                    }
+                }
+                // A linked computer's card can come back unanswered, so from here only its own `answering` locks it.
+                if card?.remote != nil { state.busy = false }
             } catch {
                 // The page's `decide` shows a failure in the message box notice and only re-enables the buttons (`session.js:384`).
                 state.busy = false
