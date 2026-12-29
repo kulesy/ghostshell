@@ -168,5 +168,21 @@
   {"mac": "16-drag-cant-nest", "page": "16-drag-cant-nest"},
   {"mac": "8-new-group-sheet", "page": "8-new-group-sheet"},
   {"mac": "8-multi-selection", "page": "8-multi-selection"},
-  {"mac": "11-chip-error", "page": "11-chip-error"}
+  {"mac": "11-chip-error", "page": "11-chip-error"},
+  {"mac": "17-linked-rows", "page": "17-linked-rows"},
+  {"mac": "17-linked-card", "page": "17-linked-card"},
+  {"mac": "17-linked-away", "page": "17-linked-away"},
+  {"mac": "17-linked-cardsoff", "page": "17-linked-cardsoff"},
+  {"mac": "17-linked-cut", "page": "17-linked-cut"},
+  {"mac": "17-linked-answering", "page": "17-linked-answering"},
+  {"mac": "17-linked-unreachable", "page": "17-linked-unreachable"},
+  {"mac": "17-linked-question", "page": "17-linked-question"},
+  {"mac": "17-linked-subs", "page": "17-linked-subs"},
+  {"mac": "17-linked-chip", "page": "17-linked-chip"},
+  {"mac": "17-linked-chip-starting", "page": "17-linked-chip-starting"},
+  {"mac": "17-linked-chips-page", "page": "17-linked-chips-page"},
+  {"mac": "17-linked-chips-starting", "page": "17-linked-chips-starting"},
+  {"mac": "17-linked-draft", "page": "17-linked-draft"},
+  {"mac": "17-linked-offline", "page": "17-linked-offline"},
+  {"mac": "17-linked-cannot", "page": "17-linked-cannot"}
 ]
