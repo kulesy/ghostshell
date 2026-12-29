@@ -149,8 +149,7 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
       return;
     }
     await load();
-    // A session on a linked computer has no chat on this Mac to follow.
-    if (!closed && !state().session?.remote) connect();
+    if (!closed) connect();
   }
 
   // The event stream is already connected, so a retry only asks for the history again.
@@ -188,7 +187,12 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     on('subagents', d => store.set(s => ({ agents: heardAgents(s.agents, d?.agents) })));
     on('outside', d => { const turned = (d?.startedAt ?? null) !== (state().outside?.startedAt ?? null); store.set(s => ({ outside: d, outsideStart: !d ? 0 : s.outside?.startedAt === d.startedAt ? Math.min(s.outsideStart, began(d)) : began(d) })); if (turned) refreshIndex(); });
     on('changed', () => { fetchNew(); refreshContext(); });
-    on('approval', p => store.set(s => ({ status: { ...s.status, pending: [...(s.status?.pending || []).filter(x => x.requestId !== p.requestId), p] } })));
+    // A card sent again, as a linked computer's is when it changes, keeps its place.
+    on('approval', p => store.set(({ status }) => {
+      const pending = status?.pending || [];
+      const same = x => x.requestId === p.requestId;
+      return { status: { ...status, pending: pending.some(same) ? pending.map(x => (same(x) ? p : x)) : [...pending, p] } };
+    }));
     on('approval-resolved', d => store.set(s => ({ status: { ...s.status, pending: (s.status?.pending || []).filter(x => x.requestId !== d.requestId) } })));
     on('hold', h => store.set(s => ({ status: { ...s.status, holds: [...(s.status?.holds || []).filter(x => x.id !== h.id), h] } })));
     on('hold-ended', d => store.set(s => ({
@@ -307,7 +311,8 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
 
   // A count that comes sooner than CONTEXT_EVERY after the last one waits for it, and the many that arrive while it waits are one.
   function refreshContext() {
-    if (draft || closed) return;
+    // The server answers no context for a session on a linked computer.
+    if (draft || closed || state().session?.remote) return;
     const wait = Math.min(CONTEXT_EVERY, contextAt + CONTEXT_EVERY - Date.now());
     if (wait > 0) {
       contextTimer ||= setTimeout(() => { contextTimer = 0; refreshContext(); }, wait);

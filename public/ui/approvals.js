@@ -73,18 +73,36 @@ function Diff({ before, after }) {
 }
 
 // Resolves once the server has the answer; the card then waits for the event that takes it away.
+// A linked computer's card can come back unanswered, and its buttons with it.
 function useDecide(p, onDecide) {
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (p.unreachable) setBusy(false); }, [p]);
+  const locked = busy || !!p.answering;
   const decide = async (decision, answers) => {
+    if (locked) return;
     setBusy(true);
     if (!(await onDecide(p.requestId, decision, answers))) setBusy(false);
   };
-  return [busy, decide];
+  // Such a card stays up while its answer travels, so its buttons refuse the press and keep the keyboard focus.
+  const held = p.remote ? { 'aria-disabled': locked ? 'true' : undefined } : { disabled: locked };
+  return { locked, held, decide };
+}
+
+// What stands between the owner and an answer to a linked computer's card. It stays mounted, so a screen reader hears a new line.
+function FarNotes({ p }) {
+  if (!p.remote) return null;
+  const { computer, url } = p.remote;
+  const lines = [
+    p.cut && 'This is too long to show in full.',
+    p.answering && `Your answer is on its way to ${computer}.`,
+    p.unreachable && `GhostShell could not reach the session on ${computer}.`,
+  ].filter(Boolean);
+  return html`<p class="approval-far" role="status">${lines.join(' ')}${p.cut || p.unreachable ? html` <a href=${url} target="_blank" rel="noopener noreferrer">Open on claude.ai</a>` : null}</p>`;
 }
 
 // Always allow shows only where the runner says it sticks. The runner drops it for Chrome, so the page keeps no list of its own.
 function ApprovalCard({ p, names, place, onDecide }) {
-  const [busy, decide] = useDecide(p, onDecide);
+  const { held, decide } = useDecide(p, onDecide);
   const c = cardParts(p, names, place);
   const fields = (c.fields || []).filter(([, v]) => v !== undefined && v !== null && v !== '');
   return html`<article class="approval" data-id=${p.requestId}>
@@ -95,10 +113,11 @@ function ApprovalCard({ p, names, place, onDecide }) {
     ${c.diff ? html`<${Diff} before=${c.diff[0]} after=${c.diff[1]} />` : null}
     ${p.description ? html`<p>${p.description}</p>` : null}
     <details><summary class="system-more">All input</summary><pre>${JSON.stringify(p.input ?? {}, null, 2)}</pre></details>
+    <${FarNotes} p=${p} />
     <div class="approval-actions">
-      <button class="btn" type="button" data-decision="allow" disabled=${busy} onClick=${() => decide('allow')}>Allow</button>
-      ${p.always ? html`<button class="btn" data-variant="outline" type="button" data-decision="always" disabled=${busy} onClick=${() => decide('always')}>Always allow</button>` : null}
-      <button class="btn" data-variant="outline" type="button" data-decision="deny" disabled=${busy} onClick=${() => decide('deny')}>Deny</button>
+      ${p.cut ? null : html`<button class="btn" type="button" data-decision="allow" ...${held} onClick=${() => decide('allow')}>Allow</button>`}
+      ${p.always ? html`<button class="btn" data-variant="outline" type="button" data-decision="always" ...${held} onClick=${() => decide('always')}>Always allow</button>` : null}
+      <button class="btn" data-variant="outline" type="button" data-decision="deny" ...${held} onClick=${() => decide('deny')}>Deny</button>
     </div></article>`;
 }
 
@@ -116,7 +135,7 @@ function answersFor(qs, picks) {
 
 function QuestionCard({ p, onDecide }) {
   const qs = p.input?.questions || [];
-  const [busy, decide] = useDecide(p, onDecide);
+  const { locked, held, decide } = useDecide(p, onDecide);
   const [picks, setPicks] = useState(() => qs.map(() => ({ chosen: [], other: '' })));
   const answers = answersFor(qs, picks);
   const change = (qi, fn) => setPicks(all => all.map((pick, n) => (n === qi ? fn(pick, qs[qi]) : pick)));
@@ -124,12 +143,13 @@ function QuestionCard({ p, onDecide }) {
     <h3><span class="lamp" data-state="waiting" aria-hidden="true"></span>Claude is asking</h3>
     <div class="ask-body">${qs.map((q, qi) => html`<fieldset class="ask" key=${qi} data-q=${qi}>
       <legend>${q.header ? html`<span class="badge ask-head" data-variant="secondary">${q.header}</span>` : null}${q.question}${q.multiSelect ? html` <span class="quiet">(pick any)</span>` : null}</legend>
-      <${Choices} q=${qi} options=${q.options || []} chosen=${picks[qi].chosen} other=${picks[qi].other} busy=${busy}
+      <${Choices} q=${qi} options=${q.options || []} chosen=${picks[qi].chosen} other=${picks[qi].other} busy=${locked || !!p.cut}
         onChoose=${o => change(qi, (pick, q) => choose(pick, o, q.multiSelect))} onOther=${text => change(qi, (pick, q) => typeOther(pick, text, q.multiSelect))} />
     </fieldset>`)}</div>
+    <${FarNotes} p=${p} />
     <div class="approval-actions">
-      <button class="btn" type="button" data-decision="answer" disabled=${busy || Object.keys(answers).length !== qs.length} onClick=${() => decide('answer', answers)}>Send answers</button>
-      <button class="btn" data-variant="outline" type="button" data-decision="deny" disabled=${busy} onClick=${() => decide('deny')}>Skip</button>
+      ${p.cut ? null : html`<button class="btn" type="button" data-decision="answer" ...${held} disabled=${Object.keys(answers).length !== qs.length || held.disabled} onClick=${() => decide('answer', answers)}>Send answers</button>`}
+      <button class="btn" data-variant="outline" type="button" data-decision="deny" ...${held} onClick=${() => decide('deny')}>Skip</button>
     </div></article>`;
 }
 

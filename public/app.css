@@ -2822,6 +2822,18 @@ button.thumb {
 
 .approval p { margin: 0.5rem 0 0; color: var(--muted-foreground); }
 
+.approval .approval-far { color: var(--card-foreground); }
+
+.session > [data-slot="empty"]:has(+ .dock) { min-height: 0; overflow: auto; justify-content: safe center; }
+
+.session > [data-slot="empty"] + .dock { min-height: 0; overflow-y: auto; }
+
+@media (max-height: 40rem) {
+  .session > [data-slot="empty"]:has(+ .dock) { gap: 0.5rem; padding: 0.5rem; }
+
+  .session > [data-slot="empty"]:has(+ .dock) :is([data-slot="empty-icon"], [data-slot="empty-title"]) { display: none; }
+}
+
 .approval-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
 
 .approval-actions .btn { flex: 1 1 0; }

@@ -84,14 +84,20 @@ function startOutside() {
 }
 
 // A session on a linked computer has no chat on this Mac: where it runs, and the link to it.
-const Elsewhere = ({ computer, url }) => html`<div data-slot="empty">
+const Elsewhere = ({ computer, url, cards }) => html`<div data-slot="empty">
   <div data-slot="empty-header">
     <div data-slot="empty-icon" data-variant="icon">${draw(icons.laptop)}</div>
     <div data-slot="empty-title">This session runs on ${computer}</div>
-    <div data-slot="empty-description">Read it and reply to it on claude.ai.</div>
+    <div data-slot="empty-description">${cards === false ? 'Read it, reply to it and answer its prompts on claude.ai.' : 'Read it and reply to it on claude.ai.'}</div>
   </div>
   <div data-slot="empty-content"><a class="btn" href=${url} target="_blank" rel="noopener noreferrer">Open on claude.ai</a></div>
 </div>`;
+
+// The cards such a session waits on, where a chat has them above its prompt box.
+function FarDock({ ctrl }) {
+  const shown = useStore(ctrl.store, s => !!s.status?.pending?.length || !!s.notice);
+  return shown ? html`<div class="dock"><${Approvals} ctrl=${ctrl} /><${Notice} ctrl=${ctrl} /></div>` : null;
+}
 
 // `kind` names the chat in place of its folder and branch, as a group's session does. `rename` is { label, max, save(text) } when the title
 // can be renamed here, and `save` resolves { problem }.
@@ -146,7 +152,7 @@ function ChatHead({ ctrl, kind, rename }) {
       <p class="chat-meta" id="meta">${meta}</p>
       ${draft && (groupName || parentName) ? html`<span class="start-group">${draw(parentName ? icons.indentIncrease : pinning ? icons.pin : icons.folder, 'icon')}<span class="name">${parentName || groupName}</span><button class="btn" id="startOutside" type="button" data-variant="ghost" data-size="icon-xs" aria-label=${pinning ? 'Start without pinning' : `Start outside ${parentName || groupName}`} data-tip=${pinning ? 'Start without pinning' : `Start outside the ${parentName ? 'parent' : 'group'}`} onClick=${startOutside}>${draw(icons.x, 'icon')}</button></span>` : null}
     </div>
-    ${archivable || terminal || holdsTerminal || subs || agents ? html`<div class="chat-tools">${archivable ? html`<${ArchiveButton} id=${ctrl.id} state=${state} title=${session.title} />` : null}${agents ? html`<${AgentsButton} ctrl=${ctrl} />` : null}${subs && !remote ? html`<${SubsButton} ctrl=${ctrl} />` : null}${terminal ? html`<${TerminalButton} ctrl=${ctrl} />` : holdsTerminal ? html`<span class="btn terminal-slot" data-size="icon-sm" aria-hidden="true"></span>` : null}${lamp}</div>` : lamp}
+    ${archivable || terminal || holdsTerminal || subs || agents ? html`<div class="chat-tools">${archivable ? html`<${ArchiveButton} id=${ctrl.id} state=${remote ? 'idle' : state} title=${session.title} />` : null}${agents ? html`<${AgentsButton} ctrl=${ctrl} />` : null}${subs && !remote ? html`<${SubsButton} ctrl=${ctrl} />` : null}${terminal ? html`<${TerminalButton} ctrl=${ctrl} />` : holdsTerminal ? html`<span class="btn terminal-slot" data-size="icon-sm" aria-hidden="true"></span>` : null}${lamp}</div>` : lamp}
   </header>`;
 }
 
@@ -211,7 +217,7 @@ export const ChatPane = memo(function ChatPane({ id, row, title, refreshIndex, m
     const { session } = ctrl.store.get();
     if (title && session && session.title !== title) ctrl.store.set({ session: { ...session, title } });
   }, [ctrl, title, named]);
-  if (remote) return html`<section class="session" id="session" ref=${pane}><${ChatHead} ctrl=${ctrl} rename=${rename} /><${Elsewhere} ...${remote} /></section>`;
+  if (remote) return html`<section class="session" id="session" ref=${pane}><${ChatHead} ctrl=${ctrl} rename=${rename} /><${Elsewhere} ...${remote} /><${FarDock} ctrl=${ctrl} /></section>`;
   return html`<section class="session" id="session" ref=${pane} data-terminal=${terminal ? '' : undefined} onClick=${onBlock}>
     <${ChatHead} ctrl=${ctrl} kind=${meta} rename=${rename} />
     ${aside}

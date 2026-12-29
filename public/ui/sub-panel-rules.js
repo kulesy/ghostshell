@@ -78,7 +78,7 @@ export function pendingLine(pending) {
 // What the owner does next about a session, as { text, tone, from } for the one line under its pill, or null while the page has heard nothing of
 // it. `heard` is its summary, `pull` its main pull request or null. The first rule that fits wins, and a server that sends no `ask` gets the old first sentence.
 export function nextStep(row, heard, pull) {
-  if (!heard || row.remote) return null;
+  if (!heard || (row.remote && row.state !== 'waiting')) return null;
   const [first, ...rest] = Array.isArray(heard.pending) ? heard.pending : [];
   if (row.state === 'waiting') {
     if (!first) return { text: "Open it, it's waiting on you", tone: 'needs', from: 'pending' };
@@ -103,8 +103,8 @@ export function nextStep(row, heard, pull) {
 
 // The pill a card shows for a session's state: its words and the tone the page colours it by.
 export function pillOf(row) {
-  if (row.remote) return { label: `Runs on ${row.remote.computer}`, tone: 'idle' };
-  if (row.state === 'waiting' || row.dot === 'awaiting') return { label: 'Waiting on you', tone: 'needs' };
+  if (row.remote && row.state !== 'waiting') return { label: `Runs on ${row.remote.computer}`, tone: 'idle' };
+  if (row.state === 'waiting' || row.dot === 'awaiting') return { label: ['Waiting on you', row.remote?.computer].filter(Boolean).join(' · '), tone: 'needs' };
   if (row.dot === 'error') return { label: 'Failed', tone: 'error' };
   if (row.state === 'working') return { label: 'Working', tone: 'working' };
   if (row.dot === 'ready') return { label: 'Unread', tone: 'ready' };

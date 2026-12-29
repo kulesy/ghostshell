@@ -231,9 +231,10 @@ function Line({ node, shared }) {
   const heard = said.get(row.id);
   const roll = rollupLine(rollupOf(rows, row.id));
   const name = row.title || UNTITLED;
-  // A session on another computer can only be opened on claude.ai, as its row in the list does.
+  // A session on another computer is replied to on claude.ai. Its title opens there too, unless it waits on a card, as its row in the list does.
   const { remote } = row;
-  const state = remote ? null : DOT_LABEL[row.dot] ?? STATE_LABEL[row.state];
+  const away = !!remote && row.state !== 'waiting';
+  const state = away ? null : DOT_LABEL[row.dot] ?? STATE_LABEL[row.state];
   const pill = pillOf(row);
   const main = mainPull(known.get(row.id)?.pulls);
   const step = nextStep(row, heard, main);
@@ -262,7 +263,7 @@ function Line({ node, shared }) {
   return html`<li class=${open ? 'sub open' : 'sub'}>
     <div class="sub-card">
       <div class="sub-head">
-        <a class="sub-title" href=${remote ? remote.url : `#/s/${enc(row.id)}`} target=${remote ? '_blank' : null} rel=${remote ? 'noopener noreferrer' : null} data-sub-card=${row.id}>${name}${state ? html`<span class="sr">, ${state}</span>` : null}</a>
+        <a class="sub-title" href=${away ? remote.url : `#/s/${enc(row.id)}`} target=${away ? '_blank' : null} rel=${away ? 'noopener noreferrer' : null} data-sub-card=${row.id}>${name}${state ? html`<span class="sr">, ${state}</span>` : null}</a>
         <time class="status-time">${when(row.lastActivityAt)}</time>
       </div>
       <span class="sub-pill" data-tone=${pill.tone}>${pill.label}</span>

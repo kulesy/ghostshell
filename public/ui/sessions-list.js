@@ -62,19 +62,21 @@ function RowLink({ r, title = r.title, dot = r.dot, note, tip, current, lifted, 
   const timed = r.turnStart != null;
   useClock(timed, r.turnStart);
   const last = when(r.lastActivityAt);
-  // A session on a linked computer opens on claude.ai. Its folder and state are not known here, so the row names the computer instead.
+  // A session on a linked computer opens on claude.ai, unless it waits on a card, which is answered here. Its folder and any other state
+  // are not known, so the row names the computer instead.
   const remote = r.remote;
-  const where = remote ? '' : [folderName(r.cwd, HOME), r.branch, DOT_LABEL[r.dot] ?? STATE_LABEL[r.state]].filter(Boolean).join(' · ');
+  const away = !!remote && r.state !== 'waiting';
+  const where = away ? '' : [folderName(r.cwd, HOME), r.branch, DOT_LABEL[r.dot] ?? STATE_LABEL[r.state]].filter(Boolean).join(' · ');
   const at = title === last ? '' : last;
   const detail = [where, at].filter(Boolean).join(' · ');
   const noted = !!note && !over && !timed;
   const hover = [tip, remote && `Runs on ${remote.computer}`, detail].filter(Boolean).join(' · ');
-  return html`<a class="row" href=${remote ? remote.url : sessionHash(r.id)} target=${remote ? '_blank' : null} rel=${remote ? 'noopener noreferrer' : null} data-id=${r.id} draggable=${false} data-lifted=${lifted || null} data-menu=${marked || null} data-picked=${picked || null}
+  return html`<a class="row" href=${away ? remote.url : sessionHash(r.id)} target=${away ? '_blank' : null} rel=${away ? 'noopener noreferrer' : null} data-id=${r.id} draggable=${false} data-lifted=${lifted || null} data-menu=${marked || null} data-picked=${picked || null}
     data-drop=${drop ? NEST + r.id : null} data-drop-middle=${drop ? '' : null} data-over=${over || null} data-refused=${(over && refused) || null} aria-current=${current === r.id ? 'page' : null}
     data-tip=${hover || null} data-tip-side="right" data-tip-delay="700">
     ${dot ? html`<span class="row-dot" data-dot=${dot} aria-hidden="true">${dot === 'error' ? draw(icons.triangleAlert) : null}</span>` : null}
     <span class="row-title">${title || UNTITLED}</span>${picked ? html`<span class="sr">, selected</span>` : null}
-    ${over ? html`<span class="row-nest">${refused ? "Can't nest" : 'Nest here'}</span>` : timed ? html`<span class="row-run" aria-hidden="true">${duration(Date.now() - r.turnStart)}</span>` : noted ? html`<span class="row-nest row-idle">${note}</span>` : remote ? html`<span class="row-nest row-remote">${draw(icons.externalLink)}<span class="sr">Runs on </span><span class="row-computer">${remote.computer}</span></span>` : null}
+    ${over ? html`<span class="row-nest">${refused ? "Can't nest" : 'Nest here'}</span>` : timed ? html`<span class="row-run" aria-hidden="true">${duration(Date.now() - r.turnStart)}</span>` : noted ? html`<span class="row-nest row-idle">${note}</span>` : remote ? html`<span class="row-nest row-remote">${draw(away ? icons.externalLink : icons.laptop)}<span class="sr">Runs on </span><span class="row-computer">${remote.computer}</span></span>` : null}
     ${detail && !noted ? html`<span class="row-meta">${where ? html`<span class="row-where">${where}</span>` : null}${at ? html`<time class="row-time">${where ? ' · ' : ''}${at}</time>` : null}</span>` : null}</a>`;
 }
 
