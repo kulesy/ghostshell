@@ -77,7 +77,7 @@ public struct RootView: View {
             detailPane
                 .environment(\.narrowWindow, windowWidth < 768)
         }
-        .overlay(alignment: ToastRegion.corner) { ToastRegion(room: windowWidth - sidebarWidth) }
+        .overlay(alignment: ToastRegion.corner) { if !searchDrawsNote { ToastRegion(room: windowWidth - sidebarWidth) } }
         #if os(macOS)
         .toolbar(removing: .sidebarToggle)
         #endif
@@ -102,10 +102,19 @@ public struct RootView: View {
         #endif
     }
 
+    /// The Mac's search layer covers the note's place, so it draws the note itself.
+    private var searchDrawsNote: Bool {
+        #if os(macOS)
+        model.navigator.searching
+        #else
+        false
+        #endif
+    }
+
     #if os(macOS)
     /// The viewer, the force-restart question and search cover the whole window, so they are laid over it from AppKit with what the old pane overlay inherited.
     private var windowLayer: some View {
-        let layer = model.navigator.overlay.map { AnyView($0.environment(model).environment(sidebarState).environment(\.narrowWindow, windowWidth < 768)) }
+        let layer = model.navigator.overlay.map { AnyView($0.environment(model).environment(model.toasts).environment(sidebarState).environment(\.narrowWindow, windowWidth < 768)) }
         let navigator = model.navigator
         return WindowLayerInstaller(layer: layer, blur: navigator.overlayBlur) { navigator.overlayKeys?($0) ?? false }
     }

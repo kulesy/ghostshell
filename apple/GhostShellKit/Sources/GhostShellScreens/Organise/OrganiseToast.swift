@@ -58,6 +58,8 @@ struct OrganiseToast: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .onHover { toasts.pointer = $0 }
         .onChange(of: field) { _, now in toasts.focus = now != nil }
+        // Search closing takes its copy of the note away with no pointer exit, which would hold the note for good.
+        .onDisappear { (toasts.pointer, toasts.focus) = (false, false) }
         // A new note reuses this view, so one that comes while the last slides out would stay hidden.
         .onChange(of: note.id) { (swipe, out) = (ToastSwipe(), false) }
         #if os(macOS)

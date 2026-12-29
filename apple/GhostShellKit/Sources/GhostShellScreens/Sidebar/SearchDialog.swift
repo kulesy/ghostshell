@@ -5,12 +5,6 @@ import SwiftUI
 /// The dialog is made afresh for each opening, so what was typed last time is gone, as on the page.
 @Observable @MainActor
 final class SearchModel {
-    struct Toast: Identifiable, Equatable {
-        let id = UUID()
-        var text: String
-        var problem: Bool
-    }
-
     var query = ""
     var chip = SearchChip.all
     /// The selected result, held by key so results coming and going around it do not move it. It starts on the first.
@@ -22,8 +16,6 @@ final class SearchModel {
     private(set) var archived: [SessionRow] = []
     private(set) var gone: Set<String> = []
     private(set) var pulls = PullLinks()
-    private(set) var toast: Toast?
-    @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     /// Reads the archive once, and the pull requests until the server says it has read them all, as the page does. Cancelling it stops both.
     func load(_ client: GhostShellClient?) async {
@@ -48,28 +40,18 @@ final class SearchModel {
     }
 
     /// Takes the session out of the list at once and asks the server to unarchive it. A refusal puts it back, says why and returns false.
-    func unarchive(_ row: SessionRow, client: GhostShellClient?, refresh: @escaping () async -> Void) async -> Bool {
+    func unarchive(_ row: SessionRow, client: GhostShellClient?, toasts: ToastCenter, refresh: @escaping () async -> Void) async -> Bool {
         guard gone.insert(row.id).inserted else { return true }
         do {
             guard let client else { throw GhostShellError.unreachable }
             let reply = try await client.archiveSession(row.id, archived: false)
-            say("Unarchived \u{201C}\(row.title.isEmpty ? SidebarOutline.untitled : row.title)\u{201D}\(OrganiseRules.withSubs(reply.subs)).")
+            toasts.say("Unarchived \u{201C}\(row.title.isEmpty ? SidebarOutline.untitled : row.title)\u{201D}\(OrganiseRules.withSubs(reply.subs)).")
             await refresh()
             return true
         } catch {
             gone.remove(row.id)
-            say(error.localizedDescription, problem: true)
+            toasts.say(error.localizedDescription, problem: true)
             return false
-        }
-    }
-
-    private func say(_ text: String, problem: Bool = false) {
-        let fresh = Toast(text: text, problem: problem)
-        toast = fresh
-        toastTask?.cancel()
-        toastTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
-            if !Task.isCancelled, self?.toast == fresh { self?.toast = nil }
         }
     }
 }
@@ -190,7 +172,7 @@ struct SearchDialog: View {
         let beside = keys.indices.contains(was) && keys[was] == item.id ? SearchHold.beside(keys, was) : nil
         if let beside { search.held = beside; search.follow += 1 }
         Task {
-            let done = await search.unarchive(found.row, client: model.client) { await model.refreshIndex() }
+            let done = await search.unarchive(found.row, client: model.client, toasts: model.toasts) { await model.refreshIndex() }
             if !done, let beside, search.held.key == beside.key { search.held = SearchHold(key: item.id, at: was) }
         }
     }
@@ -241,11 +223,7 @@ struct SearchDialog: View {
                 card(laid, pick: pick, room: room)
                     .padding(.horizontal, 16)
                     .padding(.top, top)
-                if let toast = search.toast {
-                    ToastLine(toast: toast).padding(.horizontal, 16).padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
-                }
             }
-            .animation(.easeOut(duration: 0.15), value: search.toast)
         }
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, close)
@@ -345,12 +323,10 @@ struct SearchDialog: View {
                     .padding(.horizontal, rem)
                     .padding(.top, narrow ? max(0.12 * height, rem) : 0)
                     .frame(maxHeight: .infinity, alignment: narrow ? .top : .center)
-                if let toast = search.toast {
-                    ToastLine(toast: toast).frame(maxWidth: 32 * rem).padding(rem).frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
-                }
+                // The page's toaster stays above the dialog and its dim.
+                ToastRegion(room: width).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: ToastRegion.corner)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: search.toast)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .onExitCommand(perform: close)
@@ -717,22 +693,6 @@ private func lampState(_ state: SessionState) -> String? {
     case .waiting: "waiting"
     case .active: "active"
     default: nil
-    }
-}
-
-/// A line over the card saying what an unarchive did.
-private struct ToastLine: View {
-    let toast: SearchModel.Toast
-
-    var body: some View {
-        Text(toast.text).font(.geist(13, relativeTo: .footnote)).foregroundStyle(toast.problem ? Color.ghost.destructive : Color.ghost.foreground)
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.ghost.popover, in: RoundedRectangle(cornerRadius: GhostMetrics.current.md))
-            .overlay(RoundedRectangle(cornerRadius: GhostMetrics.current.md).strokeBorder(Color.ghost.border, lineWidth: 1))
-            .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
-            .accessibilityAddTraits(.updatesFrequently)
     }
 }
 

@@ -51,10 +51,15 @@ public final class Navigator {
     /// Whether the search dialog is open. A phone draws it over the sidebar, and the Mac as the window's layer.
     public var searching: Bool { overlayOwner == "search" }
 
-    /// Search replaces the image viewer, but not the force-restart question, which holds the page's shortcuts off.
+    /// Nothing opens over another layer, because the page's viewer and force-restart question both swallow the find key (viewer.js:92).
     public func openSearch() {
-        guard !searching, overlayOwner != "force" else { return }
-        raise("search", AnyView(SearchDialog()))
+        guard overlayOwner == nil else { return }
+        // Esc closes it wherever the focus is in the dialog, as on the page (dialog.js:78).
+        raise("search", keys: { [weak self] key in
+            guard key == .escape else { return false }
+            self?.closeSearch()
+            return true
+        }, AnyView(SearchDialog()))
     }
 
     public func closeSearch() { lower("search") }
