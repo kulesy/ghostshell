@@ -118,7 +118,7 @@ private struct AccountMenu: View {
         // A menu opening upward from the footer is reversed by default, which would put Sign out on top.
         .menuOrder(.fixed)
         // The page lights the button while one of its panes is open, and says "Account" on hover.
-        .background(lit ? Color.ghost.sidebarAccent : .clear, in: GhostShape(GhostRadius.sm))
+        .background(lit ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.sm))
         .help("Account")
         .accessibilityLabel("Account")
     }
