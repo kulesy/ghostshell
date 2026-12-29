@@ -238,7 +238,7 @@ class App {
     const close = this.settingsOpen() && this.find(node => node.path.length === 1 && node.subrole === 'AXCloseButton');
     return !!close && this.act(close);
   }
-  // Session rows only. With sections, the nth AXRow is often a heading,
+  // Session rows only. With sections, the nth AXRow is often a heading, so count only session rows.
   // A heading is a group that holds its count, "8 sessions": the value of its name button, or a second text where the section has no chat.
   isHeading(node) { return node?.role === 'AXGroup' && [node.kid(0), node.kid(1)].some(kid => /^\d+ sessions?$/.test(kid?.value ?? '')); }
   // What the sidebar list holds, for the log when a check on it fails.

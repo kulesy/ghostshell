@@ -39,6 +39,8 @@ struct ImageViewerOverlay: View {
             .onChange(of: store.viewer != nil, initial: true) { _, open in
                 if open { app.navigator.raise("viewer", blur: true, keys: { [weak store] in store?.viewerKeys?($0) ?? false }, AnyView(WindowViewer(store: store))) } else { app.navigator.lower("viewer") }
             }
+            // Search takes the viewer's place, so the viewer closes and the next picture can open it again.
+            .onChange(of: app.navigator.searching) { _, searching in if searching { store.closeViewer() } }
             .onDisappear { app.navigator.lower("viewer") }
         #endif
     }

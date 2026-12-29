@@ -30,6 +30,11 @@ public struct SearchHold: Equatable, Sendable {
         return found
     }
 
+    /// The hold once the results have changed, on what is now selected, so a result that goes is missed from where it last was.
+    public func settled(in keys: [String]) -> SearchHold {
+        key == nil ? self : .at(keys, selected(in: keys))
+    }
+
     /// The selection one step on from position `at`, stopping at either end of the list.
     public static func step(_ keys: [String], from at: Int, by: Int) -> SearchHold {
         .at(keys, max(0, min(at + by, keys.count - 1)))

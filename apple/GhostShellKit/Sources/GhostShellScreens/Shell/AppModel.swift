@@ -229,7 +229,6 @@ public final class AppModel {
         accounts = nil
         hasLoaded = false
         navigator.clear()
-        navigator.searching = false
         phase = .signedOut
     }
 

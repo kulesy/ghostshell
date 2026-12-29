@@ -88,7 +88,7 @@ struct SearchDialog: View {
     #endif
     private let metrics = GhostMetrics.current
 
-    private func close() { model.navigator.searching = false }
+    private func close() { model.navigator.closeSearch() }
 
     /// The sections on show, the results in one run, their keys and where each section starts, which the keys and the selection read.
     private struct Laid {
@@ -115,11 +115,14 @@ struct SearchDialog: View {
         let laid = laid
         let keys = laid.keys
         let pick = search.held.selected(in: keys)
-        #if os(iOS)
-        phone(laid, pick: pick)
-        #else
-        desktop(laid, keys: keys, pick: pick)
-        #endif
+        Group {
+            #if os(iOS)
+            phone(laid, pick: pick)
+            #else
+            desktop(laid, keys: keys, pick: pick)
+            #endif
+        }
+        .onChange(of: keys) { _, keys in search.held = search.held.settled(in: keys) }
     }
 
     // MARK: Shared
@@ -201,7 +204,12 @@ struct SearchDialog: View {
             state.project = group.view
             state.setOpen(group.id, true)
             state.revealing = group.id
-        case .session(let found): model.navigator.openSession(found.row.id)
+        case .session(let found):
+            #if os(macOS)
+            model.navigator.openSession(found.row.id, focusingComposer: true)
+            #else
+            model.navigator.openSession(found.row.id)
+            #endif
         case .action(let action): perform(action.target)
         }
     }
@@ -323,8 +331,7 @@ struct SearchDialog: View {
         if flat.indices.contains(pick), case .session(let found) = flat[pick].content { canUnarchive = found.row.archived }
         let rem = metrics.rem
         return GeometryReader { geo in
-            let bar = geo.safeAreaInsets.top
-            let height = geo.size.height + bar
+            let height = geo.size.height
             let width = geo.size.width
             // The page's 40rem breakpoint, where it moves the card from the middle of the window to 12% down it. The card keeps 1rem clear of both ends.
             let narrow = width <= 640
@@ -333,16 +340,15 @@ struct SearchDialog: View {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: close)
                     .accessibilityHidden(true)
-                card(laid, keys: keys, pick: pick, canUnarchive: canUnarchive, width: width, height: height - bar - 2 * rem)
+                card(laid, keys: keys, pick: pick, canUnarchive: canUnarchive, width: width, height: height - 2 * rem)
                     .frame(maxWidth: 32 * rem)
                     .padding(.horizontal, rem)
-                    .padding(.top, narrow ? max(0.12 * height, bar + rem) : 0)
+                    .padding(.top, narrow ? max(0.12 * height, rem) : 0)
                     .frame(maxHeight: .infinity, alignment: narrow ? .top : .center)
                 if let toast = search.toast {
                     ToastLine(toast: toast).frame(maxWidth: 32 * rem).padding(rem).frame(maxHeight: .infinity, alignment: .bottom).transition(.opacity)
                 }
             }
-            .ignoresSafeArea()
         }
         .animation(.easeOut(duration: 0.15), value: search.toast)
         .accessibilityElement(children: .contain)

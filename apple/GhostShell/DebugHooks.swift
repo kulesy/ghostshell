@@ -158,7 +158,7 @@ enum ShotWatcher {
     // NOTE: [8 Nov 2026] EK - cacheDisplay draws a web view blank, so each one is snapshotted by WebKit and laid over the picture.
     private static func picture(of view: NSView) async -> NSImage? {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
-        // The window layer (the image viewer, the force question) must go over the list rows and web views laid below, so it is drawn on its own and last.
+        // The window layer (the image viewer, the force question, search) must go over the list rows and web views laid below, so it is drawn on its own and last.
         let layer = view.subviews.first { $0.identifier?.rawValue == "gs-window-layer" }
         layer?.isHidden = true
         view.cacheDisplay(in: view.bounds, to: rep)
@@ -212,25 +212,9 @@ enum ShotWatcher {
             NSGraphicsContext.restoreGraphicsState()
         }
         for (image, rect) in pieces { image.draw(in: rect) }
-        for hosted in windowLayers(in: view) { draw(hosted, in: view) }
         if let layer, let layerPicture { layerPicture.draw(in: layer.frame) }
         picture.unlockFocus()
         return picture
-    }
-
-    // cacheDisplay also leaves out the search layer, a hosting view of its own over the content. It and the title bar, which the window draws above it, are laid over in that order.
-    private static func windowLayers(in view: NSView) -> [NSView] {
-        guard let content = view.window?.contentView, let at = view.subviews.firstIndex(of: content) else { return [] }
-        let layers = content.subviews.filter { $0.identifier?.rawValue == "window-layer" }
-        return layers.isEmpty ? [] : layers + view.subviews[(at + 1)...].filter { !$0.isHidden && $0.identifier?.rawValue != "gs-window-layer" }
-    }
-
-    private static func draw(_ layer: NSView, in view: NSView) {
-        guard let rep = layer.bitmapImageRepForCachingDisplay(in: layer.bounds) else { return }
-        layer.cacheDisplay(in: layer.bounds, to: rep)
-        let image = NSImage(size: layer.bounds.size)
-        image.addRepresentation(rep)
-        image.draw(in: view.convert(layer.bounds, from: layer))
     }
 
     private static func lists(in view: NSView) -> [NSScrollView] {

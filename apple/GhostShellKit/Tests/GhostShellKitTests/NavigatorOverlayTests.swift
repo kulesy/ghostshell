@@ -35,6 +35,18 @@ final class NavigatorOverlayTests: XCTestCase {
         XCTAssertNil(navigator.overlay)
     }
 
+    func testSearchReplacesTheViewerButNotTheForceQuestion() {
+        let navigator = Navigator()
+        navigator.raise("viewer", AnyView(Text("Picture")))
+        navigator.toggleSearch()
+        XCTAssertTrue(navigator.searching)
+        navigator.toggleSearch()
+        XCTAssertNil(navigator.overlay)
+        navigator.raise("force", AnyView(Text("Force restart")))
+        navigator.openSearch()
+        XCTAssertFalse(navigator.searching)
+    }
+
     func testOnlyAStartedSessionHandsTheFocusToItsBox() {
         let navigator = Navigator()
         navigator.openSession("new", focusingComposer: true)

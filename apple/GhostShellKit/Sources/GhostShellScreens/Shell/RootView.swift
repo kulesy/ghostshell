@@ -53,10 +53,6 @@ public struct RootView: View {
             group.notify(queue: .main) { Task { @MainActor in _ = ComposerStore.shared.drop(found.all) } }
             return true
         }
-        // The sidebar's AppKit list draws above any SwiftUI overlay in its own column, so the dialog is a view of its own on top of the window's content.
-        .background(WindowLayer(isUp: model.phase == .signedIn && model.navigator.searching) {
-            SearchDialog().environment(model).environment(sidebarState)
-        })
         #endif
     }
 
@@ -107,9 +103,9 @@ public struct RootView: View {
     }
 
     #if os(macOS)
-    /// The viewer and the force-restart question cover the whole window, so they are laid over it from AppKit with what the old pane overlay inherited.
+    /// The viewer, the force-restart question and search cover the whole window, so they are laid over it from AppKit with what the old pane overlay inherited.
     private var windowLayer: some View {
-        let layer = model.navigator.overlay.map { AnyView($0.environment(model).environment(\.narrowWindow, windowWidth < 768)) }
+        let layer = model.navigator.overlay.map { AnyView($0.environment(model).environment(sidebarState).environment(\.narrowWindow, windowWidth < 768)) }
         let navigator = model.navigator
         return WindowLayerInstaller(layer: layer, blur: navigator.overlayBlur) { navigator.overlayKeys?($0) ?? false }
     }

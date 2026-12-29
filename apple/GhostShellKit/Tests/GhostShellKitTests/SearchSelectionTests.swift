@@ -27,6 +27,13 @@ final class SearchSelectionTests: XCTestCase {
         XCTAssertEqual(held.selected(in: []), 0)
     }
 
+    func testSelectionFallsBackOnWhereItsKeyLastWas() {
+        let held = SearchHold.at(keys, 2).settled(in: ["x", "a", "b", "c", "d"])
+        XCTAssertEqual(held, SearchHold(key: "c", at: 3))
+        XCTAssertEqual(held.selected(in: ["x", "a", "b", "d"]), 3)
+        XCTAssertEqual(SearchHold.first.settled(in: keys), .first)
+    }
+
     func testStepStopsAtEitherEnd() {
         XCTAssertEqual(SearchHold.step(keys, from: 0, by: -1), SearchHold(key: "a", at: 0))
         XCTAssertEqual(SearchHold.step(keys, from: 3, by: 1), SearchHold(key: "d", at: 3))

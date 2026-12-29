@@ -34,10 +34,10 @@ struct GhostShellApp: App {
         .defaultSize(width: 960, height: 640)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Session") { model.newSession() }
+                Button("New Session") { model.navigator.closeSearch(); model.newSession() }
                     .keyboardShortcut("n")
                     .disabled(model.phase != .signedIn)
-                Button("New Session in Home") { model.navigator.startSession(NewSessionStart()) }
+                Button("New Session in Home") { model.navigator.closeSearch(); model.navigator.startSession(NewSessionStart()) }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                     .disabled(model.phase != .signedIn)
                 Button("Sign Out") { Task { await model.signOut() } }
@@ -45,11 +45,11 @@ struct GhostShellApp: App {
             }
             CommandGroup(after: .sidebar) {
                 // A fixed title, so the shot script finds it as View, Projects whichever way the rail is.
-                Button("Projects") { model.toggleProjects() }
+                Button("Projects") { model.navigator.closeSearch(); model.toggleProjects() }
                     .keyboardShortcut("b", modifiers: .command)
                     .disabled(model.phase != .signedIn)
                 // A menu key reaches the dialog from anywhere in the window, also while a chat or a text field has the keyboard.
-                Button("Find") { model.navigator.searching = true }
+                Button("Find") { model.navigator.toggleSearch() }
                     .keyboardShortcut("f")
                     .disabled(model.phase != .signedIn)
                 Button("Accounts") { model.navigator.show { AccountsScreen() } }

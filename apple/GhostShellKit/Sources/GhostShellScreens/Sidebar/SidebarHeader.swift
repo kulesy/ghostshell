@@ -123,7 +123,7 @@ struct SidebarTopBar: View {
             .menuIndicator(.hidden)
             .help("New session or group (\u{2318}N)")
             .accessibilityLabel("New session or group")
-            Button { model.navigator.searching = true } label: {
+            Button { model.navigator.openSearch() } label: {
                 PageIcon(.headerFind, size: GhostMetrics.current.rem).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }
             .buttonStyle(.borderless)
