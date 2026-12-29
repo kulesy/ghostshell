@@ -14,6 +14,7 @@ struct ElsewhereView: View {
             ScrollView { panel }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.ghost.background.ignoresSafeArea())
     }
 
     private var panel: some View {
