@@ -496,3 +496,17 @@ test('a swift-ready more than a day old is not looked for', async () => {
   assert.deepEqual(w.world.polled, [OTHER]);
   assert.deepEqual(w.sent, []);
 });
+
+test('a result already there when the session that added swift-ready and names the pull request is first polled is sent once', async () => {
+  const w = setup();
+  write(w, 'a.jsonl', bash(START, LOOP));
+  w.clock.at += 1000;
+  w.world.label('swift-ready');
+  w.clock.at += MINUTE;
+  w.world.result('swift-failed', ALONE);
+  w.rows[0] = row('a', { lastActivityAt: w.clock.at + MINUTE });
+  await w.tick();
+  await w.tick();
+  assert.equal(w.sent.length, 1);
+  assert.match(w.sent[0].text, /labelled \S+\/pull\/12 swift-failed/);
+});
