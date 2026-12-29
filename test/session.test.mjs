@@ -149,6 +149,37 @@ test('a send reply is the whole status for a page that has none yet', async () =
   });
 });
 
+test('a send the server holds drops its echo, since the held list draws it', async () => {
+  await withChanges(() => ({ status: 200, ok: true, json: async () => ({ ...SETTINGS, held: [], queued: true }) }), async () => {
+    const { chat, stream } = await openChat('chat-queued');
+    stream.emit('status', SETTINGS);
+    assert.equal(await chat.send('hello', []), true);
+    assert.deepEqual(chat.store.get().sending, []);
+    assert.equal(chat.store.get().status.queued, undefined);
+    chat.close();
+  });
+});
+
+test('a held event that reaches the page before the send reply replaces the echo of that message only', async () => {
+  let reply;
+  const slow = new Promise(resolve => { reply = resolve; });
+  await withChanges(() => slow, async () => {
+    const { chat, stream } = await openChat('chat-held-event');
+    stream.emit('status', SETTINGS);
+    const first = chat.send('first', []);
+    const second = chat.send('second', []);
+    const held = [{ at: 1, items: [{ kind: 'user', text: 'first' }], images: 0, files: 0 }];
+    stream.emit('held', { held, added: held[0] });
+    assert.deepEqual(chat.store.get().sending.map(m => m.text), ['second']);
+    assert.deepEqual(chat.store.get().status.held, held);
+    reply({ status: 200, ok: true, json: async () => ({ ...SETTINGS, held, queued: true }) });
+    await Promise.all([first, second]);
+    stream.emit('held', { held: [] });
+    assert.deepEqual(chat.store.get().status.held, []);
+    chat.close();
+  });
+});
+
 test('a new chat holds fast mode as a pick and sends it to the new session only once it has been picked', async () => {
   globalThis.location = {};
   try {

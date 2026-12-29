@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  appendChunks, bangMode, endedAloud, ending, folderOf, hasHiddenCharacters, historyOf, inHome, inputTarget, joinBash, KEEP, landedRuns, lastRunning,
+  appendChunks, bangMode, deliveredWords, endedAloud, ending, folderOf, hasHiddenCharacters, historyOf, inHome, inputTarget, joinBash, KEEP, landedRuns, lastRunning,
   leaveBang, mergeOutput, opensByDefault, PANEL, panelMode, panelName, panelTabs, pendingBangs, pinAfter, recall, replaceRuns, runnableBlock, runOfItem, tabByKey, tabPress,
   tabShown, textOf, took, upsertRun, clampWidth, widestPanel, widthByKey, runStanding, runState,
 } from '../public/ui/terminal-rules.js';
@@ -457,4 +457,9 @@ test('a run is running, stopped, ok on exit 0, or failed, and its footer says ho
   assert.equal(runStanding(run('a', { running: false, exitCode: 0, startedAt: 1000, endedAt: 1400 })), 'Exit 0 · 0.4s');
   assert.equal(runStanding(run('a', { running: false, exitCode: 1, startedAt: 0, endedAt: 75_000, truncated: true, delivered: 'sent' })), 'Exit 1 · 1m 15s · Output cut · Sent to Claude');
   assert.equal(runStanding(run('a', { running: false, stopped: true, startedAt: 0, endedAt: 2000, delivered: 'held' })), 'Stopped · 2.0s · Added to your next message');
+});
+
+test('the footer of a ! run says where its result went, and nothing for a word it does not know', () => {
+  assert.deepEqual(['sent', 'held', 'queued'].map(deliveredWords), ['Sent to Claude', 'Added to your next message', 'Sends once GhostShell has restarted']);
+  assert.deepEqual([null, 'constructor'].map(deliveredWords), ['', '']);
 });

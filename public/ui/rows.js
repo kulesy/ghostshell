@@ -164,7 +164,7 @@ export const isChip = i => i.kind === 'tool' && /__spawn_task$/.test(i.name);
 export const Row = memo(function Row({ item: i, chip, form, onForm, cwd, fallback, computer, onChip, imageUrl, onImage, connectors, onPrompt, running, fileUrl, term, terminal }) {
   if (i.kind === 'user') {
     const { quotes, text } = splitQuotes(i.text);
-    return html`<li class=${`msg user${i.sending ? ' sending' : ''}`} data-time=${timeOf(i)}>${i.images?.length || i.files?.length ? html`<${Thumbs} images=${i.images} files=${i.files} url=${imageUrl} onOpen=${onImage} />` : null}${quotes.map((q, n) => html`<${Quoted} key=${n} quote=${q} />`)}${text ? html`<div class="bubble">${lf(text)}</div>` : null}</li>`;
+    return html`<li class=${`msg user${i.sending ? ' sending' : ''}`} data-time=${timeOf(i)}>${i.images?.length || i.files?.length ? html`<${Thumbs} images=${i.images} files=${i.files} url=${imageUrl} onOpen=${onImage} />` : null}${quotes.map((q, n) => html`<${Quoted} key=${n} quote=${q} />`)}${text ? html`<div class="bubble">${lf(text)}</div>` : null}${i.note ? html`<p class="quiet held-note">${i.note}</p>` : null}</li>`;
   }
   if (i.kind === 'assistant') return html`<li class="msg claude" data-time=${timeOf(i)} dangerouslySetInnerHTML=${{ __html: md(i.text, fileUrl) }}></li>`;
   if (i.kind === 'tool') {

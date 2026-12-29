@@ -125,19 +125,20 @@ const until = async (check, ms = 10_000) => { for (const end = Date.now() + ms; 
 
 // Listens on PORT, writes its pid to pids, and starts one fake chat per argument. A fake chat leaves when its parent does.
 // Like a server from before /restart-wait it answers every path with an HTML page, unless the file WAIT_FILE holds { chats: { <id>: { jobs, title } } },
-// or { status, type, raw } for an answer as it stands, or { hang: true }. The tokens it was sent go to SEEN_FILE.
+// or { status, type, raw } for an answer as it stands, or { hang: true }. With `drains` there it is a server that holds new turns. The tokens it was sent go to SEEN_FILE.
 fs.writeFileSync(path.join(dir, 'server.mjs'), `
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const kids = {};
 const page = r => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end('login'); };
 http.createServer((q, r) => {
-  const w = q.url === '/restart-wait' && process.env.WAIT_FILE && fs.existsSync(process.env.WAIT_FILE) ? JSON.parse(fs.readFileSync(process.env.WAIT_FILE, 'utf8')) : null;
+  const url = new URL(q.url, 'http://localhost');
+  const w = url.pathname === '/restart-wait' && process.env.WAIT_FILE && fs.existsSync(process.env.WAIT_FILE) ? JSON.parse(fs.readFileSync(process.env.WAIT_FILE, 'utf8')) : null;
   if (!w) return page(r);
   fs.appendFileSync(process.env.SEEN_FILE, (q.headers['x-capcom-restart'] ?? '') + '\\n');
   if (w.hang) return;
   r.writeHead(w.status ?? 200, { 'content-type': w.type ?? 'application/json' });
-  r.end(w.raw ?? JSON.stringify({ chats: Object.entries(w.chats).map(([id, c]) => ({ pid: kids[id], ...c })) }));
+  r.end(w.raw ?? JSON.stringify({ ...(w.drains && url.searchParams.get('drain') === '1' && { drains: true }), chats: Object.entries(w.chats).map(([id, c]) => ({ pid: kids[id], ...c })) }));
 }).listen(Number(process.env.PORT), '127.0.0.1', () => fs.appendFileSync(path.join(here, 'pids'), process.pid + '\\n'));
 for (const id of process.argv.slice(2)) { const kid = spawn(path.join(here, 'bin', 'claude'), ['-p', '--resume', id], { stdio: 'ignore' }); kid.unref(); kids[id] = kid.pid; }
 `);
@@ -442,7 +443,7 @@ test('a token is written fresh at 0600 over an old file or a link, and removed o
   assert.equal(fs.existsSync(file), false);
 });
 
-test('a chat with a background job holds the restart, and the log names it, tells it from a chat mid-turn, and the restart goes once the job ends', async () => {
+test('with a server that holds no new turns a chat with a background job holds the restart, and the log names it, tells it from a chat mid-turn, and the restart goes once the job ends', async () => {
   const s = await scenario('job');
   s.setWait({ chats: { 'chat-1': { jobs: 0, title: 'Deploy' } } });
   const done = s.restart('--wait', '5');
@@ -464,6 +465,54 @@ test('a chat with a background job holds the restart, and the log names it, tell
   const waits = out.split('\n').filter(l => /Waiting for "/.test(l)).map(l => l.replace(/^\S+ /, ''));
   assert.deepEqual(waits, ['Waiting for "Deploy" (mid-turn).', 'Waiting for "Deploy" (1 background job).', 'Waiting for "Deploy" (2 background jobs).']);
   assert.ok(s.seen().length > 3 && s.seen().every(t => /^[0-9a-f]{64}$/.test(t)), 'each poll sent the token');
+});
+
+const draining = (chats, extra) => ({ drains: true, chats, ...extra });
+const inGrace = /Restarting will end the background work in "Deploy" \(1 background job\), once no chat has been mid-turn for 1\.5 seconds\./;
+
+test('with a server that holds new turns a job ends after the grace, which a turn starts again', async () => {
+  const s = await scenario('drain-job', { transcript: 'end_turn' });
+  s.env.CAPCOM_RESTART_GRACE_MS = '1500';
+  s.setWait(draining({ 'chat-1': { jobs: 1, title: 'Deploy' } }));
+  const done = s.restart('--wait', '5');
+  assert.ok(await s.logs(inGrace), 'what will be ended is logged');
+  s.write('tool_use');
+  assert.ok(await s.logs(/Waiting for "Deploy" \(mid-turn\)\./), 'the turn holds');
+  await sleep(2000);
+  assert.deepEqual(s.calls(), [], 'mid-turn past the grace');
+  s.write('end_turn');
+  const ended = Date.now();
+  const { code, out } = await done;
+  s.track();
+  assert.equal(code, 0, out);
+  assert.ok(Date.now() - ended >= 1500, 'the whole grace again');
+  assert.deepEqual(s.calls(), [kickstart]);
+});
+
+test('a grace under way at the deadline is finished rather than given up on', async () => {
+  const s = await scenario('drain-deadline', { transcript: 'end_turn' });
+  s.env.CAPCOM_RESTART_GRACE_MS = '1500';
+  s.setWait(draining({ 'chat-1': { jobs: 1, title: 'Deploy' } }));
+  const { code, out } = await s.restart('--wait', '0.005');
+  s.track();
+  assert.equal(code, 0, out);
+  assert.doesNotMatch(out, /Gave up/);
+  assert.deepEqual(s.calls(), [kickstart]);
+});
+
+test('with a server that holds new turns a turn and an unlisted chat still hold, and with no job there is no grace', async () => {
+  const unread = await scenario('drain-unread', { transcript: 'end_turn' });
+  unread.setWait(draining({}));
+  const gave = await unread.restart('--wait', '0.03');
+  unread.track();
+  assert.equal(gave.code, 1, gave.out);
+  assert.match(gave.out, /Still running: pid \d+ \(its background jobs could not be read\)\./);
+  const clear = await scenario('drain-clear', { transcript: 'end_turn' });
+  clear.env.CAPCOM_RESTART_GRACE_MS = '60000';
+  clear.setWait(draining({ 'chat-1': { jobs: 0, title: 'Deploy' } }));
+  const { code, out } = await clear.restart('--wait', '5');
+  clear.track();
+  assert.equal(code, 0, out);
 });
 
 test('a chat that ended its turn with no job does not hold the restart', async () => {

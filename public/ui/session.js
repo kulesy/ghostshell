@@ -202,6 +202,12 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     // The process starts, or its background jobs change. The status event would reset the live text, so this is its own.
     on('process', d => patchStatus({ running: d.running, account: d.account, jobs: d.jobs }));
     on('mode', d => patchStatus({ mode: d.mode }));
+    // A held message is drawn from this list, so the echo of the send that made it goes.
+    on('held', d => store.set(s => {
+      const added = d.added?.items.findLast(i => i.kind === 'user');
+      const echo = added ? s.sending.findIndex(m => sameMessage({ ...added, images: Array(d.added.images) }, m)) : -1;
+      return { status: { ...s.status, held: d.held }, ...(echo >= 0 && { sending: s.sending.filter((_, n) => n !== echo) }) };
+    }));
     on('model', d => { patchStatus({ model: d.model, shownModel: d.model }); refreshContext(); });
     on('fast', d => patchStatus({ fast: d.fast }));
     on('remote', d => patchStatus({ remote: d }));
@@ -358,10 +364,11 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
     const message = { text, images, files };
     store.set(s => ({ sending: [...s.sending, message], notice: '', refused: null, usageOut: false, jump: stay ? s.jump : s.jump + 1 }));
     try {
-      const { unarchived, form: settled, ...status } = await api(`api/sessions/${enc(id)}/send`, { text, mode, ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }), ...(form && { form }) });
+      const { unarchived, form: settled, queued, ...status } = await api(`api/sessions/${enc(id)}/send`, { text, mode, ...(images.length && { images: payload(images) }), ...(files.length && { files: files.map(f => f.id) }), ...(form && { form }) });
       if (settled && !closed) keepForm(settled);
       // Each change of fast mode and of Remote Control reaches the page over SSE, and a reply can be older than the last one.
-      if (!closed) store.set(s => ({ status: { ...status, ...(s.status && { fast: s.status.fast, remote: s.status.remote }) } }));
+      // A held message is drawn from the status, so its echo goes.
+      if (!closed) store.set(s => ({ status: { ...status, ...(s.status && { fast: s.status.fast, remote: s.status.remote }) }, ...(queued && { sending: s.sending.filter(m => m !== message) }) }));
       if (unarchived) refreshIndex();
       return true;
     } catch (err) {

@@ -289,7 +289,8 @@ export function endedAloud(run) {
 }
 
 // What the server did with the result of a command run with !, in the words the footer uses.
-export const deliveredWords = delivered => (delivered === 'sent' ? 'Sent to Claude' : delivered === 'held' ? 'Added to your next message' : '');
+const DELIVERED = { sent: 'Sent to Claude', held: 'Added to your next message', queued: 'Sends once GhostShell has restarted' };
+export const deliveredWords = delivered => (Object.hasOwn(DELIVERED, delivered) ? DELIVERED[delivered] : '');
 
 // ---- the transcript's bash items ---------------------------------------------------------------------------
 

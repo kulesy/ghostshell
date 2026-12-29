@@ -20,7 +20,8 @@ import { chipRefusal, ensureGroupDir, groupDir, guideFor, rankRules, refusal, wo
 import { MAX_TITLE, cleanName, makeLayout, nameOf } from './lib/layout.mjs';
 import { makeMarks } from './lib/marks.mjs';
 import { inChipFamily, inOwnTree, pendingLines, projectOf, reachOf, sessionMessage } from './lib/subs.mjs';
-import { keepList, RESUME_FILE, RESUME_NOTE, takeList } from './lib/resume.mjs';
+import { keepList, RESUME_FILE, restartNote, takeList } from './lib/resume.mjs';
+import { makeHeld } from './lib/held.mjs';
 import { makeSummaries } from './lib/summaries.mjs';
 import { makePulls } from './lib/pulls.mjs';
 import { makeWidgetData, readSource } from './lib/widget-data.mjs';
@@ -33,7 +34,7 @@ import { isSlashCommand, makeUploads, MAX_FILE_BYTES, MAX_FILES, withMentions } 
 import { createOutside, STALE_MS } from './lib/outside.mjs';
 import { createSubagents } from './lib/subagents.mjs';
 import { agentsKey } from './lib/subagent-rules.mjs';
-import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, onBusy, resumable, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts, useUsage } from './lib/runner.mjs';
+import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, onBusy, resumable, activeStates, atRest, busyCount, jobChats, processChats, turnCount, wroteSince, useAccounts, useHeld, useUsage } from './lib/runner.mjs';
 import { listCommands, listModels } from './lib/commands.mjs';
 import { attaches, computersDir, makeComputers, makeRemoteRows, runsElsewhere, waitsOn } from './lib/computers.mjs';
 import { makeCards } from './lib/cards.mjs';
@@ -137,6 +138,23 @@ function dropFastOnRefusal(chat) {
   };
 }
 const viewers = new Map();
+// While a restart waits, new turns are kept on disk and delivered later. See lib/held.mjs.
+const heldMessages = makeHeld({
+  stateDir: cfg.stateDir,
+  leaseMs: cfg.drainLeaseMs,
+  // As in resumeSessions, only a turn another app has open holds a message back, since a recent write is mostly the last process's own.
+  open(id, mode) {
+    const row = findRow(id);
+    if (!row) return 'its session was not found';
+    if (row.archived) return 'its session is archived';
+    if (!getChat(id)?.proc && outside.read(transcriptFor(id))) return 'its turn is open in another app';
+    return ensureChat(id, row, { mode });
+  },
+  changed(id, added) {
+    for (const fn of viewers.get(id) || []) fn({ type: 'held', data: { held: heldMessages.shown(id), ...(added && { added }) } });
+  },
+});
+useHeld(heldMessages);
 // The terminal's events ride each open chat's own event stream, so a chat needs no second connection.
 const terminal = makeTerminal({
   emit: (id, data) => { for (const fn of viewers.get(id) || []) fn({ type: 'terminal', data }); },
@@ -748,23 +766,26 @@ function sendToSession(row, text) {
   if (runningElsewhere(row.id, row)) return 'elsewhere';
   const was = chat?.state ?? 'idle';
   // A pinned account that is signed out refuses the start, and nothing is queued.
+  let sent;
   try {
-    ensureChat(row.id, row).send(text);
+    sent = ensureChat(row.id, row).send(text);
   } catch (e) {
     throw e.blocked ? refusal(SIGNED_OUT) : e;
   }
-  return was;
+  return sent ?? was;
 }
 
 // Tells each session the last process listed that it can carry on. A recent write to one of them is mostly that process's own, so this
 // does not go by runningElsewhere's last two minutes: only a turn another app has open holds the message back.
-function resumeSessions(ids) {
+function resumeSessions(list) {
   let told = 0;
-  for (const id of ids) {
+  for (const { id, jobs } of list) {
     try {
+      // A session with a held message is told by that message instead.
+      if (heldMessages.restarted(id, jobs)) continue;
       const row = findRow(id);
       if (!row || row.archived || outside.read(transcriptFor(id))) continue;
-      ensureChat(id, row).send(sessionMessage('ghostshell', 'GhostShell', RESUME_NOTE));
+      ensureChat(id, row).send(sessionMessage('ghostshell', 'GhostShell', restartNote(jobs)));
       told++;
     } catch (e) {
       console.error(`Could not tell ${id} that GhostShell restarted: ${e.message}`);
@@ -1213,6 +1234,7 @@ const routines = makeScheduler({
   fieldProblems: routineProblems,
   idTaken: routineIdTaken,
   restarting: () => lockHolder(path.join(cfg.stateDir, 'restart.lock')) !== null,
+  draining: heldMessages.draining,
   start: (r, text) => newSession({ cwd: r.cwd, text, mode: r.mode, model: r.model, effort: r.effort, title: r.title, routine: r.id }),
   working: id => { const chat = getChat(id); return !!chat && chat.state !== 'idle'; },
   waiting: id => getChat(id)?.state === 'waiting',
@@ -1230,6 +1252,7 @@ const scheduled = makeScheduledSessions({
   groups: groupList,
   place: placeStarted,
   restarting: () => lockHolder(path.join(cfg.stateDir, 'restart.lock')) !== null,
+  draining: heldMessages.draining,
   start: (s, text) => newSession({ cwd: s.cwd, text, mode: s.mode, model: s.model, effort: s.effort, title: s.title, oneOff: true, group: s.group }),
   working: id => { const chat = getChat(id); return !!chat && chat.state !== 'idle'; },
   waiting: id => getChat(id)?.state === 'waiting',
@@ -1549,7 +1572,7 @@ function events(req, res, id) {
     write(ev.type, ev.data);
   };
   const row = findRow(id);
-  write('status', { ...(chat ? chat.status() : { state: 'idle', running: false, ...settingsFor(id, row), live: '', pending: [], remote: savedRemote(id), ...(row?.remote && farStatus(id)) }), ...(row?.blocked && { blocked: row.blocked }), outside: first });
+  write('status', { ...(chat ? chat.status() : { state: 'idle', running: false, ...settingsFor(id, row), live: '', pending: [], remote: savedRemote(id), held: heldMessages.shown(id), ...(row?.remote && farStatus(id)) }), ...(row?.blocked && { blocked: row.blocked }), outside: first });
   write('subagents', { agents: helpers });
   if (!row?.groupSession) write('terminal', { type: 'state', ...terminal.snapshot(id, row?.cwd || '') });
   if (!viewers.has(id)) viewers.set(id, new Set());
@@ -2332,8 +2355,9 @@ function handBashToClaude(id, { run, stdout, stderr }) {
     terminal.hold(id, text);
     return 'held';
   }
+  let sent;
   try {
-    ensureChat(id, row).send(text);
+    sent = ensureChat(id, row).send(text);
   } catch (e) {
     // A pinned account that is signed out cannot take it, so it waits with the next message, as it does when the settings say not to reply.
     if (!e.blocked) throw e;
@@ -2341,7 +2365,8 @@ function handBashToClaude(id, { run, stdout, stderr }) {
     return 'held';
   }
   if (row.archived) unarchive(id);
-  return 'sent';
+  // Not 'held', which the page words as waiting for the owner's next message.
+  return sent === 'held' ? 'queued' : 'sent';
 }
 
 // GET api/sessions/<id>/terminal lists the runs and starts nothing. Run, input, stop and clear are POSTs that a page on another site
@@ -2503,7 +2528,7 @@ const groupUpdates = makeGroupUpdates({
   members: updateMembers,
   details: row => ({ pending: pendingLines(pendingOf(row.id)), said: summaries.get(row.id, row.cwd)?.line ?? '' }),
   pulls: rows => pullsOf(rows, pulls),
-  chatIdle: chatId => (getChat(chatId)?.state ?? 'idle') === 'idle',
+  chatIdle: chatId => (getChat(chatId)?.state ?? 'idle') === 'idle' && !heldMessages.has(chatId),
   viewing: chatId => !!viewers.get(chatId)?.size,
   send(chatId, text) {
     const row = findRow(chatId);
@@ -2582,6 +2607,8 @@ const updates = makeUpdate({
   // The chats the restart helper waits for are the ones mid-turn, working or waiting on an approval, and the idle ones with a background job. A queued send is no part of a turn, and the restart does not wait for it.
   busy: busyCount,
   jobs: () => jobChats().map(c => findRow(c.id)?.title || UNTITLED),
+  draining: heldMessages.draining,
+  turns: turnCount,
   log: path.join(cfg.stateDir, 'restart.log'),
 });
 
@@ -3143,8 +3170,9 @@ async function api(req, res, u) {
     // The claim comes last and nothing waits between it and the send, so two sends of one form cannot both pass. A send that throws puts the form back.
     const claimed = form && forms.claim(form.id, id, form.skipped ? 'skipped' : 'answered');
     if (form && !claimed) return send(res, 409, { error: `That form was already ${forms.get(form.id).status}.`, form: forms.get(form.id) });
+    let sent;
     try {
-      chat.send(held ? [held, text].filter(t => t.trim()).join('\n\n') : text, images, documents);
+      sent = chat.send(held ? [held, text].filter(t => t.trim()).join('\n\n') : text, images, documents);
     } catch (e) {
       if (claimed) forms.release(form.id);
       throw e;
@@ -3154,7 +3182,7 @@ async function api(req, res, u) {
     if (held) terminal.release(id);
     uploads.record(id, files);
     const unarchived = row.archived && unarchive(id);
-    return send(res, 200, { ...chat.status(), ...(unarchived && { unarchived }), ...(claimed && { form: claimed }) });
+    return send(res, 200, { ...chat.status(), ...(unarchived && { unarchived }), ...(claimed && { form: claimed }), ...(sent === 'held' && { queued: true }) });
   }
   // A POST because a count of a chat Capcom runs can save a window to windows.json.
   if (action === 'context') {
@@ -3224,16 +3252,19 @@ async function api(req, res, u) {
 const associationFile = /^[A-Z0-9]{10}$/.test(cfg.appleTeamId) ? JSON.stringify({ webcredentials: { apps: [`${cfg.appleTeamId}.com.kulesy.ghostshell.iphone`] } }) : null;
 
 // What `npm run restart` reads to see each chat's background jobs. Only a process that can read restart.token in the state folder is answered, and it is always JSON.
-function restartWait(req, res) {
+// Asked with drain=1, new turns are held from here until a while after the last such poll.
+function restartWait(req, res, query) {
   if (req.method !== 'GET' || !tokenAllows(req.headers[TOKEN_HEADER], path.join(cfg.stateDir, TOKEN_FILE))) return send(res, 403, { error: 'Not allowed.' });
-  return send(res, 200, { chats: processChats().map(c => ({ pid: c.proc.pid, jobs: c.jobs, title: findRow(c.id)?.title || UNTITLED, atRest: atRest(c) })) });
+  const drains = query.get('drain') === '1';
+  if (drains) heldMessages.drain();
+  return send(res, 200, { ...(drains && { drains }), chats: processChats().map(c => ({ pid: c.proc.pid, jobs: c.jobs, title: findRow(c.id)?.title || UNTITLED, atRest: atRest(c) })) });
 }
 
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://localhost');
   try {
     if (u.pathname === '/healthz') return send(res, 200, 'ok', 'text/plain');
-    if (u.pathname === '/restart-wait') return restartWait(req, res);
+    if (u.pathname === '/restart-wait') return restartWait(req, res, u.searchParams);
     // Before the sign-in check, because Apple's servers fetch it. With no valid team ID the path falls through to the answer any unknown path gets.
     if (associationFile && u.pathname === '/.well-known/apple-app-site-association' && (req.method === 'GET' || req.method === 'HEAD')) return send(res, 200, associationFile, 'application/json');
     const file = asset(u.pathname);
@@ -3330,6 +3361,7 @@ server.listen(cfg.port, '127.0.0.1', () => {
   const keep = keepList(resumeFile);
   onBusy(() => keep(resumable()));
   resumeSessions(cutOff);
+  heldMessages.deliverAll();
   setTimeout(updates.check, cfg.updateDelayMs).unref();
   setInterval(updates.check, CHECK_EVERY_MS).unref();
   linkRemotes();
@@ -3337,6 +3369,8 @@ server.listen(cfg.port, '127.0.0.1', () => {
   setInterval(chromeCheck.survey, SURVEY_MS).unref();
 });
 setInterval(() => { sweep(cfg.idleMinutes); linkRemotes(); mailboxes.sync(); }, 60_000).unref();
+// A held message that could not be delivered is tried again.
+setInterval(() => server.listening && heldMessages.deliverAll(), 60_000).unref();
 setInterval(() => groupUpdates.tick().catch(e => console.error(`Group updates failed: ${e.message}`)), scaled(cfg.groupUpdateScale).tick).unref();
 setInterval(() => commentWatch.tick().catch(e => console.error(`Pull request comments failed: ${e.message}`)), scaledComments(cfg.groupUpdateScale).tick).unref();
 // Whatever the terminal started ends with Capcom, so a restart leaves nothing running behind. A signal ends the process through

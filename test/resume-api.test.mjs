@@ -9,6 +9,7 @@ import { as, cliCalls, crash, request, restart, signIn, start, until } from './h
 const listed = s => {
   try { return JSON.parse(fs.readFileSync(path.join(s.state, 'resume.json'), 'utf8')); } catch { return null; }
 };
+const ids = s => listed(s)?.map(e => e.id).join();
 // An entry as a CLI saves it while its turn is open. `by` is the app that ran it: sdk-cli for GhostShell's own, cli for a terminal.
 const openTurn = (s, id, by) => fs.appendFileSync(path.join(s.home, '.claude', 'projects', '-test-folder', `${id}.jsonl`),
   `${JSON.stringify({ type: 'user', entrypoint: by, timestamp: new Date().toISOString(), message: { role: 'user', content: 'go' } })}\n`);
@@ -32,12 +33,13 @@ test('after a crash a session with a background job is told to carry on, and onl
   const { s, say } = await sessions('live');
   await say(s, 'live', 'start a job');
   await say(s, 'live', 'finish the turn');
-  await until(() => listed(s)?.join() === 'live');
+  await until(() => ids(s) === 'live');
   await crash(s);
   let before = cliCalls(s).length;
   const s2 = await restart(s);
   await until(() => notes(cliCalls(s).slice(before)).length === 1);
   assert.match(notes(cliCalls(s))[0].user, /^<session-message from="ghostshell" from-name="GhostShell">\n/);
+  assert.match(notes(cliCalls(s))[0].user, /\nThe background job it lost was:\n- Watch the deploy\n<\/session-message>$/);
   // Its turn over, the new process holds no job, so the list empties.
   await until(() => listed(s)?.length === 0);
   before = cliCalls(s).length;
@@ -54,7 +56,7 @@ test('after a restart the sessions mid-turn or waiting on a wakeup are told, and
   openTurn(s, 'mid', 'sdk-cli');
   await say(s, 'wake', 'schedule a wakeup');
   await say(s, 'idle', 'finish the turn');
-  await until(() => listed(s)?.join() === 'mid,wake');
+  await until(() => ids(s) === 'mid,wake');
   const before = cliCalls(s).length;
   const s2 = await restart(s);
   const since = () => cliCalls(s).slice(before);
