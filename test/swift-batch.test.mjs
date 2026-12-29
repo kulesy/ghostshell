@@ -43,6 +43,18 @@ test("every Mac job takes the runner job's pick on its first attempt, and GitHub
   assert.doesNotMatch(workflow, /secrets\./);
 });
 
+test("a push cancels the branch's run, and a second dispatch waits for it unless the watcher moves it to GitHub's Macs", () => {
+  const expression = workflow.match(/^concurrency:\n {2}group: .*\n {2}cancel-in-progress: \$\{\{ (.*) \}\}$/m)[1];
+  // The expression is also valid JavaScript, so this evaluates GitHub's rule as written.
+  const cancels = (event_name, actor, runner) => new Function('github', 'inputs', `return ${expression}`)({ event_name, actor }, { runner });
+  assert.equal(cancels('push', 'kulesy'), true);
+  assert.equal(cancels('pull_request', 'someone'), true);
+  assert.equal(cancels('workflow_dispatch', 'kulesy', 'auto'), false);
+  assert.equal(cancels('workflow_dispatch', 'kulesy', 'github'), false);
+  assert.equal(cancels('workflow_dispatch', 'github-actions[bot]', 'auto'), false);
+  assert.equal(cancels('workflow_dispatch', 'github-actions[bot]', 'github'), true);
+});
+
 test('the smoke sets name flows and iPhone tests that exist', () => {
   // xcodebuild runs nothing and passes when -only-testing names no test, so a rename has to show up here.
   const flows = workflow.match(/^ {6}- if: inputs\.smoke\n.*\n.* --flow ([\w,-]+) /m)[1].split(',');
