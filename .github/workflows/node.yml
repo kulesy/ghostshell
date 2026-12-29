@@ -43,6 +43,20 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm test -- "$SPLIT"
+  # The hook a linked computer runs, which is Windows for the owner's.
+  windows:
+    if: *not-twice
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20
+          package-manager-cache: false
+      - run: node --test test/laptop-ask.test.mjs
   # Mac jobs wait hours in GitHub's queue, so a branch that changes only these paths skips the Mac job. No MAC_ONLY test or its helpers reads them.
   # A branch's changes are counted from where it left main, so a docs-only push after a failed Mac run still runs it again. Any doubt runs the job.
   changes:
