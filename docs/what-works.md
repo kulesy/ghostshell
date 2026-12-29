@@ -63,7 +63,7 @@ Anthropic does not document this route, so a CLI update can break it ([the recor
 
 ### Approve its cards in GhostShell
 
-A hook on the other computer sends each permission card to GhostShell, where you press Allow or Deny as you do for a chat on this Mac. claude.ai shows the same card, and the first answer counts. The computer needs Node, and no admin rights.
+A hook on the other computer sends each permission card to GhostShell, where you press Allow or Deny as you do for a chat on this Mac. The session's row then says it waits on you and opens in GhostShell, with the card in its panel. claude.ai shows the same card, and the first answer counts. The computer needs Node, and no admin rights.
 
 1. On the other computer, copy `laptop/ghostshell-ask.mjs` from this repo to `.claude/ghostshell/ghostshell-ask.mjs` in your home folder.
 2. Add the hook to `.claude/settings.json` in your home folder, with the file's full path. On Windows write the path with forward slashes.
