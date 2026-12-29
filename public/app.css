@@ -2828,7 +2828,7 @@ button.thumb {
 
 .session > [data-slot="empty"] + .dock { min-height: 0; overflow-y: auto; }
 
-@media (max-height: 40rem) {
+@media (max-height: 48rem) {
   .session > [data-slot="empty"]:has(+ .dock) { gap: 0.5rem; padding: 0.5rem; }
 
   .session > [data-slot="empty"]:has(+ .dock) :is([data-slot="empty-icon"], [data-slot="empty-title"]) { display: none; }
