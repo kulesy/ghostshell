@@ -7,9 +7,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 // The longest text one field of a card carries. The page shows less, and says when there is more.
-const FIELD = 20_000;
+const FIELD = 100_000;
 const ANSWER = /ghostshell-answer ([A-Za-z0-9+/=]+)/g;
 const POLL_MS = Number(process.env.GHOSTSHELL_POLL_MS) || 500;
+const RETRY_MS = Number(process.env.GHOSTSHELL_RETRY_MS) || 10_000;
+const BEAT_MS = Number(process.env.GHOSTSHELL_BEAT_MS) || 180_000;
+const SEND_MS = 60_000;
+// The tools whose answer the owner gives as part of the call's own input.
+const QUESTIONS = ['AskUserQuestion', 'ExitPlanMode'];
 
 const hook = JSON.parse(fs.readFileSync(0, 'utf8'));
 
@@ -35,7 +40,7 @@ function claude(args) {
   const windows = process.platform === 'win32';
   const dirs = (process.env.PATH ?? '').split(path.delimiter);
   const exe = !windows || dirs.some(dir => dir && fs.existsSync(path.join(dir, 'claude.exe')));
-  return spawn(exe ? 'claude' : 'claude.cmd', args, { shell: !exe, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
+  return spawn(exe ? 'claude' : 'claude.cmd', args, { shell: !exe, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true, timeout: SEND_MS });
 }
 
 function send(mailbox, kind, body) {
@@ -85,17 +90,35 @@ async function ask() {
   const to = tag();
   if (!to) return;
   const code = randomBytes(16).toString('hex');
-  if (!(await send(to.mailbox, 'ask', cardOf(to, code)))) return;
+  const card = cardOf(to, code);
+  // A send can be lost, and GhostShell marks a card it stops hearing from as out of reach, so the same ask repeats while the card is open.
+  let open = true;
+  let accepted = false;
+  let sending;
+  let next;
+  const beat = () => {
+    sending = send(to.mailbox, 'ask', card).then(ok => {
+      accepted ||= ok;
+      if (open) next = setTimeout(beat, ok ? BEAT_MS : RETRY_MS);
+    });
+  };
+  beat();
   let answer = null;
   let id;
   // Claude Code leaves this running when the card is answered on claude.ai, so the call's own result ends the wait too.
   while (!(answer = answerIn(code)) && !settled(id ??= callId())) await new Promise(resolve => setTimeout(resolve, POLL_MS));
+  open = false;
+  clearTimeout(next);
   if (answer) {
-    const { behavior, message, updatedInput } = answer;
-    const decision = behavior === 'allow' ? { behavior, ...(updatedInput && { updatedInput }) } : { behavior, message: message || 'Denied in GhostShell.' };
+    const { behavior, message, answers } = answer;
+    // GhostShell never says what a tool runs: a question's answers join this call's own input, which also leaves a cut card whole.
+    const decision = behavior === 'deny' ? { behavior, message: message || 'Denied in GhostShell.' }
+      : { behavior, ...(QUESTIONS.includes(hook.tool_name) && { updatedInput: { ...hook.tool_input, ...(answers && { answers }) } }) };
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }));
   }
-  await send(to.mailbox, 'done', { session: to.session, code, behavior: answer?.behavior ?? null });
+  await sending;
+  // Sent once: the tool call waits for this script to exit, and GhostShell drops a card it stops hearing from.
+  if (accepted) await send(to.mailbox, 'done', { session: to.session, code, behavior: answer?.behavior ?? null });
 }
 
 // An answer is for this script, so Claude never reads it as a message from someone else.

@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findChromium, launch, notFound } from './browser.mjs';
-import { as, cliCalls, PASSWORD, request, setCloud, signIn, start, until, withSecondAccount } from './harness.mjs';
+import { as, cliCalls, forCards, PASSWORD, request, setCloud, signIn, start, until, withSecondAccount } from './harness.mjs';
 
 const chromium = findChromium();
 const skip = chromium ? false : notFound();
@@ -45,10 +45,10 @@ const link = async (c, id, computer) => {
   const res = await request(c.s, 'POST', '/api/layout/runs-on', { headers: { connection: 'close', origin: c.s.origin, ...as(c.token) }, json: { id, computer } });
   assert.equal(res.status, 200, res.text);
 };
-const started = c => cliCalls(c.s).filter(x => x.started).map(x => x.started);
+const started = c => cliCalls(c.s).filter(x => x.started && !forCards(x.started)).map(x => x.started);
 const cloudStarts = c => started(c).filter(args => args.some(a => a.startsWith('--cloud=')));
 const localStarts = c => started(c).filter(args => !args.includes('/remote-env') && !args.some(a => a.startsWith('--cloud=')));
-const startedIn = (c, dir) => cliCalls(c.s).filter(x => x.started && x.configDir === dir).length;
+const startedIn = (c, dir) => cliCalls(c.s).filter(x => x.started && x.configDir === dir && !forCards(x.started)).length;
 const pin = async (c, id, account) => {
   const res = await request(c.s, 'POST', '/api/layout/account', { headers: { connection: 'close', origin: c.s.origin, ...as(c.token) }, json: { kind: 'group', id, account } });
   assert.equal(res.status, 200, res.text);

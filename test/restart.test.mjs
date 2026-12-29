@@ -60,6 +60,10 @@ test('a chat is a claude -p process, and the slash menu probe is not one', () =>
   assert.ok(!isChat('/Users/x/.local/bin/claude -p --no-session-persistence --resume abc'));
   assert.ok(!isChat('/Users/x/.local/bin/claude'));
   assert.ok(!isChat('node server.mjs -p 4310'));
+  // The card mailbox of a linked computer and the sends to it live as long as the server, so a restart must not wait for them.
+  assert.ok(!isChat('/Users/x/.local/bin/claude -p --input-format stream-json --settings /tmp/state/computers/ghostshell-mailbox.json --resume abc'));
+  assert.ok(!isChat('claude -p --cloud session_01abc'));
+  assert.ok(isChat('claude -p --output-format stream-json --settings /tmp/other-settings.json --resume abc'));
 });
 
 test('only direct children of the server that are chats are counted', () => {
