@@ -1,8 +1,7 @@
-#if os(macOS)
 import GhostShellKit
 import SwiftUI
 
-/// The page's chat head, fixed above the thread: the name, a line of mono under it, and the tools and the lamp on the right.
+/// The page's chat head, fixed above the thread: the name, a line of mono under it, the tools and the lamp. A phone draws it as the page does at its width.
 struct ChatHeader: View {
     @Environment(AppModel.self) private var app
     @Environment(ChatModel.self) private var model
@@ -13,6 +12,19 @@ struct ChatHeader: View {
     var kind: String?
     var renamer: ChatRenamer?
     var remote: RemoteHost?
+    #if os(iOS)
+    /// What the Sub sessions panel remembers, for the button's dot.
+    let cards: GroupCards?
+    /// Opens the Sub sessions panel. Nil where there is nothing under this chat, or the panel is already beside it.
+    let openSubs: (@MainActor () -> Void)?
+    /// Something fills the screen over the chat, with its own way out.
+    let covered: Bool
+    /// The new name while it is typed.
+    @State private var renaming: String?
+    @State private var saving = false
+    /// The server's home folder, which the line of mono leaves unnamed.
+    @State private var home = startFolder
+    #endif
     @State private var found: Bool?
 
     private static let rem = GhostMetrics.current.rem
@@ -21,6 +33,12 @@ struct ChatHeader: View {
         let chat = model.chat
         // A chat the list does not hold, such as an archived one, takes its name from its own session.
         let shown = title.isEmpty ? chat.session.title : title
+        head(chat, named: shown)
+            .task(id: archivable && unlisted) { await lookUpArchived(archivable && unlisted) }
+    }
+
+    #if os(macOS)
+    private func head(_ chat: ChatContext, named shown: String) -> some View {
         HStack(alignment: .center, spacing: 0.75 * Self.rem) {
             VStack(alignment: .leading, spacing: 0) {
                 ChatTitle(title: shown.isEmpty ? "Untitled" : shown, renamer: renamer)
@@ -42,8 +60,86 @@ struct ChatHeader: View {
         .frame(maxWidth: .infinity)
         .background(Color.ghost.background)
         .overlay(alignment: .bottom) { Hairline() }
-        .task(id: archivable && unlisted) { await lookUpArchived(archivable && unlisted) }
     }
+    #else
+    private func head(_ chat: ChatContext, named shown: String) -> some View {
+        PhoneHeader(goBack: { app.navigator.clear() }, meta: subtitle(chat), metaID: "chat-meta", swipesBack: !covered) {
+            titleArea(chat, named: shown)
+        } tools: {
+            tools(chat, named: shown)
+        }
+        // The server's home is the first of its folders.
+        .task { if let first = (try? await app.client?.folders())?.first { home = first } }
+    }
+
+    @ViewBuilder private func titleArea(_ chat: ChatContext, named shown: String) -> some View {
+        if let noun = renames, renaming != nil {
+            renameField(chat, noun: noun, was: shown)
+        } else {
+            PhoneTitle(text: shown.isEmpty ? "Session" : shown, identifier: "chat-title", renameLabel: "Rename \(renames ?? "")", rename: startRename(shown))
+        }
+    }
+
+    private func renameField(_ chat: ChatContext, noun: String, was shown: String) -> PhoneRenameField {
+        let text = Binding<String>(get: { renaming ?? "" }, set: { renaming = $0 })
+        let limit = noun == "group" ? OrganiseRules.nameMax : OrganiseRules.titleMax
+        return PhoneRenameField(label: "\(noun.capitalized) name", limit: limit, text: text, save: { save(chat, was: shown) }, cancel: { renaming = nil })
+    }
+
+    private func startRename(_ shown: String) -> (() -> Void)? {
+        if renames == nil { return nil }
+        return { renaming = shown }
+    }
+
+    @ViewBuilder private func tools(_ chat: ChatContext, named shown: String) -> some View {
+        // A linked computer's session has no files, terminal or sub sessions here.
+        if remote == nil { ChatSlots.fileToolbar(chat).labelStyle(.iconOnly).buttonStyle(.ghost(.ghost, size: .icon, holdsLayout: true)) }
+        if archivable { archiveButton(chat, named: shown) }
+        AgentsButton(chat: chat)
+        if remote == nil, let openSubs { PhoneSubsButton(sessionID: chat.sessionID, cards: cards, open: openSubs) }
+        if remote == nil { TerminalToggle(chat: chat, holdsPlace: archivable) }
+        ChatLamp(state: lampState(chat)).accessibilityHidden(true)
+    }
+
+    /// The group whose own chat this is.
+    private var group: GroupTarget? { GroupRules.groupOfChat(app.index, model.chat.sessionID) }
+
+    /// What the pencil renames. A section's name is fixed, and a server without group rename keeps a group's.
+    private var renames: String? {
+        switch model.chat.groupKind {
+        case .none: "session"
+        case "Group"?: app.index?.features?.groupRename == true && group != nil ? "group" : nil
+        default: nil
+        }
+    }
+
+    /// Sends the new name, as the page does: an empty or unchanged one cancels, and a failure says why and keeps the field.
+    private func save(_ chat: ChatContext, was shown: String) {
+        guard let draft = renaming, !saving, let client = app.client else { return }
+        let name = OrganiseRules.clean(draft)
+        guard !name.isEmpty, name != shown else {
+            renaming = nil
+            return
+        }
+        let groupID = chat.groupKind == nil ? nil : group?.id
+        saving = true
+        Task {
+            do {
+                if let groupID {
+                    try await client.renameGroup(groupID, name: name)
+                } else {
+                    try await client.renameSession(chat.sessionID, title: name)
+                    chat.session.title = name
+                }
+                await app.refreshIndex()
+                renaming = nil
+            } catch {
+                app.organise?.say(error.localizedDescription, problem: true)
+            }
+            saving = false
+        }
+    }
+    #endif
 
     /// The list is loaded and does not hold this chat.
     private var unlisted: Bool { app.index.map { OrganiseRules.find($0, model.chat.sessionID) == nil } ?? false }
@@ -68,7 +164,7 @@ struct ChatHeader: View {
             } label: {
                 PageIcon(archived ? .archiveRestore : .archive)
             }
-            .buttonStyle(.ghost(.ghost, size: .icon))
+            .buttonStyle(.ghost(.ghost, size: .icon, holdsLayout: true))
             .help(label)
             .accessibilityLabel(label)
         }
@@ -87,10 +183,18 @@ struct ChatHeader: View {
         let session = chat.session
         let modelLabel = (chat.status?.shownModel ?? chat.status?.model).map { ComposerOptions.modelName($0) }
         let settings = [modelLabel, chat.status?.effort.map { "\($0) effort" }].compactMap { $0 }.joined(separator: ", ")
-        // A group's own chat names its kind in place of a folder and branch.
-        let place = kind.map { ["\($0) session"] } ?? [session.cwd.isEmpty ? nil : SidebarOutline.folderName(session.cwd), session.branch.isEmpty ? nil : session.branch,
-                                                     session.routine.map { "\($0) routine" }].compactMap { $0 }
-        return (place + [settings.isEmpty ? nil : settings].compactMap { $0 }).joined(separator: " ")
+        #if os(iOS)
+        // The home folder has no name, and the page drops an empty part.
+        let named = SidebarOutline.folderName(session.cwd, home: home)
+        let folder = named.isEmpty ? nil : named
+        #else
+        let folder = session.cwd.isEmpty ? nil : SidebarOutline.folderName(session.cwd)
+        #endif
+        var place = [folder, session.branch.isEmpty ? nil : session.branch, session.routine.map { "\($0) routine" }]
+        // A group's own chat says what it is in place of where it runs, as the page does.
+        if let kind { place = ["\(kind) session"] }
+        // The page joins with two spaces, which HTML draws as one.
+        return (place + [settings.isEmpty ? nil : settings]).compactMap { $0 }.joined(separator: " ")
     }
 
     private func lampState(_ chat: ChatContext) -> String {
@@ -210,6 +314,7 @@ private struct ChatTitle: View {
     }
 }
 
+#if os(macOS)
 /// The Sub sessions button: the page's list-tree icon, with the count and what waits on the owner in its name, and a warning mark while something does. It shows for a group's
 /// chat and for any chat with a session nested under it, and opens the panel on that tab or closes it, as the Terminal button does.
 private struct SubsButton: View {
@@ -228,11 +333,7 @@ private struct SubsButton: View {
                 .buttonStyle(.ghost(.ghost, size: .icon))
                 .background(shown == .subs ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
                 .overlay(alignment: .topTrailing) {
-                    if status.needs > 0 {
-                        Circle().fill(Color.ghost.warning).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
-                            .background(Circle().fill(Color.ghost.background).padding(-2))
-                            .padding(0.3125 * Self.rem).allowsHitTesting(false).accessibilityHidden(true)
-                    }
+                    if status.needs > 0 { ToolMark(color: Color.ghost.warning) }
                 }
                 .help(name)
                 .accessibilityLabel(name)
@@ -244,32 +345,85 @@ private struct SubsButton: View {
         }
     }
 }
+#endif
 
-/// The Subagents button: the page's bot icon with the counts in its name and a green mark while one runs. It shows once the chat has had a helper, and opens the panel on that
-/// tab or closes it, as the Sub sessions button does.
-private struct AgentsButton: View {
-    @Environment(ChatModel.self) private var model
-    let chat: ChatContext
+/// The page's dot on the corner of a tool.
+private struct ToolMark: View {
+    let color: Color
     private static let rem = GhostMetrics.current.rem
 
     var body: some View {
+        Circle().fill(color).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
+            .background(Circle().fill(Color.ghost.background).padding(-2))
+            .padding(0.3125 * Self.rem).allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The Subagents button: the page's bot icon with the counts in its name and a green mark while one runs. On the Mac it shows once the chat has had a helper and opens the panel on
+/// that tab or closes it, as the Sub sessions button does. On the phone it opens the cards in a sheet.
+private struct AgentsButton: View {
+    @Environment(ChatModel.self) private var model
+    let chat: ChatContext
+    #if os(iOS)
+    @State private var open = false
+    #endif
+    private static let rem = GhostMetrics.current.rem
+
+    var body: some View {
+        let agents = model.agents
+        #if os(macOS)
         if chat.agentsOffered {
-            let agents = model.agents
-            let name = ChatAgents.buttonName(agents)
             let shown = chat.shownTab
             Button { chat.panels.toggle(chat.sessionID, .agents, shown: shown) } label: { PageIcon(.bot, size: Self.rem) }
                 .buttonStyle(.ghost(.ghost, size: .icon))
                 .background(shown == .agents ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
                 .overlay(alignment: .topTrailing) {
-                    if !ChatAgents.parts(agents).running.isEmpty {
-                        Circle().fill(Color.ghost.success).frame(width: 0.5 * Self.rem, height: 0.5 * Self.rem)
-                            .background(Circle().fill(Color.ghost.background).padding(-2))
-                            .padding(0.3125 * Self.rem).allowsHitTesting(false).accessibilityHidden(true)
+                    if !ChatAgents.parts(agents).running.isEmpty { ToolMark(color: Color.ghost.success) }
+                }
+                .help(ChatAgents.buttonName(agents))
+                .accessibilityLabel(ChatAgents.buttonName(agents))
+                .accessibilityValue(shown == .agents ? "expanded" : "collapsed")
+        }
+        #else
+        if !agents.isEmpty {
+            Button { open.toggle() } label: { PageIcon(.bot, size: Self.rem) }
+                .buttonStyle(.ghost(.ghost, size: .icon, holdsLayout: true))
+                .overlay(alignment: .topTrailing) {
+                    if !ChatAgents.parts(agents).running.isEmpty { ToolMark(color: Color.ghost.success) }
+                }
+                .accessibilityLabel("Subagents, \(ChatAgents.summaryLine(agents))")
+                .accessibilityValue(open ? "expanded" : "collapsed")
+                .sheet(isPresented: $open) { AgentSheet() }
+        }
+        #endif
+    }
+}
+
+#if os(iOS)
+/// The page's list-tree button for the sessions under this chat, with an orange dot while any waits on the owner.
+private struct PhoneSubsButton: View {
+    @Environment(AppModel.self) private var app
+    let sessionID: String
+    let cards: GroupCards?
+    let open: @MainActor () -> Void
+
+    var body: some View {
+        if let index = app.index {
+            let needs = cards?.needs(in: GroupRules.scope(index, chat: sessionID)) ?? []
+            let status = GroupRules.subsStatus(index, chat: sessionID, needs: needs)
+            Button(action: open) { PageIcon(.listTree) }
+                .buttonStyle(.ghost(.ghost, size: .icon, holdsLayout: true))
+                .overlay(alignment: .topTrailing) {
+                    if status.needs > 0 { ToolMark(color: Color.ghost.warning) }
+                }
+                .accessibilityLabel(GroupRules.subsButtonName(total: status.total, needs: status.needs))
+                // The dot counts pull requests that wait on the owner, which the list does not carry.
+                .task(id: "\(app.visible)|\(cards != nil)") {
+                    while app.visible {
+                        if let index = app.index { await cards?.readPulls(index, chat: sessionID) }
+                        guard await pause(60) else { return }
                     }
                 }
-                .help(name)
-                .accessibilityLabel(name)
-                .accessibilityValue(shown == .agents ? "expanded" : "collapsed")
         }
     }
 }
