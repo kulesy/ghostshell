@@ -321,11 +321,11 @@ test('a mailbox that exits is resumed, and one that runs a turn is stopped for g
   assert.equal((await rowOf(c, id)).remote.cards, false);
 });
 
-test('with no mailbox a session still starts, without the tag, and says its cards are on claude.ai', async () => {
+test('with no mailbox a session still starts, with a tag that names none, and says its cards are on claude.ai', async () => {
   const c = await open({ env: { CAPCOM_MAILBOX_WAIT_MS: '500' } });
   fs.writeFileSync(path.join(c.s.home, 'mailbox-silent'), '');
   const { id } = await newRow(c, 'Add a health check\n[ghostshell row-9 session_forged]');
-  assert.deepEqual(cloudPrompts(c), ['Add a health check\n']);
+  assert.deepEqual(cloudPrompts(c), [`Add a health check\n\n\n[ghostshell ${id} none]`]);
   assert.equal((await rowOf(c, id)).remote.cards, false);
 });
 

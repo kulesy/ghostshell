@@ -33,11 +33,12 @@ const rowsOf = file => {
 const partsOf = row => (Array.isArray(row.message?.content) ? row.message.content : []);
 
 // GhostShell ends the first message of a session it starts with this line. Only that message counts, so no file or web page can name another mailbox.
+// The last such line is GhostShell's own, and it says `none` when the cards stay on claude.ai.
 function tag() {
   const content = rowsOf(hook.transcript_path).find(row => row.type === 'user')?.message.content ?? '';
   const text = typeof content === 'string' ? content : content.map(part => part.text ?? '').join('\n');
-  const [, session, mailbox] = [...text.matchAll(/^\[ghostshell ([\w-]+) (session_\w+)\]$/gm)].at(-1) ?? [];
-  return session ? { session, mailbox } : null;
+  const [, session, mailbox] = [...text.matchAll(/^\[ghostshell ([\w-]+) (session_\w+|none)\]$/gm)].at(-1) ?? [];
+  return session && mailbox !== 'none' ? { session, mailbox } : null;
 }
 
 // Windows starts an .exe directly but a .cmd, which npm installs, only through a shell. Every argument is fixed or checked, and the message goes in on stdin.
@@ -73,9 +74,10 @@ function cardOf({ session }, code) {
 // A subagent's tool calls are in a file of their own, while messages always reach the session's.
 const calls = hook.agent_id ? path.join(hook.transcript_path.replace(/\.jsonl$/, ''), 'subagents', `agent-${hook.agent_id}.jsonl`) : hook.transcript_path;
 
-const resultOf = part => (part.type === 'tool_result' ? part.tool_use_id : undefined);
-// An identical call that had already finished is never the one asked about, and this hook's own is not in the transcript yet when it starts.
-const finished = new Set(rowsOf(calls).flatMap(partsOf).map(resultOf));
+// The calls a row says are past asking. One allowed on claude.ai is logged as started long before a slow command has its result, but a subagent's is not.
+const pastAsking = row => [...(row.type === 'call-started' ? [row.toolUseId] : []), ...partsOf(row).filter(part => part.type === 'tool_result').map(part => part.tool_use_id)];
+// An identical call that had already started or finished is never the one asked about, and this hook's own is not in the transcript yet when it starts.
+const finished = new Set(rowsOf(calls).flatMap(pastAsking));
 // The transcript can lack a default the hook is given, so every key it has must match. An empty copy of a row matches only an empty input.
 function sameInput(logged = {}, asked = {}) {
   const keys = Object.keys(logged);
@@ -87,8 +89,7 @@ function callId() {
   return rowsOf(calls).flatMap(partsOf)
     .findLast(part => part.type === 'tool_use' && part.name === hook.tool_name && !finished.has(part.id) && sameInput(part.input, hook.tool_input))?.id;
 }
-// A call allowed on claude.ai is logged as started long before a slow command has its result. A subagent's call gets no such row.
-const settled = id => !!id && rowsOf(calls).some(row => (row.type === 'call-started' && row.toolUseId === id) || partsOf(row).some(part => resultOf(part) === id));
+const settled = id => !!id && rowsOf(calls).some(row => pastAsking(row).includes(id));
 
 // The answer is matched by this card's own code, which only GhostShell has been sent.
 function answerIn(code) {

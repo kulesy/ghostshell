@@ -274,3 +274,14 @@ test('with its cards on claude.ai the panel says to answer its prompts there', {
   const page = await openPage(t, c, `#/s/${id}`);
   assert.equal(await page.evaluate(`document.querySelector('[data-slot="empty-description"]').textContent`), 'Read it, reply to it and answer its prompts on claude.ai.');
 });
+
+test('an open panel says to answer prompts on claude.ai once the mailbox drops', { skip, timeout }, async t => {
+  const c = await open();
+  const { id } = await newRow(c);
+  const page = await openPage(t, c, `#/s/${id}`);
+  const says = text => `document.querySelector('[data-slot="empty-description"]').textContent === ${JSON.stringify(text)}`;
+  await page.until(says('Read it and reply to it on claude.ai.'), 10_000);
+  fs.writeFileSync(path.join(c.s.home, 'mailbox-silent'), '');
+  process.kill(cliCalls(c.s).find(x => x.mailbox).mailbox);
+  await page.until(says('Read it, reply to it and answer its prompts on claude.ai.'), 40_000);
+});

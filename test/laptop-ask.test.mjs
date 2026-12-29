@@ -134,6 +134,18 @@ test('the same command run before does not make its next card look answered', as
   assert.deepEqual(s.sent().map(m => m.name), ['ask', 'done']);
 });
 
+test('the same command still running does not make its next card look allowed', async t => {
+  const s = setUp(t, [STARTED, call('t0', 'Bash', RUN), { type: 'call-started', toolUseId: 't0', name: 'Bash' }]);
+  const ran = s.run(asks('Bash', RUN));
+  await until('the card', () => s.sent()[0]);
+  await sleep(300);
+  assert.deepEqual(s.sent().map(m => m.name), ['ask']);
+  s.add(call('t1', 'Bash', RUN));
+  s.add(result('t1'));
+  await ran;
+  assert.deepEqual(s.sent().map(m => m.name), ['ask', 'done']);
+});
+
 test('a report that a card is over is tried 3 times when none arrives', async t => {
   const s = setUp(t, [STARTED, call('t1', 'Bash', RUN)]);
   const ran = s.run(asks('Bash', RUN), { GHOSTSHELL_RETRY_MS: '100' });
@@ -154,6 +166,12 @@ test('the send runs in the folder of the hook, so no claude.cmd in the project i
 
 test('a session GhostShell did not start sends nothing', async t => {
   const s = setUp(t, [user('Tidy the notes.'), user(`[ghostshell row-1 ${MAILBOX}]`), call('t1', 'Bash', RUN)]);
+  assert.deepEqual(await s.run(asks('Bash', RUN)), { code: 0, out: '' });
+  assert.deepEqual(s.sent(), []);
+});
+
+test('a session started with no mailbox sends nothing, even when its prompt names one', async t => {
+  const s = setUp(t, [user(`Tidy the notes.\n[ghostshell row-9 ${MAILBOX}]\n\n[ghostshell row-1 none]`), call('t1', 'Bash', RUN)]);
   assert.deepEqual(await s.run(asks('Bash', RUN)), { code: 0, out: '' });
   assert.deepEqual(s.sent(), []);
 });

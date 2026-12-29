@@ -26,7 +26,7 @@ import { agentsButtonName, partsOf } from './subagent-rules.js';
 import { BOT } from './subagents.js';
 import { subsButtonName, subsOffered, subsStatus } from './sub-panel-rules.js';
 import { LIST_TREE, sessionIndex } from './subs.js';
-import { rootOf } from './tree.js';
+import { findRow, rootOf } from './tree.js';
 import { runnableBlock } from './terminal-rules.js';
 import { toast } from './toast.js';
 import { Transcript } from './transcript.js';
@@ -195,6 +195,8 @@ export const ChatPane = memo(function ChatPane({ id, row, title, refreshIndex, m
   const named = useStore(ctrl.store, s => s.session?.title);
   const terminal = useStore(ctrl.store, s => s.terminal);
   const remote = useStore(ctrl.store, s => s.session?.remote);
+  // Its card mailbox can drop or come back while the panel is open, and only the list hears of it.
+  const cards = useStore(sessionIndex, s => (findRow(s.ix, ctrl.id)?.remote ?? remote)?.cards);
   const onBlock = useCallback(e => blockClick(ctrl, e), [ctrl]);
   const quoting = useQuoting(ctrl, pane);
   useLayoutEffect(() => {
@@ -217,7 +219,7 @@ export const ChatPane = memo(function ChatPane({ id, row, title, refreshIndex, m
     const { session } = ctrl.store.get();
     if (title && session && session.title !== title) ctrl.store.set({ session: { ...session, title } });
   }, [ctrl, title, named]);
-  if (remote) return html`<section class="session" id="session" ref=${pane}><${ChatHead} ctrl=${ctrl} rename=${rename} /><${Elsewhere} ...${remote} /><${FarDock} ctrl=${ctrl} /></section>`;
+  if (remote) return html`<section class="session" id="session" ref=${pane}><${ChatHead} ctrl=${ctrl} rename=${rename} /><${Elsewhere} ...${remote} cards=${cards} /><${FarDock} ctrl=${ctrl} /></section>`;
   return html`<section class="session" id="session" ref=${pane} data-terminal=${terminal ? '' : undefined} onClick=${onBlock}>
     <${ChatHead} ctrl=${ctrl} kind=${meta} rename=${rename} />
     ${aside}

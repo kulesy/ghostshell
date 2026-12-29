@@ -698,12 +698,13 @@ async function startLinked(key, runsOn, { title, prompt: given }) {
     const computer = online.find(c => c.id === runsOn.id);
     if (!computer) throw Object.assign(refuse(409, `${runsOn.name} is offline.`), { offline: { computer: runsOn.name } });
     const name = [...cleanName(title || titleText(prompt.trim()))].slice(0, MAX_TITLE).join('') || 'New session';
-    // The tag tells the hook on that computer which row its cards are for and where to send them. With no mailbox the cards stay on claude.ai.
+    // The tag tells the hook on that computer which row its cards are for and where to send them, or `none` when they stay on claude.ai.
+    // It always goes last, since the hook trusts the last one.
     const id = crypto.randomUUID();
     const mailbox = await mailboxes.ready(computer.account, cfg.mailboxWaitMs);
     try {
       startingRows.set(id, { id, account: computer.account });
-      const url = await computers.start({ computer, title: name, prompt: mailbox ? `${prompt}\n\n[ghostshell ${id} ${mailbox}]` : prompt });
+      const url = await computers.start({ computer, title: name, prompt: `${prompt}\n\n[ghostshell ${id} ${mailbox || 'none'}]` });
       return remoteRows.add({ id, url, title: name, computer: computer.name, folder: computer.folder, account: computer.account, cards: !!mailbox }).id;
     } finally {
       startingRows.delete(id);
