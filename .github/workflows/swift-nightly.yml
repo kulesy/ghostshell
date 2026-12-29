@@ -42,7 +42,8 @@ jobs:
             echo "Outside 12:00 to 21:00 UTC, so no nightly starts."
             exit 0
           fi
-          since=$(date -u +%Y-%m-%dT12:00:00Z)
+          # A day's nightly slot opens at 12:00 UTC, so before noon a forced run counts from yesterday's.
+          since=$(date -u -d '-12 hours' +%Y-%m-%dT12:00:00Z)
           # bin/swift-batch.mjs finds a nightly by this title too, including the one swift.yml restarts on GitHub's Macs.
           count() {
             gh run list --workflow swift.yml --branch main --event workflow_dispatch --created ">=$since" --limit 100 \
