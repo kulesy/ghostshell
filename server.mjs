@@ -19,7 +19,8 @@ import { makeGroupUpdates, makeUpdateStore, pullsOf, scaled } from './lib/group-
 import { chipRefusal, ensureGroupDir, groupDir, guideFor, rankRules, refusal, workFolder } from './lib/groups.mjs';
 import { MAX_TITLE, cleanName, makeLayout, nameOf } from './lib/layout.mjs';
 import { makeMarks } from './lib/marks.mjs';
-import { inChipFamily, inOwnTree, pendingLines, projectOf, reachOf } from './lib/subs.mjs';
+import { inChipFamily, inOwnTree, pendingLines, projectOf, reachOf, sessionMessage } from './lib/subs.mjs';
+import { keepList, RESUME_FILE, RESUME_NOTE, takeList } from './lib/resume.mjs';
 import { makeSummaries } from './lib/summaries.mjs';
 import { makePulls } from './lib/pulls.mjs';
 import { makeWidgetData, readSource } from './lib/widget-data.mjs';
@@ -32,7 +33,7 @@ import { isSlashCommand, makeUploads, MAX_FILE_BYTES, MAX_FILES, withMentions } 
 import { createOutside, STALE_MS } from './lib/outside.mjs';
 import { createSubagents } from './lib/subagents.mjs';
 import { agentsKey } from './lib/subagent-rules.mjs';
-import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts, useUsage } from './lib/runner.mjs';
+import { chatFor, getChat, onAuthFailure, onTurn, onUsage, retireOtherAccounts, retireWhenQuietFor, runningChats, startChat, sweep, onBusy, resumable, activeStates, atRest, busyCount, jobChats, processChats, wroteSince, useAccounts, useUsage } from './lib/runner.mjs';
 import { listCommands, listModels } from './lib/commands.mjs';
 import { attaches, makeComputers, makeRemoteRows, runsElsewhere } from './lib/computers.mjs';
 import { askClaude } from './lib/title-ask.mjs';
@@ -710,6 +711,23 @@ function sendToSession(row, text) {
     throw e.blocked ? refusal(SIGNED_OUT) : e;
   }
   return was;
+}
+
+// Tells each session the last process listed that it can carry on. A recent write to one of them is mostly that process's own, so this
+// does not go by runningElsewhere's last two minutes: only a turn another app has open holds the message back.
+function resumeSessions(ids) {
+  let told = 0;
+  for (const id of ids) {
+    try {
+      const row = findRow(id);
+      if (!row || row.archived || outside.read(transcriptFor(id))) continue;
+      ensureChat(id, row).send(sessionMessage('ghostshell', 'GhostShell', RESUME_NOTE));
+      told++;
+    } catch (e) {
+      console.error(`Could not tell ${id} that GhostShell restarted: ${e.message}`);
+    }
+  }
+  if (told) console.log(`Told ${told} ${told === 1 ? 'session' : 'sessions'} that GhostShell restarted.`);
 }
 
 // The Remote Control switch, as the model menu and set_remote_control both flip it. `refused` is a check that failed, with nothing done.
@@ -3247,6 +3265,12 @@ server.listen(cfg.port, '127.0.0.1', () => {
   accounts.prepare(accounts.active);
   accountLogins.refreshAll();
   setInterval(accountLogins.refreshAll, REFRESH_MS).unref();
+  // Only the server that holds the port takes the list, and it takes it before writing its own.
+  const resumeFile = path.join(cfg.stateDir, RESUME_FILE);
+  const cutOff = takeList(resumeFile);
+  const keep = keepList(resumeFile);
+  onBusy(() => keep(resumable()));
+  resumeSessions(cutOff);
   setTimeout(updates.check, cfg.updateDelayMs).unref();
   setInterval(updates.check, CHECK_EVERY_MS).unref();
   linkRemotes();

@@ -58,6 +58,8 @@ The route answers only a process that can read the state folder, which is yours 
 
 A restart ends every running chat. Chats you resume afterwards come back on the default model and effort.
 
+A restart without waiting, or a crash, cuts work off. So the server keeps `resume.json` in the state folder current while it runs. It lists each session that is mid-turn, has a background job, or has a `ScheduleWakeup` not yet due. On its next start, after any restart or a crash, the server deletes the file and sends each of those sessions one message to carry on. It skips an archived session and one with a turn open in another app. An idle session with nothing running gets nothing.
+
 The command refuses to restart a server that has been up for less than 60 seconds, even with `--now`, and says how long to wait. This limits repeated restarts to one a minute at most. It slows a loop down and does not stop one.
 
 Do not schedule restarts any other way. `launchctl submit` keeps its program alive and relaunches it each time it exits, so a submitted restart script restarts the service in a loop and ends every chat each time.
