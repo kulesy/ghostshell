@@ -1,21 +1,63 @@
 name: Swift nightly
 
 # Runs every Mac and iPhone check on main once a day, so a batch only runs the smoke sets. See Shipping in CLAUDE.md.
+# GitHub runs this repo's schedules hours late or not at all (https://github.com/kulesy/ghostshell/issues/460), so later
+# slots and each push to main try again, and the step below lets one nightly through per day.
 on:
   schedule:
     # 12:17 UTC is 23:17 AEDT (22:17 AEST), when nobody is using the owner's Mac runner. See https://github.com/kulesy/ghostshell/issues/429.
-    - cron: '17 12 * * *'
+    - cron: '17 12-19 * * *'
+  push:
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      force:
+        description: Start a nightly now, even outside 12:00 to 21:00 UTC or after one already started today
+        type: boolean
+        default: false
 
 permissions:
   actions: write
   contents: read
 
+# One runs at a time, so a later trigger counts only once the earlier one's run is listed. GitHub cancels an older pending
+# run in the group, so a forced one has its own group.
+concurrency:
+  group: swift-nightly${{ inputs.force && '-force' || '' }}
+  cancel-in-progress: false
+
 jobs:
   start:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - run: gh workflow run swift.yml --ref main -R "$GITHUB_REPOSITORY" -f mac=true -f iphone=true -f nightly=true
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          hour=$(( 10#$(date -u +%H) ))
+          # Ends by 21:00 UTC, so a run of about two hours is done before the 09:45 AEDT fixes routine reads it.
+          if [[ "$FORCE" != true ]] && (( hour < 12 || hour >= 21 )); then
+            echo "Outside 12:00 to 21:00 UTC, so no nightly starts."
+            exit 0
+          fi
+          # A day's nightly slot opens at 12:00 UTC, so before noon a forced run counts from yesterday's.
+          since=$(date -u -d '-12 hours' +%Y-%m-%dT12:00:00Z)
+          # bin/swift-batch.mjs finds a nightly by this title too, including the one swift.yml restarts on GitHub's Macs.
+          count() {
+            gh run list --workflow swift.yml --branch main --event workflow_dispatch --created ">=$since" --limit 100 \
+              --json displayTitle --jq '[.[] | select(.displayTitle == "Swift app nightly")] | length'
+          }
+          before=$(count)
+          if (( before > 0 )) && [[ "$FORCE" != true ]]; then
+            echo "A nightly already started on main since $since."
+            exit 0
+          fi
+          gh workflow run swift.yml --ref main -f mac=true -f iphone=true -f nightly=true
+          for _ in $(seq 30); do
+            sleep 10
+            (( $(count) > before )) && { echo "The nightly started."; exit 0; }
+          done
+          echo "::error::The nightly run was not listed within 5 minutes of starting it."
+          exit 1
