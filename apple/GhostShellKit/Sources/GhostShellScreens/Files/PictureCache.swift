@@ -24,6 +24,8 @@ struct ChatPicture: Identifiable, Hashable {
     enum Source: Hashable {
         case ref(String)
         case file(path: String)
+        /// A picture still sending, which the server has no ref for yet.
+        case sending(base64: String)
     }
 
     /// The ref, or the path for a file, so it names the same bytes for as long as the chat is open.
@@ -34,6 +36,7 @@ struct ChatPicture: Identifiable, Hashable {
 
     static func ref(_ ref: String, alt: String) -> ChatPicture { ChatPicture(id: ref, source: .ref(ref), alt: alt) }
     static func file(path: String, alt: String) -> ChatPicture { ChatPicture(id: "file:" + path, source: .file(path: path), alt: alt) }
+    static func sending(_ id: String, base64: String, alt: String) -> ChatPicture { ChatPicture(id: id, source: .sending(base64: base64), alt: alt) }
 }
 
 /// The pictures of one chat that have been decoded, held in memory only and cut to a size. A picture asked for twice at once is fetched once.
@@ -59,6 +62,7 @@ final class PictureCache {
         switch picture.source {
         case .ref(let ref): try? await client.imageBytes(sessionID: sessionID, ref: ref)
         case .file(let path): try? await client.fileBytes(sessionID: sessionID, path: path)
+        case .sending(let base64): Data(base64Encoded: base64)
         }
     }
 
@@ -74,6 +78,8 @@ final class PictureCache {
                 switch source {
                 case .ref(let ref): try await client.imageBytes(sessionID: sessionID, ref: ref)
                 case .file(let path): try await client.fileBytes(sessionID: sessionID, path: path)
+                // Empty bytes decode to no image, which is the broken tile.
+                case .sending(let base64): Data(base64Encoded: base64) ?? Data()
                 }
             }
             flights[picture.id] = task

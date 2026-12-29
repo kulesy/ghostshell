@@ -174,6 +174,16 @@ final class FilesTests: XCTestCase {
         XCTAssertEqual(Stub.requests().first?.url?.path, "/api/sessions/s1/file")
     }
 
+    func testASendingPicturesDataIsItsOwnBytes() async {
+        Stub.reset { _ in (403, [:], "{}", nil) }
+        let client = await client()
+        let data = await Task { @MainActor in
+            await PictureCache(client: client, sessionID: "s1").data(.sending("sending-a-0", base64: "cG5n", alt: "Attached image"))
+        }.value
+        XCTAssertEqual(data, Data("png".utf8))
+        XCTAssertEqual(Stub.requests().count, 0)
+    }
+
     func testAnInlinePictureRunSplitsIntoTextAndPicturesKeepingStyle() {
         let pic = MDInline.image(alt: "a", path: "/tmp/a.png")
         XCTAssertEqual(MarkdownPieces.split([.text("Hi "), pic, .lineBreak, .text(" there")]),
@@ -332,6 +342,21 @@ final class FilesStoreTests: XCTestCase {
         other.open(path: path, line: nil)
         await wait("the file opens") { other.file?.preview != nil }
         XCTAssertNil(other.edit)
+    }
+
+    func testFocusGoesToTheSavedPictureWhenItWasOpenedWhileSending() async throws {
+        let store = await store(session: "sent")
+        let chat = try XCTUnwrap(chats.last)
+        let sent = SendingMessage(text: "", images: [OutgoingImage(mediaType: "image/png", data: "")])
+        chat.beginSending(sent)
+        store.thumbShown("old")
+        store.thumbShown(sent.ref(0))
+        store.show([.ref(sent.ref(0), alt: "")], at: 0, widen: nil)
+        chat.endSending(sent.id, savedAs: ["saved"])
+        store.thumbGone(sent.ref(0))
+        store.thumbShown("saved")
+        store.closeViewer()
+        XCTAssertEqual(store.focusBack, "saved")
     }
 
     func testAnUnchangedEditLeavesNoDraft() async {

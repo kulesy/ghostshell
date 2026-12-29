@@ -21,12 +21,24 @@ public struct ChatFile: Hashable, Sendable {
     public var type: String
     public var size: Int
     public var path: String
+
+    public init(name: String, type: String, size: Int, path: String) {
+        self.name = name
+        self.type = type
+        self.size = size
+        self.path = path
+    }
 }
 
 /// A picture the server holds. Its bytes are at `api/sessions/<id>/images/<ref>`.
 public struct ChatImageRef: Hashable, Sendable {
     public var ref: String
     public var type: String
+
+    public init(ref: String, type: String) {
+        self.ref = ref
+        self.type = type
+    }
 }
 
 public enum ToolStatus: Hashable, Sendable {
