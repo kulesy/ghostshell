@@ -86,9 +86,10 @@ struct TerminalInput: View {
                 #endif
                 .onKeyPress(phases: .down) { press in keyPressed(press) }
                 .accessibilityLabel(labelText(target))
-                .background(alignment: .leading) {
+                .overlay(alignment: .leading) {
                     if Self.ownPrompt, state.input.isEmpty {
                         Text(placeholder).font(ChatStyle.mono).foregroundStyle(Self.promptInk).lineLimit(1).accessibilityHidden(true)
+                            .allowsHitTesting(false)
                     }
                 }
                 .frame(minHeight: Self.lineHeight)

@@ -19,15 +19,28 @@ private struct FieldSurface: NSViewRepresentable {
     func makeNSView(context: Context) -> FieldSurfaceView { FieldSurfaceView() }
 
     func updateNSView(_ view: FieldSurfaceView, context: Context) {
-        let under = ground.resolve(in: context.environment), over = tint.resolve(in: context.environment)
-        let mix = { (u: Float, o: Float) in CGFloat(o * over.opacity + u * (1 - over.opacity)) }
-        view.color = NSColor(srgbRed: mix(under.red, over.red), green: mix(under.green, over.green), blue: mix(under.blue, over.blue), alpha: 1)
+        if view.colors?.ground != ground || view.colors?.tint != tint {
+            view.colors = (ground, tint)
+            view.color = Self.blend(ground, tint, context.environment)
+        }
         view.fill()
+    }
+
+    /// The tint laid over the ground as one solid colour, worked out again whenever the field's appearance changes.
+    private static func blend(_ ground: Color, _ tint: Color, _ environment: EnvironmentValues) -> NSColor {
+        NSColor(name: nil) { appearance in
+            var env = environment
+            env.colorScheme = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+            let under = ground.resolve(in: env), over = tint.resolve(in: env)
+            let mix = { (u: Float, o: Float) in CGFloat(o * over.opacity + u * (1 - over.opacity)) }
+            return NSColor(srgbRed: mix(under.red, over.red), green: mix(under.green, over.green), blue: mix(under.blue, over.blue), alpha: 1)
+        }
     }
 }
 
-/// Sits behind the TextField and finds the NSTextField under its own middle.
+/// Sits behind the TextField and finds the NSTextField that shares its place.
 final class FieldSurfaceView: NSView {
+    var colors: (ground: Color, tint: Color)?
     var color: NSColor = .clear
     private weak var field: NSTextField?
 
@@ -50,30 +63,32 @@ final class FieldSurfaceView: NSView {
 
     private func apply() {
         guard window != nil else { return }
-        let mid = convert(NSPoint(x: bounds.midX, y: bounds.midY), to: nil)
-        if field.map({ $0.window !== window || !Self.covers($0, mid) }) ?? true { field = find(mid) }
-        guard let field, field.backgroundColor != color || !field.drawsBackground else { return }
+        let place = convert(bounds, to: nil)
+        if field.map({ $0.window !== window || !Self.matches($0, place) }) ?? true { field = find(place) }
+        guard let field, field.backgroundColor !== color || !field.drawsBackground else { return }
         field.drawsBackground = true
         field.backgroundColor = color
     }
 
-    private func find(_ mid: NSPoint) -> NSTextField? {
+    private func find(_ place: NSRect) -> NSTextField? {
         var ancestor = superview
         while let view = ancestor {
-            if let found = Self.search(view, mid) { return found }
+            if let found = Self.search(view, place) { return found }
             ancestor = view.superview
         }
         return nil
     }
 
-    private static func search(_ view: NSView, _ mid: NSPoint) -> NSTextField? {
-        if let field = view as? NSTextField, covers(field, mid) { return field }
-        for sub in view.subviews { if let found = search(sub, mid) { return found } }
+    private static func search(_ view: NSView, _ place: NSRect) -> NSTextField? {
+        if let field = view as? NSTextField, matches(field, place) { return field }
+        for sub in view.subviews { if let found = search(sub, place) { return found } }
         return nil
     }
 
-    private static func covers(_ field: NSTextField, _ mid: NSPoint) -> Bool {
-        !field.isHidden && field.convert(field.bounds, to: nil).contains(mid)
+    /// Each one's middle sits inside the other, so a bigger field under this one, or a smaller one beside it, is passed over.
+    private static func matches(_ field: NSTextField, _ place: NSRect) -> Bool {
+        let rect = field.convert(field.bounds, to: nil)
+        return !field.isHidden && rect.contains(NSPoint(x: place.midX, y: place.midY)) && place.contains(NSPoint(x: rect.midX, y: rect.midY))
     }
 }
 #endif

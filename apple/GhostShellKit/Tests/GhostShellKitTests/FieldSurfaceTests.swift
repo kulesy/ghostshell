@@ -10,10 +10,11 @@ final class FieldSurfaceTests: XCTestCase {
         @State var text = "release"
         let surface: Color
         var tint = Color.clear
+        var axis = Axis.horizontal
         var body: some View {
             VStack(alignment: .leading, spacing: 0) {
                 Text("release").font(.geist(16)).foregroundStyle(Color.black).frame(height: 40, alignment: .leading)
-                TextField("", text: $text).textFieldStyle(.plain).font(.geist(16)).foregroundStyle(Color.black).fieldSurface(surface, tint: tint).frame(height: 40)
+                TextField("", text: $text, axis: axis).textFieldStyle(.plain).font(.geist(16)).foregroundStyle(Color.black).fieldSurface(surface, tint: tint).frame(height: 40)
             }
             .padding(.horizontal, 20)
             .frame(width: 300, height: 80, alignment: .topLeading)
@@ -27,8 +28,24 @@ final class FieldSurfaceTests: XCTestCase {
         window.appearance = NSAppearance(named: appearance)
         window.contentView = host
         window.orderFront(nil)
-        for _ in 0..<20 { host.layoutSubtreeIfNeeded(); host.displayIfNeeded(); try await Task.sleep(for: .milliseconds(50)) }
+        try await settle(host)
         return (window, host)
+    }
+
+    private func settle(_ host: NSView) async throws {
+        for _ in 0..<20 { host.layoutSubtreeIfNeeded(); host.displayIfNeeded(); try await Task.sleep(for: .milliseconds(50)) }
+    }
+
+    private func picture(_ host: NSView) throws -> NSBitmapImageRep {
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        return rep
+    }
+
+    /// How much heavier the field's text is than the Text's above it.
+    private func weight(_ host: NSView) throws -> Double {
+        let rep = try picture(host)
+        return ink(rep, rows: rep.pixelsHigh / 2..<rep.pixelsHigh) / ink(rep, rows: 0..<rep.pixelsHigh / 2)
     }
 
     private func field(in view: NSView) -> NSTextField? {
@@ -47,29 +64,48 @@ final class FieldSurfaceTests: XCTestCase {
 
     func testAFilledFieldDrawsItsTextAtTheWeightTextDoes() async throws {
         GhostFonts.register()
+        for axis in [Axis.horizontal, .vertical] {
+            let (window, host) = try await show(Pair(surface: .white, axis: axis))
+            defer { window.orderOut(nil) }
+            let field = try XCTUnwrap(field(in: host))
+            XCTAssertTrue(field.drawsBackground, "\(axis)")
+            XCTAssertNil(field.currentEditor(), "the heavy text only shows while the field isn't being edited")
+            // Unfilled, the field's text came out about 24% heavier than Text's.
+            XCTAssertEqual(try weight(host), 1, accuracy: 0.05, "\(axis)")
+        }
+    }
+
+    func testTheFillHoldsOnceEditingEnds() async throws {
+        GhostFonts.register()
         let (window, host) = try await show(Pair(surface: .white))
         defer { window.orderOut(nil) }
         let field = try XCTUnwrap(field(in: host))
+        XCTAssertTrue(window.makeFirstResponder(field))
+        try await settle(host)
+        XCTAssertNotNil(field.currentEditor())
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        try await settle(host)
+        XCTAssertNil(field.currentEditor())
         XCTAssertTrue(field.drawsBackground)
-        XCTAssertNil(field.currentEditor(), "the heavy text only shows while the field isn't being edited")
-        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: rep)
-        let text = ink(rep, rows: 0..<rep.pixelsHigh / 2), typed = ink(rep, rows: rep.pixelsHigh / 2..<rep.pixelsHigh)
-        // Unfilled, the field's text came out about 24% heavier than Text's.
-        XCTAssertEqual(typed / text, 1, accuracy: 0.05)
+        XCTAssertEqual(try weight(host), 1, accuracy: 0.05)
     }
 
-    func testTheFillIsTheGroundInTheWindowsAppearanceWithTheTintOverIt() async throws {
+    func testTheFillIsTheGroundWithTheTintOverItAndFollowsTheAppearance() async throws {
         let tint = Color.ghost.input.opacity(0.3)
         let (window, host) = try await show(Pair(surface: Color.ghost.card, tint: tint), appearance: .darkAqua)
         defer { window.orderOut(nil) }
-        let fill = try XCTUnwrap(field(in: host)?.backgroundColor?.usingColorSpace(.sRGB))
-        var dark = EnvironmentValues()
-        dark.colorScheme = .dark
-        let ground = Color.ghost.card.resolve(in: dark), over = tint.resolve(in: dark)
-        XCTAssertEqual(fill.redComponent, CGFloat(over.red * over.opacity + ground.red * (1 - over.opacity)), accuracy: 0.005)
-        XCTAssertEqual(fill.blueComponent, CGFloat(over.blue * over.opacity + ground.blue * (1 - over.opacity)), accuracy: 0.005)
-        XCTAssertEqual(fill.alphaComponent, 1)
+        for (name, scheme) in [(NSAppearance.Name.darkAqua, ColorScheme.dark), (.aqua, .light)] {
+            window.appearance = NSAppearance(named: name)
+            try await settle(host)
+            let rep = try picture(host)
+            // Right of the typed word, in the field's row.
+            let pixel = try XCTUnwrap(rep.colorAt(x: rep.pixelsWide * 9 / 10, y: rep.pixelsHigh * 3 / 4)?.usingColorSpace(.sRGB))
+            var env = EnvironmentValues()
+            env.colorScheme = scheme
+            let ground = Color.ghost.card.resolve(in: env), over = tint.resolve(in: env)
+            XCTAssertEqual(pixel.redComponent, CGFloat(over.red * over.opacity + ground.red * (1 - over.opacity)), accuracy: 0.02, "\(scheme)")
+            XCTAssertEqual(pixel.blueComponent, CGFloat(over.blue * over.opacity + ground.blue * (1 - over.opacity)), accuracy: 0.02, "\(scheme)")
+        }
     }
 }
 #endif
