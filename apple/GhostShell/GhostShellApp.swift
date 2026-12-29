@@ -58,6 +58,7 @@ struct GhostShellApp: App {
                 Button("Passkeys") { model.navigator.closeSearch(); model.navigator.show { PasskeysScreen() } }
                     .disabled(model.phase != .signedIn)
             }
+            SidebarKeyCommands(model: model)
         }
         Settings {
             NotificationSettingsView(settings: settings)

@@ -32,7 +32,7 @@ struct TerminalToggle: View {
         }
         .buttonStyle(.ghost(.ghost, size: .icon))
         .background(chat.terminalOpen ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
-        .help(chat.terminalOpen ? "Close the terminal" : "Open the terminal")
+        .help("Terminal")
         .accessibilityLabel("Terminal")
         .accessibilityValue(chat.terminalOpen ? "Open" : "Closed")
     }

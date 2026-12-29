@@ -84,7 +84,7 @@ async function withLock(lock, work) {
   try { return await work(); } finally { release(); process.removeListener('exit', release); }
 }
 
-// The accessibility helper: pid-exact, and its only input is the `keys` command behind App.keys(). Compiled to a temp name and renamed, so no run sees half a binary.
+// The accessibility helper: pid-exact, and its only input is the `keys`, `click` and `hover` commands behind App.keys(), App.click() and App.hover(). Compiled to a temp name and renamed, so no run sees half a binary.
 const AX_SOURCE = path.join(here, 'ax.swift');
 const AX = path.join(BUILD_DIR, 'ax');
 function compileHelper() {
@@ -152,6 +152,7 @@ class App {
   // Another process is also named GhostShell (the installed app, and a Chrome app), so the launched app is found by its unique Keychain service.
   async launch() {
     fs.mkdirSync(this.shotDir, { recursive: true });
+    spawnSync(AX, ['park'], { timeout: 10_000 });
     // A runner with no trackpad reserves room for scroll bars, and the page's headless browser hides its own.
     const opened = spawnSync('open', ['-g', '-n', this.bundle, '--args', '-NSAppSleepDisabled', 'YES', '-AppleShowScrollBars', 'WhenScrolling', '-GSKeychainService', this.service, '-GSAddress', this.address,
       '-GSDefaultsSuite', this.suite, '-GSAppearance', this.appearance, '-GSShotDir', this.shotDir,
@@ -178,8 +179,10 @@ class App {
     if (front === this.pid && !this.cameToFront && !this.keying) {
       this.cameToFront = true;
       cameToFront.push(`${this.tag} ${this.appearance}`);
-      check(false, `the app came to the front (pid ${this.pid}, after: ${this.last})`);
+      const was = this.inFront ? spawnSync('ps', ['-p', String(this.inFront), '-o', 'comm='], { encoding: 'utf8' }).stdout.trim() || `pid ${this.inFront}` : 'nothing seen';
+      check(false, `the app came to the front (pid ${this.pid}, after: ${this.last}, in front before: ${was})`);
     }
+    if (front && front !== this.pid) this.inFront = front;
   }
 
   // Runs one helper command on this app's pid. Returns the parsed JSON, or { ok: false, error } when the helper failed.
@@ -203,6 +206,7 @@ class App {
   findAll(test) { return this.tree().filter(test); }
   // Actions and attribute writes go to the app by pid. `node` is a tree node, or 'focused' for the focused element.
   act(node, action = 'AXPress') { return this.run('act', node === 'focused' ? 'focused' : JSON.stringify(node.path), action).ok === true; }
+  get(node, attribute) { return node ? this.run('get', JSON.stringify(node.path), attribute) : null; }
   set(node, attribute, value) { return this.run('set', node === 'focused' ? 'focused' : JSON.stringify(node.path), attribute, JSON.stringify(value)).ok === true; }
 
   // The app is never brought to the front, except inside keys().
@@ -698,6 +702,7 @@ class App {
       this.keying = true;
       try {
         const r = this.run('keys', ...names);
+        this.noteMissedHandBack(r, `keys ${names.join(' ')}`);
         await sleep(800);
         return r;
       } finally {
@@ -718,6 +723,27 @@ class App {
         const frontNow = Number(spawnSync(AX, ['front'], { encoding: 'utf8', timeout: 10_000 }).stdout.trim());
         console.log(`     drag: front was ${r.was}, handed back ${r.gaveBack} times${r.hid ? ', hid and showed the app' : ''}, then ${r.front}, and ${frontNow === this.pid ? 'the app' : 'another app'} after a pause`);
         return r.ok === true;
+      } finally {
+        this.keying = false;
+      }
+    });
+  }
+  // The helper answers back: false when neither the app that was in front nor Finder would come forward, which the focus watchdog then reports.
+  noteMissedHandBack(r, step) {
+    if (r?.back === 'com.apple.finder') console.log(`note the focus went to Finder after ${step}`);
+    if (r?.back === false) console.log(`note the focus stayed with the app after ${step}: neither the app that was in front nor Finder came forward`);
+  }
+  // A click or a hover on the middle of the node's left part, the way a person's pointer goes to a row, under the same lock as the keys. A modifier is held through the click.
+  async click(node, ...modifiers) { return this.pointer('click', node, ...modifiers); }
+  async hover(node) { return this.pointer('hover', node); }
+  async pointer(command, node, ...modifiers) {
+    return withLock(KEYS_LOCK, async () => {
+      this.keying = true;
+      try {
+        const r = this.run(command, String(Math.round(node.pos[0] + Math.min(40, node.size[0] / 2))), String(Math.round(node.pos[1] + node.size[1] / 2)), ...modifiers);
+        this.noteMissedHandBack(r, command);
+        await sleep(800);
+        return check(r.ok === true, `${command} ${modifiers.join(' ')} was sent`);
       } finally {
         this.keying = false;
       }
@@ -2596,7 +2622,94 @@ async function sidebarFlow(bundle, appearance) {
     await app.both('delete-group-confirm');
     check(app.press('Cancel'), 'the question is cancelled');
 
-    // The New session buttons show on hover, which the Mac run can't do, so they are pressed through accessibility and each opens the screen for its own parent or group.
+    // The page's sidebar keys, sent as real key events to the list once it has the focus. Each press is checked on the rows, and the stub records the archive.
+    const list = () => app.find(node => node.role === 'AXOutline');
+    const openAt = () => app.sessionRowNodes().findIndex(node => node.selected === true);
+    // A chat that opens takes the focus into its message box a moment later, so the list has to hold it through a pause.
+    const focusList = () => until('list focus', async () => {
+      app.set(list(), 'AXFocused', true);
+      await sleep(600);
+      return list()?.focused === true;
+    }, 6);
+    // The fold button says Collapsed, not the row it sits in.
+    const folded = () => {
+      const shut = app.findAll(node => node.role === 'AXButton' && node.value === 'Collapsed').map(node => node.path.join());
+      return app.sessionRowNodes().findIndex(row => shut.some(at => at.startsWith(`${row.path.join()},`)));
+    };
+    // The pointer is left off the list, so no row is drawn hovered in a shot.
+    const park = () => app.hover(app.composerBox());
+    check(app.chooseRow(0) && await until('first', () => openAt() === 0, 5), 'the first row is open');
+    check(await focusList(), 'the list takes the focus');
+    await app.keys('option-down');
+    check(await until('next', () => openAt() === 1, 5), 'Option+Down opens the next session');
+    await app.keys('option-up');
+    check(await until('previous', () => openAt() === 0, 5), 'Option+Up opens the previous session');
+
+    check(folded() >= 0 && app.chooseRow(folded()) && await focusList(), 'the folded family is open with the list focused');
+    const hidden = app.sessionRows().length;
+    await app.keys('right');
+    check(await until('unfolded', () => app.sessionRows().length > hidden, 5), 'Right unfolds the open family');
+    check(await focusList(), 'the list keeps the focus');
+    await app.keys('left');
+    check(await until('refolded', () => app.sessionRows().length === hidden, 5), 'Left folds the open family');
+
+    // Right on an unfolded family moves the key ring to its first child and Left moves it back, so the open chat stays the family's. Enter opens the child.
+    const family = folded() >= 0 ? folded() : openAt();
+    check(app.chooseRow(family) && await focusList(), 'the folded family is open with the list focused again');
+    await app.keys('right');
+    check(await until('unfolded again', () => app.sessionRows().length > hidden, 5), 'Right unfolds the family');
+    await app.keys('right');
+    await sleep(600);
+    check(openAt() === family && app.sessionRows().length > hidden, 'Right on the unfolded family moves the ring to its child and keeps the same chat open');
+    await app.keys('left');
+    await sleep(600);
+    check(openAt() === family && app.sessionRows().length > hidden, 'Left moves the ring back to the family and keeps the same chat open');
+    await app.keys('right', 'return');
+    check(await until('child opens', () => openAt() === family + 1, 5), 'Enter on the ringed child opens it');
+    await app.both('sidebar-ring');
+    check(app.chooseRow(family) && await focusList(), 'the family is open again with the list focused');
+    await app.keys('left');
+    await app.keys('left');
+    check(await until('folded again', () => app.sessionRows().length === hidden, 5), 'Left folds the family again');
+
+    // Cmd+A in the message box selects its text, with the pointer over a sidebar row, and archives nothing.
+    const archives = () => stub.calls.filter(call => call.startsWith('/api/layout/archive')).length;
+    check(app.chooseRow(0) && await until('first', () => openAt() === 0, 5), 'the first row is open for the Cmd+A check');
+    check(app.setComposer('keep this text'), 'the message box holds text');
+    const before = archives();
+    check(await app.hover(app.sessionRowNodes()[1]), 'the pointer rests over a sidebar row');
+    await app.keys('command-a');
+    await sleep(800);
+    check(archives() === before, 'Cmd+A in the message box archives nothing, with the pointer over a row');
+    check(app.get(app.composerBox(), 'AXSelectedText') === 'keep this text', 'Cmd+A in the message box selects its text');
+    await park();
+
+    check(await app.selectRows(0, 1, 2) && await until('picked', () => app.selectedCount() === 3 && app.hasText('3 selected')), 'three rows are picked and the bar says 3 selected');
+    await app.both('sidebar-pick-bar');
+    check(await focusList(), 'the list takes the focus with rows picked');
+    await app.keys('escape');
+    check(await until('cleared', () => !app.hasText('3 selected') && app.selectedCount() <= 1), 'Esc clears the pick and the bar goes');
+
+    // A Cmd click picks the row under the pointer and a Shift click picks the range from it, as the page's do. The first row is open and stays out of the pick.
+    check(app.chooseRow(0) && await until('first', () => openAt() === 0, 5), 'the first row is open for the click pick');
+    await app.click(app.sessionRowNodes()[1], 'command');
+    check(await until('one picked', () => app.selectedCount() === 1 && app.sessionRowNodes()[1]?.selected === true), 'a Cmd click picks the row under the pointer');
+    await app.keys('shift-down');
+    check(await until('two picked', () => app.selectedCount() === 2 && [1, 2].every(at => app.sessionRowNodes()[at]?.selected === true)), 'Shift+Down after a Cmd click grows the pick from the clicked row');
+    await app.click(app.sessionRowNodes()[3], 'shift');
+    check(await until('range', () => app.selectedCount() === 3 && [1, 2, 3].every(at => app.sessionRowNodes()[at]?.selected === true)), 'a Shift click picks the range from the Cmd clicked row');
+    check(app.hasText('3 selected'), 'the bar says 3 selected');
+    await app.keys('escape');
+    await park();
+    check(await until('range cleared', () => !app.hasText('3 selected') && app.selectedCount() <= 1), 'Esc clears the click pick');
+    // The list's selection doesn't change on this click, so only the click handler can end the pick, as the page's does.
+    await app.click(app.sessionRowNodes()[1], 'command');
+    check(await until('one picked again', () => app.hasText('1 selected')), 'a Cmd click picks one row again');
+    await app.click(app.sessionRowNodes()[1]);
+    await park();
+    check(await until('click ends pick', () => !app.hasText('1 selected') && openAt() === 1, 5), 'a plain click on the only picked row opens it and ends the pick');
+
+    // The New session buttons are pressed through accessibility, and each opens the screen for its own parent or group. They run before the Cmd+A archive below, so its toast stays out of their shots.
     check(app.press('New session under Ship the release'), 'the family row has its New session button');
     check(await until('under', () => app.hasButton('Start outside Ship the release'), 10), 'the row button opens New session under that session');
     await app.both('new-session-under');
@@ -2605,6 +2718,11 @@ async function sidebarFlow(bundle, appearance) {
     await app.both('new-session-group');
     check(app.pick(['New session or group', 'add'], 'New session in Home'), 'New session in Home is picked from the Add menu');
     check(await until('home', () => app.hasText('Starts Claude Code in your home folder') && !app.hasButtonLike('Start outside'), 10), 'New session in Home starts in the home folder, outside every group and parent');
+
+    // The last row is a session outside every group with nothing running, so Cmd+A archives it with no question.
+    check(app.chooseRow(app.rows() - 1) && await focusList(), 'the last row is open with the list focused');
+    await app.keys('command-a');
+    check(await until('archived', () => stub.calls.some(call => call.startsWith('/api/layout/archive') && call.includes('"solo"')), 10), 'Cmd+A in the list archives the open session');
   } finally {
     await app.quit();
     stub.stop();

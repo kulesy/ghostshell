@@ -112,6 +112,8 @@ export async function startGroupStub(variant = '') {
       return json(res, {}, 404);
     });
   });
+  // Node closes an idle connection after 5 s, and a POST the app sends on it just then fails with no reply, so idle connections stay open longer.
+  server.keepAliveTimeout = 60_000;
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   return {
     address: `http://localhost:${server.address().port}`,

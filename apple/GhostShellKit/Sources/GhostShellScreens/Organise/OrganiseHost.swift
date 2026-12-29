@@ -17,6 +17,7 @@ struct OrganiseHost: ViewModifier {
         @Bindable var organise = organise
         content
             .environment(organise)
+            .modifier(SidebarKeysHost(organise: self.organise))
             .onAppear { organise.bind(model, state) }
             .task(id: AccountPoll(visible: model.visible, pins: model.index?.features?.accountPins == true)) {
                 while model.visible, !Task.isCancelled {

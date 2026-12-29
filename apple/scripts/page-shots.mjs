@@ -982,11 +982,32 @@ const SCREENS = {
     }],
     // The Mac sidebar flow's states, on the same stub, with the pointer off the list. The hovered ones have no Mac shot, since the Mac is driven with no pointer.
     ['14-sidebar-heading', async (page, ctx) => { await ctx.go('#/'); await page.mouse.move(700, 400); }],
+    // The key ring on the child the keyboard opened, which the Mac flow reaches with Right, Right and Enter.
+    ['14-sidebar-ring', async (page, ctx) => {
+      await ctx.go('#/');
+      // It runs before the family is folded, so Right moves the ring from the family to its child and later shots still find the family folded.
+      const family = page.locator('a.row[data-id="s-fam"]');
+      await family.click();
+      await family.focus();
+      await page.locator('a.row[data-id="s-kid"]').waitFor({ timeout: 15_000 });
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Enter');
+      await sleep(1500);
+      await page.mouse.move(1200, 900);
+    }],
     ['14-sidebar-family-folded', async (page, ctx) => {
       await ctx.go('#/');
       await page.getByRole('button', { name: '1 nested session', exact: true }).click();
       await page.getByRole('button', { name: '1 nested session, 1 working' }).waitFor({ timeout: 15_000 });
       await page.mouse.move(700, 400);
+    }],
+    ['14-sidebar-pick-bar', async (page, ctx) => {
+      await ctx.go('#/');
+      await page.locator('button.more[aria-label="Actions for Add the audit log"]').click();
+      await page.getByRole('menuitem', { name: /^Select/ }).first().click();
+      await page.locator('a.row').nth(2).click({ modifiers: ['Shift'] });
+      await page.mouse.move(1200, 900);
+      await sleep(600);
     }],
     ['14-delete-group-confirm', async (page, ctx) => {
       await ctx.go('#/');

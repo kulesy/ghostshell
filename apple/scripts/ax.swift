@@ -1,18 +1,22 @@
 // Drives a running app through its accessibility tree, by exact pid. shots.mjs compiles this into apple/build/ax.
-// Apart from `keys` and `drag`, it sends no key or mouse event and never activates the app, so the app can stay in the background.
+// Apart from `keys`, `drag`, `click`, `hover` and `park`, it sends no key or mouse event and never activates the app, so the app can stay in the background.
 //
 //   ax tree  <pid>                          every node under the first standard window, depth first, as JSON
 //   ax act   <pid> <target> [action]        perform an action (default AXPress). A name the app gave an action works too
+//   ax get   <pid> <target> <attr>          one attribute's value as a string, or null
 //   ax set   <pid> <target> <attr> <json>   set an attribute: a string, number, boolean or a [x, y] / [w, h] pair
 //   ax type  <pid> <text>                   append text to the focused element's value
 //   ax menu  <pid> <bar item> <item>        press an item in the app's menu bar
 //   ax pick  <pid> <target> <item>          open the target's context menu (AXShowMenu) and press the item
 //   ax keys  <pid> <key>...                 the one command that takes the focus: activate the app, send the keys to it, give the focus back.
 //                                           A key written press:<target> presses that button instead, because a menu opened before the app comes to the front may close
-//                                           keys: return tab escape up down left right home end f, each with an optional shift-, cmd- or alt- prefix
+//                                           keys: return tab escape up down left right home end f a grave 1 to 4, each with optional modifiers in front, as in shift-up, cmd-a or option-down
 //   ax drag  <pid> <x1> <y1> <x2> <y2>      the other command that takes the focus: press at the first screen point, drag to the second and let go
+//   ax click <pid> <x> <y> [modifier]...    takes the focus like keys: move the real pointer to the screen point, then press and release the left button with the modifiers held
+//   ax hover <pid> <x> <y>                  the same, with the pointer left resting on the point and no button pressed
 //   ax quit  <pid>                          ask the app to quit, as the Dock would
 //   ax front                                the pid of the frontmost app
+//   ax park                                 move the real pointer to the main display's bottom right corner, away from the app
 //
 // A <target> is "focused", or a JSON array of child indexes down from the window ([] is the window itself).
 import AppKit
@@ -76,12 +80,44 @@ func freshFront(after seconds: Double) -> NSRunningApplication? {
     RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     return NSWorkspace.shared.frontmostApplication
 }
+// A hover leaves the real pointer resting where the next app's window opens, so each launch parks it in the main display's bottom right corner first.
+if args.first == "park" {
+    let screen = CGDisplayBounds(CGMainDisplayID())
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: screen.maxX - 40, y: screen.maxY - 40), mouseButton: .left)?.post(tap: .cghidEventTap)
+    out(true); exit(0)
+}
 if args.first == "front" { out(NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0); exit(0) }
 guard args.count >= 2, let pid = pid_t(args[1]) else { fail("usage: ax <command> <pid> ...") }
 let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 5)
 
 func result(_ error: AXError) -> Any { ["ok": error == .success, "code": error.rawValue] }
+
+// Asks until the app is in front, since one request right after a pointer event can go unanswered. Accessibility is read because NSWorkspace only updates on a run loop.
+func bringForward(_ app: AXUIElement) {
+    AXUIElementSetMessagingTimeout(app, 1)
+    for _ in 0..<4 {
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        for _ in 0..<5 {
+            Thread.sleep(forTimeInterval: 0.1)
+            if attr(app, kAXFrontmostAttribute) as? Bool == true { Thread.sleep(forTimeInterval: 0.4); return }
+        }
+    }
+}
+
+// Puts another app in front again: the one that was in front, then Finder, until the app is behind. Answers the app it handed to, or nil when the app is still in front.
+// Finder stands in when the app was already in front, which is how an earlier hand back that missed leaves it, or when the app that was in front won't come forward.
+func giveBack(_ before: NSRunningApplication?) -> String? {
+    let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+    var seen = Set<pid_t>([pid])
+    for other in [before, finder].compactMap({ $0 }) where seen.insert(other.processIdentifier).inserted {
+        for _ in 0..<2 {
+            bringForward(AXUIElementCreateApplication(other.processIdentifier))
+            if attr(app, kAXFrontmostAttribute) as? Bool != true { return other.bundleIdentifier ?? other.localizedName ?? "pid \(other.processIdentifier)" }
+        }
+    }
+    return nil
+}
 
 switch args[0] {
 case "tree":
@@ -109,6 +145,10 @@ case "act":
     // SwiftUI reports success for an action the element does not have, so an unlisted name of the app's own fails here.
     if !named.hasPrefix("AX"), !named.hasPrefix("Name:") { out(result(.actionUnsupported)); exit(0) }
     out(result(AXUIElementPerformAction(element, named as CFString)))
+case "get":
+    // Read on demand and kept out of the tree, which walks every node many times a run.
+    guard args.count >= 4 else { fail("usage: ax get <pid> <target> <attr>") }
+    out(attr(target(app, args[2]), args[3]).map { "\($0)" } as Any? ?? NSNull())
 case "set":
     guard args.count >= 5 else { fail("usage: ax set <pid> <target> <attr> <json>") }
     let raw = json(args[4])
@@ -119,7 +159,14 @@ case "set":
     } else if let number = raw as? NSNumber {
         value = CFGetTypeID(number) == CFBooleanGetTypeID() ? number : NSNumber(value: number.doubleValue)
     }
-    out(result(AXUIElementSetAttributeValue(target(app, args[2]), args[3] as CFString, value)))
+    let before = NSWorkspace.shared.frontmostApplication
+    let set = AXUIElementSetAttributeValue(target(app, args[2]), args[3] as CFString, value)
+    // Focusing a text box or setting its text can bring the app to the front a moment later, so the app that was in front gets it back.
+    if before?.processIdentifier != pid, ["AXFocused", "AXValue"].contains(args[3]) {
+        for _ in 0..<15 where attr(app, kAXFrontmostAttribute) as? Bool != true { Thread.sleep(forTimeInterval: 0.1) }
+        if attr(app, kAXFrontmostAttribute) as? Bool == true { _ = giveBack(before) }
+    }
+    out(result(set))
 case "type":
     guard args.count >= 3 else { fail("usage: ax type <pid> <text>") }
     let field = target(app, "focused")
@@ -152,21 +199,22 @@ case "pick":
     out(["ok": false, "code": -1])
 case "keys":
     guard args.count >= 3 else { fail("usage: ax keys <pid> <key>...") }
-    let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "f": 3, "1": 18, "2": 19, "3": 20, "4": 21]
-    let modifiers: [String: CGEventFlags] = ["shift-": .maskShift, "cmd-": .maskCommand, "alt-": .maskAlternate]
-    // Every name is checked before the app comes to the front, so a typo can't leave it there. A key can carry shift-, cmd- and alt- in front.
+    let codes: [String: CGKeyCode] = ["return": 36, "tab": 48, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "f": 3, "a": 0, "grave": 50, "1": 18, "2": 19, "3": 20, "4": 21]
+    let flagNames: [String: CGEventFlags] = ["shift": .maskShift, "cmd": .maskCommand, "command": .maskCommand, "alt": .maskAlternate, "option": .maskAlternate, "control": .maskControl]
+    // Every name is checked before the app comes to the front, so a typo can't leave it there.
     let keys: [(code: CGKeyCode, flags: CGEventFlags, button: AXUIElement?)] = args.dropFirst(2).map { spec in
         if spec.hasPrefix("press:") { return (0, [], target(app, String(spec.dropFirst(6)))) }
-        var name = spec
-        var flags: CGEventFlags = []
-        while let (prefix, flag) = modifiers.first(where: { name.hasPrefix($0.key) }) { flags.insert(flag); name = String(name.dropFirst(prefix.count)) }
-        guard let code = codes[name] else { fail("unknown key \(spec)") }
+        var parts = spec.split(separator: "-").map(String.init)
+        guard let name = parts.popLast(), let code = codes[name] else { fail("unknown key \(spec)") }
+        var flags = CGEventFlags()
+        for part in parts {
+            guard let flag = flagNames[part] else { fail("unknown key \(spec)") }
+            flags.insert(flag)
+        }
         return (code, flags, nil)
     }
     let before = NSWorkspace.shared.frontmostApplication
-    AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-    for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid { Thread.sleep(forTimeInterval: 0.1) }
-    Thread.sleep(forTimeInterval: 0.4)
+    bringForward(app)
     for (code, flags, button) in keys {
         if let button {
             AXUIElementPerformAction(button, "AXPress" as CFString)
@@ -181,8 +229,7 @@ case "keys":
         }
         Thread.sleep(forTimeInterval: 0.25)
     }
-    if let before, before.processIdentifier != pid { AXUIElementSetAttributeValue(AXUIElementCreateApplication(before.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue) }
-    out(["ok": true])
+    out(["ok": true, "back": giveBack(before) as Any? ?? false])
 case "drag":
     guard args.count >= 6, let x1 = Double(args[2]), let y1 = Double(args[3]), let x2 = Double(args[4]), let y2 = Double(args[5]) else { fail("usage: ax drag <pid> <x1> <y1> <x2> <y2>") }
     let was = NSWorkspace.shared.frontmostApplication
@@ -220,6 +267,36 @@ case "drag":
         me.unhide()
     }
     out(["ok": true, "was": was?.bundleIdentifier ?? "none", "gaveBack": gaveBack, "hid": hid, "front": freshFront(after: 0.5)?.bundleIdentifier ?? "none"])
+case "click", "hover":
+    guard args.count >= 4, let x = Double(args[2]), let y = Double(args[3]) else { fail("usage: ax click <pid> <x> <y> [modifier]...  or  ax hover <pid> <x> <y>") }
+    let flagNames: [String: CGEventFlags] = ["shift": .maskShift, "option": .maskAlternate, "command": .maskCommand, "control": .maskControl]
+    var flags = CGEventFlags()
+    for name in args.dropFirst(4) {
+        guard let flag = flagNames[name] else { fail("unknown modifier \(name)") }
+        flags.insert(flag)
+    }
+    let before = NSWorkspace.shared.frontmostApplication
+    let held = CGEventSource.flagsState(.hidSystemState)
+    bringForward(app)
+    // The pointer goes first and rests, so the row under it is hovered before the button goes down, as it is for a person.
+    let at = CGPoint(x: x, y: y)
+    // An event posted to a pid names no window, so AppKit finds no view for it. The pointer is the real one, posted where a mouse's own events go.
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.4)
+    if args[0] == "click" {
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)!
+            event.flags = flags
+            event.post(tap: .cghidEventTap)
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        // A pointer event posted with modifiers leaves them held for the whole session, and a new event copies them, so one set back to the ones held before lets them go.
+        if !flags.isEmpty, let release = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left) {
+            release.flags = held.subtracting(flags)
+            release.post(tap: .cghidEventTap)
+        }
+    }
+    out(["ok": true, "back": giveBack(before) as Any? ?? false])
 case "quit":
     out(NSRunningApplication(processIdentifier: pid)?.terminate() ?? false)
 default:
