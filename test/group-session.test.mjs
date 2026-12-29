@@ -99,8 +99,10 @@ test('the first message to a group\'s session starts the CLI with --session-id, 
   const again = await restart(s);
   const second = await signIn(again);
   await sendTo(again, second.token, id, 'hello again');
-  await until(() => startsOf(again).length === 3);
-  const resumed = startsOf(again)[2].started;
+  // Both sessions were mid-turn, so the new server may resume either one first to tell it to carry on.
+  const resumedOf = () => startsOf(again).slice(2).find(x => flagOf(x.started, '--resume') === id)?.started;
+  await until(resumedOf);
+  const resumed = resumedOf();
   assert.equal(flagOf(resumed, '--resume'), id, 'its transcript exists now, so it is resumed');
   assert.equal(resumed.includes('--session-id'), false);
   assert.match(flagOf(resumed, '--append-system-prompt'), /group "Work"/, 'the guide goes with every spawn');
