@@ -231,10 +231,10 @@ function Line({ node, shared }) {
   const heard = said.get(row.id);
   const roll = rollupLine(rollupOf(rows, row.id));
   const name = row.title || UNTITLED;
-  // A session on another computer is replied to on claude.ai. Its title opens there too, unless it waits on a card, as its row in the list does.
+  // A session on another computer is replied to on claude.ai. Its title opens there too, unless it has a card open, as its row in the list does.
   const { remote } = row;
-  const away = !!remote && row.state !== 'waiting';
-  const state = away ? null : DOT_LABEL[row.dot] ?? STATE_LABEL[row.state];
+  const away = !!remote && !remote.waits;
+  const state = remote && row.state !== 'waiting' ? null : DOT_LABEL[row.dot] ?? STATE_LABEL[row.state];
   const pill = pillOf(row);
   const main = mainPull(known.get(row.id)?.pulls);
   const step = nextStep(row, heard, main);

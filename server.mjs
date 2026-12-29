@@ -90,7 +90,12 @@ hideTranscripts(mailboxFolder);
 const startingRows = new Map();
 const mailboxes = makeMailboxes({
   stateDir: cfg.stateDir, claude: cfg.claude, accounts, signedOut: account => accountLogins.state(account).signedOut, backoffMs: cfg.mailboxBackoffMs,
-  wanted: () => new Set([...layout.read().projects.map(p => p.runsOn?.account), ...remoteRows.read().filter(r => r.cards).map(r => r.account)].filter(Boolean)),
+  wanted: () => {
+    const own = layout.read();
+    // An archived session's cards are not waited for, so its account needs no mailbox of its own.
+    const open = remoteRows.read().filter(r => r.cards && !Object.hasOwn(own.archived, r.id));
+    return new Set([...own.projects.map(p => p.runsOn?.account), ...open.map(r => r.account)].filter(Boolean));
+  },
   onPrompt: (account, prompt) => cards.receive(account, prompt),
 });
 const cards = makeCards({
@@ -101,7 +106,7 @@ const cards = makeCards({
 // What a page shows of a session on a linked computer: its cards are all this Mac knows of it.
 const farStatus = id => {
   const pending = cards.pending(id);
-  return { state: pending.length ? 'waiting' : 'idle', running: false, live: '', pending };
+  return { state: cards.state(id), running: false, live: '', pending };
 };
 retireWhenQuietFor(cfg.retireQuietMs);
 const summaries = makeSummaries({ transcriptFor });
@@ -406,8 +411,10 @@ function buildIndex({ archived = false, whole = false } = {}) {
   // A session on a linked computer has no transcript or folder here, only its address on claude.ai.
   for (const s of remoteRows.read()) {
     const asked = cards.pending(s.id);
-    rows.set(s.id, { id: s.id, title: s.title || UNTITLED, cwd: '', branch: '', archived: false, lastActivityAt: s.at, sortAt: Math.max(s.at, edgeOf(s.id)), createdAt: s.at, routine: null, source: 'capcom', state: asked.length ? 'waiting' : 'idle',
-      remote: { url: s.url, computer: s.computer, ...(asked.length && { waits: waitsOn(pendingLines(asked)) }), ...(s.cards === false && { cards: false }) } });
+    // With the mailbox not connected no card can arrive, so the page says to answer prompts on claude.ai.
+    const noCards = s.cards === false || !mailboxes.since(s.account);
+    rows.set(s.id, { id: s.id, title: s.title || UNTITLED, cwd: '', branch: '', archived: false, lastActivityAt: s.at, sortAt: Math.max(s.at, edgeOf(s.id)), createdAt: s.at, routine: null, source: 'capcom', state: cards.state(s.id),
+      remote: { url: s.url, computer: s.computer, ...(asked.length && { waits: waitsOn(pendingLines(asked)) }), ...(noCards && { cards: false }) } });
   }
 
   // Projects, groups and pins are Capcom's own and cover every session, whichever app started it. A group that is gone leaves its
@@ -678,7 +685,9 @@ function computerRefusal(shown, here, linked, next) {
 const linkedStarts = new Set();
 
 // Opens a session on `runsOn` and keeps its row, answering the row's id. An offline computer is refused before anything starts.
-async function startLinked(key, runsOn, { title, prompt }) {
+async function startLinked(key, runsOn, { title, prompt: given }) {
+  // Only the tag added below may name a mailbox, so a line that passes for one is taken out.
+  const prompt = given.replace(/^\[ghostshell [\w-]+ session_\w+\]$/gm, '');
   if (attaches(prompt)) throw refuse(400, 'A message that is only a session id or a claude.ai address cannot start a session.');
   if (linkedStarts.has(key)) throw refuse(409, 'That session is already starting.');
   linkedStarts.add(key);
@@ -2537,7 +2546,8 @@ const commentWatch = makeCommentWatch({
 // The accounts with a pin on a session, group, project or routine, or a running chat. The sign-in banner covers these and the active account.
 const accountsInUse = () => {
   const own = pinsOf(layout.read());
-  return [...Object.values(own.accounts), ...[...own.groups, ...own.projects, ...routineStore.read().routines].map(item => item.account), ...runningChats().map(c => c.account)].filter(Boolean);
+  const linked = own.projects.map(p => p.runsOn?.account);
+  return [...Object.values(own.accounts), ...[...own.groups, ...own.projects, ...routineStore.read().routines].map(item => item.account), ...linked, ...runningChats().map(c => c.account)].filter(Boolean);
 };
 const accountLogins = makeAccountLogins({
   accounts,

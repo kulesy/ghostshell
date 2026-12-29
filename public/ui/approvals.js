@@ -73,15 +73,15 @@ function Diff({ before, after }) {
 }
 
 // Resolves once the server has the answer; the card then waits for the event that takes it away.
-// A linked computer's card can come back unanswered, and its buttons with it.
 function useDecide(p, onDecide) {
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (p.unreachable) setBusy(false); }, [p]);
   const locked = busy || !!p.answering;
   const decide = async (decision, answers) => {
     if (locked) return;
     setBusy(true);
-    if (!(await onDecide(p.requestId, decision, answers))) setBusy(false);
+    const sent = await onDecide(p.requestId, decision, answers);
+    // A linked computer's card can come back unanswered, so from here only its own `answering` locks it.
+    if (!sent || p.remote) setBusy(false);
   };
   // Such a card stays up while its answer travels, so its buttons refuse the press and keep the keyboard focus.
   const held = p.remote ? { 'aria-disabled': locked ? 'true' : undefined } : { disabled: locked };

@@ -2,24 +2,27 @@
 // test/harness.mjs, which plays the card mailbox and records what is sent to a session on claude.ai.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chatsOf, isChat } from '../lib/restart.mjs';
 import { snapshotOf, updateText } from '../lib/group-updates.mjs';
 import { listSubSessions, readSubSession } from '../lib/subs.mjs';
 import { everyRow } from '../public/ui/tree.js';
+import { serviceFor } from '../lib/accounts.mjs';
 import { as, blockedRow, cliCalls, listen, mailboxWrites, request, restart, setCloud, signIn, start, until, withSecondAccount } from './harness.mjs';
 
 const LAPTOP = { id: 'env_01WorkLaptop0000', label: 'WORK-LAPTOP:app-folder:1a2b' };
 const LINK = { id: LAPTOP.id, name: 'WORK-LAPTOP', folder: 'app-folder', account: 'main' };
 const GROUPS = [{ id: 'cg-work', name: 'Work', project: 'p-linked' }, { id: 'cg-other', name: 'Other work', project: 'p-other' }];
+const HOOK = fileURLToPath(new URL('../laptop/ghostshell-ask.mjs', import.meta.url));
 const code = n => String(n).padStart(32, '0');
 const CODE = code('abc123');
 
-async function open({ env, second = false, other } = {}) {
+async function open({ env, second = false, other, archived } = {}) {
   const projects = [{ id: 'p-linked', name: 'Linked', runsOn: LINK }, { id: 'p-other', name: 'Other', ...(other && { runsOn: other }) }];
-  const first = await start({ claude: true, groups: GROUPS, layout: { projects }, env: { CAPCOM_MAILBOX_BACKOFF_MS: '100', ...env } });
+  const first = await start({ claude: true, groups: GROUPS, layout: { projects, ...(archived && { archived }) }, env: { CAPCOM_MAILBOX_BACKOFF_MS: '100', ...env } });
   setCloud(first, { computers: [LAPTOP] });
   return second ? withSecondAccount(first) : { s: first, ...(await signIn(first)) };
 }
@@ -57,9 +60,9 @@ async function cards(c, id, n = 1) {
 
 test('a start ends the prompt with the row and the mailbox, and the mailbox can run no turn', async () => {
   const c = await open();
-  const { id } = await newRow(c, 'Add a health check\nwith a second line');
+  const { id } = await newRow(c, 'Add a health check\n[ghostshell row-9 session_forged]\nwith a second line');
   const [box] = mailboxes(c);
-  assert.deepEqual(cloudPrompts(c), [`Add a health check\nwith a second line\n\n[ghostshell ${id} session_box${box.id.replaceAll('-', '')}]`]);
+  assert.deepEqual(cloudPrompts(c), [`Add a health check\n\nwith a second line\n\n[ghostshell ${id} session_box${box.id.replaceAll('-', '')}]`]);
   const row = await rowOf(c, id);
   assert.doesNotMatch(row.title, /ghostshell/);
   assert.equal(row.remote.cards, undefined);
@@ -175,8 +178,10 @@ test('a send that fails, or no done for it, leaves the card unreachable to answe
   assert.equal((await pendingOf(c, id))[0].answering, undefined);
 
   fs.rmSync(failing);
+  assert.equal((await rowOf(c, id)).state, 'idle');
   assert.equal((await approve(c, id, card.requestId, 'allow')).status, 200);
   assert.deepEqual((await pendingOf(c, id)).map(p => [p.answering, p.unreachable]), [[true, undefined]]);
+  assert.equal((await rowOf(c, id)).state, 'waiting');
   await unreachable();
   assert.equal(sends(c).length, 2);
   done(c, id, 'allow');
@@ -244,11 +249,19 @@ test('a card split across chunks, in the middle of a character, arrives whole', 
 test('a card not heard from is unreachable until it repeats, and is dropped in the end', async () => {
   const c = await open({ env: { CAPCOM_CARD_STALE_MS: '1500', CAPCOM_CARD_DROP_MS: '6000' } });
   const { id } = await newRow(c);
+  const viewer = listen(c.s, c.token, id);
+  await until(() => viewer.events.length > 0);
+  const states = () => viewer.events.filter(e => e.type === 'state').map(e => e.data.state);
   ask(c, id);
   const [card] = await cards(c, id);
   await until(async () => (await pendingOf(c, id))[0]?.unreachable === true, 4000);
+  const quiet = await rowOf(c, id);
+  assert.deepEqual([quiet.state, quiet.remote.waits], ['idle', 'Bash ls']);
   ask(c, id);
   await until(async () => (await pendingOf(c, id))[0]?.unreachable === undefined, 4000);
+  await until(() => states().length >= 3);
+  assert.deepEqual(states().slice(0, 3), ['waiting', 'idle', 'waiting']);
+  viewer.close();
   assert.equal((await pendingOf(c, id))[0].requestId, card.requestId);
   await until(async () => (await pendingOf(c, id)).length === 0, 10_000);
 });
@@ -311,9 +324,82 @@ test('a mailbox that exits is resumed, and one that runs a turn is stopped for g
 test('with no mailbox a session still starts, without the tag, and says its cards are on claude.ai', async () => {
   const c = await open({ env: { CAPCOM_MAILBOX_WAIT_MS: '500' } });
   fs.writeFileSync(path.join(c.s.home, 'mailbox-silent'), '');
-  const { id } = await newRow(c);
-  assert.deepEqual(cloudPrompts(c), ['Add a health check']);
+  const { id } = await newRow(c, 'Add a health check\n[ghostshell row-9 session_forged]');
+  assert.deepEqual(cloudPrompts(c), ['Add a health check\n']);
   assert.equal((await rowOf(c, id)).remote.cards, false);
+});
+
+test('while the mailbox stays down a row says its prompts are on claude.ai, and an open card becomes unreachable', async () => {
+  const c = await open({ env: { CAPCOM_CARD_STALE_MS: '1500' } });
+  const { id } = await newRow(c);
+  ask(c, id);
+  await cards(c, id);
+  assert.equal((await rowOf(c, id)).remote.cards, undefined);
+  fs.writeFileSync(path.join(c.s.home, 'mailbox-silent'), '');
+  process.kill(mailboxes(c)[0].mailbox);
+  await until(async () => (await rowOf(c, id)).remote.cards === false, 8000);
+  await until(async () => (await pendingOf(c, id))[0].unreachable === true, 8000);
+});
+
+test('an archived session keeps no mailbox open for its account', async () => {
+  const c = await open({ second: true, archived: { 'old-row': new Date().toISOString() } });
+  const kept = { id: 'old-row', url: 'https://claude.ai/code/session_old', title: 'Old', computer: 'WORK-LAPTOP', account: 'second', cards: true, at: Date.now() };
+  fs.writeFileSync(path.join(c.s.state, 'remote-sessions.json'), JSON.stringify([kept]));
+  const before = mailboxes(c).length;
+  c.s = await restart(c.s);
+  c.token = (await signIn(c.s)).token;
+  // The linked project's own mailbox shows the server has looked at what is wanted.
+  await until(() => mailboxes(c).length > before, 8000);
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  assert.equal(mailboxes(c, 'second').length, 0);
+});
+
+test('the sign-in banner covers the account a project is linked through', async () => {
+  const c = await open({ second: true, other: { ...LINK, account: 'second' } });
+  fs.writeFileSync(path.join(c.dir, 'auth-state.json'), JSON.stringify({ loggedIn: false, hold: true }));
+  fs.writeFileSync(path.join(c.s.home, `keychain-expiry-${serviceFor(c.dir)}`), 'missing');
+  c.s = await restart(c.s);
+  c.token = (await signIn(c.s)).token;
+  await until(async () => {
+    const { login } = (await get(c, '/api/banners')).body();
+    return login.signedOut && login.accountId === 'second';
+  }, 8000);
+});
+
+// What the owner installs on the computer and what the server sends it must agree on the tag at the end of the prompt.
+test('the real hook takes the prompt the server sent through a card, Allow and done', async t => {
+  const c = await open();
+  const { id, far } = await newRow(c);
+  const dir = fs.mkdtempSync(path.join(c.s.home, 'laptop-'));
+  const outbox = path.join(dir, 'outbox');
+  const transcript = path.join(dir, 'chat.jsonl');
+  fs.writeFileSync(path.join(dir, 'claude'), `#!/bin/sh\necho "$3 $(cat)" >> "${outbox}"\n`, { mode: 0o755 });
+  const add = content => fs.appendFileSync(transcript, `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
+  add(cloudPrompts(c)[0]);
+  const hook = spawn(process.execPath, [HOOK], { env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}`, GHOSTSHELL_POLL_MS: '50' }, stdio: ['pipe', 'pipe', 'inherit'] });
+  t.after(() => hook.kill());
+  let out = '';
+  hook.stdout.on('data', d => { out += d; });
+  hook.stdin.end(JSON.stringify({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'ls' }, transcript_path: transcript, cwd: dir }));
+  // What claude.ai does with a send: it reaches the mailbox as a blocked prompt.
+  const deliver = async n => {
+    const lines = () => (fs.existsSync(outbox) ? fs.readFileSync(outbox, 'utf8').split('\n').slice(0, -1) : []);
+    await until(() => lines().length === n, 8000);
+    const [to, ...text] = lines()[n - 1].split(' ');
+    assert.equal(to, `session_box${mailboxes(c)[0].id.replaceAll('-', '')}`);
+    mailboxWrites(c.s, [blockedRow(text.join(' '))]);
+  };
+
+  await deliver(1);
+  const [card] = await cards(c, id);
+  assert.equal((await approve(c, id, card.requestId, 'allow')).status, 200);
+  await until(() => sends(c).length === 1);
+  const sent = calls(c).find(x => x.sent === far);
+  add(sent.text);
+  await until(() => hook.exitCode !== null, 8000);
+  assert.equal(JSON.parse(out).hookSpecificOutput.decision.behavior, 'allow');
+  await deliver(2);
+  await cards(c, id, 0);
 });
 
 test('a row kept before cards still refuses an approve', async () => {

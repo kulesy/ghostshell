@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { everyRow } from '../public/ui/tree.js';
 import { findChromium, launch, notFound } from './browser.mjs';
-import { as, blockedRow, cliCalls, mailboxWrites, PASSWORD, request, setCloud, signIn, start, until } from './harness.mjs';
+import { as, blockedRow, cliCalls, mailboxWrites, PASSWORD, request, restart, setCloud, signIn, start, until } from './harness.mjs';
 
 const chromium = findChromium();
 const skip = chromium ? false : notFound();
@@ -139,6 +139,48 @@ test('an answer the computer never confirms gives the buttons back, and can be g
   await noteIs(page, 'GhostShell could not reach the session on WORK-LAPTOP. Open on claude.ai');
   await usable(page);
   assert.deepEqual((await card(page)).buttons, [['Allow', false, false], ['Deny', false, false]]);
+});
+
+test('the buttons are locked by the reply when the stream misses it, and come back after a drop that forgets the answer', { skip, timeout }, async t => {
+  const c = await open();
+  const { id } = await newRow(c);
+  // Starts on the group's page, because a later redirect to it would undo the move to the new session.
+  const page = await openPage(t, c, '#/g/cg-work', `!!document.querySelector('#subsButton')`);
+  // Stands in for a stream that loses a card's event, from before the session's own stream is opened.
+  await page.evaluate(`(add => { EventSource.prototype.addEventListener = function (type, fn) { add.call(this, type, e => { if (!(window.deaf && type === 'approval')) fn(e); }); }; })(EventSource.prototype.addEventListener)`);
+  await page.evaluate(`location.hash = '#/s/${id}'`);
+  ask(c, id);
+  await page.until(`!!document.querySelector('${APPROVAL}')`, 10_000);
+  await page.evaluate(`window.deaf = true`);
+  await page.click(ALLOW);
+  await noteIs(page, SENDING);
+  assert.deepEqual((await card(page)).buttons, [['Allow', false, true], ['Deny', false, true]]);
+
+  await page.evaluate(`window.deaf = false`);
+  // A restart drops the stream, and the card it then sends has no answer on its way.
+  c.s = await restart(c.s, { samePort: true });
+  await noteIs(page, '');
+  await usable(page);
+  await page.click(DENY);
+  await until(() => sends(c).length === 2, 10_000);
+  assert.equal(sends(c)[1].behavior, 'deny');
+});
+
+test('a card out of reach stops counting as waiting, and its row still opens the panel that says why', { skip, timeout }, async t => {
+  const c = await open({ env: { CAPCOM_CARD_STALE_MS: '1500' } });
+  const { id } = await newRow(c);
+  ask(c, id);
+  await until(async () => (row => row.state === 'idle' && !!row.remote.waits)(await rowOf(c, id)), 10_000);
+  const page = await openPage(t, c, `#/s/${CHAT}`, `!!document.querySelector('#subsButton')`);
+  const href = sel => page.evaluate(`document.querySelector('${sel}')?.getAttribute('href')`);
+  await page.until(`!!document.querySelector('a.row[data-id="${id}"]')`, 10_000);
+  assert.equal(await href(`a.row[data-id="${id}"]`), `#/s/${id}`);
+  if (!(await page.evaluate(`!!document.querySelector('.subs [data-sub-card]')`))) await page.click('#subsButton');
+  const title = `.subs a.sub-title[data-sub-card="${id}"]`;
+  await page.until(`!!document.querySelector('${title}')`, 10_000);
+  assert.equal(await href(title), `#/s/${id}`);
+  assert.deepEqual(await page.evaluate(`(el => [el.closest('.status-part').querySelector('h3').textContent, el.querySelector('.sub-pill').textContent])(document.querySelector('${title}').closest('li.sub'))`),
+    ['On another computer (1)', 'Runs on WORK-LAPTOP']);
 });
 
 test('a card too long to show has no Allow, and Deny still answers it', { skip, timeout }, async t => {

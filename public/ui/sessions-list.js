@@ -62,10 +62,10 @@ function RowLink({ r, title = r.title, dot = r.dot, note, tip, current, lifted, 
   const timed = r.turnStart != null;
   useClock(timed, r.turnStart);
   const last = when(r.lastActivityAt);
-  // A session on a linked computer opens on claude.ai, unless it waits on a card, which is answered here. Its folder and any other state
-  // are not known, so the row names the computer instead.
+  // A session on a linked computer opens on claude.ai, unless it has a card open, which GhostShell's own panel shows. Its folder and any
+  // other state are not known, so the row names the computer instead.
   const remote = r.remote;
-  const away = !!remote && r.state !== 'waiting';
+  const away = !!remote && !remote.waits;
   const where = away ? '' : [folderName(r.cwd, HOME), r.branch, DOT_LABEL[r.dot] ?? STATE_LABEL[r.state]].filter(Boolean).join(' · ');
   const at = title === last ? '' : last;
   const detail = [where, at].filter(Boolean).join(' · ');

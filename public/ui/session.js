@@ -387,8 +387,12 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
 
   // Resolves true once the server has the answer, so a card can leave its buttons off and wait for the event that clears it.
   async function decide(requestId, decision, answers) {
+    const card = state().status?.pending?.find(p => p.requestId === requestId);
     try {
-      await api(`api/sessions/${enc(id)}/approve`, { requestId, decision, ...(decision === 'answer' && { answers }) });
+      const reply = await api(`api/sessions/${enc(id)}/approve`, { requestId, decision, ...(decision === 'answer' && { answers }) });
+      // A linked computer's card is locked by `answering`, whose event a dropped stream loses, so the reply sets it too. An event since then is newer.
+      const answering = card?.remote && reply.pending?.find(p => p.requestId === requestId);
+      if (answering) store.set(s => ({ status: { ...s.status, pending: s.status.pending.map(p => (p === card ? answering : p)) } }));
       return true;
     } catch (err) {
       notice(err.message);
