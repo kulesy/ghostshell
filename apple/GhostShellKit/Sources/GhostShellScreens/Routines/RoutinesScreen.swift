@@ -23,13 +23,13 @@ struct RoutinesScreen: View {
                 LoadingLine(text: "Loading routines")
             }
         }
-        .pageHeader("Routines", button: store.features.routineEdits ? "New routine" : nil, perform: { model.navigator.show { RoutineFormScreen(id: nil) } })
+        .pageHeader("Routines", button: store.features.routineEdits ? "New routine" : nil, perform: { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } })
         .ghostScreen()
         #if os(iOS)
         .toolbar {
             if store.features.routineEdits {
                 ToolbarItem {
-                    Button { model.navigator.show { RoutineFormScreen(id: nil) } } label: {
+                    Button { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } } label: {
                         Image(systemName: "plus").phoneIconTouch().accessibilityLabel("New routine")
                     }
                     .help("Add a routine")
@@ -39,7 +39,7 @@ struct RoutinesScreen: View {
         #endif
         .noteBar()
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let problem = store.problem { ProblemBanner(text: problem) }
+            if let problem = store.problem, macOr(store.routines?.isEmpty != false, true) { ProblemBanner(text: problem).pinnedBanner() }
         }
         .task { await store.refresh() }
         .task(id: store.routines?.count) {
@@ -58,16 +58,15 @@ struct RoutinesScreen: View {
                   ? "A routine runs a prompt on a schedule, such as weekdays at 07:30. GhostShell starts a session for each run."
                   : "Routines are listed here once they are in routines.json in the GhostShell folder.") {
             if store.features.routineEdits {
-                Button("New routine") { model.navigator.show { RoutineFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
+                Button("New routine") { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } }.buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
             }
         }
     }
 
     private func list(_ routines: [RoutineSummary]) -> some View {
-        List(routines) { r in
-            RoutineRow(routine: r) { deleting = r }.ghostRow()
+        GhostRows(items: routines, problem: store.problem) { r in
+            RoutineRow(routine: r) { deleting = r }
         }
-        .ghostList()
     }
 }
 
@@ -76,6 +75,16 @@ struct ProblemBanner: View {
     let text: String
 
     var body: some View {
+        #if os(macOS)
+        let rem = GhostMetrics.current.rem
+        HStack(alignment: .top, spacing: 0.5 * rem) {
+            Image(systemName: "exclamationmark.triangle").font(.system(size: 0.875 * rem)).frame(width: rem, height: rem).padding(.top, 0.125 * rem).accessibilityHidden(true)
+            Text(text).font(.geist(0.875 * rem)).rowLine(14).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(Color.ghost.warningForeground)
+        .padding(.horizontal, 0.75 * rem).padding(.vertical, 0.6 * rem)
+        .background(Color.ghost.warningMuted, in: GhostShape(GhostRadius.lg))
+        #else
         let shape = GhostShape(GhostRadius.base)
         Text(text)
             .font(.geist(14))
@@ -87,6 +96,19 @@ struct ProblemBanner: View {
             .overlay { shape.strokeBorder(Color.ghost.warning, lineWidth: 1) }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+        #endif
+    }
+}
+
+extension View {
+    /// The banner above a screen with no rows to scroll, in the rows' column on the Mac.
+    @ViewBuilder func pinnedBanner() -> some View {
+        #if os(macOS)
+        let rem = GhostMetrics.current.rem
+        frame(maxWidth: 46 * rem).padding(.horizontal, rem).padding(.top, 1.25 * rem).frame(maxWidth: .infinity)
+        #else
+        self
+        #endif
     }
 }
 
@@ -98,6 +120,7 @@ private struct RoutineRow: View {
 
     private var store: RoutinesStore { model.routines }
     private var editable: Bool { store.features.routineEdits }
+    private var scale: CGFloat { GhostMetrics.current.scale }
 
     var body: some View {
         let r = routine
@@ -108,9 +131,9 @@ private struct RoutineRow: View {
     }
 
     private var info: some View {
-        VStack(alignment: .leading, spacing: 3.2) {
-            HStack(spacing: 9.6) {
-                Text(routine.title).font(.geist(16, weight: .semibold)).foregroundStyle(Color.ghost.foreground).lineLimit(1)
+        VStack(alignment: .leading, spacing: 3.2 * scale) {
+            HStack(spacing: 9.6 * scale) {
+                Text(routine.title).font(.geist(16 * scale, weight: .semibold)).foregroundStyle(Color.ghost.foreground).rowLine(16, 1.4).lineLimit(macOr(nil, 1))
                 if routine.running { RunningMark() }
             }
             schedule
@@ -120,15 +143,15 @@ private struct RoutineRow: View {
     }
 
     private var schedule: some View {
-        HStack(spacing: 12) {
-            if let words = scheduleWords(routine.cron, jitterSeconds: routine.jitterSeconds) { Text(words).font(.geist(14)).foregroundStyle(Color.ghost.foreground) }
-            Text(routine.cron).font(.geistMono(12)).foregroundStyle(Color.ghost.mutedForeground)
+        HStack(alignment: macOr(.firstTextBaseline, .center), spacing: 12 * scale) {
+            if let words = scheduleWords(routine.cron, jitterSeconds: routine.jitterSeconds) { Text(words).font(.geist(14 * scale)).foregroundStyle(Color.ghost.foreground).rowLine(14) }
+            Text(routine.cron).font(.geistMono(12 * scale)).foregroundStyle(Color.ghost.mutedForeground).rowLine(12)
         }
         .lineLimit(2)
     }
 
     private var times: some View {
-        HStack(spacing: 14.4) {
+        HStack(spacing: 14.4 * scale) {
             Text(routine.enabled ? (routine.next.map { "Next \(fireTime($0))" } ?? "No upcoming run") : "Off")
             if let id = routine.lastSessionId, !id.isEmpty, routine.lastRunAt != nil {
                 // The page links only the time.
@@ -138,7 +161,7 @@ private struct RoutineRow: View {
                 Text(routine.lastRunAt == nil ? "Never run" : "Last run \(fireTime(routine.lastRunAt))")
             }
         }
-        .ghostMuted(13)
+        .ghostMuted(13 * scale).rowLine(13)
     }
 
     @ViewBuilder private var alerts: some View {
@@ -148,11 +171,11 @@ private struct RoutineRow: View {
         } else if let error = routine.lastError, !error.isEmpty {
             RowAlert(text: "The last run did not start: \(error)")
         }
-        if let skipped = routine.skipped { Text(skippedWords(skipped)).ghostMuted(13).padding(.top, 2.4) }
+        if let skipped = routine.skipped { Text(skippedWords(skipped)).ghostMuted(13 * scale).rowLine(13).padding(.top, 2.4 * scale) }
     }
 
     private var controls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: macOr(8 * scale, 10)) {
             Toggle("Run \(routine.title) on its schedule", isOn: Binding(get: { routine.enabled }, set: { on in
                 Task { await store.setEnabled(routine, on) }
             }))
@@ -176,7 +199,7 @@ struct RunningMark: View {
     var body: some View {
         HStack(spacing: 6.4) {
             ChatLamp(state: "working")
-            Text("Running").font(.geist(12)).foregroundStyle(Color.ghost.successForeground)
+            Text("Running").font(.geist(12 * GhostMetrics.current.scale)).foregroundStyle(Color.ghost.successForeground)
         }
         .accessibilityElement(children: .combine)
     }
@@ -196,9 +219,9 @@ struct RoutineMenu: View {
             RoutineMoveMenu(routine: routine)
         }
         if model.routines.features.routineEdits {
-            Button("Edit", systemImage: "pencil") { model.navigator.show { RoutineFormScreen(id: routine.id) } }
+            Button("Edit", systemImage: "pencil") { model.navigator.show(page: routinePage(routine.id)) { RoutineFormScreen(id: routine.id) } }
             Button("Delete", systemImage: "trash", role: .destructive) {
-                if let askDelete { askDelete() } else { model.navigator.show { RoutinesScreen(confirmDelete: routine.id) } }
+                if let askDelete { askDelete() } else { model.navigator.show(page: "routines") { RoutinesScreen(confirmDelete: routine.id) } }
             }
         }
     }

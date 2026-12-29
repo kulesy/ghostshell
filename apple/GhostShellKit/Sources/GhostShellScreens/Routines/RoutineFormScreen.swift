@@ -32,7 +32,7 @@ struct RoutineFormScreen: View {
     }
 
     private func unavailable(_ text: String) -> some View {
-        ListFailure(text: text, button: "Back to routines", ruled: false) { model.navigator.show { RoutinesScreen() } }
+        ListFailure(text: text, button: "Back to routines", ruled: false) { model.navigator.show(page: "routines") { RoutinesScreen() } }
     }
 
     private func open() async {
