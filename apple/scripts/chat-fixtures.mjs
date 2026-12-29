@@ -553,8 +553,9 @@ export function meterRoutes(pathname, body) {
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
 // `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
-export async function startChatStub({ decisions = false, more = false, composer = '', archive = false, nested = false } = {}) {
-  const all = { ...(more ? { ...chats(), ...moreChats() } : chats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
+export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false } = {}) {
+  const others = Object.entries(moreChats()).filter(([id]) => more || extra.includes(id));
+  const all = { ...chats(), ...Object.fromEntries(others), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
   for (const chat of Object.values(all)) {
     if (composer === 'maxeffort') chat.effort = 'max';
     if (composer === 'nostatus') chat.noStatus = true;
