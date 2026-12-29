@@ -106,7 +106,8 @@ jobs:
           elif [[ "$MODE" != mac ]]; then why="the Mac runner is off"
           elif [[ ! "$BEAT" =~ ^[0-9]+$ ]]; then why="the Mac has no heartbeat"
           elif (( $(date +%s) - 10#$BEAT >= 600 )); then why="the Mac's heartbeat is 10 minutes old or more"
-          # A freed Mac worker takes this label ahead of other jobs. See https://github.com/kulesy/ghostshell/issues/473.
+          # NOTE: [29 Dec 2026] EK - Only the owner's Mac runner script, outside git, serves ghostshell-mac-batch. If it stops
+          # registering that, batch Mac jobs wait for mac-watch's 15 minute fallback. https://github.com/kulesy/ghostshell/issues/473
           elif [[ "$REF" == refs/heads/swift-batch/* ]]; then label=ghostshell-mac-batch why="the Mac runner is on and this is a Swift batch"
           else label=ghostshell-mac why="the Mac runner is on"
           fi

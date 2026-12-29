@@ -60,16 +60,18 @@ test("a Swift batch's Mac jobs get their own label when the Mac runner is on", (
   assert.match(block, /^ {10}REF: \$\{\{ github\.ref \}\}$/m);
   const script = block.slice(block.indexOf('        run: |\n') + 15, block.indexOf('\n\n')).replace(/^ {10}/gm, '');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-pick-'));
-  const pick = (REF, MODE) => {
+  const pick = (REF, MODE, ASK = 'auto') => {
     const out = path.join(dir, 'output');
     fs.writeFileSync(out, '');
-    execFileSync('bash', ['-ec', script], { env: { ...process.env, GITHUB_OUTPUT: out, EVENT: 'workflow_dispatch', ASK: 'auto',
+    execFileSync('bash', ['-ec', script], { env: { ...process.env, GITHUB_OUTPUT: out, EVENT: 'workflow_dispatch', ASK,
       BEAT: String(Math.floor(Date.now() / 1000)), MODE, REF } });
     return fs.readFileSync(out, 'utf8');
   };
   assert.equal(pick('refs/heads/swift-batch/1', 'mac'), 'label=ghostshell-mac-batch\n');
   assert.equal(pick('refs/heads/a-branch', 'mac'), 'label=ghostshell-mac\n');
   assert.equal(pick('refs/heads/swift-batch/1', 'off'), 'label=xcode-27\n');
+  // mac-watch restarts a batch run with runner=github.
+  assert.equal(pick('refs/heads/swift-batch/1', 'mac', 'github'), 'label=xcode-27\n');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -737,6 +739,8 @@ test('the Mac watcher bounds each gh call, logs each poll and stops when GitHub 
 test('the Mac watcher moves a waiting run to GitHub only when no run has a job on the Mac', () => {
   const block = workflow.slice(workflow.indexOf('\n  mac-watch:\n'));
   const script = block.slice(block.indexOf('        run: |\n') + 15, block.indexOf('\n\n')).replace(/^ {10}/gm, '');
+  // A batch run's label only starts with ghostshell-mac.
+  assert.match(block, /^ {4}if: startsWith\(needs\.runner\.outputs\.label, 'ghostshell-mac'\) && /m);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-watch-idle-'));
   // The fake gh runs the script's own --jq. Both runs show as queued, so a list filtered to another status is empty.
   fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/bash
