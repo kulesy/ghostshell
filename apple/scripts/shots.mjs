@@ -2839,7 +2839,7 @@ async function linkedFlow(bundle, appearance) {
   const stub = await startLinkedStub();
   console.log(`\n== ${appearance}: linked computers`);
   const app = new App(bundle, { address: stub.address, appearance, tag: '17' });
-  const sees = text => app.hasText(text) || !!app.find(node => node.desc === text || node.title === text);
+  const sees = text => app.hasText(text) || app.hasHeading(text) || !!app.find(node => node.desc === text || node.title === text);
   const open = async (title, shown) => check(await until(`${title} opens`, () => {
     const n = app.rowTitled(title);
     return n >= 0 && app.chooseRow(n) && sees(shown);
@@ -2869,7 +2869,7 @@ async function linkedFlow(bundle, appearance) {
     await open('Choose a logo colour', 'Which colour should the logo use?');
     await app.both('linked-question');
 
-    check(app.press('Open the Release chat'), 'the Release chat is opened');
+    check(app.pressHeadingButton("Open Release's session"), 'the Release chat is opened');
     await wait('Two tasks are left.', 'the group chat loads');
     if (!sees('On another computer')) check(app.press('Sub sessions: ', { prefix: true }), 'the Sub sessions button is pressed');
     await wait('On another computer', 'the sub sessions list the ones on another computer');
