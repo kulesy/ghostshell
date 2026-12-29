@@ -431,8 +431,8 @@ jobs:
             (( SECONDS - since < 15 * 60 )) && continue
             # A run started by hand may wait behind this one, and the restart below would drop it, so that run goes first.
             if [[ "$NIGHTLY" != true ]]; then
-              waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/swift.yml/runs?branch=$GITHUB_REF_NAME&per_page=20" \
-                --jq "[.workflow_runs[] | select(.id > $GITHUB_RUN_ID and .status != \"completed\")] | length") || continue
+              waiting=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/swift.yml/runs?branch=$GITHUB_REF_NAME&event=workflow_dispatch&per_page=20" \
+                --jq "[.workflow_runs[] | select(.id > $GITHUB_RUN_ID and .status != \"completed\" and .display_title != \"Swift app nightly\")] | length") || continue
               if (( waiting > 0 )); then
                 echo "A job has waited 15 minutes for the Mac while it ran nothing, and a newer run waits behind this one, so this run stops for it."
                 gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" && exit 0

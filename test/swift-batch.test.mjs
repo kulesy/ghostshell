@@ -666,7 +666,7 @@ esac | jq -r "$4"
     fs.writeFileSync(path.join(dir, '1.json'), jobs(own));
     fs.writeFileSync(path.join(dir, '2.json'), jobs(other));
     // The branch's runs: this one, an older finished one, and any newer ones waiting behind it.
-    const branch = [{ id: 1, status: 'queued' }, { id: 0, status: 'completed' }, ...waiting.map(id => ({ id, status: 'pending' }))];
+    const branch = [{ id: 1, status: 'queued' }, { id: 0, status: 'completed' }, { id: 9, status: 'in_progress', display_title: 'Swift app nightly' }, ...waiting.map(id => ({ id, status: 'pending' }))];
     fs.writeFileSync(path.join(dir, 'branch.json'), JSON.stringify({ workflow_runs: branch }));
     return execFileSync('bash', ['-c', clock + script], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`,
       GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '1', GITHUB_REF_NAME: 'b', GITHUB_EVENT_NAME: 'push' }, encoding: 'utf8', timeout: 20_000 });
