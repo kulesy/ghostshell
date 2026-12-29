@@ -213,9 +213,17 @@ enum ShotWatcher {
             }
             listPictures.append((area, colour, pictures))
         }
+        let under = holes(in: view, picture: rep)
+        let plain = NSImage(size: view.bounds.size)
+        plain.addRepresentation(rep)
         let picture = NSImage(size: view.bounds.size)
         picture.lockFocus()
-        rep.draw(in: NSRect(origin: .zero, size: view.bounds.size))
+        for hole in under {
+            hole.colour.setFill()
+            hole.area.fill()
+            hole.content.draw(in: hole.area)
+        }
+        plain.draw(in: NSRect(origin: .zero, size: view.bounds.size))
         for list in listPictures {
             list.colour.setFill()
             list.area.fill()
@@ -232,6 +240,32 @@ enum ShotWatcher {
         if let layer, let layerPicture { layerPicture.draw(in: layer.frame) }
         picture.unlockFocus()
         return picture
+    }
+
+    // NOTE: [29 Dec 2026] EK - On macOS 27.2 cacheDisplay leaves the banner stack's scroll view as a clear hole, though its content draws on its own.
+    // The content goes under the picture, so the fade over the stack's end stays on top. See https://github.com/kulesy/ghostshell/issues/489.
+    private static func holes(in view: NSView, picture rep: NSBitmapImageRep) -> [(area: NSRect, colour: NSColor, content: NSImage)] {
+        hostingScrolls(in: view).compactMap { scroll in
+            guard !scroll.isHiddenOrHasHiddenAncestor, let document = scroll.documentView else { return nil }
+            let shown = document.visibleRect
+            let area = view.convert(shown, from: document)
+            let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+            let top = view.isFlipped ? area.minY : view.bounds.height - area.maxY
+            let column = Int(top * scale)..<max(Int(top * scale), Int((top + area.height) * scale))
+            guard !shown.isEmpty, column.contains(where: { rep.colorAt(x: Int(area.midX * scale), y: $0)?.alphaComponent == 0 }),
+                  let contentRep = document.bitmapImageRepForCachingDisplay(in: shown) else { return nil }
+            document.cacheDisplay(in: shown, to: contentRep)
+            let content = NSImage(size: shown.size)
+            content.addRepresentation(contentRep)
+            var colour = NSColor.clear
+            scroll.window?.effectiveAppearance.performAsCurrentDrawingAppearance { colour = NSColor(Color.ghost.sidebar).usingColorSpace(.sRGB) ?? .clear }
+            return (area, colour, content)
+        }
+    }
+
+    private static func hostingScrolls(in view: NSView) -> [NSScrollView] {
+        if let scroll = view as? NSScrollView, String(describing: type(of: scroll)).contains("HostingScrollView") { return [scroll] }
+        return view.subviews.flatMap { hostingScrolls(in: $0) }
     }
 
     private static func lists(in view: NSView) -> [NSScrollView] {
