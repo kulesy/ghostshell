@@ -189,7 +189,9 @@ function advance({ branch, phase, prs }) {
     if (Date.now() / 1000 - Number(git(['log', '-1', '--format=%ct', sha])) <= 300) return still;
     if (phase === 'smoke') {
       // The lookup above came back empty, so log the branch's newest runs unfiltered to show why.
-      const recent = gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-L', '3', '--json', 'databaseId,status,event,headSha,createdAt']);
+      let recent;
+      try { recent = gh(['run', 'list', '-w', 'swift.yml', '-b', branch, '-L', '3', '--json', 'databaseId,status,event,headSha,createdAt']); }
+      catch (e) { recent = `unknown (${e.message.split('\n')[0]})`; }
       console.log(`${branch} has no swift.yml dispatch on ${sha.slice(0, 8)}, so it gets a smoke run again. Its newest runs: ${recent}`);
       dispatch(branch);
       return still;
