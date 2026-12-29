@@ -1292,8 +1292,8 @@ async function composerFlow(bundle, appearance) {
     app.setComposer('Use these');
     check(app.press('Send'), 'Send is pressed with the selection quoted');
     check(await until('selection sent', () => stub.calls.send.length === 3, 10), 'the quoted selection is sent');
-    const picked = stub.calls.send[2]?.text ?? '';
-    check(['First, bump the version in package.json.', 'Second, run the tests', 'Third, tag the commit', 'Fourth, publish the notes.'].every(part => picked.includes(part)), 'the quote holds the words from every paragraph the drag crossed');
+    const quoted = stub.calls.send[2]?.text ?? '';
+    check(['First, bump the version in package.json.', 'Second, run the tests', 'Third, tag the commit', 'Fourth, publish the notes.'].every(part => quoted.includes(part)), 'the quote holds the words from every paragraph the drag crossed');
 
     // Pickers.
     const items = app.buttonMenuItems(MODEL_BUTTON);
