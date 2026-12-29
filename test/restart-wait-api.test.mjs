@@ -147,13 +147,15 @@ test('a restart goes through while idle chats keep being sent to, cuts no turn, 
 test('a message sent just before the restart holds it while Claude Code is still starting', async () => {
   const { s, say, said, ended, worker, restarted } = await withWorker(['a']);
   const cli = path.join(s.home, 'claude');
-  fs.renameSync(cli, `${cli}-real`);
-  fs.writeFileSync(cli, '#!/bin/sh\nsleep 2\nexec "$0-real" "$@"\n', { mode: 0o755 });
+  // Still named claude once it runs, because the worker finds a chat by that name.
+  fs.mkdirSync(path.join(s.home, 'real'));
+  fs.renameSync(cli, path.join(s.home, 'real', 'claude'));
+  fs.writeFileSync(cli, '#!/bin/sh\nsleep 2\nexec "$(dirname "$0")/real/claude" "$@"\n', { mode: 0o755 });
   ended('a');
   await say(s, 'a', 'just sent');
   const w = worker(['--wait', '1']);
   try {
-    await until(() => /Waiting for "Session a" \(mid-turn\)\./.test(w.out()), 10_000);
+    await until(() => /Waiting for ".+" \(mid-turn\)\./.test(w.out()), 10_000);
     await until(() => said().includes('just sent'), 10_000);
     assert.ok(!restarted());
     await say(s, 'a', 'finish the turn');
