@@ -368,9 +368,10 @@ test("a PR merges only on the batched head, with the batch's Node suite green, w
   assert.deepEqual(mergeVerdict({ ...ok, changed: ['apple/A.swift'] }), { requeue: ['apple/A.swift'] });
   assert.match(mergeVerdict({ ...ok, conflicts: true }).handBack, /conflicts with main/);
   assert.match(mergeVerdict({ ...ok, head: 'b'.repeat(40) }).handBack, /head moved to bbbbbbbb/);
-  for (const suite of [undefined, { status: 'in_progress', conclusion: '' }, { status: 'completed', conclusion: 'skipped' }]) {
-    assert.match(mergeVerdict({ ...ok, suite }).handBack, /Node suite on the batch didn't pass/);
-  }
+  assert.match(mergeVerdict({ ...ok, suite: undefined }).handBack, /Node suite on the batch never started/);
+  assert.match(mergeVerdict({ ...ok, suite: { status: 'in_progress', conclusion: '' } }).handBack, /Node suite on the batch hadn't finished/);
+  assert.match(mergeVerdict({ ...ok, suite: { status: 'completed', conclusion: 'skipped' } }).handBack, /Node suite on the batch didn't pass/);
+  assert.match(mergeVerdict({ ...ok, base: 'other' }).handBack, /targets other, not main/);
 });
 
 test('a dispatched Node suite run tests the last commit on main, and elsewhere what changed since main', t => {

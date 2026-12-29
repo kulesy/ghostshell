@@ -142,10 +142,12 @@ const stackOf = sha => lines(git(['log', '--first-parent', '--reverse', '--forma
   .map(line => line.match(/^(\w+) Stack #(\d+) /)).filter(Boolean).map(m => ({ n: m[2], commit: m[1] }));
 
 // What to do with one PR of a passed batch. `changed` is its Swift files on main that differ from what the batch tested.
-export function mergeVerdict({ head, batched, suite, conflicts = false, changed = [] }) {
+export function mergeVerdict({ head, batched, suite, base = 'main', conflicts = false, changed = [] }) {
+  if (base !== 'main') return { handBack: `it targets ${base}, not main` };
   if (head !== batched) return { handBack: `its head moved to ${head.slice(0, 8)} after the batch took it` };
   if (suite?.status !== 'completed' || suite.conclusion !== 'success') {
-    return { handBack: `the Node suite on the batch didn't pass${suite?.url ? `: ${suite.url}` : ''}` };
+    const what = !suite ? 'never started' : suite.status === 'completed' ? "didn't pass" : "hadn't finished";
+    return { handBack: `the Node suite on the batch ${what}${suite?.url ? `: ${suite.url}` : ''}` };
   }
   if (conflicts) return { handBack: 'it conflicts with main' };
   return changed.length ? { requeue: changed } : { merge: true };
@@ -194,7 +196,7 @@ function mergePassed(prs, sha, branch) {
   const suite = batchSuite(branch, sha);
   const merged = [], handedBack = [], requeued = [];
   for (const { n, commit } of stack) {
-    const { state, headRefOid: head, labels } = JSON.parse(gh(['pr', 'view', n, '--json', 'state,headRefOid,labels']));
+    const { state, headRefOid: head, labels, baseRefName: base } = JSON.parse(gh(['pr', 'view', n, '--json', 'state,headRefOid,labels,baseRefName']));
     if (state === 'MERGED') {
       merged.push(commit);
       if (labels.some(l => l.name === 'swift-ready')) report(n);
@@ -203,8 +205,8 @@ function mergePassed(prs, sha, branch) {
     if (state !== 'OPEN' || !labels.some(l => l.name === 'swift-ready')) continue;
     const batched = git(['rev-parse', `${commit}^2`]);
     const judge = () => {
-      const verdict = mergeVerdict({ head, batched, suite });
-      return verdict.merge ? mergeVerdict({ head, batched, suite, ...squashOnMain(head, commit) }) : verdict;
+      const verdict = mergeVerdict({ head, batched, suite, base });
+      return verdict.merge ? mergeVerdict({ head, batched, suite, base, ...squashOnMain(head, commit) }) : verdict;
     };
     // REST, for the same reason as relabel. `sha` makes GitHub refuse a head that has moved since.
     // A merge can go through and still answer with an error, so an error is checked against the PR's state.
