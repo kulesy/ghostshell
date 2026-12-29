@@ -2866,10 +2866,11 @@ async function linkedFlow(bundle, appearance) {
     await app.both('linked-answering');
     await open('Rebuild the search index', 'GhostShell could not reach the session on Work laptop.');
     await app.both('linked-unreachable');
-    await open('Choose a logo colour', 'Which colour should the logo use?');
+    await open('Choose a logo colour', 'Claude is asking');
     await app.both('linked-question');
 
-    check(app.pressHeadingButton("Open Release's session"), 'the Release chat is opened');
+    // On the runner (macOS 27.0.1) a press on the sidebar's Release heading opens nothing, so the chat is opened from the Chips page.
+    check(app.press('Chips') && await until('chips page', () => app.press('Release'), 10), 'the Release chat is opened from the Chips page');
     await wait('Two tasks are left.', 'the group chat loads');
     if (!sees('On another computer')) check(app.press('Sub sessions: ', { prefix: true }), 'the Sub sessions button is pressed');
     await wait('On another computer', 'the sub sessions list the ones on another computer');
