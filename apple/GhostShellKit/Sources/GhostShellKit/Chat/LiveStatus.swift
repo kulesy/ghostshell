@@ -7,7 +7,10 @@ extension ChatStatus {
         switch event {
         case .status(let fresh): self = fresh
         case .state(let state): self.state = state
-        case .approval(let prompt): pending = pending.filter { $0.requestID != prompt.requestID } + [prompt]
+        case .approval(let prompt):
+            // A linked computer's card is sent again as its answer travels, so it keeps its place.
+            if prompt.remote != nil, let at = pending.firstIndex(where: { $0.requestID == prompt.requestID }) { pending[at] = prompt }
+            else { pending = pending.filter { $0.requestID != prompt.requestID } + [prompt] }
         case .approvalResolved(let id): pending = pending.filter { $0.requestID != id }
         case .hold(let hold): holds = holds.filter { $0.id != hold.id } + [hold]
         case .holdEnded(let id, _, _, _): holds = holds.filter { $0.id != id }

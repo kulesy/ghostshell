@@ -12,8 +12,18 @@ public enum ApprovalDecision: Sendable, Equatable {
 public enum ApprovalOutcome: Sendable, Equatable {
     /// The server took the decision.
     case resolved
+    /// The server is carrying the answer to another computer. This is the card as it now stands.
+    case sent(PendingApproval)
     /// The request was no longer pending (410): someone answered it elsewhere, or the turn ended. It is not a failure.
     case answeredElsewhere
+}
+
+// Only a linked computer's card outlives its answer, so the reply lists it again.
+private struct DecisionReply: Decodable {
+    let pending: [PendingApproval]
+
+    private enum Key: String, CodingKey { case pending }
+    init(from decoder: Decoder) throws { pending = try decoder.container(keyedBy: Key.self).list(.pending) }
 }
 
 private struct DecisionBody: Encodable, Sendable {
@@ -34,7 +44,9 @@ extension GhostShellClient {
         case .answer(let answers): body = DecisionBody(requestId: requestID, decision: "answer", answers: answers)
         }
         do {
-            try await send("api/sessions/\(sessionID)/approve", json: body)
+            let data = try await data("POST", "api/sessions/\(sessionID)/approve", body: try JSONEncoder().encode(body), contentType: "application/json")
+            let reply: DecisionReply? = try? decode(data)
+            if let card = reply?.pending.first(where: { $0.requestID == requestID && $0.remote != nil }) { return .sent(card) }
             return .resolved
         } catch GhostShellError.server(status: 410) {
             return .answeredElsewhere

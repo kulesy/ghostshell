@@ -166,12 +166,14 @@ public struct ChipRecord: Hashable, Sendable, Decodable {
     public var account: String?
     /// Present on an open chip when the server lists more than one account.
     public var accountCard: ChipAccountCard?
+    /// The linked computer an open chip starts on, or the one a started chip ran on.
+    public var computer: String?
     /// Only in the list of every session's chips: when the chip was made, and the chat that made it (or that the chat is gone).
     public var at: Date?
     public var makerTitle: String?
     public var makerGone: Bool
 
-    private enum Key: String, CodingKey { case toolUseId, sessionId, title, tldr, status, startedId, opensIn, group, cwd, model, effort, prompt, account, accountCard, at, makerTitle, makerGone }
+    private enum Key: String, CodingKey { case toolUseId, sessionId, title, tldr, status, startedId, opensIn, group, cwd, model, effort, prompt, account, accountCard, computer, at, makerTitle, makerGone }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         toolUseId = try c.decode(String.self, forKey: .toolUseId)
@@ -188,14 +190,15 @@ public struct ChipRecord: Hashable, Sendable, Decodable {
         prompt = c.value(.prompt) ?? ""
         account = c.value(.account)
         accountCard = c.value(.accountCard)
+        computer = c.value(.computer)
         at = c.millis(.at)
         makerTitle = c.value(.makerTitle)
         makerGone = c.value(.makerGone) ?? false
     }
     public init(toolUseId: String, sessionId: String = "", title: String = "", tldr: String = "", status: ChipStatus = .open, startedId: String? = nil, opensIn: String? = nil,
                 group: String? = nil, cwd: String? = nil, model: String? = nil, effort: String? = nil, prompt: String = "", account: String? = nil, accountCard: ChipAccountCard? = nil,
-                at: Date? = nil, makerTitle: String? = nil, makerGone: Bool = false) {
-        (self.account, self.accountCard, self.at, self.makerTitle, self.makerGone) = (account, accountCard, at, makerTitle, makerGone)
+                at: Date? = nil, makerTitle: String? = nil, makerGone: Bool = false, computer: String? = nil) {
+        (self.account, self.accountCard, self.at, self.makerTitle, self.makerGone, self.computer) = (account, accountCard, at, makerTitle, makerGone, computer)
         (self.toolUseId, self.sessionId, self.title, self.tldr, self.status, self.startedId) = (toolUseId, sessionId, title, tldr, status, startedId)
         (self.opensIn, self.group, self.cwd, self.model, self.effort, self.prompt) = (opensIn, group, cwd, model, effort, prompt)
     }
@@ -217,7 +220,11 @@ public struct ChipResult: Hashable, Sendable, Decodable {
 public struct ChipList: Hashable, Sendable {
     public var chips: [ChipRecord]
     public var accountDefault: ChipAccountCard?
-    public init(chips: [ChipRecord] = [], accountDefault: ChipAccountCard? = nil) { (self.chips, self.accountDefault) = (chips, accountDefault) }
+    /// The linked computer a chip the server has not stored starts on.
+    public var computerDefault: String?
+    public init(chips: [ChipRecord] = [], accountDefault: ChipAccountCard? = nil, computerDefault: String? = nil) {
+        (self.chips, self.accountDefault, self.computerDefault) = (chips, accountDefault, computerDefault)
+    }
 }
 
 /// What a card's Start posts for the account: `account` is the one the card named (nil follows the pins and is sent as null), `confirmAccount` the one it showed.
@@ -240,10 +247,14 @@ public struct ChipRequest: Hashable, Sendable {
     public var effort: String?
     /// Only Start of a card that showed an account line sends it.
     public var account: ChipAccountPost?
+    /// Where the card said it starts, and `here` to take a linked computer's chip on this Mac instead.
+    public var on: StartPlace?
+    public var here: Bool
 
-    public init(sessionID: String, toolUseID: String, title: String, tldr: String, prompt: String, cwd: String?, folder: String, model: String? = nil, effort: String? = nil, account: ChipAccountPost? = nil) {
+    public init(sessionID: String, toolUseID: String, title: String, tldr: String, prompt: String, cwd: String?, folder: String, model: String? = nil, effort: String? = nil, account: ChipAccountPost? = nil,
+                on: StartPlace? = nil, here: Bool = false) {
         (self.sessionID, self.toolUseID, self.title, self.tldr, self.prompt, self.cwd, self.folder) = (sessionID, toolUseID, title, tldr, prompt, cwd, folder)
-        (self.model, self.effort, self.account) = (model, effort, account)
+        (self.model, self.effort, self.account, self.on, self.here) = (model, effort, account, on, here)
     }
 }
 
@@ -260,11 +271,13 @@ private struct SummariesReply: Decodable, Sendable {
 private struct ChipsReply: Decodable, Sendable {
     var chips: [ChipRecord]
     var accountDefault: ChipAccountCard?
-    private enum Key: String, CodingKey { case chips, accountDefault }
+    var computerDefault: String?
+    private enum Key: String, CodingKey { case chips, accountDefault, computerDefault }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         chips = c.list(.chips)
         accountDefault = c.value(.accountDefault)
+        computerDefault = c.value(.computerDefault)
     }
 }
 
@@ -273,8 +286,10 @@ private struct ChipBody: Encodable, Sendable {
     var sessionId, toolUseId, title, tldr, prompt, confirmCwd: String
     var cwd, model, effort: String?
     var account: ChipAccountPost?
+    var confirmComputer: StartPlace?
+    var here: Bool
 
-    private enum Key: String, CodingKey { case sessionId, toolUseId, title, tldr, prompt, confirmCwd, cwd, model, effort, account, confirmAccount }
+    private enum Key: String, CodingKey { case sessionId, toolUseId, title, tldr, prompt, confirmCwd, cwd, model, effort, account, confirmAccount, confirmComputer, here }
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: Key.self)
         try c.encode(sessionId, forKey: .sessionId)
@@ -286,6 +301,8 @@ private struct ChipBody: Encodable, Sendable {
         try c.encodeIfPresent(cwd, forKey: .cwd)
         try c.encodeIfPresent(model, forKey: .model)
         try c.encodeIfPresent(effort, forKey: .effort)
+        try c.encodeIfPresent(confirmComputer, forKey: .confirmComputer)
+        if here { try c.encode(here, forKey: .here) }
         if let account {
             // A null account follows the pins, and the server tells it from a missing one, so the key is always sent.
             if let named = account.account { try c.encode(named, forKey: .account) } else { try c.encodeNil(forKey: .account) }
@@ -333,11 +350,14 @@ extension GhostShellClient {
 
     public func chipList(sessionID: String) async throws -> ChipList {
         let reply: ChipsReply = try await get("api/sessions/\(try pathID(sessionID))/chips")
-        return ChipList(chips: reply.chips, accountDefault: reply.accountDefault)
+        return ChipList(chips: reply.chips, accountDefault: reply.accountDefault, computerDefault: reply.computerDefault)
     }
 
     /// Starts the session a chip offers. A refusal with "already started" or "already dismissed" means another screen settled it first.
-    public func startChip(_ chip: ChipRequest) async throws -> ChipResult { try await post("api/chips/start", json: body(chip)) }
+    /// A refusal over where it would start throws `StartRefusal`.
+    public func startChip(_ chip: ChipRequest) async throws -> ChipResult {
+        try decode(try await startData("api/chips/start", json: body(chip), timeout: chip.on?.startTimeout))
+    }
 
     public func dismissChip(_ chip: ChipRequest) async throws -> ChipResult { try await post("api/chips/dismiss", json: body(chip)) }
 
@@ -350,6 +370,6 @@ extension GhostShellClient {
 
     private func body(_ chip: ChipRequest) throws -> ChipBody {
         ChipBody(sessionId: try pathID(chip.sessionID), toolUseId: chip.toolUseID, title: chip.title, tldr: chip.tldr, prompt: chip.prompt, confirmCwd: chip.folder,
-                 cwd: chip.cwd, model: chip.model, effort: chip.effort, account: chip.account)
+                 cwd: chip.cwd, model: chip.model, effort: chip.effort, account: chip.account, confirmComputer: chip.on, here: chip.here)
     }
 }

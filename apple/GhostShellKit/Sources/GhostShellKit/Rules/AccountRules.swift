@@ -163,7 +163,7 @@ public func chipAccountItems(accounts: [Account], card: ChipAccountCard, line: C
 public func pinsKey(_ index: SessionIndex?) -> String {
     guard let index else { return "" }
     let groups = index.groups.map { "\($0.id)|\($0.account ?? "")|\($0.overflow ?? "")" }
-    let projects = index.projects.map { "\($0.id)|\($0.account ?? "")|\($0.overflow ?? "")" }
+    let projects = index.projects.map { "\($0.id)|\($0.account ?? "")|\($0.overflow ?? "")|\($0.runsOn?.id ?? "")" }
     let rows = OrganiseRules.every(index).filter { $0.accountPin != nil }.map { "\($0.id)|\($0.accountPin ?? "")|\($0.accountOverflow ?? "")" }
     return [groups, projects, rows].map { $0.joined(separator: ",") }.joined(separator: ";")
 }
