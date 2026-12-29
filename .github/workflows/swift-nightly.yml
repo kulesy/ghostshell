@@ -1,24 +1,31 @@
 name: Swift nightly
+
+# Runs every Mac and iPhone check on main once a day, so a batch only runs the smoke sets. See Shipping in CLAUDE.md.
 # GitHub runs this repo's schedules hours late or not at all (https://github.com/kulesy/ghostshell/issues/460), so later
 # slots and each push to main try again, and the step below lets one nightly through per day.
 on:
   schedule:
+    # 12:17 UTC is 23:17 AEDT (22:17 AEST), when nobody is using the owner's Mac runner. See https://github.com/kulesy/ghostshell/issues/429.
     - cron: '17 12-19 * * *'
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
       force:
-        description: Start a nightly even if one already started since 12:00 UTC
+        description: Start a nightly now, even outside 12:00 to 21:00 UTC or after one already started today
         type: boolean
         default: false
+
 permissions:
   actions: write
   contents: read
-# Queued, never cancelled, so a second trigger counts only once the first one's run is listed.
+
+# One runs at a time, so a later trigger counts only once the earlier one's run is listed. GitHub cancels an older pending
+# run in the group, so a forced one has its own group.
 concurrency:
-  group: swift-nightly
+  group: swift-nightly${{ inputs.force && '-force' || '' }}
   cancel-in-progress: false
+
 jobs:
   start:
     runs-on: ubuntu-latest
@@ -29,7 +36,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
           FORCE: ${{ inputs.force }}
         run: |
-          since=$(date -u -d "$( (( 10#$(date -u +%H) < 12 )) && echo yesterday || echo today ) 12:00" +%FT%TZ)
+          hour=$(( 10#$(date -u +%H) ))
+          # Ends by 21:00 UTC, so a run of about two hours is done before the 09:45 AEDT fixes routine reads it.
+          if [[ "$FORCE" != true ]] && (( hour < 12 || hour >= 21 )); then
+            echo "Outside 12:00 to 21:00 UTC, so no nightly starts."
+            exit 0
+          fi
+          since=$(date -u +%Y-%m-%dT12:00:00Z)
           # bin/swift-batch.mjs finds a nightly by this title too, including the one swift.yml restarts on GitHub's Macs.
           count() {
             gh run list --workflow swift.yml --branch main --event workflow_dispatch --created ">=$since" --limit 100 \
