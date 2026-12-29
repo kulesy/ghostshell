@@ -83,8 +83,8 @@ jobs:
           case "$EVENT" in
             pull_request) base=HEAD^1 ;;
             push) if [ "$GITHUB_REF" = "refs/heads/$MAIN" ]; then base=$BEFORE; else base=$(git merge-base "origin/$MAIN" HEAD || true); fi ;;
-            # The Swift batch dispatches this on main after each squash merge, as its token's merge raises no push.
-            workflow_dispatch) if [ "$GITHUB_REF" = "refs/heads/$MAIN" ]; then base=HEAD^1; else base=; fi ;;
+            # The Swift batch dispatches this on its batch branch, and on main after each squash merge, as its token raises no push.
+            workflow_dispatch) if [ "$GITHUB_REF" = "refs/heads/$MAIN" ]; then base=HEAD^1; else base=$(git merge-base "origin/$MAIN" HEAD || true); fi ;;
             *) base= ;;
           esac
           mac_only=$(sed -n '/^const MAC_ONLY/,/^];/p' bin/test.mjs | grep -oE "'[^']+\.test\.mjs'" | tr -d "'" || true)
