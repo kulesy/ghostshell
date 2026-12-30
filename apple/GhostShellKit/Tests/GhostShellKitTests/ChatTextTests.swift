@@ -63,6 +63,11 @@ final class ChatTextTests: XCTestCase {
         XCTAssertTrue(text("2025-10-20T10:00:00+10:00").contains("2025"))
     }
 
+    func testTimeHasAPlainSpaceBeforeAmOrPm() {
+        let at = date("2026-11-08T09:05:00+10:00")
+        XCTAssertEqual(ChatTime.sentAt(at, now: at, calendar: calendar, locale: Locale(identifier: "en_US")), "9:05 AM")
+    }
+
     func testMidnightTimer() {
         let now = date("2026-11-08T23:59:00+10:00")
         XCTAssertEqual(ChatTime.untilMidnight(from: now, calendar: calendar), 60, accuracy: 0.5)

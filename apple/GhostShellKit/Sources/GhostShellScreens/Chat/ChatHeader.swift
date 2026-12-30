@@ -28,12 +28,13 @@ struct ChatHeader: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
-            HStack(spacing: 0.5 * Self.rem) {
+            // The page's 0.5rem gap less the -0.25rem margin on each `.chat-tools .btn`.
+            HStack(spacing: 0.25 * Self.rem) {
                 if archivable { archiveButton(chat, named: shown) }
                 if remote == nil { SubsButton(chat: chat) }
                 AgentsButton(chat: chat)
-                // A group's own chat never gets a terminal, and one opened as a plain session says so once it loads.
-                if remote == nil { TerminalToggle(chat: chat, holdsPlace: archivable && model.phase != .loaded) }
+                // The page keeps the button's empty slot in every chat on this computer but a group's, whether or not it has a terminal.
+                if remote == nil { TerminalToggle(chat: chat, holdsPlace: archivable) }
                 ChatLamp(state: lampState(chat)).accessibilityHidden(true)
             }
         }

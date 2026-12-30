@@ -142,7 +142,8 @@ public enum ChatTime {
     /// It counts from midnight, so the text never says "5 min ago" and never goes stale during a day.
     public static func sentAt(_ at: Date, now: Date = Date(), calendar: Calendar = .current, locale: Locale = .current) -> String {
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-        let clock = at.formatted(style.hour().minute())
+        // Foundation puts a narrow no-break space before AM or PM, which Geist lacks. The page draws a plain space.
+        let clock = at.formatted(style.hour().minute()).replacingOccurrences(of: "\u{202F}", with: " ")
         if calendar.isDate(at, inSameDayAs: now) { return clock }
         let today = calendar.startOfDay(for: now)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
