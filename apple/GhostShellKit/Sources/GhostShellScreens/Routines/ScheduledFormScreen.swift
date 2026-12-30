@@ -26,11 +26,7 @@ struct ScheduledFormScreen: View {
             case .ready(let was): ScheduledFields(was: was, zone: model.routines.serverZone ?? .current)
             }
         }
-        #if os(iOS)
-        .navigationTitle(heading)
-        #else
-        .pageHeader(heading, back: "Scheduled", goBack: { model.navigator.show(page: "scheduled") { ScheduledScreen() } })
-        #endif
+        .pageHeader(heading, back: "Scheduled", backName: "scheduled sessions", goBack: { model.navigator.show(page: "scheduled") { ScheduledScreen() } })
         .ghostScreen()
         .task(id: id) { await open() }
     }

@@ -22,11 +22,7 @@ struct RoutineFormScreen: View {
                 if let draft { RoutineFields(draft: draft, baseline: baseline, id: id, loaded: loaded) }
             }
         }
-        #if os(iOS)
-        .navigationTitle(heading)
-        #else
         .pageHeader(heading, back: "Routines", goBack: { model.navigator.show(page: "routines") { RoutinesScreen() } })
-        #endif
         .ghostScreen()
         .task(id: id) { await open() }
     }

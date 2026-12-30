@@ -7,6 +7,9 @@ import UIKit
 struct PhoneHeader<Title: View, Tools: View, Below: View>: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     private let goBack: () -> Void
+    private let back: String
+    private let backName: String?
+    private let backAlways: Bool
     private let meta: String
     private let metaID: String
     private let swipesBack: Bool
@@ -14,10 +17,12 @@ struct PhoneHeader<Title: View, Tools: View, Below: View>: View {
     private let tools: Tools
     private let below: Below
 
+    /// `back` is the link's words, and `backName` the place it names aloud when that says more. A form sets `backAlways`, as the page's `back-always` does.
     /// `swipesBack` is off while something covers the screen, which has its own way out.
-    init(goBack: @escaping () -> Void, meta: String = "", metaID: String = "", swipesBack: Bool = true,
-         @ViewBuilder title: () -> Title, @ViewBuilder tools: () -> Tools, @ViewBuilder below: () -> Below) {
-        (self.goBack, self.meta, self.metaID, self.swipesBack) = (goBack, meta, metaID, swipesBack)
+    init(goBack: @escaping () -> Void, back: String = "Sessions", backName: String? = nil, backAlways: Bool = false, meta: String = "", metaID: String = "",
+         swipesBack: Bool = true, @ViewBuilder title: () -> Title, @ViewBuilder tools: () -> Tools, @ViewBuilder below: () -> Below) {
+        (self.goBack, self.back, self.backName, self.backAlways) = (goBack, back, backName, backAlways)
+        (self.meta, self.metaID, self.swipesBack) = (meta, metaID, swipesBack)
         (self.title, self.tools, self.below) = (title(), tools(), below())
     }
 
@@ -28,7 +33,7 @@ struct PhoneHeader<Title: View, Tools: View, Below: View>: View {
         VStack(alignment: .leading, spacing: 0.4 * rem) {
             HStack(spacing: 0.75 * rem) {
                 // A wide phone on its side is not a stack, so it has the bar's sidebar button in place of Back.
-                if compact { back }
+                if compact || backAlways { backLink }
                 Spacer(minLength: 0)
                 // The page's coarse pointer gap, so each 2rem button has a 44pt target of its own.
                 HStack(spacing: 0.75 * rem) { tools }
@@ -54,24 +59,25 @@ struct PhoneHeader<Title: View, Tools: View, Below: View>: View {
         .toolbar(removing: compact ? nil : ToolbarDefaultItemKind.title)
     }
 
-    private var back: some View {
+    private var backLink: some View {
         Button(action: goBack) {
             HStack(spacing: 0.375 * rem) {
                 PageIcon(.chevronLeft, size: rem)
-                Text("Sessions")
+                Text(back)
             }
         }
         .buttonStyle(.ghost(.ghost, size: .compact))
         // The chevron sits on the header's margin, and the 44pt touch height hangs outside the 2rem row.
         .padding(.leading, -0.75 * rem).padding(.vertical, -(44 - 2 * rem) / 2)
-        .accessibilityLabel("Back to sessions")
+        .accessibilityLabel("Back to \(backName ?? back.lowercased())")
     }
 }
 
 extension PhoneHeader where Below == EmptyView {
-    init(goBack: @escaping () -> Void, meta: String = "", metaID: String = "", swipesBack: Bool = true,
-         @ViewBuilder title: () -> Title, @ViewBuilder tools: () -> Tools) {
-        self.init(goBack: goBack, meta: meta, metaID: metaID, swipesBack: swipesBack, title: title, tools: tools, below: { EmptyView() })
+    init(goBack: @escaping () -> Void, back: String = "Sessions", backName: String? = nil, backAlways: Bool = false, meta: String = "", metaID: String = "",
+         swipesBack: Bool = true, @ViewBuilder title: () -> Title, @ViewBuilder tools: () -> Tools) {
+        self.init(goBack: goBack, back: back, backName: backName, backAlways: backAlways, meta: meta, metaID: metaID, swipesBack: swipesBack,
+                  title: title, tools: tools, below: { EmptyView() })
     }
 }
 

@@ -23,24 +23,16 @@ struct RoutinesScreen: View {
                 LoadingLine(text: "Loading routines")
             }
         }
+        #if os(iOS)
+        // Before the header, which puts the line under it. Added after, it would sit above.
+        .pinnedProblem(pinned)
+        #endif
         .pageHeader("Routines", button: store.features.routineEdits ? "New routine" : nil, perform: { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } })
         .ghostScreen()
-        #if os(iOS)
-        .toolbar {
-            if store.features.routineEdits {
-                ToolbarItem {
-                    Button { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } } label: {
-                        Image(systemName: "plus").phoneIconTouch().accessibilityLabel("New routine")
-                    }
-                    .help("Add a routine")
-                }
-            }
-        }
-        #endif
         .noteBar()
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let problem = store.problem, macOr(store.routines?.isEmpty != false, true) { ProblemBanner(text: problem).pinnedBanner() }
-        }
+        #if os(macOS)
+        .pinnedProblem(pinned)
+        #endif
         .task { await store.refresh() }
         .task(id: store.routines?.count) {
             if let id = confirmFirst, !asked, let r = store.routine(id) { asked = true; deleting = r }
@@ -52,6 +44,9 @@ struct RoutinesScreen: View {
             Text(deleteDetail(r))
         }
     }
+
+    /// The server's warning, which a Mac scrolls with the rows once there are any.
+    private var pinned: String? { macOr(store.routines?.isEmpty != false, true) ? store.problem : nil }
 
     private var empty: some View {
         FlatEmpty(title: "No routines yet.", text: store.features.routineEdits
@@ -67,6 +62,13 @@ struct RoutinesScreen: View {
         GhostRows(items: routines, problem: store.problem) { r in
             RoutineRow(routine: r) { deleting = r }
         }
+    }
+}
+
+extension View {
+    /// Pins the server's warning over the top of a screen's content.
+    func pinnedProblem(_ text: String?) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) { if let text { ProblemBanner(text: text).pinnedBanner() } }
     }
 }
 
