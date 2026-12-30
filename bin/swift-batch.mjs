@@ -68,6 +68,88 @@ const relabel = (n, add) => {
 // conflict comment below, so change them together.
 const drop = (n, why) => { gh(['pr', 'comment', n, '--body', `❌ ${why}`]); relabel(n, 'swift-failed'); };
 
+// A ledger row, in the parity table or its Differences, is keyed by its id.
+const rowId = line => line.match(/^\| (P?\d+\.\d+[a-z]*) \|/)?.[1];
+
+// The side that changed a value, or null when both changed it differently. A missing row is undefined.
+const pick3 = (base, ours, theirs) => (ours === theirs || theirs === base ? ours : ours === base ? theirs : null);
+// A row both sides changed merges cell by cell, as two PRs often touch different cells of one row.
+function mergeRow(base, ours, theirs) {
+  const one = pick3(base, ours, theirs);
+  if (one !== null || [base, ours, theirs].includes(undefined)) return one;
+  const [b, o, t] = [base, ours, theirs].map(l => l.split(' | '));
+  if (o.length !== b.length || t.length !== b.length) return null;
+  const cells = b.map((c, i) => pick3(c, o[i], t[i]));
+  return cells.includes(null) ? null : cells.join(' | ');
+}
+
+// One diff3 hunk merged row by row: a row takes the side that changed it, and other lines keep what either side added
+// and lose what either side removed. Returns null when both sides changed one cell differently.
+function mergeHunk(base, ours, theirs) {
+  const rows = list => new Map(list.filter(rowId).map(l => [rowId(l), l]));
+  const [b, o, t] = [base, ours, theirs].map(rows);
+  const take = new Map();
+  for (const id of new Set([...b.keys(), ...o.keys(), ...t.keys()])) {
+    const row = mergeRow(b.get(id), o.get(id), t.get(id));
+    if (row === null) return null;
+    take.set(id, row);
+  }
+  const count = (list, l) => list.filter(m => m === l).length;
+  const keep = new Map();
+  for (const l of new Set([...ours, ...theirs].filter(l => !rowId(l)))) {
+    keep.set(l, Math.max(0, count(ours, l) + count(theirs, l) - count(base, l)));
+  }
+  const out = [];
+  const add = (l, at = out.length) => {
+    const id = rowId(l);
+    if (id ? take.get(id) === undefined || out.some(m => rowId(m) === id) : !keep.get(l)) return false;
+    if (!id) keep.set(l, keep.get(l) - 1);
+    out.splice(at, 0, id ? take.get(id) : l);
+    return true;
+  };
+  for (const l of ours) add(l);
+  // What only theirs has goes after the last row theirs shares with the result, or at the end.
+  let at = out.length;
+  for (const l of theirs) {
+    const id = rowId(l), found = id ? out.findIndex(m => rowId(m) === id) : -1;
+    if (found >= 0) at = found + 1;
+    else if (add(l, at)) at++;
+  }
+  return out;
+}
+
+// Resolves a docs file left with diff3 conflict markers, and recounts a ledger's Rows line the way
+// test/apple-parity.test.mjs counts it. Returns null when it can't, so the PR is left out of the batch.
+export function mergeDocs(text) {
+  const out = [];
+  let hunk = null, merged = false;
+  for (const l of text.split('\n')) {
+    if (!hunk && l.startsWith('<<<<<<< ')) hunk = { part: 'ours', ours: [], base: [], theirs: [] };
+    else if (hunk && l.startsWith('||||||| ')) hunk.part = 'base';
+    else if (hunk && l === '=======') hunk.part = 'theirs';
+    else if (hunk && l.startsWith('>>>>>>> ')) {
+      const rows = mergeHunk(hunk.base, hunk.ours, hunk.theirs);
+      if (!rows) return null;
+      out.push(...rows);
+      hunk = null;
+      merged = true;
+    } else (hunk ? hunk[hunk.part] : out).push(l);
+  }
+  // No markers means a conflict this can't read, such as a file one side deleted.
+  if (hunk || !merged) return null;
+  const ids = out.map(rowId).filter(Boolean);
+  if (new Set(ids).size !== ids.length) return null;
+  const header = out.findIndex(l => l.startsWith('- **Rows.** '));
+  if (header < 0) return out.join('\n');
+  const counts = {};
+  for (const [, status] of out.join('\n').matchAll(/^\| P?\d+\.\d+ \| [^|]+ \| (\w+) \|/gm)) counts[status] = (counts[status] ?? 0) + 1;
+  const order = [...out[header].matchAll(/(\w+) \d+/g)].map(m => m[1]).filter(s => counts[s]);
+  const statuses = [...new Set([...order, ...Object.keys(counts)])];
+  const total = Object.values(counts).reduce((a, c) => a + c, 0);
+  out[header] = `- **Rows.** ${total}: ${statuses.map(s => `${s} ${counts[s]}`).join(', ')}.`;
+  return out.filter((l, i) => i <= header || !l.startsWith('- **Rows.** ')).join('\n');
+}
+
 // Merges each PR onto main and starts the batch's smoke run. A PR that can't go in is dropped with a comment. Returns
 // the PRs that went in.
 function startBatch(prs) {
@@ -81,13 +163,15 @@ function startBatch(prs) {
       const workflows = filesOf(head).filter(f => f.startsWith('.github/workflows/'));
       if (workflows.length) { drop(n, `This PR changes ${workflows.join(', ')}, so it can't go in a batch and needs its own Swift runs.`); continue; }
       try {
-        git(['merge', '-q', '--no-ff', '-m', `Stack #${n} at ${head.slice(0, 8)}`, head], dir);
+        git(['-c', 'merge.conflictStyle=diff3', 'merge', '-q', '--no-ff', '-m', `Stack #${n} at ${head.slice(0, 8)}`, head], dir);
         stacked.push(n);
       } catch {
         const files = lines(git(['diff', '--name-only', '--diff-filter=U'], dir));
-        // The Swift run never reads docs/, so the parity ledgers' usual clashes keep the batch's side and the PR stays in.
-        if (files.length && files.every(f => f.startsWith('docs/'))) {
-          git(['checkout', '--ours', '--', ...files], dir);
+        // The parity ledgers clash on most Mac PRs, so their rows merge and the PR stays in, unless both sides changed one row.
+        const merged = files.length && files.every(f => f.startsWith('docs/'))
+          && files.map(f => [f, mergeDocs(fs.readFileSync(path.join(dir, f), 'utf8'))]);
+        if (merged && merged.every(([, text]) => text !== null)) {
+          for (const [f, text] of merged) fs.writeFileSync(path.join(dir, f), text);
           git(['commit', '-q', '-a', '--no-edit'], dir);
           stacked.push(n);
           continue;
