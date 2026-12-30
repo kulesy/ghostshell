@@ -173,7 +173,15 @@ struct ComposerPickers: View {
             Divider()
             Toggle("Remote Control", isOn: choice({ model.status?.remote?.on ?? false }, { .remote($0) }))
             // The failure reason is the server's words, so nothing in it is read as markup.
-            if remote.on { Text(verbatim: ComposerOptions.remoteNote(remote)) }
+            if remote.on {
+                #if os(iOS)
+                // NOTE: [30 Dec 2026] EK - A no-op button, because iOS draws a menu's plain text as a disabled item at 2.15:1, below the page's 6.56:1.
+                // A failure's reason has to be readable. See https://github.com/kulesy/ghostshell/issues/510.
+                Button {} label: { Text(verbatim: ComposerOptions.remoteNote(remote)) }
+                #else
+                Text(verbatim: ComposerOptions.remoteNote(remote))
+                #endif
+            }
         }
         #if os(macOS)
         AccountSubmenu(model: model)
