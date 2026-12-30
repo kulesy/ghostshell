@@ -84,6 +84,9 @@ final class FieldSurfaceTests: XCTestCase {
         try await settle(host)
         XCTAssertNotNil(field.currentEditor())
         XCTAssertTrue(window.makeFirstResponder(nil))
+        // A picture taken in the same turn, as the Mac shots take one straight after the search layer gives up its focus.
+        XCTAssertTrue(field.drawsBackground)
+        XCTAssertEqual(try weight(host), 1, accuracy: 0.05)
         try await settle(host)
         XCTAssertNil(field.currentEditor())
         XCTAssertTrue(field.drawsBackground)

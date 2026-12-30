@@ -46,6 +46,7 @@ final class FieldSurfaceView: NSView {
         didSet { if field !== oldValue { watch() } }
     }
     private var watches: [NSKeyValueObservation] = []
+    private var painting = false
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -68,15 +69,22 @@ final class FieldSurfaceView: NSView {
         guard window != nil else { return }
         let place = convert(bounds, to: nil)
         if field.map({ $0.window !== window || !Self.matches($0, place) }) ?? true { field = find(place) }
-        guard let field, field.backgroundColor !== color || !field.drawsBackground else { return }
+        paint()
+    }
+
+    /// Each set here comes back through the watch, so it is skipped while one is under way.
+    private func paint() {
+        guard let field, !painting, field.backgroundColor !== color || !field.drawsBackground else { return }
+        painting = true
+        defer { painting = false }
         field.drawsBackground = true
         field.backgroundColor = color
     }
 
-    /// SwiftUI turns the field's fill off again whenever it updates the field, such as when editing ends, so the fill goes back on after it.
+    /// SwiftUI turns the field's fill off whenever it updates the field, such as when editing ends, and a picture can be drawn straight after, so the fill goes back on at once rather than on the next pass.
     private func watch() {
-        let refill: @Sendable () -> Void = { [weak self] in MainActor.assumeIsolated { self?.fill() } }
-        watches = field.map { [$0.observe(\.drawsBackground) { _, _ in refill() }, $0.observe(\.backgroundColor) { _, _ in refill() }] } ?? []
+        let repaint: @Sendable () -> Void = { [weak self] in MainActor.assumeIsolated { self?.paint() } }
+        watches = field.map { [$0.observe(\.drawsBackground) { _, _ in repaint() }, $0.observe(\.backgroundColor) { _, _ in repaint() }] } ?? []
     }
 
     private func find(_ place: NSRect) -> NSTextField? {
