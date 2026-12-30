@@ -266,11 +266,12 @@ private struct SendButton: View {
         Button { Task { if stop { await model.stop() } else { await model.send() } } } label: {
             ZStack {
                 Circle().fill(fill(ready: stop || model.canSend || starting))
+                // The page swaps the arrow for a spinner only while a new chat starts.
                 if starting {
                     #if os(macOS)
                     StartingRing().foregroundStyle(glyph(ready: true))
                     #endif
-                } else if model.sending {
+                } else if model.sending, model.chat == nil {
                     Spinner().tint(scheme == .dark ? .black : .white)
                 } else if !stop, model.bang != nil {
                     PageIcon(.play, size: Self.disc / 2).foregroundStyle(glyph(ready: model.canSend))

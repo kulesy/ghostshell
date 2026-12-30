@@ -288,7 +288,7 @@ final class ComposerModel {
         if !fresh { clear() }
         notice = ""
         sending = true
-        let sent = await deliver(message, here: here)
+        let sent = await deliver(message, here: here, files: files)
         sending = false
         if sent && fresh { clear() }
         guard !sent, !fresh else { return }
@@ -297,9 +297,11 @@ final class ComposerModel {
         store.setQuotes(heldQuotes + store.quotes.filter { q in !heldQuotes.contains { $0.key == q.key } })
     }
 
-    private func deliver(_ message: OutgoingMessage, here: OfflineQuestion?) async -> Bool {
+    private func deliver(_ message: OutgoingMessage, here: OfflineQuestion?, files: [UploadedFile]) async -> Bool {
         if let chat {
-            let mine = chat.beginSending(SendingMessage(text: message.text, imageCount: message.images.count, fileCount: message.files.count))
+            let outgoing = SendingMessage(text: message.text, images: message.images,
+                                         files: files.map { ChatFile(name: $0.name, type: $0.type, size: $0.size, path: "") })
+            let mine = chat.beginSending(outgoing)
             do {
                 var reply = try await client.sendMessage(message, to: chat.sessionID).status
                 // Each change of fast mode and Remote Control reaches the chat over its stream, and a reply can be older than the last one.
