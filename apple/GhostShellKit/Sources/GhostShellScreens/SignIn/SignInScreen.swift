@@ -148,9 +148,9 @@ public struct SignInScreen: View {
         }
         .textFieldStyle(.plain)
         .padding(1.5 * Self.rem)
-        .background(Self.cardFill, in: GhostShape(Self.cardRadius, rounded: true))
+        // The card's shadow too is its shape's alone, since a shadow on the whole card falls on each filled field inside it.
+        .background(GhostShape(Self.cardRadius, rounded: true).fill(Self.cardFill).shadow(color: .black.opacity(0.06), radius: 2, y: 1))
         .overlay(GhostShape(Self.cardRadius, rounded: true).strokeBorder(Self.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
     }
 
     // NOTE: [11 Nov 2026] EK - The sign-in page loads only app.css, so it keeps shadcn's own radii (14 card, 8 field) and not the 2 to 4 of GhostRadius.
