@@ -63,7 +63,7 @@ struct MessageTime: View {
         if let at {
             let _ = model.today
             Text(ChatTime.sentAt(at))
-                .font(ChatStyle.caption).monospacedDigit().foregroundStyle(ChatStyle.muted)
+                .font(ChatStyle.caption).monospacedDigit().foregroundStyle(ChatStyle.muted).cssLine(ChatStyle.captionFace, ChatStyle.captionLine)
                 .accessibilityLabel("Sent \(ChatTime.sentAt(at))")
         }
     }
@@ -94,7 +94,8 @@ struct UserMessageView: View {
                 }
                 .frame(maxWidth: ChatStyle.column * 0.8, alignment: .trailing)
             }
-            MessageTime(at: item.at)
+            // The page pulls the time a quarter rem into the gap under the bubble.
+            MessageTime(at: item.at).padding(.top, -4)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .contextMenu { Button("Copy") { ChatLinks.copy(message.text) }; ChatSlots.messageActions(item, model.chat) }
@@ -463,7 +464,7 @@ struct ToolGroupView: View {
                 HStack(spacing: 6) {
                     if running { Spinner(size: .mini) }
                     Text(running ? ChatFold.step(group.rows, connectors: connectors) : summary.title)
-                        .fontWeight(.medium).lineLimit(running ? 1 : nil).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+                        .fontWeight(.medium).lineLimit(running ? 1 : nil).truncationMode(.tail).fixedSize(horizontal: false, vertical: true).noticeLine()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } trail: {

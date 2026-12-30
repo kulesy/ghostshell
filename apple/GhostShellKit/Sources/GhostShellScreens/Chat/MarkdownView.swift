@@ -14,7 +14,8 @@ enum ChatStyle {
     static let smallFace = GhostFace.sans(12 * k, relativeTo: .caption)
     static let body = bodyFace.font
     static let small = smallFace.font
-    static let caption = Font.geist(11 * k, relativeTo: .caption2)
+    static let captionFace = GhostFace.sans(11 * k, relativeTo: .caption2)
+    static let caption = captionFace.font
     static let monoFace = GhostFace.mono(13 * k)
     static let mono = monoFace.font
     static let monoSmallFace = GhostFace.mono(12 * k, relativeTo: .caption)
@@ -49,6 +50,7 @@ enum ChatStyle {
     static let commandLine: CGFloat = 19.5 * k
     /// An agent's reply and a quote, 1.5 over 0.8125rem.
     static let nestedLine: CGFloat = 19.5 * k
+    static let captionLine: CGFloat = 16 * k
     /// What each box adds to its font's own line: this much between two lines, and half of it above the first and under the last.
     static let lineSpacing = bodyFace.leading(in: replyLine)
     static let thinkLineSpacing = bodyFace.leading(in: thinkLine)
@@ -113,6 +115,8 @@ enum ChatStyle {
     static let thinkGap: CGFloat = 8 * k
     static let itemGap: CGFloat = 4 * k
     static let headingGap: CGFloat = 20 * k
+    /// `.items > li + li`, between two rows of the thread.
+    static let rowGap: CGFloat = 20 * k
     static let quoteGap: CGFloat = 16 * k
     static let tablePadding = EdgeInsets(top: 8 * k, leading: 8 * k, bottom: 8 * k, trailing: 8 * k)
     static let tableColumnGap: CGFloat = 16 * k
