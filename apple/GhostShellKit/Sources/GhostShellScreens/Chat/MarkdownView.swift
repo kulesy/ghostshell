@@ -318,6 +318,13 @@ struct MarkdownView: View {
         .environment(\.linkBadges, linkBadges)
         .modifier(LinkWatch(urls: linkBadges ? MarkdownPieces.linkURLs(blocks) : []))
     }
+
+    private func space(above block: MDBlock, after previous: MDBlock) -> CGFloat {
+        switch (previous, block) {
+        case (.rule, _), (_, .rule), (_, .heading): ChatStyle.headingGap
+        default: gap
+        }
+    }
 }
 
 /// Keeps the status of a message's links current while it is on screen, from a task that starts over when the links change, so a reply still being
@@ -343,13 +350,6 @@ private struct LinkWatch: ViewModifier {
         .onAppear { app?.links.draw(urls, for: message) }
         .onChange(of: urls) { app?.links.draw(urls, for: message) }
         .onDisappear { app?.links.draw([], for: message) }
-    }
-
-    private func space(above block: MDBlock, after previous: MDBlock) -> CGFloat {
-        switch (previous, block) {
-        case (.rule, _), (_, .rule), (_, .heading): ChatStyle.headingGap
-        default: gap
-        }
     }
 }
 
