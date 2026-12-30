@@ -458,7 +458,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         allow.tap()
         XCTAssertTrue(app.staticTexts["Message from Build laptop is held"].firstMatch.waitForNonExistence(timeout: 10), "An answered message leaves\n\(app.debugDescription)")
         let sent = try await calls("hold", stub: "answers") as? [[String: String]]
-        XCTAssertEqual(sent, [["id": "holds", "hold": "h4", "decision": "deliver"]], "The card's id is sent, once")
+        XCTAssertEqual(sent, [["id": "holds", "hold": "h4", "holdId": "hold-4", "decision": "deliver"]], "The card's id and hold id are sent, once")
     }
 
     func testTheModelMenuSwitchesRemoteControlOff() async throws {

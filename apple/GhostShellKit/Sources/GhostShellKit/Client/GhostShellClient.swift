@@ -113,8 +113,8 @@ public actor GhostShellClient {
     }
 
     /// A POST whose reply is not read.
-    public func send(_ path: String, json body: some Encodable & Sendable) async throws {
-        _ = try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json")
+    public func send(_ path: String, json body: some Encodable & Sendable, keepsWords: Bool = false) async throws {
+        _ = try await call("POST", path, body: try JSONEncoder().encode(body), contentType: "application/json", keepsWords: keepsWords)
     }
 
     /// Any call with a raw reply or body: DELETE, PATCH, a byte upload with `?path=` in `query`, a byte read. Cookie and Origin always come from the

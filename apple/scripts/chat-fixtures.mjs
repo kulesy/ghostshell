@@ -746,11 +746,12 @@ export async function startChatStub({ decisions = false, more = false, extra = [
       }
       // Allow releases the message and Deny drops it, and either ends the hold on the open streams. One already answered is a 410.
       if (m[2] === 'hold') {
-        const { hold, decision } = body();
-        calls.hold.push({ id: m[1], hold, decision });
-        if (typeof hold !== 'string' || !hold || !['deliver', 'drop'].includes(decision)) return json(res, 400, { error: 'Send the hold and deliver or drop.' });
+        const { hold, holdId, decision } = body();
+        calls.hold.push({ id: m[1], hold, holdId, decision });
+        if (typeof hold !== 'string' || !hold || typeof holdId !== 'string' || !holdId || !['deliver', 'drop'].includes(decision)) return json(res, 400, { error: 'Send the hold, its holdId and deliver or drop.' });
         const held = chat.holds?.find(h => h.id === hold);
         if (!held) return json(res, 410, { error: 'That message is no longer held.', ...idleStatus({ holds: chat.holds ?? [] }) });
+        if (held.holdId !== holdId) return json(res, 410, { error: 'That message changed. Read it again before you allow it.', changed: true, ...idleStatus({ holds: chat.holds }) });
         chat.holds = chat.holds.filter(h => h !== held);
         const end = decision === 'deliver' ? { state: 'released', outcome: '' } : { state: 'dropped', outcome: 'denied' };
         for (const open of streams.get(m[1]) ?? []) send(open, 'hold-ended', { id: held.id, from: held.from, ...end });

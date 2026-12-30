@@ -8,6 +8,8 @@ struct HuggingScroll<Content: View>: View {
     /// Where the scroll rests when its content is taller than the cap; the page's held messages rest at the foot.
     var anchor: UnitPoint?
     var fades: Edge.Set = []
+    /// A foot fade of this height, drawn whole while anything is below, for a box where one hidden line must show. Without it the fade builds up.
+    var foot: CGFloat?
     @ViewBuilder let content: Content
     @State private var contentHeight: CGFloat = 0
     @State private var edges = Edges()
@@ -43,6 +45,12 @@ struct HuggingScroll<Content: View>: View {
         }
     }
 
+    private func footHeight(reach: CGFloat) -> CGFloat {
+        guard fades.contains(.bottom) else { return 0 }
+        if let foot { return edges.below > 0 ? foot : 0 }
+        return reach * min(1, edges.below / (4 * GhostMetrics.current.rem))
+    }
+
     /// The page fades the last 12% of the box, at most 2.5rem, building up over the first 4rem of scrolling away from an edge.
     private var fadeMask: some View {
         let rem = GhostMetrics.current.rem
@@ -50,7 +58,7 @@ struct HuggingScroll<Content: View>: View {
         return VStack(spacing: 0) {
             LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: fades.contains(.top) ? reach * min(1, edges.above / (4 * rem)) : 0)
             Color.black
-            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fades.contains(.bottom) ? reach * min(1, edges.below / (4 * rem)) : 0)
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: footHeight(reach: reach))
         }
     }
 }

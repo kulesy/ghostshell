@@ -50,6 +50,19 @@ public enum ChatNoticeRules {
     public static let heldShown = 3
     public static let unseen = "Claude has seen none of it. GhostShell cannot approve these, as the CLI offers no way to."
     public static let bypassRisk = "This chat is in Bypass permissions, so Claude may act on it without asking."
+    public static let hiddenRisk = "This message has hidden characters, so it may say more than it shows."
+
+    /// How long after the cards change a press on Allow or Deny does nothing, as it was aimed at what was there before. The page's `SETTLE_MS`.
+    public static let pressSettle: Duration = .milliseconds(500)
+
+    /// What the held cards show. A message held again under the same id counts as a change.
+    public static func heldCards(_ holds: [ChatHold], ended: [String]) -> [String] {
+        holds.map { "held\n\($0.id)\n\($0.holdID ?? "")" } + ended.map { "ended\n\($0)" }
+    }
+
+    public static func takesPress(movedAt: ContinuousClock.Instant?, at now: ContinuousClock.Instant) -> Bool {
+        movedAt.map { now - $0 >= pressSettle } ?? true
+    }
 
     /// A hold the CLI can deliver is asked about on a card of its own: the newest `heldShown` are `asked` and `earlier` counts the older ones.
     /// The `rest` are grouped. Ported from Holds in public/ui/holds.js.

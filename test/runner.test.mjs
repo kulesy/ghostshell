@@ -2318,20 +2318,32 @@ test('a held message is allowed or denied with the class it was shown under, and
   frame(heldFrame('m1'));
   frame(heldFrame('m2', { can_deliver: false }));
   await until(() => chat.status().holds.length === 2);
-  await assert.rejects(chat.decideHold('m1', 'always'), /Deliver or drop\?/);
-  await assert.rejects(chat.decideHold('m2', 'deliver'), /cannot deliver/);
-  assert.equal(await chat.decideHold('unknown', 'deliver'), 'gone');
+  await assert.rejects(chat.decideHold('m1', 'always', 'hold-m1'), /Deliver or drop\?/);
+  await assert.rejects(chat.decideHold('m2', 'deliver', 'hold-m2'), /cannot deliver/);
+  assert.equal(await chat.decideHold('unknown', 'deliver', 'hold-m1'), 'gone');
+  assert.equal(await chat.decideHold('m1', 'deliver', 'hold-m2'), 'changed');
+  assert.equal(await chat.decideHold('m1', 'drop'), 'changed');
   assert.deepEqual(recorded.of('decide_held_peer_message'), []);
 
-  assert.equal(await chat.decideHold('m1', 'deliver'), 'delivered');
-  assert.equal(await chat.decideHold('m2', 'drop'), 'denied');
+  assert.equal(await chat.decideHold('m1', 'deliver', 'hold-m1'), 'delivered');
+  assert.equal(await chat.decideHold('m2', 'drop', 'hold-m2'), 'denied');
   assert.deepEqual(recorded.of('decide_held_peer_message'), [
     { subtype: 'decide_held_peer_message', hold_id: 'hold-m1', decision: 'deliver', session_class: 'bypass' },
     { subtype: 'decide_held_peer_message', hold_id: 'hold-m2', decision: 'drop', session_class: 'bypass' },
   ]);
   frame({ type: 'system', subtype: 'peer_message_hold', state: 'released', message_uuid: 'm1' });
   await until(() => of('hold-ended').length === 1);
-  assert.equal(await chat.decideHold('m1', 'drop'), 'gone');
+  assert.equal(await chat.decideHold('m1', 'drop', 'hold-m1'), 'gone');
+});
+
+test('a message held again under the same id is not answered by a press on the one it replaced', async t => {
+  const { chat, recorded, frame } = remoteChat(t);
+  frame(heldFrame('m1'));
+  frame(heldFrame('m1', { hold_id: 'hold-second', preview: { text: 'Delete the branch', is_whole: true } }));
+  await until(() => chat.status().holds[0]?.holdId === 'hold-second');
+  assert.equal(await chat.decideHold('m1', 'deliver', 'hold-m1'), 'changed');
+  assert.deepEqual(recorded.of('decide_held_peer_message'), []);
+  assert.equal(await chat.decideHold('m1', 'deliver', 'hold-second'), 'delivered');
 });
 
 test('a chat with a held message to answer is not stopped for being idle or for an account switch, and one nobody can answer does not keep it', async t => {
@@ -2364,11 +2376,11 @@ test('a held message the CLI calls gone loses its card, and an outcome other tha
     frame(heldFrame('m1'));
     await until(() => chat.status().holds.length === 1);
     if (outcome === 'gone') {
-      assert.equal(await chat.decideHold('m1', 'deliver'), 'gone');
+      assert.equal(await chat.decideHold('m1', 'deliver', 'hold-m1'), 'gone');
       assert.deepEqual(chat.status().holds, []);
       assert.deepEqual(of('hold-ended'), [{ id: 'm1', from: 'Worker', state: 'gone', outcome: 'gone' }]);
     } else {
-      await assert.rejects(chat.decideHold('m1', 'deliver'), { message: 'Claude did not deliver the message (it answered denied).' });
+      await assert.rejects(chat.decideHold('m1', 'deliver', 'hold-m1'), { message: 'Claude did not deliver the message (it answered denied).' });
       assert.equal(chat.status().holds.length, 1);
     }
   }

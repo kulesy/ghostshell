@@ -145,14 +145,14 @@ final class ComposerEndpointTests: XCTestCase {
         XCTAssertEqual(try json(ComposerStub.last()?.body)["remote"] as? Bool, false)
     }
 
-    func testAHoldIsAnsweredWithTheCardsID() async throws {
+    func testAHoldIsAnsweredWithTheCardsIDAndHoldID() async throws {
         ComposerStub.reset { _ in (200, ComposerEndpointTests.status) }
         let c = await client()
-        try await c.decideHold(sessionID: "s", hold: "h4", .deliver)
+        try await c.decideHold(sessionID: "s", hold: "h4", holdID: "hold-4", .deliver)
         XCTAssertEqual(ComposerStub.last()?.request.url?.path, "/api/sessions/s/hold")
-        XCTAssertEqual(try json(ComposerStub.last()?.body) as? [String: String], ["hold": "h4", "decision": "deliver"])
-        try await c.decideHold(sessionID: "s", hold: "h4", .drop)
-        XCTAssertEqual(try json(ComposerStub.last()?.body) as? [String: String], ["hold": "h4", "decision": "drop"])
+        XCTAssertEqual(try json(ComposerStub.last()?.body) as? [String: String], ["hold": "h4", "holdId": "hold-4", "decision": "deliver"])
+        try await c.decideHold(sessionID: "s", hold: "h4", holdID: "hold-4", .drop)
+        XCTAssertEqual(try json(ComposerStub.last()?.body) as? [String: String], ["hold": "h4", "holdId": "hold-4", "decision": "drop"])
         XCTAssertEqual(ComposerStub.count(), 2)
     }
 

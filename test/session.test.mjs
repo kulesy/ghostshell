@@ -1101,13 +1101,16 @@ test('Allow and Deny post the hold and the decision, and a hold that has ended o
   let answer = { status: 200, ok: true, json: async () => ({}) };
   await withChanges(() => answer, async sent => {
     const { chat } = await openChat('chat-hold');
-    assert.equal(await chat.decideHold('m1', 'deliver'), '');
-    assert.deepEqual(sent.filter(([url]) => !url.endsWith('/context')), [['api/sessions/chat-hold/hold', { hold: 'm1', decision: 'deliver' }]]);
+    assert.equal(await chat.decideHold('m1', 'deliver', 'hold-m1'), '');
+    assert.deepEqual(sent.filter(([url]) => !url.endsWith('/context')), [['api/sessions/chat-hold/hold', { hold: 'm1', holdId: 'hold-m1', decision: 'deliver' }]]);
     answer = { status: 400, ok: false, json: async () => ({ error: 'Claude cannot deliver this message.' }) };
-    assert.equal(await chat.decideHold('m1', 'deliver'), 'Claude cannot deliver this message.');
+    assert.equal(await chat.decideHold('m1', 'deliver', 'hold-m1'), 'Claude cannot deliver this message.');
+    assert.equal(chat.store.get().notice, '');
+    answer = { status: 410, ok: false, json: async () => ({ error: 'That message changed. Read it again before you allow it.', changed: true }) };
+    assert.equal(await chat.decideHold('m1', 'deliver', 'hold-m1'), 'That message changed. Read it again before you allow it.');
     assert.equal(chat.store.get().notice, '');
     answer = { status: 410, ok: false, json: async () => ({ error: 'That message is no longer held.' }) };
-    assert.equal(await chat.decideHold('m1', 'drop'), 'That message is no longer held.');
+    assert.equal(await chat.decideHold('m1', 'drop', 'hold-m1'), 'That message is no longer held.');
     assert.equal(chat.store.get().notice, 'That message is no longer held.');
     chat.close();
   });

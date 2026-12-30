@@ -12,6 +12,7 @@ struct ChatNotices: View {
     @State private var fetched: [Account]?
     @State private var target: AccountRef?
     @State private var problem = ""
+    @State private var cardsMovedAt: ContinuousClock.Instant?
 
     private static let k = GhostMetrics.current.scale
     /// The page's `.dock .notice-action` sits 0.25rem up under what is above it, and `.holds` leaves 0.75rem under it where a notice leaves 0.5rem. The Mac has them
@@ -67,6 +68,7 @@ struct ChatNotices: View {
         }
         .layoutPriority(0.5)
         .onChange(of: blocked?.message) { problem = "" }
+        .onChange(of: ChatNoticeRules.heldCards(model.chat.status?.holds ?? [], ended: model.endedHolds.map(\.id)), initial: true) { cardsMovedAt = .now }
     }
 
     // MARK: Held messages
@@ -83,7 +85,9 @@ struct ChatNotices: View {
                 }
                 if !held.groups.isEmpty { Text(verbatim: ChatNoticeRules.unseen).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.muted) }
                 // Keyed by the hold, so a press and its busy state never move to another message.
-                ForEach(split.asked) { HoldDecideCard(hold: $0, bypass: model.chat.status?.mode == "bypassPermissions") }
+                ForEach(split.asked) {
+                    HoldDecideCard(hold: $0, bypass: model.chat.status?.mode == "bypassPermissions") { ChatNoticeRules.takesPress(movedAt: cardsMovedAt, at: .now) }
+                }
                 more(ended.hidden, "earlier undelivered message")
                 ForEach(ended.groups) { group in
                     let n = group.ids.count
@@ -225,16 +229,21 @@ private struct HoldDecideCard: View {
     @Environment(ChatModel.self) private var model
     let hold: ChatHold
     let bypass: Bool
-    @State private var busy = false
+    let takesPress: () -> Bool
+    /// The hold that was pressed, so a message that replaces it under the same id has working buttons.
+    @State private var sent: String?
     @State private var error = ""
     private static let rem = GhostMetrics.current.rem
     private static let k = GhostMetrics.current.scale
+    private var busy: Bool { sent != nil && sent == hold.holdID }
 
     var body: some View {
         let from = hold.from.isEmpty ? "another session" : hold.from
         HoldCard(lit: true, title: "\(ChatNoticeRules.holdLead(1, from: hold.from)) is held", text: ChatNoticeRules.holdCause(hold.cause)) {
-            if let preview = hold.preview { quoted(preview.text, from: from) } else { line("GhostShell has no preview of this message.") }
+            // A replaced message starts at its top.
+            if let preview = hold.preview { quoted(preview.text, from: from).id(hold.holdID) } else { line("GhostShell has no preview of this message.") }
             if hold.preview?.partial == true { line("Part of the message is not shown.") }
+            if let preview = hold.preview, TerminalRules.hasHiddenCharacters(preview.text) { line(ChatNoticeRules.hiddenRisk, AnyShapeStyle(Color.ghost.warningForeground)) }
             if bypass { line(ChatNoticeRules.bypassRisk, AnyShapeStyle(Color.ghost.warningForeground)) }
             if !error.isEmpty { line(error, AnyShapeStyle(ChatStyle.removed)) }
             HStack(spacing: 8) {
@@ -256,7 +265,7 @@ private struct HoldDecideCard: View {
 
     // NOTE: [24 Dec 2026] EK - The label sits on the box, never on the selectable text, which crashes SwiftUI (apple/README.md).
     private func quoted(_ text: String, from: String) -> some View {
-        HuggingScroll(maxHeight: 8 * Self.rem) {
+        HuggingScroll(maxHeight: 8 * Self.rem, fades: .bottom, foot: 2 * Self.rem) {
             // The page's padding sits inside its 1px border, and each line has the card's 1.25rem box, so half its leading sits above the first line and under the last.
             Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.text).selectableMarkdown().frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 0.625 * Self.rem + Self.k).padding(.vertical, 0.5 * Self.rem + Self.k + ChatStyle.noticeLineSpacing / 2)
@@ -269,10 +278,10 @@ private struct HoldDecideCard: View {
     }
 
     private func decide(_ decision: HoldDecision) {
-        guard !busy else { return }
-        (busy, error) = (true, "")
+        guard !busy, takesPress(), let holdID = hold.holdID else { return }
+        (sent, error) = (holdID, "")
         Task {
-            if let failed = await model.decideHold(hold.id, decision) { (busy, error) = (false, failed) }
+            if let failed = await model.decideHold(hold.id, holdID: holdID, decision) { (sent, error) = (nil, failed) }
         }
     }
 }

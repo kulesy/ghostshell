@@ -9,7 +9,8 @@ public enum GhostShellError: Error, Equatable, Sendable {
     case unreachable
     case server(status: Int)
     /// The server said no in its own words, such as a name already taken. `problems` holds one sentence for each refused field of a form, keyed by the
-    /// API's field name, and is empty for a refusal about the whole request. `changed` is the server's own flag for a save of a file that moved on disk.
+    /// API's field name, and is empty for a refusal about the whole request. `changed` is the server's own flag for a save of a file that moved on disk,
+    /// and for a press on a held message that another has replaced.
     case refused(status: Int, message: String, problems: [String: String] = [:], changed: Bool = false)
     /// An archive that would stop a running chat, with how many are running: the session itself, and the ones below it.
     case running(itself: Bool, subs: Int, message: String)

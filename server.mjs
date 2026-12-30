@@ -3233,15 +3233,16 @@ async function api(req, res, u) {
   }
   // Allow or Deny on a held message. Only the owner's press on the page may reach this, never a chat's tools.
   if (action === 'hold') {
-    const { hold, decision } = body || {};
-    if (typeof hold !== 'string' || !hold || (decision !== 'deliver' && decision !== 'drop')) return send(res, 400, { error: 'Send the hold and deliver or drop.' });
+    const { hold, holdId, decision } = body || {};
+    if (typeof hold !== 'string' || !hold || typeof holdId !== 'string' || !holdId || (decision !== 'deliver' && decision !== 'drop')) return send(res, 400, { error: 'Send the hold, its holdId and deliver or drop.' });
     let outcome;
     try {
-      outcome = await chat.decideHold(hold, decision);
+      outcome = await chat.decideHold(hold, decision, holdId);
     } catch (e) {
       return send(res, 400, { error: e.message, status: chat.status() });
     }
     if (outcome === 'gone') return send(res, 410, { error: 'That message is no longer held.', ...chat.status() });
+    if (outcome === 'changed') return send(res, 410, { error: 'That message changed. Read it again before you allow it.', changed: true, ...chat.status() });
     return send(res, 200, chat.status());
   }
   if (action === 'stop') { chat.interrupt(); return send(res, 200, chat.status()); }

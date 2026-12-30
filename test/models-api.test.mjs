@@ -458,22 +458,26 @@ test('a held message is delivered or dropped only by a signed in press, with the
   const { token } = await signIn(s);
   const decisions = () => cliCalls(s).filter(c => c.control === 'decide_held_peer_message').map(({ hold, decision, sessionClass }) => ({ hold, decision, sessionClass }));
   const press = (json, headers = as(token)) => request(s, 'POST', '/api/sessions/calm/hold', { headers, json });
-  assert.equal((await press({ hold: 'held-1', decision: 'deliver' })).status, 409, 'no chat is running');
+  const allow = { hold: 'held-1', holdId: 'hold-1', decision: 'deliver' };
+  assert.equal((await press(allow)).status, 409, 'no chat is running');
 
   const viewer = listen(s, token, 'calm');
   await post(s, token, '/api/sessions/calm/send', { text: 'hold a message' });
   await until(() => viewer.events.some(e => e.type === 'hold'));
-  for (const json of [{ hold: 'held-1' }, { hold: 'held-1', decision: 'always' }, { hold: 5, decision: 'deliver' }, { decision: 'deliver' }]) {
+  const bad = [{ ...allow, decision: undefined }, { ...allow, decision: 'always' }, { ...allow, hold: 5 }, { ...allow, hold: undefined }, { ...allow, holdId: undefined }, { ...allow, holdId: '' }, { ...allow, holdId: 5 }];
+  for (const json of bad) {
     const res = await press(json);
-    assert.deepEqual([res.status, res.body()], [400, { error: 'Send the hold and deliver or drop.' }], JSON.stringify(json));
+    assert.deepEqual([res.status, res.body()], [400, { error: 'Send the hold, its holdId and deliver or drop.' }], JSON.stringify(json));
   }
-  assert.equal((await press({ hold: 'held-1', decision: 'deliver' }, {})).status, 401);
-  assert.equal((await press({ hold: 'held-1', decision: 'deliver' }, { ...as(token), origin: 'http://evil.example' })).status, 403);
-  assert.equal((await press({ hold: 'nothing', decision: 'deliver' })).status, 410);
+  assert.equal((await press(allow, {})).status, 401);
+  assert.equal((await press(allow, { ...as(token), origin: 'http://evil.example' })).status, 403);
+  assert.equal((await press({ ...allow, hold: 'nothing' })).status, 410);
+  const changed = await press({ ...allow, holdId: 'hold-0' });
+  assert.deepEqual([changed.status, changed.body().error, changed.body().changed, changed.body().holds.map(h => h.holdId)], [410, 'That message changed. Read it again before you allow it.', true, ['hold-1']]);
   assert.deepEqual(decisions(), []);
 
-  assert.equal((await press({ hold: 'held-1', decision: 'deliver' })).status, 200);
-  assert.equal((await press({ hold: 'held-1', decision: 'drop' })).status, 200);
+  assert.equal((await press(allow)).status, 200);
+  assert.equal((await press({ ...allow, decision: 'drop' })).status, 200);
   assert.deepEqual(decisions(), [{ hold: 'hold-1', decision: 'deliver', sessionClass: 'bypass' }, { hold: 'hold-1', decision: 'drop', sessionClass: 'bypass' }]);
   viewer.close();
 });
