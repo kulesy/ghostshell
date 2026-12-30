@@ -24,6 +24,13 @@ export function build({ release = false } = {}) {
   return app;
 }
 
+// apple/Local.xcconfig is git-ignored, so CI and a fresh clone have no identity and the install stays ad hoc.
+export function macSigningIdentity(file = path.join(apple, 'Local.xcconfig')) {
+  if (!fs.existsSync(file)) return null;
+  const line = fs.readFileSync(file, 'utf8').match(/^[ \t]*GHOSTSHELL_MAC_SIGNING_IDENTITY[ \t]*=(.*)$/m);
+  return line?.[1].replace(/\/\/.*/, '').trim() || null;
+}
+
 // The Mac bundle keeps its binaries in Contents/MacOS. An iOS bundle is flat, so scripts/iphone.mjs names its binaries itself.
 export function checkNoHooks(app, files = fs.readdirSync(path.join(app, 'Contents', 'MacOS')).map(name => path.join(app, 'Contents', 'MacOS', name))) {
   const found = new Set();
