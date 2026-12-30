@@ -98,6 +98,7 @@ jobs:
           MODE: ${{ vars.SWIFT_RUNNER }}
           BEAT: ${{ vars.SWIFT_RUNNER_BEAT }}
           ASK: ${{ inputs.runner }}
+          REF: ${{ github.ref }}
         run: |
           label=xcode-27
           if [[ "$EVENT" != push && "$EVENT" != workflow_dispatch ]]; then why="a $EVENT run never uses the Mac"
@@ -105,6 +106,9 @@ jobs:
           elif [[ "$MODE" != mac ]]; then why="the Mac runner is off"
           elif [[ ! "$BEAT" =~ ^[0-9]+$ ]]; then why="the Mac has no heartbeat"
           elif (( $(date +%s) - 10#$BEAT >= 600 )); then why="the Mac's heartbeat is 10 minutes old or more"
+          # NOTE: [29 Dec 2026] EK - Only the owner's Mac runner script, outside git, serves ghostshell-mac-batch. If it stops
+          # registering that, batch Mac jobs wait for mac-watch's 15 minute fallback. https://github.com/kulesy/ghostshell/issues/473
+          elif [[ "$REF" == refs/heads/swift-batch/* ]]; then label=ghostshell-mac-batch why="the Mac runner is on and this is a Swift batch"
           else label=ghostshell-mac why="the Mac runner is on"
           fi
           echo "Mac jobs run on $label because $why."
@@ -370,7 +374,7 @@ jobs:
   # so this restarts a stalled run on GitHub's Macs. See https://github.com/kulesy/ghostshell/issues/429.
   mac-watch:
     needs: runner
-    if: needs.runner.outputs.label == 'ghostshell-mac' && github.run_attempt == '1'
+    if: startsWith(needs.runner.outputs.label, 'ghostshell-mac') && github.run_attempt == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 350
     permissions:
@@ -394,7 +398,7 @@ jobs:
           # The status of each of a run's jobs that was sent to the Mac.
           mac_jobs() {
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" \
-              --jq '.jobs[] | select(.labels | index("ghostshell-mac")) | .status'
+              --jq '.jobs[] | select(.labels | index("ghostshell-mac") or index("ghostshell-mac-batch")) | .status'
           }
           # Succeeds only when GitHub answered and no run has a job in progress on the Mac.
           # GitHub shows a run as queued while any of its jobs wait, even with others running, so this reads every unfinished run.

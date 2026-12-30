@@ -55,6 +55,26 @@ test("a push cancels the branch's run, and a second dispatch waits for it unless
   assert.equal(cancels('workflow_dispatch', 'github-actions[bot]', 'github'), true);
 });
 
+test("a Swift batch's Mac jobs get their own label when the Mac runner is on", () => {
+  const block = workflow.slice(workflow.indexOf('\n  runner:\n'));
+  assert.match(block, /^ {10}REF: \$\{\{ github\.ref \}\}$/m);
+  const script = block.slice(block.indexOf('        run: |\n') + 15, block.indexOf('\n\n')).replace(/^ {10}/gm, '');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-pick-'));
+  const pick = (REF, MODE, ASK = 'auto') => {
+    const out = path.join(dir, 'output');
+    fs.writeFileSync(out, '');
+    execFileSync('bash', ['-ec', script], { env: { ...process.env, GITHUB_OUTPUT: out, EVENT: 'workflow_dispatch', ASK,
+      BEAT: String(Math.floor(Date.now() / 1000)), MODE, REF } });
+    return fs.readFileSync(out, 'utf8');
+  };
+  assert.equal(pick('refs/heads/swift-batch/1', 'mac'), 'label=ghostshell-mac-batch\n');
+  assert.equal(pick('refs/heads/a-branch', 'mac'), 'label=ghostshell-mac\n');
+  assert.equal(pick('refs/heads/swift-batch/1', 'off'), 'label=xcode-27\n');
+  // mac-watch restarts a batch run with runner=github.
+  assert.equal(pick('refs/heads/swift-batch/1', 'mac', 'github'), 'label=xcode-27\n');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('the smoke sets name flows and iPhone tests that exist', () => {
   // xcodebuild runs nothing and passes when -only-testing names no test, so a rename has to show up here.
   const flows = workflow.match(/^ {6}- if: inputs\.smoke\n.*\n.* --flow ([\w,-]+) /m)[1].split(',');
@@ -719,6 +739,8 @@ test('the Mac watcher bounds each gh call, logs each poll and stops when GitHub 
 test('the Mac watcher moves a waiting run to GitHub only when no run has a job on the Mac', () => {
   const block = workflow.slice(workflow.indexOf('\n  mac-watch:\n'));
   const script = block.slice(block.indexOf('        run: |\n') + 15, block.indexOf('\n\n')).replace(/^ {10}/gm, '');
+  // A batch run's label only starts with ghostshell-mac.
+  assert.match(block, /^ {4}if: startsWith\(needs\.runner\.outputs\.label, 'ghostshell-mac'\) && /m);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-watch-idle-'));
   // The fake gh runs the script's own --jq. Both runs show as queued, so a list filtered to another status is empty.
   fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/bash
@@ -733,10 +755,10 @@ esac | jq -r "$4"
   fs.writeFileSync(path.join(dir, 'timeout'), '#!/bin/sh\nshift; exec "$@"\n', { mode: 0o755 });
   // Each sleep moves bash's clock on at once, and the watch ends after 40 minutes.
   const clock = 'sleep() { SECONDS=$((SECONDS + $1)); (( SECONDS < 2400 )) || exit 0; }\n';
-  const watch = (own, other, waiting = []) => {
-    const jobs = statuses => JSON.stringify({ jobs: statuses.map(status => ({ status, labels: ['ghostshell-mac'] })) });
-    fs.writeFileSync(path.join(dir, '1.json'), jobs(own));
-    fs.writeFileSync(path.join(dir, '2.json'), jobs(other));
+  const watch = (own, other, waiting = [], { ownLabel = 'ghostshell-mac', otherLabel = 'ghostshell-mac' } = {}) => {
+    const jobs = (statuses, label) => JSON.stringify({ jobs: statuses.map(status => ({ status, labels: [label] })) });
+    fs.writeFileSync(path.join(dir, '1.json'), jobs(own, ownLabel));
+    fs.writeFileSync(path.join(dir, '2.json'), jobs(other, otherLabel));
     // The branch's runs: this one, an older finished one, and any newer ones waiting behind it.
     const branch = [{ id: 1, status: 'queued' }, { id: 0, status: 'completed' }, { id: 9, status: 'in_progress', display_title: 'Swift app nightly' }, ...waiting.map(id => ({ id, status: 'pending' }))];
     fs.writeFileSync(path.join(dir, 'branch.json'), JSON.stringify({ workflow_runs: branch }));
@@ -752,5 +774,8 @@ esac | jq -r "$4"
   assert.doesNotMatch(stopped, /started: workflow run/);
   // The concurrency rule knows the watcher's restart by its actor, which only this job's token gives it.
   assert.match(block, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m);
+  const batch = 'ghostshell-mac-batch';
+  assert.doesNotMatch(watch(['queued'], ['in_progress'], [], { otherLabel: batch }), /started:/);
+  assert.match(watch(['queued'], ['queued'], [], { ownLabel: batch }), /started:/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
