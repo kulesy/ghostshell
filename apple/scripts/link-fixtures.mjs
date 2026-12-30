@@ -5,7 +5,7 @@ const pull = (number, title, state, extra = {}) => ({ kind: 'pull', url: `https:
   requested: 0, review: 'none', checks: 'none', conflicts: false, clean: false, threads: 0, ...extra });
 const issue = (number, title, state, reason = null) => ({ kind: 'issue', url: `https://github.com/${REPO}/issues/${number}`, title, repo: REPO, number, state, reason });
 
-export const LINKS = [
+const LINKS = [
   pull(101, 'Retry the upload', 'merged', { review: 'approved', checks: 'passing' }),
   pull(102, 'Wait for the server', 'open', { review: 'required', checks: 'running' }),
   pull(103, 'Draft the release notes', 'draft'),

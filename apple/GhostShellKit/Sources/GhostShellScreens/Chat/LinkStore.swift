@@ -39,10 +39,12 @@ public final class LinkStore {
     }
 
     /// Asks for the links whose answer is missing, unfinished or old, and says whether the server is still reading some. A failed ask keeps what is known.
+    /// A link another message is already asking about counts as still reading, so this message takes over if that one leaves the screen.
     @discardableResult
     func ask(_ urls: [String], client: GhostShellClient) async -> Bool {
-        var settling = false
-        let batches = book.toAsk(urls).map { group in group.filter { url in !asking.contains(url) } }.filter { !$0.isEmpty }
+        let wanted = book.toAsk(urls)
+        var settling = wanted.joined().contains { asking.contains($0) }
+        let batches = wanted.map { group in group.filter { url in !asking.contains(url) } }.filter { !$0.isEmpty }
         for batch in batches {
             asking.formUnion(batch)
             let reply = try? await client.links(batch)
