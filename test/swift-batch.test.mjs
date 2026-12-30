@@ -120,6 +120,10 @@ test('a failed nightly reruns once, then gets an issue unless only the known pag
   assert.equal(nightlyVerdict([[shots], both], ''), 'retry');
   assert.equal(retryJob([[shots], both]).id, 41);
   assert.equal(nightlyVerdict([[shots], both, both, both, both], ''), 'failed');
+  // A job GitHub dropped again on its retry waits behind one that hasn't had a try yet.
+  const dropped = (name, id, at) => ({ name, id, conclusion: 'cancelled', steps: [], completed_at: at });
+  const third = [shots, dropped('mac-shots', 51, '2026-12-29T23:40:00Z'), dropped('iphone-shots (se, dark)', 52, '2026-12-29T21:35:54Z')];
+  assert.equal(retryJob([[shots], both, third]).id, 52);
 });
 
 test("a run's issue is found by its run link, and names the failed jobs and the commits to look through", () => {

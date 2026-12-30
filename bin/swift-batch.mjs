@@ -435,7 +435,10 @@ export const isNightly = run => run.displayTitle === NIGHTLY_TITLE;
 const NIGHTLY_LABEL = 'nightly-failed';
 
 // The job a nightly retries once it has no reruns left, so a job GitHub dropped beside one that failed twice still runs.
-export const retryJob = attempts => attempts.length < 5 ? attempts.at(-1).find(wasDropped) : undefined;
+// The one dropped longest ago goes first, so a job GitHub keeps dropping can't take every retry. A job an attempt didn't
+// rerun keeps its completed_at there.
+export const retryJob = attempts => attempts.length < 5 ? attempts.at(-1).filter(wasDropped)
+  .reduce((first, j) => !first || j.completed_at < first.completed_at ? j : first, undefined) : undefined;
 
 // What a nightly that didn't succeed calls for: passed, rerun, retry, dropped or failed. Takes each attempt's jobs, oldest
 // first, and the last attempt's failed log. Only a failed one gets an issue, as a job GitHub dropped blames no PR.
