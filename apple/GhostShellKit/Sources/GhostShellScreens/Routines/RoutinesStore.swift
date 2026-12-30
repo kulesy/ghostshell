@@ -34,6 +34,8 @@ public final class RoutinesStore {
     public private(set) var scheduledProblem: String?
     /// Why the first load failed. A later failed poll keeps the list it has.
     public private(set) var failure: String?
+    /// Why the last scheduled load failed. The list it has stays on screen, as on the page, and a good load clears this.
+    public private(set) var scheduledFailure: String?
     private(set) var note: RoutineNote?
     private(set) var sidebarNote: RoutineNote?
     /// Set by AppModel, so a write also loads the session list at once and a new run shows in the sidebar.
@@ -65,6 +67,7 @@ public final class RoutinesStore {
         problem = nil
         scheduledProblem = nil
         failure = nil
+        scheduledFailure = nil
         dismissNote()
         dismissSidebarNote()
     }
@@ -133,10 +136,19 @@ public final class RoutinesStore {
             guard self.client === client else { return }
             if routines == nil { failure = error.localizedDescription }
         }
-        guard features.scheduled else { return }
-        if let list = try? await client.scheduledSessions(), self.client === client {
+        guard features.scheduled else {
+            // A server that has not answered the features call leaves its reason here, so the screen says why it is empty.
+            scheduledFailure = featuresFailure
+            return
+        }
+        do {
+            let list = try await client.scheduledSessions()
+            guard self.client === client else { return }
             scheduled = list.scheduled
             scheduledProblem = list.problem
+            scheduledFailure = nil
+        } catch {
+            if self.client === client { scheduledFailure = error.localizedDescription }
         }
     }
 
@@ -157,10 +169,11 @@ public final class RoutinesStore {
         }
     }
 
-    func setEnabled(_ r: RoutineSummary, _ on: Bool) async {
+    /// The card's switch is silent on the page, so it passes `says: false`. The menu's Pause and Resume leave a note.
+    func setEnabled(_ r: RoutineSummary, _ on: Bool, says: Bool = true) async {
         await attempt { client in
             try await client.setRoutineEnabled(id: r.id, on)
-            return RoutineNote(text: "\(on ? "Resumed" : "Paused") “\(r.title)”.")
+            return says ? RoutineNote(text: "\(on ? "Resumed" : "Paused") “\(r.title)”.") : nil
         }
     }
 
@@ -196,12 +209,11 @@ public final class RoutinesStore {
 
     /// Runs one write. A refusal reads as a problem note in the server's own words. Returns whether the server took it.
     @discardableResult
-    private func attempt(_ write: (GhostShellClient) async throws -> RoutineNote) async -> Bool {
+    private func attempt(_ write: (GhostShellClient) async throws -> RoutineNote?) async -> Bool {
         guard let client else { return false }
         var done = true
         do {
-            let made = try await write(client)
-            say(made)
+            if let made = try await write(client) { say(made) }
         } catch {
             say(RoutineNote(text: error.localizedDescription, isProblem: true))
             done = false

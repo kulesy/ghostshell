@@ -11,13 +11,13 @@ struct ChipsScreen: View {
     var body: some View {
         Group {
             if let index, index.features?.chips != true {
-                ListFailure(text: "This GhostShell does not have the Chips page.", ruled: false)
+                ListFailure(text: "This GhostShell does not have the Chips page.", ruled: false, width: 50)
             } else if let chips = store.chips, let cards = store.cards {
                 if chips.isEmpty { empty } else { ChipGroups(groups: groupChips(chips), cards: cards) }
             } else if let failure = store.failure {
-                ListFailure(text: "Could not load chips: \(failure)") { Task { await store.load() } }
+                ListFailure(text: "Could not load chips: \(failure)", width: 50) { Task { await store.load() } }
             } else {
-                LoadingLine(text: "Loading chips")
+                LoadingLine(text: "Loading chips", width: 50)
             }
         }
         .pageHeader("Chips", note: store.chips.flatMap { $0.isEmpty ? nil : chipCountWords($0.count) })
@@ -41,7 +41,7 @@ struct ChipsScreen: View {
     }
 
     private var empty: some View {
-        FlatEmpty(title: "No chips waiting.", text: "A chip is a task a session suggests. It shows here until you start it or dismiss it.") { EmptyView() }
+        FlatEmpty(title: "No chips waiting.", text: "A chip is a task a session suggests. It shows here until you start it or dismiss it.", width: 50) { EmptyView() }
     }
 }
 

@@ -59,9 +59,10 @@ extension View {
 
 struct LoadingLine: View {
     let text: String
+    var width: CGFloat = 46
 
     var body: some View {
-        Text(text).ghostMuted(ghostBodySize).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        Text(text).ghostMuted(GhostMetrics.current.rem).rowLine(16).emptyColumn(width: width)
     }
 }
 
@@ -69,22 +70,22 @@ struct ListFailure: View {
     let text: String
     var button = "Try again"
     var ruled = true
+    var width: CGFloat = 46
     var action: (() -> Void)?
 
     var body: some View {
+        let rem = GhostMetrics.current.rem
         VStack(alignment: .leading, spacing: 0) {
             if ruled { Rule() }
-            VStack(alignment: .leading, spacing: 8) {
-                Text(text).font(.geist(ghostBodySize)).foregroundStyle(Color.ghost.destructive).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 0.5 * rem) {
+                Text(text).font(.geist(rem)).foregroundStyle(Color.ghost.destructive).rowLine(16).fixedSize(horizontal: false, vertical: true)
                 if let action { Button(button, action: action).buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius)) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, ruled ? 14 : 0)
+            .padding(.vertical, ruled ? macOr(0.85 * rem, 14) : 0)
             if ruled { Rule() }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .emptyColumn(width: width)
         .accessibilityElement(children: .contain)
     }
 }
@@ -104,6 +105,20 @@ struct RowAlert: View {
     }
 }
 
+// The page sizes a form's labels, hints and gaps in rem (app.css `.routine-field`, `.routine-hint`).
+var labelSize: CGFloat { 0.875 * GhostMetrics.current.rem }
+var hintSize: CGFloat { 0.8125 * GhostMetrics.current.rem }
+
+/// A field's label: 0.875rem at weight 500, on a 1.25rem line on the Mac.
+struct FieldLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.geist(labelSize, weight: .medium)).foregroundStyle(Color.ghost.foreground)
+            .frame(minHeight: macOr(1.25 * GhostMetrics.current.rem, 0), alignment: .leading)
+    }
+}
+
 /// A form row: the label above the control, then the hint and the server's message for the field in red, all down one leading edge like the web page's Field.
 struct FormField<Control: View>: View {
     let label: String
@@ -113,9 +128,9 @@ struct FormField<Control: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.geist(14, weight: .medium)).foregroundStyle(Color.ghost.foreground)
+            FieldLabel(text: label)
             control.multilineTextAlignment(.leading)
-            if let hint { Text(hint).ghostMuted(13).fixedSize(horizontal: false, vertical: true) }
+            if let hint { Text(hint).ghostMuted(hintSize).fixedSize(horizontal: false, vertical: true) }
             if let message { FieldMessage(text: message) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -127,7 +142,7 @@ struct FieldMessage: View {
     let text: String
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.circle.fill").font(.geist(13)).foregroundStyle(Color.ghost.destructive).fixedSize(horizontal: false, vertical: true)
+        Label(text, systemImage: "exclamationmark.circle.fill").font(.geist(hintSize)).foregroundStyle(Color.ghost.destructive).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -215,7 +230,9 @@ struct FieldGrid<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 176), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16, content: content)
+        // The page's grid: 11rem columns with a 1rem gap (`.routine-trio`).
+        let rem = GhostMetrics.current.rem
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 11 * rem), spacing: rem, alignment: .top)], alignment: .leading, spacing: rem, content: content)
     }
 }
 
@@ -228,7 +245,7 @@ struct FormButtons: View {
     let save: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0.5 * GhostMetrics.current.rem) {
             Button(saving ? "Saving" : "Save", action: save).buttonStyle(.ghost(.primary, radius: pageButtonRadius)).keyboardShortcut(.defaultAction).disabled(!canSave)
             Button("Cancel", role: .cancel, action: cancel).buttonStyle(.ghost(.outline, radius: pageButtonRadius))
             if canDelete {

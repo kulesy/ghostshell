@@ -2390,13 +2390,25 @@ async function routinesStatesFlow(bundle, appearance) {
     check(await until('scheduled problem', () => sees('scheduled.json could not be read.')), 'the Scheduled page shows the server\'s problem line');
     await app.both('scheduled-problem');
   });
+  // The stub refuses a save with a message and no field problems, so the notice shows after the last field. The form scrolls to its foot to show it.
+  await withRoutines('notice', async (app, sees) => {
+    check(app.press('Routines'), 'Routines is a link in the sidebar footer');
+    check(await until('routines', () => sees('Weekdays at 07:30')), 'the Routines page lists the routines');
+    check(app.press('Weekly report', { prefix: true }) && await until('form', () => sees('The full path of the folder each run starts in.')), 'the routine form opens');
+    await sleep(1000);
+    check(app.replaceField('Weekly report', 'Weekly report, Mondays'), 'the title can be changed');
+    check(app.press('Save'), 'Save is in the toolbar');
+    check(await until('notice', () => sees('The server could not save that right now.')), 'a refused save with no field problems shows the server\'s message as a notice');
+    app.scrollChat(1);
+    await sleep(800);
+    await app.both('routine-notice');
+  });
   await withRoutines('failing', async (app, sees) => {
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
     check(await until('routines failed', () => sees('Could not load routines')), 'the Routines page says it could not load');
     await app.both('routines-failed');
     check(app.press('Scheduled'), 'Scheduled is a link in the sidebar footer');
-    // Row 11.32a: the Mac swallows a failed scheduled load and keeps spinning, so this shot holds that state and asserts no error text.
-    await sleep(3000);
+    check(await until('scheduled failed', () => sees('Could not load scheduled sessions')), 'the Scheduled page says it could not load');
     await app.both('scheduled-failed');
   });
   await withRoutines('loading', async (app, sees) => {

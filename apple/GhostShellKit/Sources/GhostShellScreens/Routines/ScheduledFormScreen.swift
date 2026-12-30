@@ -6,37 +6,46 @@ struct ScheduledFormScreen: View {
     @Environment(AppModel.self) private var model
     let id: String?
 
-    private enum Load { case loading, ready(ScheduledSummary?), missing, failed(String), settled(String) }
+    private enum Load { case loading, ready(ScheduledSummary?), missing, failed(String), settled(String), unsupported }
     @State private var load = Load.loading
+
+    /// The page heads an edit with the entry's own title (`scheduled.js:192`).
+    private var heading: String {
+        guard let id else { return "Schedule a session" }
+        return model.routines.scheduled?.first { $0.id == id }?.title ?? "Scheduled session"
+    }
 
     var body: some View {
         Group {
             switch load {
-            case .loading: LoadingLine(text: "Loading the scheduled session")
+            case .loading: LoadingLine(text: "Loading the scheduled session", width: 40)
             case .missing: unavailable("That scheduled session is not here any more.")
             case .failed(let why), .settled(let why): unavailable(why)
+            // The page says this before it draws any form (`ScheduledPane` in scheduled.js).
+            case .unsupported: ListFailure(text: "This GhostShell does not have scheduled sessions.", ruled: false)
             case .ready(let was): ScheduledFields(was: was, zone: model.routines.serverZone ?? .current)
             }
         }
         #if os(iOS)
-        .navigationTitle(id == nil ? "Schedule a session" : "Edit scheduled session")
+        .navigationTitle(heading)
         #else
-        .pageHeader(id == nil ? "Schedule a session" : "Edit scheduled session", back: "Scheduled", goBack: { model.navigator.show(page: "scheduled") { ScheduledScreen() } })
+        .pageHeader(heading, back: "Scheduled", goBack: { model.navigator.show(page: "scheduled") { ScheduledScreen() } })
         #endif
         .ghostScreen()
         .task(id: id) { await open() }
     }
 
     private func unavailable(_ text: String) -> some View {
-        ListFailure(text: text, button: "Back to scheduled sessions", ruled: false) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
+        ListFailure(text: text, button: "Back to scheduled sessions", ruled: false, width: 40) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
     }
 
     private func open() async {
         let store = model.routines
         if store.scheduled == nil { await store.refresh() }
+        if store.featuresLoaded && !store.features.scheduled { load = .unsupported; return }
         guard let id else { load = .ready(nil); return }
         guard let s = store.scheduled?.first(where: { $0.id == id }) else {
-            load = store.scheduled == nil ? .failed("Could not load scheduled sessions: \(store.failure ?? "no answer")") : .missing
+            load = store.scheduled == nil ? .failed("Could not load scheduled sessions: \(store.scheduledFailure ?? "no answer")") : .missing
             return
         }
         load = s.isPending ? .ready(s) : .settled("\(s.title) is \(s.status), so it can no longer be changed.")
@@ -63,10 +72,7 @@ private struct ScheduledFields: View {
     private var store: RoutinesStore { model.routines }
 
     var body: some View {
-        FlatForm {
-            if let notice {
-                Label(notice, systemImage: "exclamationmark.triangle.fill").font(.geist(14)).foregroundStyle(Color.ghost.destructive)
-            }
+        FlatForm(spacing: 20 * GhostMetrics.current.scale) {
             FormField(label: "Title", hint: "The session is called this.", message: problems["title"]) {
                 TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
             }
@@ -74,6 +80,8 @@ private struct ScheduledFields: View {
                       message: problems["at"]) {
                 DatePicker("Date and time", selection: $draft.at, displayedComponents: [.date, .hourAndMinute]).labelsHidden().phoneField().tint(Color.ghost.primary)
                     .environment(\.timeZone, draft.zone).focused($focus, equals: .at)
+                    // The page caps the box at 16rem (`.scheduled-at`).
+                    .frame(maxWidth: macOr(16 * GhostMetrics.current.rem, nil), alignment: .leading)
             }
             FormField(label: "Folder", hint: "The full path of the folder the session starts in.", message: problems["cwd"]) {
                 TextField("", text: $draft.cwd).accessibilityLabel("Folder").noAutoCaps().ghostInput(mono: true, invalid: problems["cwd"] != nil).phoneField($focus, .cwd)
@@ -89,7 +97,7 @@ private struct ScheduledFields: View {
                     ChoicePicker(label: "Permission mode", value: $draft.mode, choices: modeChoices(current: was?.mode)).focused($focus, equals: .mode)
                 }
             }
-            Text(defaultFollowsNote).ghostMuted(13).fixedSize(horizontal: false, vertical: true).padding(.top, -12)
+            Text(defaultFollowsNote).ghostMuted(hintSize).fixedSize(horizontal: false, vertical: true).padding(.top, -0.75 * GhostMetrics.current.rem)
             FormField(label: "Group", hint: "The session goes into this group when it starts. With none it starts on Home.", message: problems["group"]) {
                 ChoicePicker(label: "Group", value: $draft.group, choices: groupChoices(model.index?.groups ?? [], current: was?.group)).focused($focus, equals: .group)
             }
@@ -99,6 +107,7 @@ private struct ScheduledFields: View {
                     .focused($focus, equals: .prompt)
                     .accessibilityLabel("Prompt")
             }
+            if let notice { Notice(text: notice, size: labelSize) }
             FormButtons(canDelete: was != nil, saving: saving, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
         }
         .disabled(saving)

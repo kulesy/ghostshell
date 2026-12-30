@@ -15,11 +15,11 @@ struct ScheduledScreen: View {
 
     var body: some View {
         Group {
-            if !store.features.scheduled && store.routines != nil {
+            if store.featuresLoaded && !store.features.scheduled {
                 ListFailure(text: "This GhostShell does not have scheduled sessions.", ruled: false)
             } else if let list = store.scheduled {
                 if list.isEmpty { empty } else { rows(ordered(list)) }
-            } else if let failure = store.failure {
+            } else if let failure = store.scheduledFailure {
                 ListFailure(text: "Could not load scheduled sessions: \(failure)") { Task { await store.refresh() } }
             } else {
                 LoadingLine(text: "Loading scheduled sessions")
