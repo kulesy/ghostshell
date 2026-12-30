@@ -83,6 +83,16 @@ final class ChatNoticeRulesTests: XCTestCase {
         XCTAssertEqual(status.blocked?.message, "Gone.")
     }
 
+    func testTheNewestThreeAnswerableHoldsAreAskedAboutAndTheRestAreGrouped() throws {
+        let json = #"[{"id":"a","holdId":"1","canDeliver":true},{"id":"b"},{"id":"c","holdId":"3","canDeliver":true},{"id":"d","holdId":"4","canDeliver":false},"#
+            + #"{"id":"e","holdId":"5","canDeliver":true},{"id":"f","canDeliver":true},{"id":"g","holdId":"7","canDeliver":true}]"#
+        let split = ChatNoticeRules.splitHolds(try JSONDecoder().decode([ChatHold].self, from: Data(json.utf8)))
+        XCTAssertEqual(split.asked.map(\.id), ["c", "e", "g"])
+        XCTAssertEqual(split.earlier, 1)
+        XCTAssertEqual(split.rest.map(\.id), ["b", "d", "f"])
+        XCTAssertEqual(ChatNoticeRules.holdEnd("denied"), "It was denied, so Claude did not see it.")
+    }
+
     func testNotSentNamesTheReason() {
         XCTAssertEqual(ChatNoticeRules.notSent("That message is too long for this session."), "Not sent: That message is too long for this session.")
     }

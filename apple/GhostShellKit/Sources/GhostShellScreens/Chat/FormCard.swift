@@ -43,7 +43,7 @@ final class FormStore {
         do {
             let reply = try await client.sendMessage(OutgoingMessage(text: text, mode: chat.status?.mode, form: OutgoingForm(id: id, skipped: skipped)), to: sessionID)
             var status = reply.status
-            if let now = chat.status { status.fast = now.fast }
+            if let now = chat.status { (status.fast, status.remote) = (now.fast, now.remote) }
             chat.apply(status: status)
             forms[id] = reply.form ?? FormRecord(toolUseId: id, title: form.title, questions: form.questions, status: skipped ? .skipped : .answered)
             drafts[id] = nil

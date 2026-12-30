@@ -40,6 +40,7 @@ public enum ChatNoticeRules {
         "refused": "The CLI began refusing messages from other sessions before anyone approved.",
         "dropped": "Let through by the CLI, then discarded (a rate limit, a repeat or a full queue).",
         "discarded": "This chat ended before anyone approved.",
+        "denied": "It was denied, so Claude did not see it.",
     ]
 
     /// The notice above the prompt box when a message did not send (`session.js:362`).
@@ -47,7 +48,17 @@ public enum ChatNoticeRules {
 
     /// The newest groups of a holds box. The page shows three.
     public static let heldShown = 3
-    public static let unseen = "Claude has seen none of it. The CLI gives GhostShell no way to approve a held message."
+    public static let unseen = "Claude has seen none of it. GhostShell cannot approve these, as the CLI offers no way to."
+    public static let bypassRisk = "This chat is in Bypass permissions, so Claude may act on it without asking."
+
+    /// A hold the CLI can deliver is asked about on a card of its own: the newest `heldShown` are `asked` and `earlier` counts the older ones.
+    /// The `rest` are grouped. Ported from Holds in public/ui/holds.js.
+    public static func splitHolds(_ holds: [ChatHold]) -> (asked: [ChatHold], earlier: Int, rest: [ChatHold]) {
+        func answerable(_ hold: ChatHold) -> Bool { hold.canDeliver && hold.holdID?.isEmpty == false }
+        let all = holds.filter(answerable)
+        let asked = Array(all.suffix(heldShown))
+        return (asked, all.count - asked.count, holds.filter { !answerable($0) })
+    }
 
     /// Why the CLI holds a message from another session.
     public static func holdCause(_ cause: String) -> String { causes[cause] ?? "The CLI gave a reason GhostShell does not know." }

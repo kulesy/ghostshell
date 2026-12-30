@@ -95,16 +95,22 @@ struct ComposerPickers: View {
         Image(systemName: "exclamationmark.triangle").font(.system(size: 0.875 * GhostMetrics.current.rem)).foregroundStyle(Color.ghost.warningForeground)
     }
 
-    /// The page's `pick-line`: the model, Fast, the quiet effort and a warning at Max. With little room it is the icon.
+    private var remoteConnected: Bool { model.status?.remote?.connected == true }
+
+    /// The page's `pick-line`: the model, Fast, Remote, the quiet effort and a warning at Max. With little room it is the icon, or the word Remote.
     private var modelLook: some View {
         let look = button
         return framed(Group {
             if compact {
-                HStack(spacing: 3) { Image(systemName: look.fast ? "bolt.fill" : "cpu"); if look.max { warning } }
+                HStack(spacing: 3) {
+                    if remoteConnected { Text("Remote") } else { Image(systemName: look.fast ? "bolt.fill" : "cpu") }
+                    if look.max { warning }
+                }
             } else {
                 HStack(spacing: 0.375 * GhostMetrics.current.rem) {
                     Text(look.model ?? "Model")
                     if look.fast { Text("Fast") }
+                    if remoteConnected { Text("Remote") }
                     if let effort = look.effort { Text(effort).foregroundStyle(ink(true)) }
                     if look.max { warning }
                 }
@@ -162,6 +168,13 @@ struct ComposerPickers: View {
                 Menu { rowViews(rows) } label: { title(value.map { "\(label): \($0)" } ?? label, warn: warn) }
             }
         }
+        // Only an open chat has a process to connect, and an older server sends no `remote`.
+        if let remote = model.status?.remote {
+            Divider()
+            Toggle("Remote Control", isOn: choice({ model.status?.remote?.on ?? false }, { .remote($0) }))
+            // The failure reason is the server's words, so nothing in it is read as markup.
+            if remote.on { Text(verbatim: ComposerOptions.remoteNote(remote)) }
+        }
         #if os(macOS)
         AccountSubmenu(model: model)
         #endif
@@ -174,7 +187,7 @@ struct ComposerPickers: View {
         .fixedSize()
         .disabled(waiting)
         .help(button.label)
-        .accessibilityLabel(button.label)
+        .accessibilityLabel(button.label + (remoteConnected ? ", Remote Control connected" : ""))
     }
 
     private var modeMenu: some View {
@@ -206,7 +219,8 @@ private extension View {
         #if os(macOS)
         menuStyle(.button).buttonStyle(.plain)
         #else
-        menuStyle(.borderlessButton)
+        // A menu opening upward from the box is reversed by default, which would put Remote Control's status line above its switch.
+        menuStyle(.borderlessButton).menuOrder(.fixed)
         #endif
     }
 }
