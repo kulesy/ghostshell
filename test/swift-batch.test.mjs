@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEEDS, NEXT_STEP_JOB, NIGHTLY_TITLE, changedSinceRun, isNightly, isSwift, issueForRun, mergeVerdict, nightlyIssue, nightlyVerdict,
+import { NEEDS, NEXT_STEP_JOB, NIGHTLY_TITLE, changedSinceRun, isNightly, isSwift, issueForRun, mergeDocs, mergeVerdict, nightlyIssue, nightlyVerdict,
   onlyDropped, onlyKnownFailures, parseBatch, rerunsFailed, swiftPaths } from '../bin/swift-batch.mjs';
 
 const workflow = fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8');
@@ -185,7 +185,7 @@ else if (label) state.labels[label[1]] = state.labels[label[1]].filter(l => l !=
 save();
 `;
 
-function fakeRepo(t, prs) {
+function fakeRepo(t, prs, base = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const clone = path.join(dir, 'clone'), stateFile = path.join(dir, 'gh.json');
@@ -207,7 +207,7 @@ function fakeRepo(t, prs) {
   execFileSync('git', ['init', '-qb', 'main', clone]);
   git('remote', 'add', 'origin', path.join(dir, 'origin'));
   commit({ 'bin/swift-batch.mjs': fs.readFileSync(new URL('../bin/swift-batch.mjs', import.meta.url), 'utf8'), '.github/workflows/swift.yml': workflow,
-    'apple/Shared.swift': 'a\n\n\n\n\nz\n', 'apple/notes.md': 'a\n\n\n\n\nz\n' });
+    'apple/Shared.swift': 'a\n\n\n\n\nz\n', 'apple/notes.md': 'a\n\n\n\n\nz\n', ...base });
   git('push', '-q', 'origin', 'main');
   for (const [n, files] of Object.entries(prs)) {
     git('checkout', '-qb', `pr-${n}`, 'main');
@@ -288,6 +288,78 @@ test('a change on main to markdown under apple/ does not stop the merge', t => {
   step();
   moveMain({ 'apple/notes.md': 'a\n\n\n\n\nz main\n' });
   assert.deepEqual(step('success').merged, ['348']);
+});
+
+// A small parity ledger, with rows numbered from 1.1 and a Pass log entry per note.
+const ledger = ({ rows, notes = [] }) => ['# Ledger', '', '- **Rows.** stale.', '', '| # | Item | Status | Notes |', '|---|---|---|---|',
+  ...rows.map(([status, note], i) => `| 1.${i + 1} | Item ${i + 1} | ${status} | ${note} |`), '', '## Pass log', '', ...notes.flatMap(n => [n, '']), 'End.', ''].join('\n');
+// The file a diff3 merge leaves when both sides changed it.
+const conflicted = (base, ours, theirs) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'swift-batch-docs-'));
+  const files = Object.entries({ base, ours, theirs }).map(([name, text]) => { fs.writeFileSync(path.join(dir, name), text); return path.join(dir, name); });
+  try { execFileSync('git', ['merge-file', '-p', '--diff3', files[1], files[0], files[2]], { encoding: 'utf8' }); assert.fail('expected a conflict'); }
+  catch (e) { if (!e.stdout) throw e; return e.stdout; } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
+const rowsOf = text => text.split('\n').filter(l => /^\| 1\.\d+ \|/.test(l));
+
+test('a ledger conflict keeps both sides\' rows, merges a row cell by cell and recounts the Rows line', () => {
+  const base = ledger({ rows: [['missing', 'a'], ['missing', 'b'], ['direct', 'c']] });
+  const ours = ledger({ rows: [['direct', 'a'], ['missing', 'b'], ['direct', 'c ours'], ['partial', 'new ours']], notes: ['Ours ran.'] });
+  const theirs = ledger({ rows: [['missing', 'a'], ['direct', 'b'], ['partial', 'c']], notes: ['Theirs ran.'] });
+  const merged = mergeDocs(conflicted(base, ours, theirs));
+  assert.deepEqual(rowsOf(merged), ['| 1.1 | Item 1 | direct | a |', '| 1.2 | Item 2 | direct | b |', '| 1.3 | Item 3 | partial | c ours |',
+    '| 1.4 | Item 4 | partial | new ours |']);
+  assert.match(merged, /^- \*\*Rows\.\*\* 4: direct 2, partial 2\.$/m);
+  assert.equal(merged.match(/^- \*\*Rows/gm).length, 1);
+  assert.match(merged, /Ours ran\.\n\nTheirs ran\.\n\nEnd\./);
+  assert.doesNotMatch(merged, /^(<<<<<<<|=======|>>>>>>>)/m);
+});
+
+test('a ledger conflict that both sides made in one cell, or one new row id, leaves the PR out', () => {
+  const base = ledger({ rows: [['missing', 'a'], ['missing', 'b']] });
+  assert.equal(mergeDocs(conflicted(base, ledger({ rows: [['direct', 'a'], ['missing', 'b']] }), ledger({ rows: [['partial', 'a'], ['missing', 'b']] }))), null);
+  assert.equal(mergeDocs(conflicted(base, ledger({ rows: [['missing', 'a'], ['missing', 'b'], ['direct', 'ours']] }),
+    ledger({ rows: [['missing', 'a'], ['missing', 'b'], ['direct', 'theirs']] }))), null);
+  assert.equal(mergeDocs('a file one side deleted, with no markers\n'), null);
+});
+
+test('a batch of two PRs that edit one ledger keeps both PRs and both sides\' rows, and the batch\'s side of other docs', t => {
+  const base = { 'docs/parity.md': ledger({ rows: [['missing', 'a'], ['missing', 'b']] }), 'docs/guide.md': 'Run it.\n' };
+  const { git, step } = fakeRepo(t, {
+    348: { 'apple/GhostShellKit/A.swift': 'a\n', 'docs/guide.md': 'Run it with npm.\n',
+      'docs/parity.md': ledger({ rows: [['direct', 'a'], ['missing', 'b'], ['partial', 'new 348']] }) },
+    377: { 'apple/GhostShellKit/B.swift': 'b\n', 'docs/guide.md': 'Run it with node.\n', 'docs/parity.md': ledger({ rows: [['missing', 'a'], ['translated', 'b']] }) },
+  }, base);
+  const first = step();
+  assert.deepEqual(first.dispatched, ['swift-batch/smoke-348-377 smoke=true']);
+  assert.deepEqual(first.labels, { 348: ['swift-ready'], 377: ['swift-ready'] });
+  git('fetch', '-q', 'origin');
+  const batched = git('show', 'origin/swift-batch/smoke-348-377:docs/parity.md');
+  assert.deepEqual(rowsOf(batched), ['| 1.1 | Item 1 | direct | a |', '| 1.2 | Item 2 | translated | b |', '| 1.3 | Item 3 | partial | new 348 |']);
+  assert.match(batched, /^- \*\*Rows\.\*\* 3: direct 1, translated 1, partial 1\.$/m);
+  assert.equal(git('show', 'origin/swift-batch/smoke-348-377:docs/guide.md'), 'Run it with npm.');
+});
+
+test('a batch keeps two PRs whose only clash is in a doc that is not a ledger, with the batch\'s side of it', t => {
+  const { git, step } = fakeRepo(t, {
+    348: { 'apple/GhostShellKit/A.swift': 'a\n', 'docs/guide.md': 'Run it with npm.\n' },
+    377: { 'apple/GhostShellKit/B.swift': 'b\n', 'docs/guide.md': 'Run it with node.\n' },
+  }, { 'docs/guide.md': 'Run it.\n' });
+  assert.deepEqual(step().dispatched, ['swift-batch/smoke-348-377 smoke=true']);
+  git('fetch', '-q', 'origin');
+  assert.equal(git('show', 'origin/swift-batch/smoke-348-377:docs/guide.md'), 'Run it with npm.');
+});
+
+test('a batch leaves out a PR whose ledger edit clashes with one ahead of it in a cell, with the usual conflict comment', t => {
+  const base = { 'docs/parity.md': ledger({ rows: [['missing', 'a'], ['missing', 'b']] }) };
+  const { step } = fakeRepo(t, {
+    348: { 'apple/GhostShellKit/A.swift': 'a\n', 'docs/parity.md': ledger({ rows: [['direct', 'a'], ['missing', 'b']] }) },
+    377: { 'apple/GhostShellKit/B.swift': 'b\n', 'docs/parity.md': ledger({ rows: [['partial', 'a'], ['missing', 'b']] }) },
+  }, base);
+  const first = step();
+  assert.deepEqual(first.dispatched, ['swift-batch/smoke-348 smoke=true']);
+  assert.deepEqual(first.labels, { 348: ['swift-ready'], 377: ['swift-failed'] });
+  assert.match(first.comments[377], /^❌ This PR conflicts with main or with #348, which went in the batch ahead of it, in docs\/parity\.md\. Rebase it on main/);
 });
 
 test('a PR the batch cannot merge is handed back to its session with the check to run', t => {
