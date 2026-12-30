@@ -19,6 +19,7 @@ import { meterRoutes, startChatStub, STALL } from './chat-fixtures.mjs';
 import { startFilesStub } from './files-fixtures.mjs';
 import { startChipStub } from './chip-fixtures.mjs';
 import { startGroupStub } from './group-fixtures.mjs';
+import { startSidebarStub } from './sidebar-fixtures.mjs';
 import { makePng } from './png.mjs';
 import { routinesStub } from './routines-fixtures.mjs';
 import { startScratch } from './test-server.mjs';
@@ -240,7 +241,7 @@ function startFixtures(stub, { empty = false, blank = false, group = false, bann
 
 // MARK: Test runs
 
-// The other stubs a test can sign in to, by the name it asks for: files, chip, the chips* stubs for the Chips page, groups, the linked* stubs for linked computers, routines, and organise (a scratch server with seeded sessions).
+// The other stubs a test can sign in to, by the name it asks for: files, chip, the chips* stubs for the Chips page, groups, the linked* stubs for linked computers, routines, drag (the Mac's drag shots' sidebar), and organise (a scratch server with seeded sessions).
 async function startStubs() {
   const listen = server => new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://localhost:${server.address().port}`)));
   const files = await startFilesStub();
@@ -251,6 +252,7 @@ async function startStubs() {
     chipsempty: await startChipStub({ list: true, mode: 'empty' }), chipserror: await startChipStub({ list: true, mode: 'error' }),
   };
   const groups = await startGroupStub();
+  const drag = await startSidebarStub({ variant: 'drag', anyIndex: true });
   const linked = { linked: await startLinkedStub(), linkednone: await startLinkedStub('none'), linkedfail: await startLinkedStub('fail') };
   const routines = routinesStub({ accept: true });
   const routinesEmpty = routinesStub({ accept: true, empty: true });
@@ -263,13 +265,14 @@ async function startStubs() {
   // Starting a pinned session adds one for good, so that test has a scratch server of its own, with a CLI that starts sessions.
   const pinned = await startScratch({ fake: true, password: fs.readFileSync(scratch.passwordFile, 'utf8').trim() });
   return {
-    addresses: { files: files.address, chip: chip.address, groups: groups.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address, organisefamily: family.address, organisepin: pinned.address, ...Object.fromEntries(Object.entries(linked).map(([name, stub]) => [name, stub.address])), ...Object.fromEntries(Object.entries(chips).map(([name, stub]) => [name, stub.address])) },
+    addresses: { files: files.address, chip: chip.address, groups: groups.address, drag: drag.address, routines: await listen(routines.server), routinesempty: await listen(routinesEmpty.server), organise: scratch.address, organisemenus: menus.address, organiseselect: select.address, organisefamily: family.address, organisepin: pinned.address, ...Object.fromEntries(Object.entries(linked).map(([name, stub]) => [name, stub.address])), ...Object.fromEntries(Object.entries(chips).map(([name, stub]) => [name, stub.address])) },
     password: fs.readFileSync(scratch.passwordFile, 'utf8').trim(),
     stop: async () => {
       files.stop();
       chip.stop();
       for (const stub of Object.values(chips)) stub.stop();
       groups.stop();
+      drag.stop();
       for (const stub of Object.values(linked)) stub.stop();
       for (const { server } of [routines, routinesEmpty]) { server.closeAllConnections(); server.close(); }
       await Promise.all([scratch.stop(), menus.stop(), select.stop(), family.stop(), pinned.stop()]);

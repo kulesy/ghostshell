@@ -23,9 +23,7 @@ struct SidebarSections: View {
                     RoutineBuckets(buckets: section.buckets)
                 } else {
                     FamilyRows(rows: section.rows).environment(\.dropSection, zone)
-                    #if os(macOS)
                     if zone.last == DropSection.hintID { DropHint(section: section.id) }
-                    #endif
                 }
             }
         }
@@ -44,7 +42,7 @@ struct SidebarSections: View {
     private func dropSection(_ section: OutlineSection, open: Bool) -> DropSection {
         guard section.kind != .routines else { return DropSection() }
         guard open else { return DropSection(id: section.id) }
-        if section.rows.isEmpty { return DropSection(id: section.id, last: organise.carrying.isEmpty ? nil : DropSection.hintID) }
+        if section.rows.isEmpty { return DropSection(id: section.id, last: organise.shownCarrying.isEmpty ? nil : DropSection.hintID) }
         return DropSection(id: section.id, last: organise.lastShown(of: section.rows, unfolded: state.isUnfolded))
     }
 }

@@ -139,5 +139,8 @@
   {"iphone": "linked-cannot", "page": "17-linked-cannot"},
   {"iphone": "linked-runs-on", "page": "17-linked-runs-on"},
   {"iphone": "linked-runs-on-none", "page": "17-linked-runs-on-none"},
-  {"iphone": "linked-runs-on-fail", "page": "17-linked-runs-on-fail"}
+  {"iphone": "linked-runs-on-fail", "page": "17-linked-runs-on-fail"},
+  {"iphone": "16-drag-nest", "page": "16-drag-nest"},
+  {"iphone": "16-drag-section-ring", "page": "16-drag-section-ring"},
+  {"iphone": "16-drag-drop-here", "page": "16-drag-drop-here"}
 ]
