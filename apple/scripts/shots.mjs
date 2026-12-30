@@ -728,9 +728,10 @@ class App {
       }
     });
   }
-  // The helper answers back: false when neither the app that was in front nor Finder would come forward, which the focus watchdog then reports.
+  // The helper answers back: false when neither the app that was in front, Finder nor hiding the app put it behind, which the focus watchdog then reports.
   noteMissedHandBack(r, step) {
     if (r?.back === 'com.apple.finder') console.log(`note the focus went to Finder after ${step}`);
+    if (r?.back === 'hid') console.log(`note the app was hidden and shown to hand the focus back after ${step}`);
     if (r?.back === false) console.log(`note the focus stayed with the app after ${step}: neither the app that was in front nor Finder came forward`);
   }
   // A click or a hover on the middle of the node's left part, the way a person's pointer goes to a row, under the same lock as the keys. A modifier is held through the click.

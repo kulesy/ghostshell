@@ -105,7 +105,7 @@ func bringForward(_ app: AXUIElement) {
     }
 }
 
-// Puts another app in front again: the one that was in front, then Finder, until the app is behind. Answers the app it handed to, or nil when the app is still in front.
+// Puts another app in front again: the one that was in front, then Finder, then hides and shows the app, until it is behind. Answers the app it handed to, or nil when the app is still in front.
 // Finder stands in when the app was already in front, which is how an earlier hand back that missed leaves it, or when the app that was in front won't come forward.
 func giveBack(_ before: NSRunningApplication?) -> String? {
     let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
@@ -115,6 +115,12 @@ func giveBack(_ before: NSRunningApplication?) -> String? {
             bringForward(AXUIElementCreateApplication(other.processIdentifier))
             if attr(app, kAXFrontmostAttribute) as? Bool != true { return other.bundleIdentifier ?? other.localizedName ?? "pid \(other.processIdentifier)" }
         }
+    }
+    // On the runner Finder can ignore both, and a hidden app can't stay active, as the drag found.
+    if let me = NSRunningApplication(processIdentifier: pid), me.hide() {
+        for _ in 0..<20 where !me.isHidden { Thread.sleep(forTimeInterval: 0.1) }
+        me.unhide()
+        if attr(app, kAXFrontmostAttribute) as? Bool != true { return "hid" }
     }
     return nil
 }
