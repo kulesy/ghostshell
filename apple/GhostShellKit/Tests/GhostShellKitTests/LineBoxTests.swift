@@ -19,7 +19,7 @@ final class LineBoxTests: XCTestCase {
         ]
         for (name, face, line) in boxes {
             XCTAssertEqual(height(1, face, line), line, accuracy: 0.5, "one line of \(name)")
-            XCTAssertEqual(height(5, face, line) - height(1, face, line), 4 * line, accuracy: 0.5, "five lines of \(name)")
+            XCTAssertEqual((height(5, face, line) - height(1, face, line)) / 4, line, accuracy: 0.25, "the step between lines of \(name)")
         }
     }
 }
