@@ -213,7 +213,7 @@ struct InlineText: View {
     var body: some View {
         let text = MarkdownText.attributed(inlines, face: face, room: badges ? { room($0) } : nil)
         // The overlay reads the text's layout before the thread's leaf does, and both still get it.
-        Text.badged(text).lineSpacing(lineSpacing).fixedSize(horizontal: false, vertical: true).linkBadgeOverlay().linkActions(text).threadLeaf(text, kind: kind, spacing: lineSpacing)
+        Text.badged(text).lineSpacing(lineSpacing).fixedSize(horizontal: false, vertical: true).linkBadgeOverlay().linkActions(text).threadLeaf(text, kind: kind, spacing: lineSpacing).padding(.vertical, lineSpacing / 2)
             .environment(\.linkHover, hover)
     }
 }

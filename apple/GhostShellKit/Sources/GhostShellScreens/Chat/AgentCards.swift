@@ -246,9 +246,9 @@ private struct AgentCard: View {
                 }
                 if !detail.reply.isEmpty {
                     HuggingScroll(maxHeight: 18 * Self.rem) {
-                        MarkdownView(blocks: ChatMarkdown.parse(detail.reply, fileLinks: model.chat.fileLinks), face: Self.touch ? ChatStyle.smallFace : GhostFace.sans(0.8125 * Self.rem, relativeTo: .caption))
-                            // The page's 1.5 line height over Geist's own 1.3.
-                            .environment(\.markdownLeading, Self.touch ? ChatStyle.lineSpacing : 0.2 * 0.8125 * Self.rem)
+                        let face = Self.touch ? ChatStyle.smallFace : GhostFace.sans(0.8125 * Self.rem, relativeTo: .caption)
+                        MarkdownView(blocks: ChatMarkdown.parse(detail.reply, fileLinks: model.chat.fileLinks), face: face)
+                            .environment(\.markdownLeading, face.leading(in: ChatStyle.nestedLine))
                             .textSelection(.enabled)
                             .padding(.horizontal, 0.75 * Self.rem).padding(.vertical, 0.5 * Self.rem)
                             .frame(maxWidth: .infinity, alignment: .leading)

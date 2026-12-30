@@ -179,6 +179,7 @@ private struct DetailsView: View {
                 } else if let model {
                     // NOTE: [8 Nov 2026] EK - The markdown view reads a ChatModel from the environment for its code blocks. This one never runs, so it opens no stream and marks nothing read.
                     MarkdownView(blocks: ChatMarkdown.parse(held.summary.reply ?? ""), face: ChatStyle.smallFace)
+                        .environment(\.markdownLeading, ChatStyle.smallFace.leading(in: ChatStyle.nestedLine))
                         .environment(model)
                         .selectableMarkdown()
                         // The container takes the label, because a label on selectable text loops on macOS 27. See https://github.com/kulesy/ghostshell/issues/133.

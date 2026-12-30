@@ -36,7 +36,7 @@ struct SelectableMessage: UIViewRepresentable {
         view.isSelectable = true
         view.isScrollEnabled = false
         view.backgroundColor = .clear
-        view.textContainerInset = .zero
+        view.textContainerInset = UIEdgeInsets(top: ChatStyle.lineSpacing / 2, left: 0, bottom: ChatStyle.lineSpacing / 2, right: 0)
         view.textContainer.lineFragmentPadding = 0
         view.attributedText = text
         view.accessibilityIdentifier = "selectable-message"

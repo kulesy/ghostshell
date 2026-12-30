@@ -123,9 +123,9 @@ private struct DiffBlock: View {
 
     /// The page colours the diff's text.
     private func row(_ sign: String, _ line: String, _ tint: Color) -> some View {
-        Text(verbatim: sign + line).font(ChatStyle.commandMono).lineSpacing(ChatStyle.commandLineSpacing)
+        Text(verbatim: sign + line).font(ChatStyle.mono).cssLine(ChatStyle.monoFace, ChatStyle.commandLine)
             .foregroundStyle(tint)
-            .padding(.horizontal, ChatStyle.diffRowPadding).padding(.vertical, ChatStyle.commandHalfLeading)
+            .padding(.horizontal, ChatStyle.diffRowPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

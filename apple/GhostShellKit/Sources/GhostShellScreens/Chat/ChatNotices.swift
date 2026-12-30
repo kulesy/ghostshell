@@ -83,7 +83,7 @@ struct ChatNotices: View {
                     let n = group.ids.count
                     holdCard(lit: true, title: "\(ChatNoticeRules.holdLead(n, from: group.from)) \(n == 1 ? "is" : "are") held", text: ChatNoticeRules.holdCause(group.why), dismiss: nil)
                 }
-                if !held.groups.isEmpty { Text(verbatim: ChatNoticeRules.unseen).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.muted) }
+                if !held.groups.isEmpty { Text(verbatim: ChatNoticeRules.unseen).font(ChatStyle.body).cssLine(ChatStyle.bodyFace, 21 * Self.k).foregroundStyle(ChatStyle.muted) }
                 // Keyed by the hold, so a press and its busy state never move to another message.
                 ForEach(split.asked) {
                     HoldDecideCard(hold: $0, bypass: model.chat.status?.mode == "bypassPermissions") { ChatNoticeRules.takesPress(movedAt: cardsMovedAt, at: .now) }
@@ -101,7 +101,7 @@ struct ChatNotices: View {
     }
 
     @ViewBuilder private func more(_ count: Int, _ what: String) -> some View {
-        if count > 0 { Text(verbatim: ChatText.plural(count, what)).font(ChatStyle.body).foregroundStyle(ChatStyle.muted) }
+        if count > 0 { Text(verbatim: ChatText.plural(count, what)).font(ChatStyle.body).cssLine(ChatStyle.bodyFace, 21 * Self.k).foregroundStyle(ChatStyle.muted) }
     }
 
     private func holdCard(lit: Bool, title: String, text: String, dismiss: [String]?) -> some View {
@@ -117,7 +117,8 @@ struct ChatNotices: View {
     // MARK: The notice and what sits under it
 
     private func hint(_ text: String) -> some View {
-        Text(verbatim: text).font(.geist(13 * Self.k, relativeTo: .footnote)).foregroundStyle(ChatStyle.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, -Self.lift)
+        let face = GhostFace.sans(13 * Self.k, relativeTo: .footnote)
+        return Text(verbatim: text).font(face.font).cssLine(face, 19.5 * Self.k).foregroundStyle(ChatStyle.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, -Self.lift)
     }
 
     /// Under a turn that ran out of usage: the switch to the account the server picked, or why a switch would not move this chat.
@@ -208,8 +209,8 @@ private struct HoldCard<Content: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 // The stack takes a line off wrapped text to make room for the message's scroll, so the text holds its height.
                 Text(verbatim: title).font(ChatStyle.body).fontWeight(.medium).tracking(ChatStyle.noticeTracking).foregroundStyle(ChatStyle.text)
-                    .fixedSize(horizontal: false, vertical: true).lineBox()
-                Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true).noticeLine()
+                Text(verbatim: text).font(ChatStyle.body).noticeLine().foregroundStyle(ChatStyle.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 content
             }
@@ -260,13 +261,13 @@ private struct HoldDecideCard: View {
     }
 
     private func line(_ text: String, _ ink: AnyShapeStyle = ChatStyle.muted) -> some View {
-        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
+        Text(verbatim: text).font(ChatStyle.body).noticeLine().foregroundStyle(ink).fixedSize(horizontal: false, vertical: true)
     }
 
     // NOTE: [24 Dec 2026] EK - The label sits on the box, never on the selectable text, which crashes SwiftUI (apple/README.md).
     private func quoted(_ text: String, from: String) -> some View {
         HuggingScroll(maxHeight: 8 * Self.rem, fades: .bottom, foot: 2 * Self.rem) {
-            // The page's padding sits inside its 1px border, and each line has the card's 1.25rem box, so half its leading sits above the first line and under the last.
+            // The page's padding sits inside its 1px border.
             Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.text).selectableMarkdown().frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 0.625 * Self.rem + Self.k).padding(.vertical, 0.5 * Self.rem + Self.k + ChatStyle.noticeLineSpacing / 2)
         }
@@ -292,7 +293,7 @@ struct DockNotice: View {
     private static let k = GhostMetrics.current.scale
 
     var body: some View {
-        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.removed).textSelection(.enabled).lineBox()
+        Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.removed).textSelection(.enabled).padding(.vertical, ChatStyle.noticeLineSpacing / 2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(EdgeInsets(top: 11 * Self.k, leading: 17 * Self.k, bottom: 11 * Self.k, trailing: 17 * Self.k))
             .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
@@ -300,13 +301,7 @@ struct DockNotice: View {
     }
 }
 
-private extension View {
-    /// The page's 1.25rem line box, which a one-line title or notice fills and the Mac's text alone does not.
-    @ViewBuilder func lineBox() -> some View {
-        #if os(macOS)
-        frame(minHeight: 20 * GhostMetrics.current.scale)
-        #else
-        self
-        #endif
-    }
+extension View {
+    /// The page's 1.25rem line box for a notice's 14pt text.
+    func noticeLine() -> some View { cssLine(ChatStyle.bodyFace, ChatStyle.noticeLine) }
 }
