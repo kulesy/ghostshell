@@ -1908,6 +1908,14 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(body(made)["cwd"] as? String, "/Users/me")
         XCTAssertEqual(body(made)["prompt"] as? String, "Check the build")
 
+        // Run now, on the stub only. It goes before the switch, because scrolling down to that one takes the first routine's Run now off screen.
+        reveal(app, app.buttons["Run now"].firstMatch).tap()
+        try await Task.sleep(for: .seconds(2))
+        let ran = try await writes("POST", "/api/routines/").filter { ($0["pathname"] as? String)?.hasSuffix("/run") == true }
+        XCTAssertEqual(ran.count, 1, "One tap runs one routine")
+        XCTAssertEqual(ran.first?["pathname"] as? String, "/api/routines/nightly/run")
+        shot("routines-6-after-run")
+
         // The switch.
         let sync = app.switches["Run Sync the docs on its schedule"]
         reveal(app, sync)
@@ -1917,14 +1925,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
         let toggled = try await writes("POST", "/api/routines/sync/enabled").last
         XCTAssertEqual(body(toggled)["enabled"] as? Bool, false, "The switch pauses the routine")
-
-        // Run now, on the stub only.
-        reveal(app, app.buttons["Run now"].firstMatch).tap()
-        try await Task.sleep(for: .seconds(2))
-        let ran = try await writes("POST", "/api/routines/").filter { ($0["pathname"] as? String)?.hasSuffix("/run") == true }
-        XCTAssertEqual(ran.count, 1, "One tap runs one routine")
-        XCTAssertEqual(ran.first?["pathname"] as? String, "/api/routines/nightly/run")
-        shot("routines-6-after-run")
 
         // Edit it. A slow runner can open the form after the Started note's 10 seconds, so only check Save sits above it when it is up; testScheduledSessions checks it for certain.
         pickMenu(app, app.buttons["Actions for Phone check"], "Edit")
