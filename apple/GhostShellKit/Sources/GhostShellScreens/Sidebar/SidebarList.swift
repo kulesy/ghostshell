@@ -102,8 +102,8 @@ struct SidebarList: View {
             if openInBrowser(id) { state.selection = model.navigator.selectedSessionID.map { [$0] } ?? [] } else { model.navigator.openSession(id) }
         }
         // A drag that ends away from every target sends no word, so its hints go after a quiet spell. One still going brings them back over a target.
-        .task(id: organise.over == nil && !organise.shownCarrying.isEmpty ? organise.dragStamp : nil) {
-            guard organise.over == nil, !organise.shownCarrying.isEmpty else { return }
+        .task(id: organise.over == nil && organise.hintsShown ? organise.dragStamp : nil) {
+            guard organise.over == nil, organise.hintsShown else { return }
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { organise.dragHidden = true }
         }

@@ -13,6 +13,7 @@ struct RowFold {
 struct SidebarSessionRow: View {
     @Environment(SidebarState.self) private var state
     @Environment(AppModel.self) private var app
+    @Environment(OrganiseModel.self) private var organise
     @Environment(\.displayScale) private var displayScale
     @State private var hovered = false
     let row: SessionRow
@@ -42,6 +43,11 @@ struct SidebarSessionRow: View {
         let ringed = state.ring == WalkStop.key(.session, row.id)
         // The page draws a row the key ring is on as a hovered one, with its buttons in place of the dot.
         let showMore = metrics.touch || hovered || menuOpen || ringed
+        let hidesButtons = organise.hidesRowButtons
+        // The page keeps a carried row's chevron at full strength, and its nest line too unless its parent is carried.
+        let faded = organise.fadedRows
+        let carried = faded.contains(row.id)
+        let keepsLine = carried && !(row.parent.map { faded.contains($0) } ?? false)
         // The page's rows have 2pt between them. The gap is inside the row so the nest line runs through it.
         HStack(spacing: 0) {
             if nested {
@@ -49,6 +55,7 @@ struct SidebarSessionRow: View {
                 let width = metrics.touch ? 1 : 1 / displayScale
                 NestLine(first: first, last: last, touch: metrics.touch, width: width)
                     .stroke(metrics.touch ? Color.ghost.sidebarBorder : Color.ghost.sidebarForeground.opacity(0.2), lineWidth: width).frame(width: 19)
+                    .unfaded(keepsLine)
             }
             HStack(spacing: metrics.gap) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -74,13 +81,13 @@ struct SidebarSessionRow: View {
                     .buttonStyle(.borderless)
                     .help("New session under \(name)")
                     .accessibilityLabel("New session under \(name)")
-                    .drawn(metrics.touch || showMore)
+                    .drawn(showMore && !hidesButtons)
                 }
                 // The page shows the chevron on a folded row, or while the row is hovered, ringed or its menu is open.
-                if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore) }
+                if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore).unfaded(carried) }
                 if metrics.touch {
                     StatusDot(dot: dot)
-                    RowMore(row: row, name: name)
+                    RowMore(row: row, name: name).drawn(!hidesButtons)
                 } else {
                     // The ⋯ button takes the status dot's place while the row is hovered or ringed, as the page does.
                     ZStack {

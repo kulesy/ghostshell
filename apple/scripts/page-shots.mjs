@@ -1349,7 +1349,7 @@ const SCREENS = {
       await setRail(page, false);
       await holdDrag(page, page.locator('.bar[data-handle="g1"]'), page.locator('a.row[data-id="sup-1"]'));
       await page.locator('.move-strip').waitFor({ timeout: 15_000 });
-    }, 'desktop'],
+    }],
     ['16-drag-group-rail', async (page, ctx) => {
       await letGo(page);
       await ctx.go('#/');
@@ -1379,7 +1379,7 @@ const SCREENS = {
       for (const id of ['pin-1', 'rel-2']) await page.locator(`a.row[data-id="${id}"]`).click({ modifiers: ['ControlOrMeta'] });
       await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'), 0.5, true);
       await page.locator('a.row[data-refused][data-over]').waitFor({ timeout: 15_000 });
-    }, 'desktop'],
+    }],
     ['16-drag-section-ring', async (page, ctx) => {
       await letGo(page);
       await ctx.go('#/');

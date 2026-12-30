@@ -125,6 +125,7 @@ struct IdleRoutineRow: View {
 
 /// A phone has no hover, so the more button shows on every row.
 private struct QuietRowMore<Items: View>: View {
+    @Environment(OrganiseModel.self) private var organise: OrganiseModel?
     let name: String
     @ViewBuilder let items: () -> Items
 
@@ -138,6 +139,7 @@ private struct QuietRowMore<Items: View>: View {
         .menuStyle(.borderlessButton)
         .buttonStyle(.borderless)
         .accessibilityLabel("Actions for \(name)")
+        .drawn(organise?.hidesRowButtons != true)
     }
 }
 
