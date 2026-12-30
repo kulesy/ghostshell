@@ -3400,7 +3400,7 @@ async function findFlow(bundle, appearance) {
 
 // A group, a project and a row in the middle of a drag, which the Debug build puts the sidebar into (drag.txt): a group over the slot after Support with the Move strip
 // over the header, a group over the Docs row of the rail, a project over the slot before Website, a row under Nest here and a selection under Can't nest,
-// a row over the edge of Support with the ring round the whole section, and a row over the empty Started here with its Drop here line.
+// a family over the edge of Support with the ring round the whole section, and a row over the empty Started here with its Drop here line.
 // The page's `drag` set (apple/scripts/page-shots.mjs) holds a real pointer drag over the same data.
 async function dragFlow(bundle, appearance) {
   console.log(`\n== ${appearance}: drags in the sidebar`);

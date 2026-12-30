@@ -26,7 +26,12 @@ final class OrganiseDragTests: XCTestCase {
         XCTAssertEqual(organise.shownCarrying, ["a"], "The Mac shows a drag's hints from its start")
         organise.dragHidden = true
         XCTAssertEqual(organise.shownCarrying, [])
+        XCTAssertEqual(organise.fadedRows, [], "The fade goes with the hints")
+        XCTAssertEqual(organise.liftedRows, ["a"], "The drop rules still know what is carried")
         organise.hover(.section("pinned"), at: "heading:pinned")
         XCTAssertEqual(organise.shownCarrying, ["a"])
+        XCTAssertEqual(organise.fadedRows, ["a"])
+        organise.endDrag()
+        XCTAssertEqual(organise.fadedRows, [])
     }
 }

@@ -221,13 +221,16 @@ struct RowDragDrop: ViewModifier {
     }
 
     #if os(iOS)
-    @ViewBuilder private func source(_ content: some View) -> some View {
-        // A test run sets `still`: while a draggable row's menu is open, iOS 27's test runner waits 60s a step on its lift animation. The Mac has no lift.
-        if LiveMotion.still {
-            content
-        } else {
-            content.onDrag { organise.begin(sessions: carried) }
+    private func source(_ content: some View) -> some View {
+        Group {
+            // A test run sets `still`: while a draggable row's menu is open, iOS 27's test runner waits 60s a step on its lift animation. The Mac has no lift.
+            if LiveMotion.still {
+                content
+            } else {
+                content.onDrag { organise.begin(sessions: carried) }
+            }
         }
+        .opacity(organise.fadedRows.contains(row.id) ? 0.4 : 1)
     }
     #else
     private func source(_ content: some View) -> some View {
@@ -248,7 +251,7 @@ struct RowDragDrop: ViewModifier {
     #if os(macOS)
     /// Carried sessions dim with the ones nested under them, and a carried group over all of its rows, as the page does.
     private var lifted: Bool {
-        organise.liftedRows.contains(row.id) || (organise.carryingGroup != nil && organise.group(holding: row.id)?.id == organise.carryingGroup)
+        organise.fadedRows.contains(row.id) || (organise.carryingGroup != nil && organise.group(holding: row.id)?.id == organise.carryingGroup)
     }
 
     /// The line under the last row drawn of a group that would land after it.
@@ -499,6 +502,9 @@ extension OrganiseModel {
         Set(carrying.flatMap { id in [id] + (OrganiseRules.find(index, id)?.children.map(\.id) ?? []) })
     }
 
+    /// The lifted rows to dim, which are none while an iPhone hides the drag's hints.
+    var fadedRows: Set<String> { dragHidden ? [] : liftedRows }
+
     func endDrag() {
         carrying = []; carryingGroup = nil; carryingProject = nil; over = nil; overPlace = nil; dragHidden = false
         dragWatch?.cancel(); dragWatch = nil
@@ -682,7 +688,7 @@ extension OrganiseModel {
         case "group-slot": carryingGroup = "g1"; over = .slot(DragSlot(side: .after, beside: "g5"))
         case "group-rail": carryingGroup = "g1"; over = .view("p3")
         case "project-slot": carryingProject = "p3"; over = .slot(DragSlot(side: .before, beside: "p1"))
-        case "section": carrying = ["rel-2"]; over = .section("g5")
+        case "section": carrying = ["fam"]; over = .section("g5")
         case "drop-here": carrying = ["rel-2"]; over = .section("started")
         case "nest": carrying = ["rel-2"]; over = .nest("pin-1")
         case "cant-nest": carrying = ["pin-1", "rel-2"]; over = .nest("rel-2")
