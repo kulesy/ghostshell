@@ -38,5 +38,5 @@ if (old) {
 execFileSync('ditto', [app, target]);
 console.log(`Installed ${target}`);
 console.log(identity
-  ? 'Signed with the identity in apple/Local.xcconfig. If an ad hoc build made the Keychain item, sign out and back in once so later installs open with no dialog.'
+  ? 'Signed with the identity in apple/Local.xcconfig. If an ad hoc build made the Keychain item, run `security delete-generic-password -s com.kulesy.ghostshell` once and sign in again, so later installs open with no dialog.'
   : 'The first launch asks once for Keychain access, because each ad hoc build has a new signature. apple/README.md says how to sign with one identity instead.');

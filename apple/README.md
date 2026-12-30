@@ -53,7 +53,7 @@ The first launch of a new build asks the Keychain for access to its own item. Th
 2. Run `security find-identity -v -p codesigning` and copy the 40-character hash of that identity.
 3. Put it in `apple/Local.xcconfig` (git ignores it) as `GHOSTSHELL_MAC_SIGNING_IDENTITY = <hash>`. The other values in `Local.xcconfig.example` are for the iPhone app and can stay out.
 
-`npm run apple:install` then signs the Release build with it and checks the signature. Without the setting the build stays ad hoc, as on CI and a fresh clone. If an ad hoc build made the Keychain item, sign out and sign back in once after the first signed install. Always Allow trusts only the build that asked, while an item a signed build makes trusts the identity, so later installs signed with it open signed in with no dialog. The token stays in the legacy file keychain.
+`npm run apple:install` then signs the Release build with it and checks the signature. Without the setting the build stays ad hoc, as on CI and a fresh clone. If an ad hoc build made the Keychain item, delete it once after the first signed install with `security delete-generic-password -s com.kulesy.ghostshell` and sign in again. Always Allow trusts only the build that asked, and a signed build can't delete an item an ad hoc build made, so Sign out leaves it. An item a signed build makes trusts the identity, so later installs signed with it open signed in with no dialog. The token stays in the legacy file keychain.
 
 ## GitHub Actions
 
