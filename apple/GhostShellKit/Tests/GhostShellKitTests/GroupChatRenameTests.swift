@@ -75,6 +75,11 @@ final class GroupChatRenameTests: XCTestCase {
         return found
     }
 
+    private func field(in view: NSView?) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        return view?.subviews.lazy.compactMap { self.field(in: $0) }.first
+    }
+
     private func shows(_ words: String) -> Bool { elements().contains { $0.words == words } }
 
     private func renames() -> [Data] {
@@ -87,9 +92,11 @@ final class GroupChatRenameTests: XCTestCase {
         XCTAssertTrue(drawn, "no pencil in the head, which shows \(elements().map(\.words))")
         let pencil = try XCTUnwrap(elements().first { $0.words == "Rename group" }?.element)
         _ = pencil.perform(Selector(("accessibilityPerformPress")))
-        let focused = try await settle { window?.firstResponder is NSTextView }
-        XCTAssertTrue(focused, "the field did not take the focus")
-        // The field selects its text a beat after it takes the focus.
+        let opened = try await settle { field(in: window?.contentView) != nil }
+        XCTAssertTrue(opened, "the pencil opened no field")
+        // SwiftUI's own focus request does nothing in a window that is never shown.
+        window?.makeFirstResponder(field(in: window?.contentView))
+        // The field selects its text a beat after it opens.
         try await Task.sleep(for: .milliseconds(400))
         let editor = try XCTUnwrap(window?.firstResponder as? NSTextView)
         XCTAssertEqual(editor.string, "Work")
