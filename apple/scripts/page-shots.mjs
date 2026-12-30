@@ -1050,7 +1050,7 @@ const SCREENS = {
       await page.keyboard.press('Enter');
       await sleep(1500);
       await page.mouse.move(1200, 900);
-    }],
+    }, 'desktop'],
     ['14-sidebar-family-folded', async (page, ctx) => {
       await ctx.go('#/');
       await page.getByRole('button', { name: '1 nested session', exact: true }).click();
