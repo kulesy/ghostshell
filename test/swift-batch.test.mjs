@@ -323,11 +323,12 @@ test('a ledger conflict that both sides made in one cell, or one new row id, lea
   assert.equal(mergeDocs('a file one side deleted, with no markers\n'), null);
 });
 
-test('a batch of two PRs that edit one ledger keeps both PRs and both sides\' rows', t => {
-  const base = { 'docs/parity.md': ledger({ rows: [['missing', 'a'], ['missing', 'b']] }) };
+test('a batch of two PRs that edit one ledger keeps both PRs and both sides\' rows, and the batch\'s side of other docs', t => {
+  const base = { 'docs/parity.md': ledger({ rows: [['missing', 'a'], ['missing', 'b']] }), 'docs/guide.md': 'Run it.\n' };
   const { git, step } = fakeRepo(t, {
-    348: { 'apple/GhostShellKit/A.swift': 'a\n', 'docs/parity.md': ledger({ rows: [['direct', 'a'], ['missing', 'b'], ['partial', 'new 348']] }) },
-    377: { 'apple/GhostShellKit/B.swift': 'b\n', 'docs/parity.md': ledger({ rows: [['missing', 'a'], ['translated', 'b']] }) },
+    348: { 'apple/GhostShellKit/A.swift': 'a\n', 'docs/guide.md': 'Run it with npm.\n',
+      'docs/parity.md': ledger({ rows: [['direct', 'a'], ['missing', 'b'], ['partial', 'new 348']] }) },
+    377: { 'apple/GhostShellKit/B.swift': 'b\n', 'docs/guide.md': 'Run it with node.\n', 'docs/parity.md': ledger({ rows: [['missing', 'a'], ['translated', 'b']] }) },
   }, base);
   const first = step();
   assert.deepEqual(first.dispatched, ['swift-batch/smoke-348-377 smoke=true']);
@@ -336,6 +337,7 @@ test('a batch of two PRs that edit one ledger keeps both PRs and both sides\' ro
   const batched = git('show', 'origin/swift-batch/smoke-348-377:docs/parity.md');
   assert.deepEqual(rowsOf(batched), ['| 1.1 | Item 1 | direct | a |', '| 1.2 | Item 2 | translated | b |', '| 1.3 | Item 3 | partial | new 348 |']);
   assert.match(batched, /^- \*\*Rows\.\*\* 3: direct 1, translated 1, partial 1\.$/m);
+  assert.equal(git('show', 'origin/swift-batch/smoke-348-377:docs/guide.md'), 'Run it with npm.');
 });
 
 test('a batch leaves out a PR whose ledger edit clashes with one ahead of it in a cell, with the usual conflict comment', t => {

@@ -167,11 +167,15 @@ function startBatch(prs) {
         stacked.push(n);
       } catch {
         const files = lines(git(['diff', '--name-only', '--diff-filter=U'], dir));
-        // The parity ledgers clash on most Mac PRs, so their rows merge and the PR stays in, unless both sides changed one row.
+        // The parity ledgers clash on most Mac PRs, so their rows merge and the PR stays in, unless both sides changed one cell.
+        // The Swift run never reads the other docs, so they keep the batch's side.
+        const ledgers = files.filter(f => /^docs\/parity[^/]*\.md$/.test(f));
         const merged = files.length && files.every(f => f.startsWith('docs/'))
-          && files.map(f => [f, mergeDocs(fs.readFileSync(path.join(dir, f), 'utf8'))]);
+          && ledgers.map(f => [f, mergeDocs(fs.readFileSync(path.join(dir, f), 'utf8'))]);
         if (merged && merged.every(([, text]) => text !== null)) {
           for (const [f, text] of merged) fs.writeFileSync(path.join(dir, f), text);
+          const others = files.filter(f => !ledgers.includes(f));
+          if (others.length) git(['checkout', '--ours', '--', ...others], dir);
           git(['commit', '-q', '-a', '--no-edit'], dir);
           stacked.push(n);
           continue;
