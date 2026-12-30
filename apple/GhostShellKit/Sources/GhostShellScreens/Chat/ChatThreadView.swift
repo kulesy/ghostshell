@@ -134,6 +134,15 @@ struct ChatThreadView: View {
                     pinned = true
                 } else if new.top < old.top {
                     // Only a scroll up lets go of the end, as on the page. A box that grows under the thread leaves a gap too.
+                    #if os(macOS)
+                    // SwiftUI doesn't count a jump by the scroll bar as the reader's own scroll, so it would go back to the end once it measures the rows here.
+                    // Placing the thread replaces that end, and marking it as the reader's a moment later stops it holding this spot too. Both at once does nothing.
+                    // The iPhone needs none of it, and with it a tap on the status bar didn't reach the top.
+                    if pinned, !position.isPositionedByUser {
+                        position.scrollTo(y: new.top)
+                        Task { if !pinned { position.isPositionedByUser = true } }
+                    }
+                    #endif
                     pinned = false
                 }
                 away = !pinned && new.gap > Self.near
