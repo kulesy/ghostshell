@@ -114,6 +114,31 @@ test('the shared folder is the one CLAUDE_CONFIG_DIR names when the first accoun
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(account.dir, '.claude.json'), 'utf8')), { mcpServers: { a: {} } });
 });
 
+test('prepare run as the added account itself, with CLAUDE_CONFIG_DIR on its folder or a link to it, changes nothing', () => {
+  const f = fresh();
+  for (const name of ['projects', 'settings.json', 'skills']) fs.writeFileSync(path.join(f.shared, name), name);
+  fs.writeFileSync(f.json, JSON.stringify({ mcpServers: { a: {} } }));
+  const { account } = f.make().add('Second');
+  f.make().prepare(account);
+  fs.writeFileSync(path.join(account.dir, 'CLAUDE.md'), 'mine');
+  const alias = path.join(f.root, 'alias');
+  fs.symlinkSync(account.dir, alias);
+  const snapshot = () => fs.readdirSync(account.dir).sort().map(n => {
+    const p = path.join(account.dir, n);
+    const s = fs.lstatSync(p);
+    return [n, s.isSymbolicLink() ? fs.readlinkSync(p) : s.ino];
+  });
+  const before = snapshot();
+  assert.equal(before.find(([n]) => n === 'settings.json')[1], path.join(f.shared, 'settings.json'));
+  for (const dir of [account.dir, alias]) {
+    const said = [];
+    const self = makeAccounts(f.state, { env: { CLAUDE_CONFIG_DIR: dir }, home: () => f.home, warn: m => said.push(m) });
+    self.prepare(self.find(account.id));
+    assert.deepEqual(snapshot(), before, `every entry is unchanged with CLAUDE_CONFIG_DIR on ${dir === alias ? 'a link to the folder' : 'the folder'}`);
+    assert.deepEqual(said, []);
+  }
+});
+
 test('the listed user settings are copied into the account and nothing else, without disturbing what the account holds', () => {
   const f = fresh();
   const secret = { mcpServers: { x: { env: { KEY: 'secret-api-key' } } }, projects: { '/a': {} }, hasCompletedOnboarding: true, githubRepoPaths: { r: ['/r'] }, claudeInChromeDefaultEnabled: true, oauthAccount: { emailAddress: 'main@example.com' }, userID: 'abc', numStartups: 9 };
