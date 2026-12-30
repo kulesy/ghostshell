@@ -77,20 +77,22 @@ final class FieldSurfaceTests: XCTestCase {
 
     func testTheFillHoldsOnceEditingEnds() async throws {
         GhostFonts.register()
-        let (window, host) = try await show(Pair(surface: .white))
-        defer { window.orderOut(nil) }
-        let field = try XCTUnwrap(field(in: host))
-        XCTAssertTrue(window.makeFirstResponder(field))
-        try await settle(host)
-        XCTAssertNotNil(field.currentEditor())
-        XCTAssertTrue(window.makeFirstResponder(nil))
-        // A picture taken in the same turn, as the Mac shots take one straight after the search layer gives up its focus.
-        XCTAssertTrue(field.drawsBackground)
-        XCTAssertEqual(try weight(host), 1, accuracy: 0.05)
-        try await settle(host)
-        XCTAssertNil(field.currentEditor())
-        XCTAssertTrue(field.drawsBackground)
-        XCTAssertEqual(try weight(host), 1, accuracy: 0.05)
+        for axis in [Axis.horizontal, .vertical] {
+            let (window, host) = try await show(Pair(surface: .white, axis: axis))
+            defer { window.orderOut(nil) }
+            let field = try XCTUnwrap(field(in: host))
+            XCTAssertTrue(window.makeFirstResponder(field))
+            try await settle(host)
+            XCTAssertNotNil(field.currentEditor(), "\(axis)")
+            XCTAssertTrue(window.makeFirstResponder(nil))
+            // A picture taken in the same turn, as the Mac shots take one straight after the search layer gives up its focus.
+            XCTAssertTrue(field.drawsBackground, "\(axis)")
+            XCTAssertEqual(try weight(host), 1, accuracy: 0.05, "\(axis)")
+            try await settle(host)
+            XCTAssertNil(field.currentEditor(), "\(axis)")
+            XCTAssertTrue(field.drawsBackground, "\(axis)")
+            XCTAssertEqual(try weight(host), 1, accuracy: 0.05, "\(axis)")
+        }
     }
 
     func testTheFillIsTheGroundWithTheTintOverItAndFollowsTheAppearance() async throws {
