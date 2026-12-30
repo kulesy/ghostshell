@@ -33,6 +33,7 @@ public struct PageIconShape: Sendable, Equatable {
     public static let indentIncrease = PageIconShape(paths: ["M21 12H11", "M21 18H11", "M21 6H11", "m3 8 4 4-4 4"])
     public static let inbox = PageIconShape(paths: ["M22 12h-6l-2 3h-4l-2-3H2", "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"])
     public static let search = PageIconShape(paths: ["M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0z", "m21 21-4.3-4.3"])
+    public static let indentDecrease = PageIconShape(paths: ["M21 12H11", "M21 18H11", "M21 6H11", "m7 8-4 4 4 4"])
     public static let pin = PageIconShape(paths: ["M12 17v5", "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"])
     public static let chevronRight = PageIconShape(paths: ["m9 18 6-6-6-6"])
     /// The ⋯ button's three dots, which the page fills as circles and a round-capped stroke draws the same.

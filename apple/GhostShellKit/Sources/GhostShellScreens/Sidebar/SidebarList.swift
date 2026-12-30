@@ -52,6 +52,7 @@ struct SidebarList: View {
                 .environment(\.defaultMinListRowHeight, 0)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list = $0 }
                 .onChange(of: [list.minY, list.height, sectionsTop ?? 0, blockTop ?? 0]) { fillRest() }
+                .modifier(RingScroll())
                 .overlay {
                     // A new group's field sits in the list, so the empty notice keeps out of its way.
                     if namingGroup {
@@ -62,6 +63,39 @@ struct SidebarList: View {
                 }
             }
         }
+        #if os(macOS)
+        .onChange(of: state.selection) { _, chosen in
+            // A selection this model set itself is not a click. Whether or not it matches, the mark goes, so one that ended with no change cannot swallow a later click.
+            let own = state.settled == chosen
+            state.settled = nil
+            if own { return }
+            let open = model.navigator.selectedSessionID
+            if chosen.count == 1, let id = chosen.first {
+                // A plain click opens the row, makes it the anchor and ends any pick, as the page's does.
+                state.pick = PickRules.anchorAt(state.pick, id)
+                state.setSelection(chosen, picking: false)
+                guard id != open else { return }
+                if openInBrowser(id) { state.setSelection(Set(open.map { [$0] } ?? []), picking: false); return }
+                // An arrow key walked here, so the prompt box takes the focus on the session it opens and the list keeps its arrows.
+                if NSApp.currentEvent?.type == .keyDown { state.walking = true }
+                model.navigator.openSession(id)
+            } else if chosen.isEmpty {
+                state.setSelection(state.picking ? Set(open.map { [$0] } ?? []) : [], picking: false)
+            } else {
+                // Several rows chosen by the list itself, such as through accessibility, are a pick.
+                state.setSelection(chosen, picking: true)
+            }
+        }
+        // A pick holds only rows that are drawn, so a fold, a reload or an archive elsewhere takes its rows out of it, as the page's prune does.
+        .onChange(of: organise.drawn().flatMap(\.rows)) { _, order in state.prunePick(order, open: model.navigator.selectedSessionID) }
+        .modifier(ScrollToRevealed())
+        .onChange(of: model.navigator.selectedSessionID) { _, id in
+            // A pick stays through a session opening elsewhere, since the open chat is not part of it.
+            if !state.picking, state.selection != (id.map { [$0] } ?? []) { state.setSelection(id.map { [$0] } ?? [], picking: false) }
+            if let id { reveal(id) }
+        }
+        .background(ListProbe(state: state))
+        #else
         .onChange(of: state.selection) { _, chosen in
             guard !state.editing, chosen.count == 1, let id = chosen.first, id != model.navigator.selectedSessionID else { return }
             if openInBrowser(id) { state.selection = model.navigator.selectedSessionID.map { [$0] } ?? [] } else { model.navigator.openSession(id) }
@@ -71,6 +105,7 @@ struct SidebarList: View {
             if let id, !state.selection.contains(id) { state.selection = [id] } else if id == nil { state.selection = [] }
             if let id { reveal(id) }
         }
+        #endif
     }
 
     // A click or a tap on a session away on another computer opens it on claude.ai, and the chosen row stays. The arrow keys open its panel, as the page's walk does.
@@ -109,5 +144,50 @@ private struct ScrollToRevealed: ViewModifier {
                 state.revealing = nil
             }
         }
+    }
+}
+
+#if os(macOS)
+/// Gives the sidebar state the list's own frame, which a key reads to know the table it lands in is this one.
+private struct ListProbe: NSViewRepresentable {
+    let state: SidebarState
+
+    func makeNSView(context: Context) -> ListProbeView { ListProbeView(state: state) }
+    func updateNSView(_ view: ListProbeView, context: Context) {}
+}
+
+/// Registers once it is in a window. The loading text and the list each have a probe, and SwiftUI can update the old one after the new one is made.
+private final class ListProbeView: NSView {
+    private weak var state: SidebarState?
+
+    init(state: SidebarState) {
+        self.state = state
+        super.init(frame: .zero)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil { state?.listView = self }
+    }
+}
+#endif
+
+/// Scrolls the list to the stop the focus ring lands on, only as far as it takes to show it, as the page's `scrollIntoView({ block: 'nearest' })` does.
+private struct RingScroll: ViewModifier {
+    @Environment(SidebarState.self) private var state
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        ScrollViewReader { proxy in
+            content.onChange(of: state.ring) { _, key in
+                guard let key, let at = key.firstIndex(of: ":") else { return }
+                proxy.scrollTo(String(key[key.index(after: at)...]))
+            }
+        }
+        #else
+        content
+        #endif
     }
 }

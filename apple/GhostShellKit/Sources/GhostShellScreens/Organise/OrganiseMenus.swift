@@ -52,6 +52,17 @@ private struct RunsOnMenu: View {
     }
 }
 
+extension View {
+    /// The ⌘A the page's menu shows beside Archive on a Mac. A phone has no such key.
+    @ViewBuilder func archiveKeyHint() -> some View {
+        #if os(macOS)
+        keyboardShortcut("a", modifiers: .command)
+        #else
+        self
+        #endif
+    }
+}
+
 /// The right-click menu on a session row. A row inside a selection of several gets the menu for the whole selection.
 struct SessionRowMenu: View {
     @Environment(OrganiseModel.self) private var organise
@@ -69,6 +80,7 @@ struct SessionRowMenu: View {
 }
 
 private struct SingleRowMenu: View {
+    @Environment(AppModel.self) private var app
     @Environment(OrganiseModel.self) private var organise
     @Environment(SidebarState.self) private var state
     let row: SessionRow
@@ -101,11 +113,12 @@ private struct SingleRowMenu: View {
             AccountMenu(accounts: accounts, row: row)
         }
         Button(picked ? "Deselect" : "Select", systemImage: "checkmark.square") {
-            state.togglePick(row.id)
+            state.togglePick(row.id, open: app.navigator.selectedSessionID)
         }
         Divider()
         if running { Button("Stop", systemImage: "stop.circle") { organise.stop(row) } }
         Button(running || below ? "Stop and archive" : "Archive", systemImage: "archivebox", role: running || below ? .destructive : nil) { organise.archive(row) }
+            .archiveKeyHint()
     }
 }
 
@@ -177,7 +190,8 @@ struct SelectionMoveMenu: View {
             if !places.isEmpty { FindMenuItem(kind: .places, subject: .many(ids)) { PlaceMenu(entries: places) { organise.moveMany(ids, section: $0) } } }
             if !under.isEmpty { FindMenuItem(kind: .nest, subject: .many(ids)) { NestMenu(rows: under) { organise.nestMany(ids, under: $0) } } }
             if !out.rows.isEmpty {
-                Button(out.parent.map { "Move out of \u{201C}\($0.title.isEmpty ? "Untitled" : $0.title)\u{201D}" } ?? "Move out of parent", systemImage: "arrow.up.left") { organise.nestMany(ids, under: nil) }
+                let name = out.parent.map { "Move out of \u{201C}\($0.title.isEmpty ? "Untitled" : $0.title)\u{201D}" } ?? "Move out of parent"
+                Button { organise.nestMany(ids, under: nil) } label: { Label(name, page: .indentDecrease) }
             }
         }
         if organise.makesParent(ids) { Button { organise.startParent(ids) } label: { Label("New parent session", page: .indentIncrease) } }
@@ -199,6 +213,7 @@ struct SelectionMenu: View {
             Divider()
         }
         Button("Archive \(OrganiseRules.sessions(top.count))\(OrganiseRules.withSubs(below))", systemImage: "archivebox", role: busy ? .destructive : nil) { organise.archiveMany(ids) }
+            .archiveKeyHint()
         Button("Clear selection", systemImage: "xmark") { organise.clearSelection() }
     }
 }

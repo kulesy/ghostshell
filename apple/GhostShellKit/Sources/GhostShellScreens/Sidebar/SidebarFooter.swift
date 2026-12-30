@@ -15,7 +15,7 @@ struct SidebarFooter: View {
             if let making = organise.making {
                 Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
                 OrganiseParentForm(making: making).id(making.ids)
-            } else if state.editing { SidebarSelectBar() }
+            } else if state.isPicking { SidebarSelectBar() }
             // A phone's footer rides up on the keyboard, so it steps aside while a row is being named or it covers that row.
             if !GhostMetrics.current.touch || organise.naming?.inline != true {
                 Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
@@ -109,20 +109,21 @@ private struct AccountMenu: View {
     }
 }
 
-/// The page's pick bar: how many are chosen, the Move menu when the server moves many at once, Archive, and a close button that leaves edit mode.
+/// The page's pick bar: how many are chosen, the Move menu when the server moves many at once, Archive, and a close button that leaves edit mode or the Mac's pick.
 struct SidebarSelectBar: View {
     @Environment(SidebarState.self) private var state
     @Environment(OrganiseModel.self) private var organise
 
     var body: some View {
         let ids = organise.ordered(state.selection)
+        let (k, icon) = (GhostMetrics.current.scale, GhostMetrics.current.rem)
         Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1)
-        HStack(spacing: 8) {
-            Text("\(state.selection.count) selected").font(.geist(13, relativeTo: .footnote)).monospacedDigit().foregroundStyle(Color.ghost.sidebarForeground).padding(.leading, 6)
+        HStack(spacing: 8 * k) {
+            Text("\(state.selection.count) selected").font(.geist(13 * k, relativeTo: .footnote)).monospacedDigit().foregroundStyle(Color.ghost.sidebarForeground).padding(.leading, 4 * k)
             Spacer(minLength: 4)
             if organise.features.many {
                 Menu { SelectionMoveMenu(ids: ids) } label: {
-                    HStack(spacing: 6) { PageIcon(.folderInput); Text("Move") }
+                    HStack(spacing: 6 * k) { PageIcon(.folderInput, size: icon); Text("Move") }
                 }
                 .menuStyle(.button)
                 .buttonStyle(.ghost(.outline, size: .compact))
@@ -136,23 +137,24 @@ struct SidebarSelectBar: View {
                 #endif
             } else if organise.makesParent(ids) {
                 Button { organise.startParent(ids) } label: {
-                    HStack(spacing: 6) { PageIcon(.indentIncrease); Text("New parent") }
+                    HStack(spacing: 6 * k) { PageIcon(.indentIncrease, size: icon); Text("New parent") }
                 }
                 .buttonStyle(.ghost(.outline, size: .compact))
             }
             Button { organise.archiveMany(ids) } label: {
-                HStack(spacing: 6) { PageIcon(.archive); Text("Archive") }
+                HStack(spacing: 6 * k) { PageIcon(.archive, size: icon); Text("Archive") }
             }
             .buttonStyle(.ghost(.outline, size: .compact))
             .disabled(ids.isEmpty)
             Button { organise.clearSelection() } label: {
-                PageIcon(.x)
+                PageIcon(.x, size: icon)
             }
             .buttonStyle(.ghost(.ghost, size: .icon))
             .accessibilityLabel("Clear selection")
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 8 * k)
+        // A phone's button already takes 44pt, which holds the page's 6pt above and below it.
+        .padding(.vertical, GhostMetrics.current.touch ? 0 : 6 * k)
     }
 }
 

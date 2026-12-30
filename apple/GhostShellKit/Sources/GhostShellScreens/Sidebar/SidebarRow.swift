@@ -35,9 +35,13 @@ struct SidebarSessionRow: View {
         let hover = [tip, row.remote.map { "Runs on \($0.computer)" }, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
         let trails = row.turnStart != nil || note?.isEmpty == false || row.remote != nil
         let current = app.navigator.selectedSessionID == row.id
+        let picked = state.isPicked(row.id)
         let menuOpen = state.menuRow == row.id
-        let lit = hovered || menuOpen || state.selection.contains(row.id)
-        let showMore = metrics.touch || hovered || menuOpen
+        let lit = hovered || menuOpen || state.isBright(row.id, open: app.navigator.selectedSessionID)
+        let quiet = picked && !metrics.touch ? Color.ghost.sidebarForeground.opacity(0.8) : Color.ghost.sidebarMuted
+        let ringed = state.ring == WalkStop.key(.session, row.id)
+        // The page draws a row the key ring is on as a hovered one, with its buttons in place of the dot.
+        let showMore = metrics.touch || hovered || menuOpen || ringed
         // The page's rows have 2pt between them. The gap is inside the row so the nest line runs through it.
         HStack(spacing: 0) {
             if nested {
@@ -55,13 +59,13 @@ struct SidebarSessionRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // With the buttons' gap, the space between the title and the timer or note: 16pt for a finger and the page's half rem for a pointer.
                 .padding(.trailing, metrics.touch ? 10 : trails ? metrics.inset - metrics.gap : 0)
-                if let start = row.turnStart { TurnTimer(start: start) }
-                else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
+                if let start = row.turnStart { TurnTimer(start: start, tint: quiet) }
+                else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(quiet).lineLimit(1) }
                 else if note?.isEmpty != false, let remote = row.remote {
                     // The page's `max-width: 9rem`, so a long name can't push the title out.
                     Capped(width: 9 * metrics.rem) { RemoteMark(remote: remote, away: LinkedRules.isAway(row)) }
                 }
-                // The page's button on a parent's row: always on a touch screen, else with the chevron and the menu button, while the row is hovered or its menu is open.
+                // The page's button on a parent's row: always on a touch screen, else with the chevron and the menu button, while the row is hovered, ringed or its menu is open.
                 if startsUnder, !state.editing {
                     Button { app.navigator.startSession(NewSessionStart(parent: row.id)) } label: {
                         PageIcon(.messageSquarePlus, size: metrics.touch ? 16 : 15).foregroundStyle(Color.ghost.sidebarForeground)
@@ -72,13 +76,13 @@ struct SidebarSessionRow: View {
                     .accessibilityLabel("New session under \(name)")
                     .drawn(metrics.touch || showMore)
                 }
-                // The page shows the chevron on a folded row, or while the row is hovered or its menu is open.
+                // The page shows the chevron on a folded row, or while the row is hovered, ringed or its menu is open.
                 if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore) }
                 if metrics.touch {
                     StatusDot(dot: dot)
                     RowMore(row: row, name: name)
                 } else {
-                    // The ⋯ button takes the status dot's place while the row is hovered, as the page does.
+                    // The ⋯ button takes the status dot's place while the row is hovered or ringed, as the page does.
                     ZStack {
                         StatusDot(dot: dot).opacity(showMore ? 0 : 1)
                         if showMore { RowMore(row: row, name: name) }
@@ -89,12 +93,16 @@ struct SidebarSessionRow: View {
             .padding(.trailing, metrics.end)
             .padding(.vertical, metrics.touch ? 2 : 0)
             .frame(minHeight: metrics.touch ? nil : metrics.row - 2)
-            .sidebarBox(lit, ring: current || state.selection.contains(row.id))
+            .sidebarBox(lit, open: current, picked: picked, ringed: ringed)
             .padding(.vertical, metrics.touch ? 0 : 1)
         }
         .frame(minHeight: metrics.row)
         .contentShape(Rectangle())
-        .onHover { hovered = $0 }
+        .onHover {
+            hovered = $0
+            // The pick keys read which row the pointer is on, since the list gives a click no row of its own.
+            if $0 { state.hovered = row.id } else if state.hovered == row.id { state.hovered = nil }
+        }
         .help(hover)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.remote.map { "\(name), Runs on \($0.computer)" } ?? name)
@@ -118,10 +126,11 @@ private struct RemoteMark: View {
 /// How long the open turn has run, counted on this device's clock and redrawn each second.
 struct TurnTimer: View {
     let start: Date
+    let tint: Color
 
     var body: some View {
         EverySecond { now in
-            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(GhostMetrics.current.touch ? .geistMono(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
+            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(GhostMetrics.current.touch ? .geistMono(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).monospacedDigit().foregroundStyle(tint)
         }
     }
 }
