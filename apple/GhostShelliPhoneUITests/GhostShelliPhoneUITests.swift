@@ -676,7 +676,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         message(app).typeText("/")
         let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '/compact'")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10), app.debugDescription)
-        XCTAssertGreaterThanOrEqual(first.frame.minY, app.navigationBars.firstMatch.frame.maxY, "The list keeps under the navigation bar\n\(app.debugDescription)")
+        // A chat has its own header in place of the system bar, and it ends at its line of mono.
+        XCTAssertGreaterThanOrEqual(first.frame.minY, app.staticTexts["chat-meta"].firstMatch.frame.maxY, "The list keeps under the chat's header\n\(app.debugDescription)")
         shot("composer-8-slash-menu")
         message(app).typeText(XCUIKeyboardKey.delete.rawValue)
         XCTAssertTrue(first.waitForNonExistence(timeout: 5), "The list goes with the slash")
