@@ -151,7 +151,10 @@ enum ShotWatcher {
         // Settings first, then the frontmost window. The app is never active, so there is no key window to go by, and some Macs order Settings behind the main window.
         let settings = windows.first { $0.isVisible && $0.title == "GhostShell Settings" }
         guard let main = settings ?? NSApplication.shared.orderedWindows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return nil }
+        // NOTE: [30 Dec 2026] EK - On macOS 27.2 an alert's glass is a window of its own, created after the alert, so the windows go back to front or the glass covers the text. https://github.com/kulesy/ghostshell/issues/499
+        let order = NSWindow.windowNumbers(options: [])?.map(\.intValue) ?? []
         let over = windows.filter { $0 !== main && $0.isVisible && !$0.canBecomeMain && $0.frame.width > 1 && $0.frame.intersects(main.frame) }
+            .sorted { (order.firstIndex(of: $0.windowNumber) ?? -1) > (order.firstIndex(of: $1.windowNumber) ?? -1) }
         let canvas = over.reduce(main.frame) { $0.union($1.frame) }
         var drawn: [(NSImage, NSRect)] = []
         for window in [main] + over {
