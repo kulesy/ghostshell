@@ -12,6 +12,8 @@ enum ChatStyle {
     // MARK: Text
     static let bodyFace = GhostFace.sans(14 * k)
     static let smallFace = GhostFace.sans(12 * k, relativeTo: .caption)
+    /// A reply inside a card. Its inline code is the same size, so a line holding some is no taller than the rest.
+    static let nestedFace = GhostFace.sans(13 * k, relativeTo: .caption)
     static let body = bodyFace.font
     static let small = smallFace.font
     static let captionFace = GhostFace.sans(11 * k, relativeTo: .caption2)

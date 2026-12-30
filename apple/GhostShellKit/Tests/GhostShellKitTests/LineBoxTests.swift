@@ -15,12 +15,17 @@ final class LineBoxTests: XCTestCase {
     func testLinesSitThePagesLineHeightApart() {
         let boxes: [(String, GhostFace, CGFloat)] = [
             ("reply", ChatStyle.bodyFace, ChatStyle.replyLine), ("thought", ChatStyle.bodyFace, ChatStyle.thinkLine), ("code", ChatStyle.monoFace, ChatStyle.codeLine),
-            ("notice", ChatStyle.bodyFace, ChatStyle.noticeLine), ("tool output", ChatStyle.monoSmallFace, ChatStyle.ioLine), ("command", ChatStyle.monoFace, ChatStyle.commandLine),
+            ("notice", ChatStyle.bodyFace, ChatStyle.noticeLine), ("card reply", ChatStyle.nestedFace, ChatStyle.nestedLine), ("tool output", ChatStyle.monoSmallFace, ChatStyle.ioLine), ("command", ChatStyle.monoFace, ChatStyle.commandLine),
         ]
         for (name, face, line) in boxes {
             XCTAssertEqual(height(1, face, line), line, accuracy: 0.5, "one line of \(name)")
             XCTAssertEqual((height(5, face, line) - height(1, face, line)) / 4, line, accuracy: 0.25, "the step between lines of \(name)")
         }
+    }
+
+    /// A taller code font would push the card reply lines that hold inline code further apart than the rest.
+    func testInlineCodeIsNoTallerThanACardReply() {
+        XCTAssertEqual(ChatStyle.monoFace.lineHeight, ChatStyle.nestedFace.lineHeight, accuracy: 0.01)
     }
 }
 #endif
