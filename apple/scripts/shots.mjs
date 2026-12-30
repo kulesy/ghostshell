@@ -2067,7 +2067,9 @@ async function accountsFlow(bundle, appearance) {
       await sleep(700);
       checkRow(name);
       check(app.press('Context:', { prefix: true }), `the meter opens its popover at the ${name} size`);
-      const shown = () => (sees('Plan usage') || app.hasHeading('Plan usage')) && sees('Messages') && sees('MCP servers');
+      // The section titles are headings, which the list of texts leaves out.
+      const mcpShown = () => sees('MCP servers') || app.hasHeading('MCP servers');
+      const shown = () => (sees('Plan usage') || app.hasHeading('Plan usage')) && sees('Messages') && mcpShown();
       // On macOS 27.2 the first press at the default size leaves the popover shut, for a reason not yet found, so it is pressed once more.
       if (!(await until('popover', shown, 5))) app.press('Context:', { prefix: true });
       check(await until('popover', shown, 10), `the popover shows the parts and the plan at the ${name} size`);
@@ -2086,7 +2088,7 @@ async function accountsFlow(bundle, appearance) {
       await app.shot(`${app.tag}-mcp-reloading-${appearance}-${name}`);
       // AXCancel leaves this popover open, so the real Escape key closes it.
       await app.keysQuiet('escape');
-      check(await until('popover closed', () => !sees('MCP servers'), 5), `Escape closes the popover at the ${name} size`);
+      check(await until('popover closed', () => !mcpShown(), 5), `Escape closes the popover at the ${name} size`);
       // The held reload answers on its own, so the next size starts with every button free.
       await sleep(HOLD_MS + 1000);
     }
