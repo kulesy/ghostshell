@@ -47,8 +47,10 @@ public func pinnedChromeWords(_ a: Account, in accounts: [Account]) -> String {
 
 public let switchLeavesPins = "A switch leaves pinned work on its account."
 
-public func accountsLead(_ list: AccountList) -> String {
+/// The page shows the whole lead before the list has loaded, and keeps it under a failed load, so the list is optional.
+public func accountsLead(_ list: AccountList?) -> String {
     let base = "Chats and routines run on the active account. Switching takes one click and no sign-in, and a chat carries on where it was."
+    guard let list else { return base }
     return list.accounts.count > 1 && list.accounts.contains(where: { !pinnedWords($0.pinned).isEmpty }) ? "\(base) \(switchLeavesPins)" : base
 }
 

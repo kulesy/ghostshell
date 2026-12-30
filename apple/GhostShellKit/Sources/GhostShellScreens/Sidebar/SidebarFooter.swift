@@ -76,28 +76,40 @@ private struct AccountMenu: View {
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
 
+    /// The page marks the open pane's item and lights the button, as the Routines link does, so only the Mac, where the sidebar stays beside the pane, shows it.
+    private func open(_ page: String) -> Bool { macOr(model.navigator.page == page, false) }
+
     var body: some View {
+        let lit = open("accounts") || open("passkeys") || open("settings")
         Menu {
             // Only a server that has accounts lists the screen, as the page's menu does.
-            if model.index?.features?.accounts == true { Button("Accounts", systemImage: "person.2") { model.navigator.show { AccountsScreen() } } }
-            Button { model.navigator.show { PasskeysScreen() } } label: { Label("Passkeys", page: .keyRound) }
+            if model.index?.features?.accounts == true {
+                Button("Accounts", systemImage: "person.2") { model.navigator.show(page: "accounts") { AccountsScreen() } }
+                    .accessibilityAddTraits(open("accounts") ? .isSelected : [])
+            }
+            Button { model.navigator.show(page: "passkeys") { PasskeysScreen() } } label: { Label("Passkeys", page: .keyRound) }
+                .accessibilityAddTraits(open("passkeys") ? .isSelected : [])
             // Only a server that has the setting offers it, as the page's menu does.
-            if model.index?.features?.sendReach == true { Button("Settings", systemImage: "slider.horizontal.3") { model.navigator.show { SettingsScreen() } } }
+            if model.index?.features?.sendReach == true {
+                Button("Settings", systemImage: "slider.horizontal.3") { model.navigator.show(page: "settings") { SettingsScreen() } }
+                    .accessibilityAddTraits(open("settings") ? .isSelected : [])
+            }
             NotificationToggle()
             Divider()
             Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { Task { await model.signOut() } }
         } label: {
             #if os(macOS)
-            PageIcon(.circleUser, size: GhostMetrics.current.rem).foregroundStyle(hovering ? Color.ghost.accentForeground : Color.ghost.sidebarMuted)
+            // An open pane's light wins over hover, as the footer links' current state does.
+            PageIcon(.circleUser, size: GhostMetrics.current.rem).foregroundStyle(lit ? Color.ghost.sidebarForeground : hovering ? Color.ghost.accentForeground : Color.ghost.sidebarMuted)
             #else
-            PageIcon(.circleUser).foregroundStyle(Color.ghost.sidebarMuted).sidebarIconTouch()
+            PageIcon(.circleUser).foregroundStyle(lit ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).sidebarIconTouch()
             #endif
         }
         #if os(macOS)
         // A Mac borderless menu ignores its label's frame and colour, which put the icon too near the edge.
         .menuStyle(.button)
         .buttonStyle(.ghost(.ghost, size: .icon)).fixedSize()
-        .background(hovering ? hoverFill(colorScheme) : .clear, in: GhostShape(GhostRadius.md))
+        .background(hovering && !lit ? hoverFill(colorScheme) : .clear, in: GhostShape(GhostRadius.md))
         .onHover { hovering = $0 }
         #else
         .menuStyle(.borderlessButton)
@@ -105,6 +117,9 @@ private struct AccountMenu: View {
         .menuIndicator(.hidden)
         // A menu opening upward from the footer is reversed by default, which would put Sign out on top.
         .menuOrder(.fixed)
+        // The page lights the button while one of its panes is open, and says "Account" on hover.
+        .background(lit ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
+        .help("Account")
         .accessibilityLabel("Account")
     }
 }
