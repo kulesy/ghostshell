@@ -1,0 +1,32 @@
+import GhostShellKit
+import XCTest
+@testable import GhostShellScreens
+
+@MainActor
+final class OrganiseDragTests: XCTestCase {
+    private func heading(_ id: String) throws -> SidebarHeading {
+        let group = try JSONDecoder().decode(SessionGroup.self, from: Data(#"{"id":"\#(id)","name":"Release","sessions":[]}"#.utf8))
+        return SidebarHeading(id: id, title: group.name, kind: .group, group: group)
+    }
+
+    func testAFingersCarriedGroupGoesByTheHalfOfAnotherGroupsHeading() throws {
+        let organise = OrganiseModel()
+        defer { organise.endDrag() }
+        _ = organise.begin(group: "g1")
+        XCTAssertEqual(organise.touchOver(on: try heading("g2"), below: false), .slot(DragSlot(side: .before, beside: "g2")))
+        XCTAssertEqual(organise.touchOver(on: try heading("g2"), below: true), .slot(DragSlot(side: .after, beside: "g2")))
+        XCTAssertNil(organise.touchOver(on: try heading("g1"), below: true))
+        XCTAssertNil(organise.touchOver(on: SidebarHeading(id: "pinned", title: "Pinned", kind: .pinned), below: true))
+    }
+
+    func testHiddenHintsComeBackOverATarget() {
+        let organise = OrganiseModel()
+        defer { organise.endDrag() }
+        _ = organise.begin(sessions: ["a"])
+        XCTAssertEqual(organise.shownCarrying, ["a"], "The Mac shows a drag's hints from its start")
+        organise.dragHidden = true
+        XCTAssertEqual(organise.shownCarrying, [])
+        organise.hover(.section("pinned"), at: "heading:pinned")
+        XCTAssertEqual(organise.shownCarrying, ["a"])
+    }
+}

@@ -43,18 +43,21 @@ struct StubPasskeyCeremony: PasskeyCeremony {
 
 /// The Files sheet is empty on a fresh Simulator, and a test can't put a file into it. With `-GSAttachDir <folder>` a test writes `attach.txt` holding
 /// `<number> <file path>` there, and the composer attaches that file as if the sheet had returned it. The Photos picker is driven for real.
+/// No test can hold a drag over a row either, so `drag.txt` holding `<number> <state>` in the same folder puts the list into one of `debugDrag`'s states.
 @MainActor
 enum AttachWatcher {
-    private static var handled = ""
+    private static var handled: [String: String] = [:]
     private static var timer: Timer?
 
     static func start(folder: URL) {
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
             MainActor.assumeIsolated {
-                guard let request = try? String(contentsOf: folder.appendingPathComponent("attach.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
-                      request != handled, let space = request.firstIndex(of: " ") else { return }
-                handled = request
-                NotificationCenter.default.post(name: Notification.Name("GSDebugAttach"), object: String(request[request.index(after: space)...]))
+                for (file, name) in [("attach.txt", "GSDebugAttach"), ("drag.txt", "GSDebugDrag")] {
+                    guard let request = try? String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+                          request != handled[file], let space = request.firstIndex(of: " ") else { continue }
+                    handled[file] = request
+                    NotificationCenter.default.post(name: Notification.Name(name), object: String(request[request.index(after: space)...]))
+                }
             }
         }
     }

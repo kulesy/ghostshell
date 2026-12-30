@@ -2191,6 +2191,33 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("organise-5-archived")
     }
 
+    /// No test can hold a drag over a row, so a Debug hook puts the list into each state of one, on the drag stub's sidebar.
+    func testTheListUnderADrag() throws {
+        let folder = "/tmp/gs-iphone-drag-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let app = launch(stub: "drag", attachDir: folder)
+        signIn(app, stub: "drag", expecting: "Pinned checklist")
+        func carry(_ request: String) throws { try request.write(toFile: folder + "/drag.txt", atomically: true, encoding: .utf8) }
+        let nestHere = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nest here'")).firstMatch
+        let dropHere = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Drop here'")).firstMatch
+
+        try carry("1 nest")
+        XCTAssertTrue(nestHere.waitForExistence(timeout: 10), app.debugDescription)
+        shot("16-drag-nest")
+
+        try carry("2 section")
+        XCTAssertTrue(nestHere.waitForNonExistence(timeout: 10), app.debugDescription)
+        clearOfTheBars(app, reveal(app, rowStarting(app, "Answer the open tickets")))
+        shot("16-drag-section-ring")
+
+        try carry("3 drop-here")
+        clearOfTheBars(app, reveal(app, dropHere))
+        shot("16-drag-drop-here")
+
+        try carry("4 none")
+        XCTAssertTrue(dropHere.waitForNonExistence(timeout: 10), "The hint goes with the drag\n\(app.debugDescription)")
+    }
+
     func testOrganiseGroupsFromTheirHeadings() throws {
         let app = organiseApp()
         for text in ["Heading one", "Heading two"] {

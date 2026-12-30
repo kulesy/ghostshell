@@ -19,8 +19,7 @@ struct SidebarList: View {
     var body: some View {
         @Bindable var state = state
         let index = model.index ?? SessionIndex()
-        // The Mac shows the empty lists that take a drop while sessions are carried. A finger's drag does not.
-        let dropping = !GhostMetrics.current.touch && !organise.carrying.isEmpty
+        let dropping = !organise.shownCarrying.isEmpty
         let sections = SidebarOutline.sections(index, view: state.project, idleRoutines: state.idleRoutines, dropping: dropping)
         let noGroups = SidebarOutline.hasNoGroups(index, view: state.project)
         Group {
@@ -101,6 +100,12 @@ struct SidebarList: View {
         .onChange(of: state.selection) { _, chosen in
             guard !state.editing, chosen.count == 1, let id = chosen.first, id != model.navigator.selectedSessionID else { return }
             if openInBrowser(id) { state.selection = model.navigator.selectedSessionID.map { [$0] } ?? [] } else { model.navigator.openSession(id) }
+        }
+        // A drag that ends away from every target sends no word, so its hints go after a quiet spell. One still going brings them back over a target.
+        .task(id: organise.over == nil && !organise.shownCarrying.isEmpty ? organise.dragStamp : nil) {
+            guard organise.over == nil, !organise.shownCarrying.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { organise.dragHidden = true }
         }
         .modifier(ScrollToRevealed())
         .onChange(of: model.navigator.selectedSessionID) { _, id in

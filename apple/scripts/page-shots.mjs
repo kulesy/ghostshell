@@ -1339,7 +1339,7 @@ const SCREENS = {
       await setRail(page, false);
       await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="pin-1"]'), 0.5, true);
       await page.locator('a.row[data-over]').waitFor({ timeout: 15_000 });
-    }, 'desktop'],
+    }],
     ['16-drag-cant-nest', async (page, ctx) => {
       await letGo(page);
       await ctx.go('#/');
@@ -1355,7 +1355,7 @@ const SCREENS = {
       await setRail(page, false);
       await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="sup-1"]'), 0.08);
       await page.locator('section[data-section="g5"][data-over]').waitFor({ timeout: 15_000 });
-    }, 'desktop'],
+    }],
     ['16-drag-drop-here', async (page, ctx) => {
       await letGo(page);
       await ctx.go('#/');
@@ -1375,7 +1375,7 @@ const SCREENS = {
       await page.mouse.move(to.x + to.width * 0.9, to.y + to.height / 2, { steps: 12 });
       await sleep(400);
       await page.locator('section[data-section="started"][data-over]').waitFor({ timeout: 15_000 });
-    }, 'desktop'],
+    }],
   ],
   // Named after the Mac find flow's shots (tag 15): a row's Move to and Nest under lists, open, with a query that finds something, with one that finds nothing, and for sessions.
   find: [

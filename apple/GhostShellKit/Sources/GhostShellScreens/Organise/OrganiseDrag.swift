@@ -37,7 +37,6 @@ extension EnvironmentValues {
     @Entry var dropSection = DropSection()
 }
 
-#if os(macOS)
 /// A drop target that asks the model what is under the pointer on each move, so the hint is drawn from the model's state and cleared with it.
 struct SidebarDrop: DropDelegate {
     let organise: OrganiseModel
@@ -121,6 +120,7 @@ struct DropHint: View {
     }
 }
 
+#if os(macOS)
 /// What follows the pointer, in the page's lifted look: the accent, a 2pt ring and a shadow, with a count and a second card behind when several are carried.
 /// It is built from plain values, because a drag preview does not inherit the environment.
 /// A group's heading lifts as the heading it is, in bold capitals with its `sessions` count after the name, and not as a row.
@@ -181,56 +181,57 @@ struct DropLine: View {
 }
 #endif
 
-/// A drag source on a session row, and a drop target that nests what is dropped under it. A row in a selection of several drags them all.
+/// A drag source on a session row, and a drop target that nests what is dropped in its middle half. A row in a selection of several drags them all.
 struct RowDragDrop: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
     @Environment(SidebarState.self) private var state
-    let row: SessionRow
-    #if os(iOS)
-    @State private var targeted = false
-    #else
     @Environment(\.dropSection) private var section
+    let row: SessionRow
     @State private var size = CGSize.zero
-    #endif
 
     func body(content: Content) -> some View {
-        // A test run sets `still`: while a draggable row's menu is open, iOS 27's test runner waits 60s a step on its lift animation. The Mac has no lift.
-        if row.archived || (LiveMotion.still && Self.liftWaits) {
+        if row.archived {
             content
         } else {
-            #if os(iOS)
-            content
-                .draggable(organise.lifted(carried))
-                .dropDestination(for: DraggedSessions.self) { items, _ in
-                    let ids = items.flatMap(\.sessions)
-                    guard row.routine == nil, !ids.isEmpty else { return false }
-                    organise.drop(ids, onRow: row)
-                    return true
-                } isTargeted: { targeted = $0 && row.routine == nil }
-                .overlay { if targeted, organise.hintsNest(on: row) { NestHint(refused: organise.refusesNest(on: row)) } }
-            #else
             let nesting = organise.over == .nest(row.id)
             let refused = nesting && organise.refusesNest(on: row)
-            // The preview is built from these, as it inherits no environment.
-            let (title, width, count) = (row.title, self.size.width, carried.count)
             let (height, zone) = (self.size.height, section)
-            content
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { self.size = $0 }
-                .onDrag { organise.begin(sessions: carried) } preview: { DragPreview(title: title, width: width, count: count) }
-                .opacity(lifted ? 0.4 : 1)
-                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { organise.dropOver(on: row, y: $0.y, height: height, section: zone.id) })
+            source(content.onGeometryChange(for: CGSize.self) { $0.size } action: { self.size = $0 })
+                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { target(at: $0, height: height, section: zone.id) })
                 .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring)
                 .sectionRing(zone.id != nil && organise.ringed == zone.id, bottom: zone.last == row.id)
                 .overlay { if nesting { NestHint(refused: refused) } }
+                #if os(macOS)
                 .overlay(alignment: .bottom) { if lineBelow { DropLine() } }
-            #endif
+                #endif
         }
     }
 
+    private func target(at point: CGPoint, height: CGFloat, section: String?) -> DragOver? {
+        #if os(iOS)
+        // The iPhone takes a carried group on a heading only.
+        if organise.carryingGroup != nil { return nil }
+        #endif
+        return organise.dropOver(on: row, y: point.y, height: height, section: section)
+    }
+
     #if os(iOS)
-    static let liftWaits = true
+    @ViewBuilder private func source(_ content: some View) -> some View {
+        // A test run sets `still`: while a draggable row's menu is open, iOS 27's test runner waits 60s a step on its lift animation. The Mac has no lift.
+        if LiveMotion.still {
+            content
+        } else {
+            content.onDrag { organise.begin(sessions: carried) }
+        }
+    }
     #else
-    static let liftWaits = false
+    private func source(_ content: some View) -> some View {
+        // The preview is built from these, as it inherits no environment.
+        let (title, width, count) = (row.title, size.width, carried.count)
+        return content
+            .onDrag { organise.begin(sessions: carried) } preview: { DragPreview(title: title, width: width, count: count) }
+            .opacity(lifted ? 0.4 : 1)
+    }
     #endif
 
     // Several are carried only when the server takes a write of several, as on the page.
@@ -258,13 +259,10 @@ struct RowDragDrop: ViewModifier {
 struct HeadingDrop: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
     @Environment(SidebarState.self) private var state
+    @Environment(\.dropSection) private var section
     let heading: SidebarHeading
     let count: Int
-    @State private var targeted = false
     @State private var height: CGFloat = 0
-    #if os(macOS)
-    @Environment(\.dropSection) private var section
-    #endif
 
     private var droppable: Bool {
         switch heading.kind {
@@ -274,40 +272,34 @@ struct HeadingDrop: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if droppable, !(LiveMotion.still && RowDragDrop.liftWaits) {
-            #if os(iOS)
-            content
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                .modifier(GroupHandle(heading: heading, count: count))
-                .dropDestination(for: DraggedSessions.self) { items, location in
-                    organise.endDrag()
-                    if let carried = items.compactMap(\.group).first {
-                        guard let group = heading.group else { return false }
-                        return organise.dropGroup(carried, on: group, below: location.y > height / 2)
-                    }
-                    let ids = items.flatMap(\.sessions)
-                    guard !ids.isEmpty else { return false }
-                    organise.drop(ids, onSection: heading.id)
-                    return true
-                } isTargeted: { targeted = $0 }
-                .background { if targeted { DropRing(corner: 4) } }
-            #else
+        if droppable {
             let (height, zone) = (self.height, section)
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { self.height = $0 }
                 .modifier(GroupHandle(heading: heading, count: count))
+                #if os(macOS)
                 .opacity(heading.kind == .group && organise.carryingGroup == heading.id ? 0.4 : 1)
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.dropOver(on: heading, below: $0.y > height / 2) })
+                #else
+                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
+                .background { if takesGroup { DropRing(corner: 4) } }
+                #endif
                 .sectionRing(organise.ringed == heading.id, top: true, bottom: zone.last == nil)
+                #if os(macOS)
                 .overlay(alignment: .top) { if line(.before) { DropLine() } }
                 .overlay(alignment: .bottom) { if line(.after) { DropLine() } }
-            #endif
+                #endif
         } else {
             content
         }
     }
 
-    #if os(macOS)
+    #if os(iOS)
+    private var takesGroup: Bool {
+        guard case let .slot(slot)? = organise.over else { return false }
+        return heading.group?.id == slot.beside
+    }
+    #else
     /// A line above a heading that a group would land before. A group with no rows showing has its line below its heading, where it would land after.
     private func line(_ side: OrderSide) -> Bool {
         guard heading.kind == .group, let group = heading.group, case let .slot(slot)? = organise.over, slot.side == side, slot.beside == group.id else { return false }
@@ -328,7 +320,11 @@ private struct GroupHandle: ViewModifier {
     func body(content: Content) -> some View {
         if heading.kind == .group, let group = heading.group, organise.canGrab(group), organise.naming?.target != .group(group.id) {
             #if os(iOS)
-            content.draggable(organise.liftedGroup(group.id))
+            if LiveMotion.still {
+                content
+            } else {
+                content.onDrag { organise.begin(group: group.id) }
+            }
             #else
             let (name, width, sessions) = (group.name, self.width, count)
             content
@@ -341,33 +337,6 @@ private struct GroupHandle: ViewModifier {
     }
 }
 
-#if os(iOS)
-/// The row under a drag: a ring and the page's words for what a drop would do.
-private struct NestHint: View {
-    let refused: Bool
-
-    var body: some View {
-        let tint = refused ? Color.ghost.destructive : Color.accentColor
-        ZStack(alignment: .trailing) {
-            RoundedRectangle(cornerRadius: 5).strokeBorder(tint, lineWidth: 2).background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
-            Text(refused ? "Can\u{2019}t nest" : "Nest here")
-                .font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(tint).padding(.trailing, 12)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-private struct DropRing: View {
-    let corner: CGFloat
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: corner)
-            .strokeBorder(Color.accentColor, lineWidth: 2)
-            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: corner))
-            .allowsHitTesting(false)
-    }
-}
-#else
 /// The page's `.row-nest`: its words at the row's end, where the time was. The ring is the row's own.
 private struct NestHint: View {
     let refused: Bool
@@ -383,6 +352,18 @@ private struct NestHint: View {
             .allowsHitTesting(false)
     }
 }
+
+#if os(iOS)
+private struct DropRing: View {
+    let corner: CGFloat
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: corner)
+            .strokeBorder(Color.accentColor, lineWidth: 2)
+            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: corner))
+            .allowsHitTesting(false)
+    }
+}
 #endif
 
 /// The page's Move strip: while a group's heading is carried, these chips stand where the header is, one for each view the group can move to.
@@ -391,7 +372,7 @@ struct MoveStrip: View {
     @State private var over: String?
 
     var body: some View {
-        if let id = organise.carryingGroup, let group = organise.index.groups.first(where: { $0.id == id }),
+        if !organise.dragHidden, let id = organise.carryingGroup, let group = organise.index.groups.first(where: { $0.id == id }),
            case let moves = OrganiseRules.moveTargets(organise.index.projects, group), !moves.isEmpty {
             HStack(spacing: 8) {
                 Text("Move to").font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted)
@@ -419,10 +400,10 @@ struct MoveStrip: View {
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: GhostMetrics.current.target, alignment: .leading)
             .background(Color.ghost.sidebar)
-            // A drag that ends away from every chip sends no word, so the strip goes after a quiet spell.
+            // A drag that ends away from every chip sends no word, so the strip goes after a quiet spell. One still going brings it back over a heading.
             .task(id: organise.dragStamp) {
                 try? await Task.sleep(for: .seconds(8))
-                if !Task.isCancelled { organise.endDrag() }
+                if !Task.isCancelled { organise.dragHidden = true }
             }
         }
     }
@@ -479,32 +460,25 @@ extension OrganiseModel {
         GroupDragRules.canGrab(edits: features.groupEdits, count: OrganiseRules.groups(index, view: view).count, targets: GroupDragRules.viewTargets(index.projects, view: SidebarOutline.view(group.project, in: index)).count)
     }
 
-    #if os(iOS)
-    /// The payload of a row drag, read when the drag lifts. It notes what is carried so a row under it can say whether it takes a nest.
-    func lifted(_ ids: [String]) -> DraggedSessions {
-        Task { @MainActor in carrying = ids; carryingGroup = nil; carryingProject = nil; keepDrag() }
-        return DraggedSessions(sessions: ids)
-    }
-
-    func liftedGroup(_ id: String) -> DraggedSessions {
-        Task { @MainActor in carrying = []; carryingGroup = id; carryingProject = nil; keepDrag() }
-        return DraggedSessions(sessions: [], group: id)
-    }
-    #else
-    /// The Mac's drag lift, which runs when the drag starts: it sets what is carried before anything can be dropped, and starts the wait for the mouse button.
+    /// The drag's lift, which runs when the drag starts: it sets what is carried before anything can be dropped. The Mac also starts the wait for the mouse button.
     func begin(sessions ids: [String]) -> NSItemProvider { begin(carrying: ids, group: nil, project: nil) }
     func begin(group id: String) -> NSItemProvider { begin(carrying: [], group: id, project: nil) }
     func begin(project id: String) -> NSItemProvider { begin(carrying: [], group: nil, project: id) }
 
     private func begin(carrying ids: [String], group: String?, project: String?) -> NSItemProvider {
         carrying = ids; carryingGroup = group; carryingProject = project; over = nil; overPlace = nil
+        #if os(iOS)
+        // A long press that only opens a row's menu lifts it too.
+        dragHidden = !ids.isEmpty
+        #else
+        dragHidden = false
+        #endif
         keepDrag()
         let data = (try? JSONEncoder().encode(DraggedSessions(sessions: ids, group: group, project: project))) ?? Data()
         let provider = NSItemProvider()
         provider.registerDataRepresentation(for: .json, visibility: .all) { $0(data, nil); return nil }
         return provider
     }
-    #endif
 
     /// What is being carried, or nil when nothing of ours is.
     var carried: DraggedSessions? {
@@ -519,7 +493,7 @@ extension OrganiseModel {
     }
 
     func endDrag() {
-        carrying = []; carryingGroup = nil; carryingProject = nil; over = nil; overPlace = nil
+        carrying = []; carryingGroup = nil; carryingProject = nil; over = nil; overPlace = nil; dragHidden = false
         dragWatch?.cancel(); dragWatch = nil
     }
 
@@ -533,13 +507,6 @@ extension OrganiseModel {
 
     /// Whether anything is being carried.
     var dragging: Bool { !carrying.isEmpty || carryingGroup != nil || carryingProject != nil }
-
-    /// Whether the row under a drag says what a drop would do. A carried group's heading nests nothing, and a drop of one session on itself, below itself or into its own family changes nothing.
-    func hintsNest(on target: SessionRow) -> Bool {
-        guard carryingGroup == nil, let first = carrying.first else { return false }
-        guard carrying.count == 1, let row = OrganiseRules.find(index, first) else { return true }
-        return !OrganiseRules.nestsNothing(index, row, under: target.id)
-    }
 
     /// The page says "Can't nest" only for a carried selection that the server would refuse.
     func refusesNest(on target: SessionRow) -> Bool {
@@ -597,6 +564,7 @@ extension OrganiseModel {
     /// Sets what is under the pointer for the place that sees it. A place with nothing under the pointer clears only its own hint.
     func hover(_ target: DragOver?, at place: String) {
         if let target {
+            dragHidden = false
             overPlace = place
             if over != target { over = target }
         } else {
@@ -666,6 +634,13 @@ extension OrganiseModel {
         return dragging ? .section(heading.id) : nil
     }
 
+    /// The iPhone's drop on a heading. A carried group goes to the half of another group's heading it is let go on, without the Mac's slot rule.
+    func touchOver(on heading: SidebarHeading, below: Bool) -> DragOver? {
+        guard let carried = carryingGroup else { return dropOver(on: heading, below: below) }
+        guard let group = heading.group, group.id != carried else { return nil }
+        return .slot(DragSlot(side: below ? .after : .before, beside: group.id))
+    }
+
     /// What a drop on a row of the projects rail would do (`id` is nil for Home): a carried group moves there, and a carried project lands beside it.
     func dropOver(rail id: String?, below: Bool) -> DragOver? {
         if carryingGroup != nil {
@@ -691,9 +666,9 @@ extension OrganiseModel {
     #endif
 }
 
-#if DEBUG && os(macOS)
+#if DEBUG
 extension OrganiseModel {
-    /// The shots put the sidebar into a drag without a pointer, on the drag fixture's ids. An unknown state ends the drag.
+    /// The shots put the sidebar into a drag without a pointer or a finger, on the drag fixture's ids. An unknown state ends the drag.
     func debugDrag(_ state: String) {
         endDrag()
         switch state {
