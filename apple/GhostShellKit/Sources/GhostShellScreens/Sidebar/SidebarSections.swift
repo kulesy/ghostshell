@@ -5,6 +5,7 @@ import SwiftUI
 struct SidebarSections: View {
     @Environment(SidebarState.self) private var state
     @Environment(AppModel.self) private var model
+    @Environment(OrganiseModel.self) private var organise
     let sections: [OutlineSection]
     /// Hears where the first heading sits, for a list that fills its space under the sections.
     var top: ((CGFloat) -> Void)?
@@ -12,10 +13,20 @@ struct SidebarSections: View {
     var body: some View {
         let scheduled = ScheduledSection.isShown(model, project: state.project)
         ForEach(Array(sections.enumerated()), id: \.element.id) { at, section in
+            let open = state.isOpen(section.id)
+            let zone = dropSection(section, open: open)
             HeadingRow(heading: SidebarHeading(section), count: section.count, first: at == 0 && !scheduled,
                        afterRow: at == 0 ? scheduled && state.isOpen(ScheduledSection.id) : endsInRow(sections[at - 1]), top: at == 0 ? top : nil)
-            if state.isOpen(section.id) {
-                if section.kind == .routines { RoutineBuckets(buckets: section.buckets) } else { FamilyRows(rows: section.rows) }
+                .environment(\.dropSection, zone)
+            if open {
+                if section.kind == .routines {
+                    RoutineBuckets(buckets: section.buckets)
+                } else {
+                    FamilyRows(rows: section.rows).environment(\.dropSection, zone)
+                    #if os(macOS)
+                    if zone.last == DropSection.hintID { DropHint(section: section.id) }
+                    #endif
+                }
             }
         }
     }
@@ -27,6 +38,14 @@ struct SidebarSections: View {
         let filled = { (bucket: RoutineBucket) in !bucket.routines.isEmpty || !bucket.idle.isEmpty }
         if let named = section.buckets.last(where: { $0.heading != nil }) { return state.isOpen(named.id) && filled(named) }
         return section.buckets.contains(where: filled)
+    }
+
+    /// Where the section's strips end, so the ring round it closes on the last one. Routines take no drop, and an empty section shows a hint to drop on while sessions are carried.
+    private func dropSection(_ section: OutlineSection, open: Bool) -> DropSection {
+        guard section.kind != .routines else { return DropSection() }
+        guard open else { return DropSection(id: section.id) }
+        if section.rows.isEmpty { return DropSection(id: section.id, last: organise.carrying.isEmpty ? nil : DropSection.hintID) }
+        return DropSection(id: section.id, last: organise.lastShown(of: section.rows, unfolded: state.isUnfolded))
     }
 }
 

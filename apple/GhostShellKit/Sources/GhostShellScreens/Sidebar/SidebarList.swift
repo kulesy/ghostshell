@@ -19,7 +19,9 @@ struct SidebarList: View {
     var body: some View {
         @Bindable var state = state
         let index = model.index ?? SessionIndex()
-        let sections = SidebarOutline.sections(index, view: state.project, idleRoutines: state.idleRoutines)
+        // The Mac shows the empty lists that take a drop while sessions are carried. A finger's drag does not.
+        let dropping = !GhostMetrics.current.touch && !organise.carrying.isEmpty
+        let sections = SidebarOutline.sections(index, view: state.project, idleRoutines: state.idleRoutines, dropping: dropping)
         let noGroups = SidebarOutline.hasNoGroups(index, view: state.project)
         Group {
             if !model.hasLoaded {

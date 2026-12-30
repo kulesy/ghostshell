@@ -557,23 +557,28 @@ const setRail = async (page, open) => {
 };
 // A real pointer drag, left held for the shot: press on `grip`, move past the slop and on to `target` (`at` is how far down it and `across` how far along, from 0 to 1). `letGo` ends it
 // with Escape, as a person cancels one, before the next screen.
-const holdDrag = async (page, grip, target, at = 0.5, across = 0.5) => {
-  await target.scrollIntoViewIfNeeded();
+// The page scrolls its list while the pointer is within 56px of an edge, so each end is first centred in its scroller. The target is centred again after the lift, because at 640 the two don't fit in one view.
+const centre = el => el.evaluate(node => {
+  let box = node.parentElement;
+  while (box && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement;
+  if (!box) return;
+  const at = node.getBoundingClientRect();
+  const view = box.getBoundingClientRect();
+  box.scrollTop += at.top + at.height / 2 - (view.top + view.height / 2);
+});
+// `aside` presses the grip near its left end and aims at the target's right end, so the lifted copy sits off to the right and the target's own lit state stays in view.
+const holdDrag = async (page, grip, target, at = 0.5, aside = false) => {
   await grip.scrollIntoViewIfNeeded();
+  await centre(grip);
   const from = await grip.boundingBox();
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  const pressX = from.x + from.width * (aside ? 0.1 : 0.5);
+  await page.mouse.move(pressX, from.y + from.height / 2);
   await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
-  // The list scrolls while the pointer is near its top or bottom edge, so the pointer follows the target until the target holds still.
-  let aimed;
-  for (let tries = 0; tries < 20; tries += 1) {
-    const to = await target.boundingBox();
-    if (to.y === aimed) return;
-    aimed = to.y;
-    await page.mouse.move(to.x + to.width * across, to.y + to.height * at, { steps: 12 });
-    await sleep(400);
-  }
-  throw new Error('the drop target did not stop moving');
+  await page.mouse.move(pressX + 12, from.y + from.height / 2 + 12, { steps: 4 });
+  await centre(target);
+  const to = await target.boundingBox();
+  await page.mouse.move(to.x + to.width * (aside ? 0.9 : 0.5), to.y + to.height * at, { steps: 12 });
+  await sleep(400);
 };
 const letGo = async page => { await page.keyboard.press('Escape'); await page.mouse.up().catch(() => {}); await sleep(200); };
 const groupStub = (hash, text) => async (page, ctx) => { await ctx.go(hash); await page.getByText(text).first().waitFor({ timeout: 15_000 }); };
@@ -1301,7 +1306,8 @@ const SCREENS = {
     }],
   ],
   // Named after the Mac drag flow's shots (tag 16). Each holds a pointer drag: a group over the slot after Support with the Move strip over the header, a group over the
-  // Docs row of the rail (the rail covers the list at 640, so only the wide size), a project over the slot before Website, a row under Nest here and a selection under Can't nest.
+  // Docs row of the rail (the rail covers the list at 640, so only the wide size), a project over the slot before Website, a row under Nest here, a selection under Can't nest,
+  // a row over the edge of Support with the ring round the whole section, and a row over the empty Started here with its Drop here line.
   drag: [
     ['16-drag-group-slot', async (page, ctx) => {
       await letGo(page);
@@ -1328,8 +1334,7 @@ const SCREENS = {
       await letGo(page);
       await ctx.go('#/');
       await setRail(page, false);
-      // Aimed left of centre so the lifted copy does not cover the label at the row's end.
-      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="pin-1"]'), 0.5, 0.2);
+      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="pin-1"]'), 0.5, true);
       await page.locator('a.row[data-over]').waitFor({ timeout: 15_000 });
     }, 'desktop'],
     ['16-drag-cant-nest', async (page, ctx) => {
@@ -1338,8 +1343,35 @@ const SCREENS = {
       await setRail(page, false);
       // Cmd or Ctrl click picks a row. A second row's menu would end the first pick.
       for (const id of ['pin-1', 'rel-2']) await page.locator(`a.row[data-id="${id}"]`).click({ modifiers: ['ControlOrMeta'] });
-      await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'), 0.5, 0.2);
+      await holdDrag(page, page.locator('a.row[data-id="pin-1"]'), page.locator('a.row[data-id="rel-2"]'), 0.5, true);
       await page.locator('a.row[data-refused][data-over]').waitFor({ timeout: 15_000 });
+    }, 'desktop'],
+    ['16-drag-section-ring', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, false);
+      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="sup-1"]'), 0.08);
+      await page.locator('section[data-section="g5"][data-over]').waitFor({ timeout: 15_000 });
+    }, 'desktop'],
+    ['16-drag-drop-here', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await setRail(page, false);
+      // The empty list's line exists only once the drag has lifted, so the pointer goes to it after.
+      const grip = page.locator('a.row[data-id="rel-2"]');
+      await grip.scrollIntoViewIfNeeded();
+      await centre(grip);
+      const from = await grip.boundingBox();
+      await page.mouse.move(from.x + from.width * 0.1, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + from.width * 0.1 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+      const hint = page.locator('section[data-section="started"] .drop-hint');
+      await hint.waitFor({ timeout: 15_000 });
+      await centre(hint);
+      const to = await hint.boundingBox();
+      await page.mouse.move(to.x + to.width * 0.9, to.y + to.height / 2, { steps: 12 });
+      await sleep(400);
+      await page.locator('section[data-section="started"][data-over]').waitFor({ timeout: 15_000 });
     }, 'desktop'],
   ],
   // Named after the Mac find flow's shots (tag 15): a row's Move to and Nest under lists, open, with a query that finds something, with one that finds nothing, and for sessions.

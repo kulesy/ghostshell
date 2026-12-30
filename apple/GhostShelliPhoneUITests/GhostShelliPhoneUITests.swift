@@ -2026,14 +2026,14 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertGreaterThan(child.frame.minX, parent.frame.minX, "The nested session is indented under its parent")
         shot("organise-3-nested")
 
-        // Pin.
-        menu(app, "Add dark mode to the chart", "Pin")
+        // Pin, which the page does through Move to.
+        menu(app, "Add dark mode to the chart", "Move to", "Pinned")
         // The menu can leave the list scrolled down, and the Pinned section is at its top.
         let pinned = heading(app, "Pinned")
         for _ in 0..<4 where !pinned.waitForExistence(timeout: 3) { app.swipeDown() }
         XCTAssertTrue(pinned.waitForExistence(timeout: 5), "A pinned session makes the Pinned section\n\(app.debugDescription)")
         shot("organise-4-pinned")
-        menu(app, "Add dark mode to the chart", "Unpin")
+        menu(app, "Add dark mode to the chart", "Move to", "Sprint nine")
         XCTAssertTrue(heading(app, "Pinned").waitForNonExistence(timeout: 10))
 
         // Archive.
@@ -2132,7 +2132,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     func testThePinnedHeadingOpensItsChatAndStartsAPinnedSession() throws {
         let app = organiseApp("organisepin")
-        menu(app, "Add dark mode to the chart", "Pin")
+        menu(app, "Add dark mode to the chart", "Move to", "Pinned")
         XCTAssertTrue(heading(app, "Pinned").waitForExistence(timeout: 10), app.debugDescription)
         for button in ["Open the Pinned chat", "New session in Pinned", "Fold Pinned"] {
             let found = app.buttons.matching(NSPredicate(format: "label ==[c] %@", button)).firstMatch
