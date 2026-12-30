@@ -21,11 +21,17 @@ struct ApprovalPrompts: View {
     var body: some View {
         let model = chat.store(ApprovalsModel.self) { ApprovalsModel(refreshIndex: { [app] in await app.refreshIndex() }) }
         let pending = chat.status?.pending ?? []
-        let cap = max(chatHeight, 120)
         #if os(macOS)
+        let room = threadHeight + dockHeight
+        let cap = max(chatHeight, 120)
         // As on the page, a question's card keeps its height and the message box gives way. A permission card's buttons stay in view above the box instead.
         let keepsCards = Approvals.dockKeepsCardHeight(pending)
         #else
+        // The phone's safe areas and taller composer leave less room than the page at the same size, so the thread keeps a few lines above a tall card.
+        // A short room, such as one under the keyboard, gives the card first claim, so its buttons stay in view.
+        let shared = threadHeight + dockHeight
+        let room = max(shared - 8 * GhostMetrics.current.rem, min(shared, Self.topPadding + Self.bottomPadding + ChatStyle.cardChrome + 60))
+        let cap = max(min(chatHeight, room), 120)
         let keepsCards = false
         #endif
         if !pending.isEmpty {
@@ -41,7 +47,7 @@ struct ApprovalPrompts: View {
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 16).padding(.top, Self.topPadding).padding(.bottom, Self.bottomPadding)
                     // The dock and the thread share one room, so a short room caps each card's body and its buttons stay in view.
-                    .environment(\.approvalBodyCap, keepsCards ? .infinity : max(threadHeight + dockHeight - Self.topPadding - Self.bottomPadding - ChatStyle.cardChrome, 60))
+                    .environment(\.approvalBodyCap, keepsCards ? .infinity : max(room - Self.topPadding - Self.bottomPadding - ChatStyle.cardChrome, 60))
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { dockHeight = $0 }

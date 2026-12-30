@@ -55,6 +55,12 @@ final class GroupCards {
     /// `refreshIndex` reads the list again after a write, so a card moves at once and not at the next poll.
     init(client: GhostShellClient, refreshIndex: @escaping @MainActor () async -> Void) { (self.client, self.refreshIndex) = (client, refreshIndex) }
 
+    /// Nil until the app is signed in.
+    static func of(_ app: AppModel) -> GroupCards? {
+        guard let client = app.client else { return nil }
+        return GroupCards(client: client, refreshIndex: { [app] in await app.refreshIndex() })
+    }
+
     func flip(_ id: String) {
         if !opened.insert(id).inserted { opened.remove(id) }
     }
@@ -67,6 +73,9 @@ final class GroupCards {
         await readSummaries(index, drawn)
         await readPulls(index, chat: chat, tries: 0)
     }
+
+    /// Only the pull requests, for the dot on a chat head's button while the panel is shut.
+    func readPulls(_ index: SessionIndex, chat: String) async { await readPulls(index, chat: chat, tries: 0) }
 
     private func readSummaries(_ index: SessionIndex, _ drawn: [SessionRow]) async {
         guard index.features?.subStatus == true else { return }

@@ -46,6 +46,14 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(index.rows.isEmpty)
     }
 
+    func testASessionWithSessionsUnderItGetsATargetAndOneWithoutDoesNot() throws {
+        let index = try JSONDecoder().decode(SessionIndex.self, from: Data(sample.utf8))
+        let target = try XCTUnwrap(GroupRules.below(index, "p1"))
+        XCTAssertEqual(target.name, "Pinned one")
+        XCTAssertEqual(target.sessions.map(\.id), ["k1"])
+        XCTAssertNil(GroupRules.below(index, "s1"))
+    }
+
     private let chatSample = """
     {
       "groups": [{"id": "g1", "name": "Work", "session": {"id": "c1", "title": "Work chat", "state": "waiting"}, "sessions": [{"id": "a1"}]}, {"id": "g2", "name": "Bare"}],
