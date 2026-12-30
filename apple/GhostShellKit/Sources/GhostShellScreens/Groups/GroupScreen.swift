@@ -153,7 +153,7 @@ private struct GroupLayout: View {
         .onGeometryChange(for: Bool.self) { $0.size.width < Self.both } action: { narrowPane = $0 }
         .onAppear { if cards == nil { cards = GroupCards.of(app) } }
         #else
-        ChatScreen(sessionID: session, title: target.name, groupKind: target.kind)
+        ChatScreen(sessionID: session, group: target)
         #endif
     }
 
@@ -169,7 +169,7 @@ private struct GroupLayout: View {
             }
             HStack(spacing: 0) {
                 if !(narrow && showPanel) {
-                    ChatScreen(sessionID: session, title: target.name, groupKind: target.kind, groupID: target.id)
+                    ChatScreen(sessionID: session, group: target)
                         .environment(\.groupSubs, GroupSubs(cards: cards, open: openPanel))
                 }
                 if showPanel || !narrow { panel(narrow: narrow) }

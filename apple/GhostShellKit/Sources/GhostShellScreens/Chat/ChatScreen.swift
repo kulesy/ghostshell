@@ -4,14 +4,10 @@ import SwiftUI
 /// A session's chat: the thread, the line that says what Claude is doing, and the layout the slots hang from.
 struct ChatScreen: View {
     let sessionID: String
-    /// A chat that is not a row in the list, such as a group's own, is named by the screen that holds it.
-    var title: String?
-    /// "Group" or "Section" for a group's own chat. A phone then says so under the title.
-    var groupKind: String?
-    /// The group whose own chat this is, which the head renames by.
-    var groupID: String?
+    /// The group or section whose own chat this is. It is not a row in the list, so the head takes its name, kind and rename from here.
+    var group: GroupTarget?
 
-    var body: some View { ChatHost(sessionID: sessionID, named: title, groupKind: groupKind, groupID: groupID).id(sessionID) }
+    var body: some View { ChatHost(sessionID: sessionID, group: group).id(sessionID) }
 }
 
 /// How the chat's head renames the chat: the page's label and limit, and a save that returns the server's words when it refuses.
@@ -24,17 +20,15 @@ struct ChatRenamer {
 private struct ChatHost: View {
     @Environment(AppModel.self) private var app
     let sessionID: String
-    var named: String?
-    var groupKind: String?
-    var groupID: String?
+    var group: GroupTarget?
     @State private var model: ChatModel?
 
     var body: some View {
-        let title = named ?? app.rows.first { $0.id == sessionID }?.title ?? ""
+        let title = group?.name ?? app.rows.first { $0.id == sessionID }?.title ?? ""
         // The list's row first, so the panel does not wait for the chat to load, and it hears when the computer's cards come and go.
         let remote = app.rows.first { $0.id == sessionID }?.remote ?? model?.chat.session.remote
         Group {
-            if let model { ChatLayout(model: model, title: title, archivable: groupKind == nil && named == nil, kind: groupKind, renamer: renamer, remote: remote).environment(model) } else { Color.clear }
+            if let model { ChatLayout(model: model, title: title, archivable: group == nil, kind: group?.kind, renamer: renamer, remote: remote).environment(model) } else { Color.clear }
         }
         .navigationTitle(title.isEmpty ? "Untitled" : title)
         #if os(macOS)
@@ -48,7 +42,7 @@ private struct ChatHost: View {
         .task {
             guard let client = app.client else { return }
             let context = ChatContext(sessionID: sessionID, client: client)
-            context.groupKind = groupKind
+            context.groupKind = group?.kind
             context.toasts = app.toasts
             #if os(macOS)
             context.panels = app.panels
@@ -65,11 +59,10 @@ extension ChatHost {
     /// What the head renames this chat with, as the page's `renamerFor`: a session by its id, a group by the group's, and a built-in section not at all.
     private var renamer: ChatRenamer? {
         #if os(macOS)
-        if let groupKind {
-            guard groupKind == "Group", let groupID, app.index?.features?.groupRename == true else { return nil }
-            return ChatRenamer(label: "Rename group", limit: OrganiseRules.nameMax) { text in await write { try await $0.renameGroup(groupID, name: OrganiseRules.clean(text)) } }
+        if let group {
+            guard !group.isSection, app.index?.features?.groupRename == true else { return nil }
+            return ChatRenamer(label: "Rename group", limit: OrganiseRules.nameMax) { text in await write { try await $0.renameGroup(group.id, name: OrganiseRules.clean(text)) } }
         }
-        guard named == nil else { return nil }
         let id = sessionID
         return ChatRenamer(label: "Rename session", limit: OrganiseRules.titleMax) { text in await write { try await $0.renameSession(id, title: OrganiseRules.clean(text)) } }
         #else
