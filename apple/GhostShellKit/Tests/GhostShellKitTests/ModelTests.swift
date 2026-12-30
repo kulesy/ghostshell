@@ -50,7 +50,7 @@ final class ModelTests: XCTestCase {
     {
       "groups": [{"id": "g1", "name": "Work", "session": {"id": "c1", "title": "Work chat", "state": "waiting"}, "sessions": [{"id": "a1"}]}, {"id": "g2", "name": "Bare"}],
       "sections": [{"id": "pinned", "session": {"id": "c2", "state": "working"}}, {"id": "started"}, {"nope": 1}],
-      "features": {"groupSessions": true, "sectionSessions": true, "subStatus": true, "pullStatus": true, "future": true}
+      "features": {"groupSessions": true, "sectionSessions": true, "subStatus": true, "pullStatus": true, "subagents": true, "future": true}
     }
     """
 
@@ -72,6 +72,7 @@ final class ModelTests: XCTestCase {
     func testTheGroupFeatureFlagsDecodeAndAnUnsentOneReadsFalse() throws {
         let features = try XCTUnwrap(JSONDecoder().decode(SessionIndex.self, from: Data(chatSample.utf8)).features)
         XCTAssertTrue(features.groupSessions && features.sectionSessions && features.subStatus && features.pullStatus)
+        XCTAssertTrue(features.subagents)
         XCTAssertFalse(features.many || features.groupEdits || features.groupRename || features.accountPins)
     }
 

@@ -228,6 +228,8 @@ private struct ChatLayout: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { paneWidth = $0; measured = true }
+        // Set apart from the panel's own rules below, so a first subagent does not put a tab the owner chose back to Sub sessions.
+        .onChange(of: ChatAgents.tabOffered(app.index?.features, model.agents), initial: true) { _, now in chat.agentsOffered = now }
         // A panel the owner has not chosen opens on Sub sessions when the chat has some and there is room, and goes when there is not.
         .onChange(of: Settle(offered: GroupRules.subsOffered(app.index, chat: chat.sessionID), side: !over, measured: measured), initial: true) { _, now in
             chat.subsOffered = now.offered

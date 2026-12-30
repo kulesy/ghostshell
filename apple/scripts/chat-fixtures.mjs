@@ -589,7 +589,7 @@ export async function startChatStub({ decisions = false, more = false, extra = [
         if (raw.toString().includes('password=wrong-password')) return void res.writeHead(401, { 'Content-Type': 'text/html' }).end('That password did not match.');
         return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       }
-      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true, ...(nested && { subStatus: true }) } });
+      if (url.pathname === '/api/sessions') return json(res, 200, { ungrouped: rows, features: { sendReach: true, accounts: true, subagents: true, ...(nested && { subStatus: true }) } });
       if (archive && url.pathname === '/api/archived') return json(res, 200, { archived: [...shelved.values()] });
       if (archive && url.pathname === '/api/layout/archive' && req.method === 'POST') {
         const { id, archived } = body();

@@ -37,6 +37,28 @@ public enum ChatAgents {
         return [running.isEmpty ? nil : "\(running.count) running", finished.isEmpty ? nil : "\(finished.count) finished"].compactMap { $0 }.joined(separator: ", ")
     }
 
+    /// The tab is offered once the server sends the list and the chat has had a helper.
+    public static func tabOffered(_ features: SessionFeatures?, _ agents: [HeardAgent]) -> Bool { features?.subagents == true && !agents.isEmpty }
+
+    /// The header button's name carries the counts, since its running mark is colour alone.
+    public static func buttonName(_ agents: [HeardAgent]) -> String { "Subagents: \(summaryLine(agents))" }
+
+    public static func finishedLabel(_ count: Int) -> String { "Finished (\(count))" }
+
+    /// The ids that stopped running between two lists, which is when a card leaves Running for Finished.
+    public static func movedToFinished(before: [HeardAgent], agents: [HeardAgent]) -> [String] {
+        let was = Set(before.filter { $0.agent.state == .running }.map(\.id))
+        return agents.filter { $0.agent.state != .running && was.contains($0.id) }.map(\.id)
+    }
+
+    /// The Finished fold opens when a card that was open or had focus has just moved into it, or the card would vanish from under the reader.
+    public static func foldMustOpen(moved: [String], opened: Set<String>, focused: String?) -> Bool {
+        moved.contains { opened.contains($0) || $0 == focused }
+    }
+
+    /// An open card is read again only while its subagent runs and its tab is on show.
+    public static func pollsDetail(open: Bool, active: Bool, state: Subagent.State) -> Bool { open && active && state == .running }
+
     public static func stateWord(_ state: Subagent.State) -> String {
         switch state {
         case .running: "Running"
