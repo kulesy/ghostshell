@@ -467,7 +467,8 @@ test('a held message is delivered or dropped only by a signed in press, with the
   const bad = [{ ...allow, decision: undefined }, { ...allow, decision: 'always' }, { ...allow, hold: 5 }, { ...allow, hold: undefined }, { ...allow, holdId: undefined }, { ...allow, holdId: '' }, { ...allow, holdId: 5 }];
   for (const json of bad) {
     const res = await press(json);
-    assert.deepEqual([res.status, res.body()], [400, { error: 'Send the hold, its holdId and deliver or drop.' }], JSON.stringify(json));
+    const error = typeof json.hold === 'string' && ['deliver', 'drop'].includes(json.decision) ? 'Update GhostShell to allow or deny this message.' : 'Send the hold and deliver or drop.';
+    assert.deepEqual([res.status, res.body()], [400, { error }], JSON.stringify(json));
   }
   assert.equal((await press(allow, {})).status, 401);
   assert.equal((await press(allow, { ...as(token), origin: 'http://evil.example' })).status, 403);
