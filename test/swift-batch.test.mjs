@@ -340,6 +340,16 @@ test('a batch of two PRs that edit one ledger keeps both PRs and both sides\' ro
   assert.equal(git('show', 'origin/swift-batch/smoke-348-377:docs/guide.md'), 'Run it with npm.');
 });
 
+test('a batch keeps two PRs whose only clash is in a doc that is not a ledger, with the batch\'s side of it', t => {
+  const { git, step } = fakeRepo(t, {
+    348: { 'apple/GhostShellKit/A.swift': 'a\n', 'docs/guide.md': 'Run it with npm.\n' },
+    377: { 'apple/GhostShellKit/B.swift': 'b\n', 'docs/guide.md': 'Run it with node.\n' },
+  }, { 'docs/guide.md': 'Run it.\n' });
+  assert.deepEqual(step().dispatched, ['swift-batch/smoke-348-377 smoke=true']);
+  git('fetch', '-q', 'origin');
+  assert.equal(git('show', 'origin/swift-batch/smoke-348-377:docs/guide.md'), 'Run it with npm.');
+});
+
 test('a batch leaves out a PR whose ledger edit clashes with one ahead of it in a cell, with the usual conflict comment', t => {
   const base = { 'docs/parity.md': ledger({ rows: [['missing', 'a'], ['missing', 'b']] }) };
   const { step } = fakeRepo(t, {
