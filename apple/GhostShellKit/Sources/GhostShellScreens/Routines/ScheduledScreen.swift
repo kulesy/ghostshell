@@ -25,24 +25,16 @@ struct ScheduledScreen: View {
                 LoadingLine(text: "Loading scheduled sessions")
             }
         }
+        #if os(iOS)
+        // Before the header, which puts the line under it. Added after, it would sit above.
+        .pinnedProblem(pinned)
+        #endif
         .pageHeader("Scheduled sessions", button: store.features.scheduled ? "Schedule a session" : nil, perform: { model.navigator.show(page: scheduledPage(nil)) { ScheduledFormScreen(id: nil) } })
         .ghostScreen()
-        #if os(iOS)
-        .toolbar {
-            if store.features.scheduled {
-                ToolbarItem {
-                    Button { model.navigator.show(page: scheduledPage(nil)) { ScheduledFormScreen(id: nil) } } label: {
-                        Image(systemName: "plus").phoneIconTouch().accessibilityLabel("Schedule a session")
-                    }
-                    .help("Schedule a session")
-                }
-            }
-        }
-        #endif
         .noteBar()
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let problem = store.scheduledProblem, macOr(store.scheduled?.isEmpty != false, true) { ProblemBanner(text: problem).pinnedBanner() }
-        }
+        #if os(macOS)
+        .pinnedProblem(pinned)
+        #endif
         .task { await store.refresh() }
         .task(id: store.scheduled?.count) {
             if let id = confirmFirst, !asked, let s = store.scheduled?.first(where: { $0.id == id }) { asked = true; deleting = s }
@@ -54,6 +46,9 @@ struct ScheduledScreen: View {
             Text(deleteDetail(s))
         }
     }
+
+    /// The server's warning, which a Mac scrolls with the rows once there are any.
+    private var pinned: String? { macOr(store.scheduled?.isEmpty != false, true) ? store.scheduledProblem : nil }
 
     private var empty: some View {
         FlatEmpty(title: "No scheduled sessions.",

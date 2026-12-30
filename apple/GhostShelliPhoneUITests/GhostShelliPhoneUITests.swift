@@ -103,9 +103,11 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let header = app.buttons["New session or group"].firstMatch
         // A chat's own header ends a padding below its line of mono.
         let meta = app.staticTexts["chat-meta"].firstMatch
+        // So does a page's, a padding below its title.
+        let page = headerBottom(app) ?? 0
         // The list's problem line sits over the first rows under the header, so it counts as a bar too.
         let problem = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Desktop groups unavailable'")).firstMatch
-        let top = max(bar.exists ? bar.frame.maxY : 0, meta.exists ? meta.frame.maxY + 10 : 0, header.exists ? header.frame.maxY : 0, problem.exists ? problem.frame.maxY : 0) + 8
+        let top = max(bar.exists ? bar.frame.maxY : 0, meta.exists ? meta.frame.maxY + 10 : 0, page, header.exists ? header.frame.maxY : 0, problem.exists ? problem.frame.maxY : 0) + 8
         // A chat's thread ends where the composer starts, and the list's footer takes about the last 110pt.
         let thread = app.scrollViews["Messages"].firstMatch
         let bottom = min(height * 0.8, thread.exists ? thread.frame.maxY - 8 : height)
@@ -126,7 +128,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).tap()
     }
 
-    /// A chat's header has its own Back, in place of the system bar the other pages keep.
+    /// Where a page's own head ends, such as Routines or Accounts, which covers the top of the screen in place of the system bar. Nil without one.
+    private func headerBottom(_ app: XCUIApplication) -> CGFloat? {
+        let title = app.staticTexts["page-title"].firstMatch
+        return title.exists ? title.frame.maxY + 11 : nil
+    }
+
+    /// A chat and a page have their own Back, in place of the system bar.
     private func back(_ app: XCUIApplication) {
         let own = app.buttons["Back to sessions"].firstMatch
         if own.exists { own.tap() } else { app.navigationBars.firstMatch.buttons.firstMatch.tap() }
@@ -1785,7 +1793,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         // In a chat the header covers the top of the screen down to the thread, and a drag that starts on it scrolls nothing.
         func high() -> CGFloat {
             let thread = app.scrollViews["Messages"].firstMatch
-            return thread.exists && thread.isHittable ? max(0.15, (thread.frame.minY + 20) / app.frame.height) : 0.15
+            let top = thread.exists && thread.isHittable ? thread.frame.minY : headerBottom(app)
+            return top.map { max(0.15, ($0 + 20) / app.frame.height) } ?? 0.15
         }
         // On a small phone the form's last buttons stay behind the keyboard at the bottom of the scroll, so drag the keyboard away first as a person would.
         let keys = app.keyboards.firstMatch
@@ -1851,6 +1860,11 @@ final class GhostShelliPhoneUITests: XCTestCase {
             assertTouchable(app.descendants(matching: .any)[name].firstMatch, name)
         }
 
+        // The form's link goes back to the list, not to the sessions.
+        app.buttons["New routine"].tap()
+        app.buttons["Back to routines"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Nightly check"].waitForExistence(timeout: 10), app.debugDescription)
+
         // Make one. The folder starts as the server's home, not the phone's sandbox.
         app.buttons["New routine"].tap()
         let title = app.textFields["Title"]
@@ -1894,6 +1908,14 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(body(made)["cwd"] as? String, "/Users/me")
         XCTAssertEqual(body(made)["prompt"] as? String, "Check the build")
 
+        // Run now, on the stub only. It goes before the switch, because scrolling down to that one takes the first routine's Run now off screen.
+        reveal(app, app.buttons["Run now"].firstMatch).tap()
+        try await Task.sleep(for: .seconds(2))
+        let ran = try await writes("POST", "/api/routines/").filter { ($0["pathname"] as? String)?.hasSuffix("/run") == true }
+        XCTAssertEqual(ran.count, 1, "One tap runs one routine")
+        XCTAssertEqual(ran.first?["pathname"] as? String, "/api/routines/nightly/run")
+        shot("routines-6-after-run")
+
         // The switch.
         let sync = app.switches["Run Sync the docs on its schedule"]
         reveal(app, sync)
@@ -1903,14 +1925,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         try await Task.sleep(for: .seconds(1))
         let toggled = try await writes("POST", "/api/routines/sync/enabled").last
         XCTAssertEqual(body(toggled)["enabled"] as? Bool, false, "The switch pauses the routine")
-
-        // Run now, on the stub only.
-        reveal(app, app.buttons["Run now"].firstMatch).tap()
-        try await Task.sleep(for: .seconds(2))
-        let ran = try await writes("POST", "/api/routines/").filter { ($0["pathname"] as? String)?.hasSuffix("/run") == true }
-        XCTAssertEqual(ran.count, 1, "One tap runs one routine")
-        XCTAssertEqual(ran.first?["pathname"] as? String, "/api/routines/nightly/run")
-        shot("routines-6-after-run")
 
         // Edit it. A slow runner can open the form after the Started note's 10 seconds, so only check Save sits above it when it is up; testScheduledSessions checks it for certain.
         pickMenu(app, app.buttons["Actions for Phone check"], "Edit")
