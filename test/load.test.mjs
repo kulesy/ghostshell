@@ -1,5 +1,6 @@
 // Run with `npm test`. Parses and links what each page loads and every module under public/ but vendor/, resolving imports as the
 // browser would on that page and running none of it, so a syntax error, a missing export or an unfetchable import fails here first.
+// It also parses every script under apple/scripts/, which only a Mac runs, so a syntax error there fails here and not in a Swift batch.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -33,6 +34,12 @@ const files = fs.readdirSync(served, { recursive: true })
   .sort()
   .map(file => `public/${file}`);
 
+// Parsed only, since they import packages CI does not install. See https://github.com/kulesy/ghostshell/issues/506.
+const appleScripts = fs.readdirSync(new URL('apple/scripts/', root), { recursive: true })
+  .filter(file => /\.m?js$/.test(file))
+  .sort()
+  .map(file => `apple/scripts/${file}`);
+
 // Throws on purpose, and each entry imports it first: Node parses and links the whole graph before running any of it, so a bad file
 // rejects before this does, and the page's own code, which needs a window and a document, never runs.
 const guard = dataModule(`throw ${JSON.stringify(LINKED)}`);
@@ -56,6 +63,7 @@ test('the walk finds the app and its ui modules and a page loads a script, so th
   assert.ok(files.includes('public/app.js'));
   assert.ok(files.some(file => file.startsWith('public/ui/')));
   assert.ok(scripts.length > 0);
+  assert.ok(appleScripts.includes('apple/scripts/shots.mjs'));
 });
 
 for (const { page, src, file } of scripts) {
@@ -64,4 +72,11 @@ for (const { page, src, file } of scripts) {
 
 for (const file of files) {
   test(`${file} parses and links`, () => links(new URL(file, root), 'index.html'));
+}
+
+for (const file of appleScripts) {
+  test(`${file} parses`, () => {
+    const check = spawnSync(process.execPath, ['--check', fileURLToPath(new URL(file, root))], { encoding: 'utf8' });
+    assert.equal(check.status, 0, check.stderr);
+  });
 }
