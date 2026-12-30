@@ -10,12 +10,23 @@ struct SidebarSections: View {
     var top: ((CGFloat) -> Void)?
 
     var body: some View {
+        let scheduled = ScheduledSection.isShown(model, project: state.project)
         ForEach(Array(sections.enumerated()), id: \.element.id) { at, section in
-            HeadingRow(heading: SidebarHeading(section), count: section.count, first: at == 0 && !ScheduledSection.isShown(model, project: state.project), top: at == 0 ? top : nil)
+            HeadingRow(heading: SidebarHeading(section), count: section.count, first: at == 0 && !scheduled,
+                       afterRow: at == 0 ? scheduled && state.isOpen(ScheduledSection.id) : endsInRow(sections[at - 1]), top: at == 0 ? top : nil)
             if state.isOpen(section.id) {
                 if section.kind == .routines { RoutineBuckets(buckets: section.buckets) } else { FamilyRows(rows: section.rows) }
             }
         }
+    }
+
+    /// Whether an open section's last line is a row rather than its heading or a folded routine name.
+    private func endsInRow(_ section: OutlineSection) -> Bool {
+        guard state.isOpen(section.id) else { return false }
+        guard section.kind == .routines else { return !section.rows.isEmpty }
+        let filled = { (bucket: RoutineBucket) in !bucket.routines.isEmpty || !bucket.idle.isEmpty }
+        if let named = section.buckets.last(where: { $0.heading != nil }) { return state.isOpen(named.id) && filled(named) }
+        return section.buckets.contains(where: filled)
     }
 }
 

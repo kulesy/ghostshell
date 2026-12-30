@@ -11,6 +11,8 @@ struct HeadingRow: View {
     let heading: SidebarHeading
     let count: Int
     var first = false
+    /// The group above ends in a row, which already leaves 1pt under itself.
+    var afterRow = false
     var top: ((CGFloat) -> Void)?
     @State private var hovered = false
     private let metrics = GhostMetrics.current
@@ -27,8 +29,12 @@ struct HeadingRow: View {
             return named
         }()
         VStack(spacing: 0) {
-            // The page puts 8pt of group padding each side of the rule, and rows already leave 2pt below themselves.
-            if !first && !sub { Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1).padding(.trailing, metrics.touch ? 8 : 0).padding(.vertical, metrics.rule) }
+            // The page pads each group above and below, and draws the rule inside the lower group's padding.
+            if !first && !sub {
+                let rowGap: CGFloat = metrics.touch ? 0 : 1
+                Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1).padding(.trailing, metrics.touch ? 8 : 0)
+                    .padding(.top, metrics.rule - (afterRow ? rowGap : 0)).padding(.bottom, metrics.rule - rowGap)
+            }
             HStack(spacing: metrics.gap) {
                 if let renaming {
                     SidebarNameField(naming: renaming, heading: true).id(renaming.id)

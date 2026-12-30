@@ -6,6 +6,8 @@ extension GhostPalette {
     var ready: Color { Color(light: .init(0.577, 0.149, 260), dark: .init(0.65, 0.15, 260)) }
     var socket: Color { Color(light: .init(0.25), dark: .init(0.15)) }
     var eye: Color { Color(light: .init(0.99), dark: .init(0.99)) }
+    /// The page's `--eye-glow`, the running dot's glow: the darker eye ink in light, so it shows on the pale sidebar.
+    var eyeGlow: Color { Color(light: .init(0.45), dark: .init(0.99)) }
     /// The page's `--core`, the light inside the mark while its plates are open, and the shadow under the empty pane's mark.
     var core: Color { Color(light: .init(0.25, alpha: 0.1), dark: .init(0.955, alpha: 0.42)) }
     var emblemShadow: Color { Color(light: .init(0.215, alpha: 0.15), dark: .init(0, alpha: 0.35)) }
@@ -16,14 +18,22 @@ extension GhostPalette {
 /// The page's status dot: a white eye in a dark socket while it works, the warning colour in the socket while it waits for you, a blue dot for unread
 /// and a warning triangle for a failure.
 struct StatusDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let dot: SessionDot?
     private let size = GhostMetrics.current.dot
 
     var body: some View {
         Group {
             switch dot {
-            case .running?: lamp(Color.ghost.eye, glow: 0.35)
-            case .awaiting?: lamp(Color.ghost.warning, glow: 0.6)
+            case .running?:
+                // Still under Reduce Motion and in scripted runs, where an endless animation keeps the app from going idle (https://github.com/kulesy/ghostshell/issues/148).
+                if reduceMotion || LiveMotion.still { lamp(Color.ghost.eye, glow: Color.ghost.eyeGlow, blur: 0.35, strength: 0.45) } else {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { now in
+                        let breath = Self.breath(at: now.date.timeIntervalSinceReferenceDate)
+                        lamp(Color.ghost.eye, glow: Color.ghost.eyeGlow, blur: breath.blur, strength: breath.strength)
+                    }
+                }
+            case .awaiting?: lamp(Color.ghost.warning, glow: Color.ghost.warning, blur: 0.6, strength: 0.45)
             case .ready?: Circle().fill(Color.ghost.ready).frame(width: size, height: size)
             case .error?: Image(systemName: "exclamationmark.triangle.fill").font(.system(size: size + 3)).foregroundStyle(Color.ghost.warningForeground)
             default: Color.clear
@@ -34,13 +44,21 @@ struct StatusDot: View {
         .accessibilityLabel(label)
     }
 
-    /// The page's `.row-dot`: a core over the first 58% of the radius, the socket beyond it, and a faint ring. `glow` is the shadow's blur in rem, twice SwiftUI's radius.
-    private func lamp(_ core: Color, glow: CGFloat) -> some View {
+    /// The page's `.row-dot`: a core over the first 58% of the radius, the socket beyond it, and a faint ring. `blur` is the shadow's in rem, twice SwiftUI's radius.
+    private func lamp(_ core: Color, glow: Color, blur: CGFloat, strength: Double) -> some View {
         Circle().fill(Color.ghost.socket)
             .overlay(Circle().fill(core).frame(width: size * 0.58, height: size * 0.58))
             .overlay(Circle().strokeBorder(Color.ghost.foreground.opacity(0.16), lineWidth: 1).padding(-1))
-            .shadow(color: core.opacity(0.45), radius: glow * GhostMetrics.current.rem / 2)
+            .shadow(color: glow.opacity(strength), radius: blur * GhostMetrics.current.rem / 2)
             .frame(width: size, height: size)
+    }
+
+    /// The running dot's glow this many seconds in, from the page's `lamp-breathe`: 0.125rem at 20% out to 0.5rem at 60% and back every 1.8 seconds.
+    static func breath(at seconds: Double) -> (blur: CGFloat, strength: Double) {
+        let ease = UnitCurve.bezier(startControlPoint: .init(x: 0.42, y: 0), endControlPoint: .init(x: 0.58, y: 1))
+        let half = seconds.truncatingRemainder(dividingBy: 1.8) / 0.9
+        let out = half < 1 ? ease.value(at: half) : 1 - ease.value(at: half - 1)
+        return (0.125 + 0.375 * out, 0.2 + 0.4 * out)
     }
 
     private var label: String {
@@ -60,8 +78,9 @@ extension View {
 
     /// A session or heading drawn as a plain row of the sidebar: no card, no separator and the sidebar's own background.
     func sidebarListRow(picked: Bool = false) -> some View {
-        // The Mac's list adds 8pt of its own at each side, which is the page's padding.
-        listRowInsets(EdgeInsets(top: 0, leading: GhostMetrics.current.touch ? 8 : 0, bottom: 0, trailing: 0))
+        // The Mac's list adds 8pt of its own before a row and 9pt after it, so a pointer's row reaches 1pt further to end 8pt in, as the page's do.
+        padding(.trailing, GhostMetrics.current.touch ? 0 : -1)
+            .listRowInsets(EdgeInsets(top: 0, leading: GhostMetrics.current.touch ? 8 : 0, bottom: 0, trailing: 0))
             .listRowSeparator(.hidden)
             .listRowBackground(ZStack {
                 Color.ghost.sidebar
