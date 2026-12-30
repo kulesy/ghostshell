@@ -48,6 +48,16 @@ final class FieldSurfaceTests: XCTestCase {
         return ink(rep, rows: rep.pixelsHigh / 2..<rep.pixelsHigh) / ink(rep, rows: 0..<rep.pixelsHigh / 2)
     }
 
+    /// The first column where the field's text has a pixel darker than mid grey.
+    private func start(_ host: NSView) throws -> Int {
+        let rep = try picture(host)
+        for x in 0..<rep.pixelsWide { for y in rep.pixelsHigh / 2..<rep.pixelsHigh {
+            guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+            if 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent < 0.5 { return x }
+        } }
+        return -1
+    }
+
     private func field(in view: NSView) -> NSTextField? {
         (view as? NSTextField) ?? view.subviews.lazy.compactMap { self.field(in: $0) }.first
     }
@@ -81,9 +91,15 @@ final class FieldSurfaceTests: XCTestCase {
             let (window, host) = try await show(Pair(surface: .white, axis: axis))
             defer { window.orderOut(nil) }
             let field = try XCTUnwrap(field(in: host))
+            let resting = try start(host)
             XCTAssertTrue(window.makeFirstResponder(field))
+            // The caret at the end, so no selection is drawn behind the text.
+            field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.utf16.count, length: 0)
             try await settle(host)
             XCTAssertNotNil(field.currentEditor(), "\(axis)")
+            // A fill under the editor moved the text 2pt in, and the editor draws it at Text's weight without one.
+            XCTAssertFalse(field.drawsBackground, "\(axis)")
+            XCTAssertEqual(try start(host), resting, accuracy: 1, "\(axis)")
             XCTAssertTrue(window.makeFirstResponder(nil))
             // A picture taken in the same turn, as the Mac shots take one straight after the search layer gives up its focus.
             XCTAssertTrue(field.drawsBackground, "\(axis)")

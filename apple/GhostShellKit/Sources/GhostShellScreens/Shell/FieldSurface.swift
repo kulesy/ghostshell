@@ -46,6 +46,7 @@ final class FieldSurfaceView: NSView {
         didSet { if field !== oldValue { watch() } }
     }
     private var watches: [NSKeyValueObservation] = []
+    private weak var watched: NSWindow?
     private var painting = false
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -69,22 +70,27 @@ final class FieldSurfaceView: NSView {
         guard window != nil else { return }
         let place = convert(bounds, to: nil)
         if field.map({ $0.window !== window || !Self.matches($0, place) }) ?? true { field = find(place) }
+        if field?.window !== watched { watch() }
         paint()
     }
 
-    /// Each set here comes back through the watch, so it is skipped while one is under way.
+    /// While the field is being edited its editor draws the text, already at Text's weight but 2pt further in over a fill, so the fill is only on between edits. Each set here comes back through the watch, so it is skipped while one is under way.
     private func paint() {
-        guard let field, !painting, field.backgroundColor !== color || !field.drawsBackground else { return }
+        guard let field, !painting else { return }
+        let fill = field.currentEditor() == nil
+        guard fill ? field.backgroundColor !== color || !field.drawsBackground : field.drawsBackground else { return }
         painting = true
         defer { painting = false }
-        field.drawsBackground = true
-        field.backgroundColor = color
+        field.drawsBackground = fill
+        if fill { field.backgroundColor = color }
     }
 
-    /// SwiftUI turns the field's fill off whenever it updates the field, such as when editing ends, and a picture can be drawn straight after, so the fill goes back on at once rather than on the next pass.
+    /// SwiftUI turns the field's fill off whenever it updates the field, such as when editing ends, and a picture can be drawn straight after, so the fill goes back on at once rather than on the next pass. A change of first responder starts or ends an edit.
     private func watch() {
         let repaint: @Sendable () -> Void = { [weak self] in MainActor.assumeIsolated { self?.paint() } }
+        watched = field?.window
         watches = field.map { [$0.observe(\.drawsBackground) { _, _ in repaint() }, $0.observe(\.backgroundColor) { _, _ in repaint() }] } ?? []
+        if let watched { watches.append(watched.observe(\.firstResponder) { _, _ in repaint() }) }
     }
 
     private func find(_ place: NSRect) -> NSTextField? {

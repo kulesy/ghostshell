@@ -209,7 +209,8 @@ public struct SignInScreen: View {
                 .padding(.horizontal, macOr(0.75 * Self.rem, 12))
                 .frame(minHeight: Self.fieldHeight)
                 .background(Self.fieldTint, in: GhostShape(Self.fieldRadius, rounded: true))
-                .background(Self.cardFill, in: GhostShape(Self.fieldRadius, rounded: true))
+                // The shadow is the box's alone, so it doesn't fall on the filled field inside.
+                .background(GhostShape(Self.fieldRadius, rounded: true).fill(Self.cardFill).shadow(color: .black.opacity(0.05), radius: 1, y: 1))
                 .overlay(GhostShape(Self.fieldRadius, rounded: true)
                     .strokeBorder(problem != nil ? Color.ghost.destructive : focused ? Self.ring : Self.inputLine, lineWidth: 1))
                 .overlay {
@@ -220,7 +221,6 @@ public struct SignInScreen: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
                 .padding(.top, macOr(0.75 * Self.rem - 0.3 * 0.875 * Self.rem, 0))
             if let problem {
                 Text(problem)
