@@ -2872,8 +2872,8 @@ async function groupsOldServerFlow(bundle, appearance) {
     await app.launch();
     app.type('whatever');
     app.submit();
-    check(await until('heading button', () => app.headingButton('Open the Release chat'), 20), 'the Release heading has its chat button');
-    check(app.pressHeadingButton('Open the Release chat'), 'the heading button opens the group');
+    check(await until('heading button', () => app.headingButton("Open Release's session"), 20), 'the Release heading has its chat button');
+    check(app.pressHeadingButton("Open Release's session"), 'the heading button opens the group');
     check(await until('panel', () => app.texts().includes('Waiting on you ('), 20), 'the status panel is drawn above the chat');
     await sleep(800);
     await app.both('old-server');
