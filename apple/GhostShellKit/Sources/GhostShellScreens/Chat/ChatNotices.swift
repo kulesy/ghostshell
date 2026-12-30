@@ -81,7 +81,7 @@ struct ChatNotices: View {
                     let n = group.ids.count
                     holdCard(lit: true, title: "\(ChatNoticeRules.holdLead(n, from: group.from)) \(n == 1 ? "is" : "are") held", text: ChatNoticeRules.holdCause(group.why), dismiss: nil)
                 }
-                if !held.groups.isEmpty { Text(verbatim: ChatNoticeRules.unseen).font(ChatStyle.body).foregroundStyle(ChatStyle.muted) }
+                if !held.groups.isEmpty { Text(verbatim: ChatNoticeRules.unseen).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.muted) }
                 // Keyed by the hold, so a press and its busy state never move to another message.
                 ForEach(split.asked) { HoldDecideCard(hold: $0, bypass: model.chat.status?.mode == "bypassPermissions") }
                 more(ended.hidden, "earlier undelivered message")
@@ -209,7 +209,8 @@ private struct HoldCard<Content: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                 content
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Without a zero minimum a child a point too wide, such as the message's scroll, widens the card past the list, which cuts off its right edge.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
         .padding(ChatStyle.noticePadding)
         .background(ChatStyle.card, in: GhostCorner(ChatStyle.radiusNotice))
@@ -227,6 +228,7 @@ private struct HoldDecideCard: View {
     @State private var busy = false
     @State private var error = ""
     private static let rem = GhostMetrics.current.rem
+    private static let k = GhostMetrics.current.scale
 
     var body: some View {
         let from = hold.from.isEmpty ? "another session" : hold.from
@@ -255,10 +257,12 @@ private struct HoldDecideCard: View {
     // NOTE: [24 Dec 2026] EK - The label sits on the box, never on the selectable text, which crashes SwiftUI (apple/README.md).
     private func quoted(_ text: String, from: String) -> some View {
         HuggingScroll(maxHeight: 8 * Self.rem) {
-            Text(verbatim: text).font(ChatStyle.body).lineSpacing(1.5 * GhostMetrics.current.scale).foregroundStyle(ChatStyle.text).selectableMarkdown().frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 0.625 * Self.rem).padding(.vertical, 0.5 * Self.rem)
+            // The page's padding sits inside its 1px border, and each line has the card's 1.25rem box, so half its leading sits above the first line and under the last.
+            Text(verbatim: text).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing).foregroundStyle(ChatStyle.text).selectableMarkdown().frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 0.625 * Self.rem + Self.k).padding(.vertical, 0.5 * Self.rem + Self.k + ChatStyle.noticeLineSpacing / 2)
         }
-        .overlay(GhostCorner(GhostMetrics.current.md).strokeBorder(ChatStyle.border))
+        // The page bevels the card but rounds the box inside it (`public/ghost.css`).
+        .overlay(RoundedRectangle(cornerRadius: GhostMetrics.current.md).strokeBorder(ChatStyle.border))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Message from \(from)"))
         .padding(.top, 4)
