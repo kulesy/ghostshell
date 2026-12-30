@@ -221,7 +221,8 @@ public final class AppModel {
         Task { if poll { await feed.resume() } else { await feed.pause() } }
     }
 
-    private func enter(_ fresh: GhostShellClient) {
+    /// Opens the window on a signed-in client. Tests pass one with a stubbed network.
+    func enter(_ fresh: GhostShellClient) {
         stopWork()
         ComposerStore.shared.resetServerCaches()
         client = fresh
