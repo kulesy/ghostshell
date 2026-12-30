@@ -216,6 +216,7 @@ private struct QuotedView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if let from = quote.from {
                         Text("From \(from.isEmpty ? "another session" : from)").font(ChatStyle.caption).fontWeight(.medium).foregroundStyle(ChatStyle.muted)
+                            .cssLine(ChatStyle.captionFace, ChatStyle.noticeLine)
                     }
                     Text(verbatim: ChatText.lf(quote.text)).font(ChatStyle.small).foregroundStyle(ChatStyle.muted).lineLimit(open ? nil : 3).multilineTextAlignment(.leading)
                         .cssLine(ChatStyle.smallFace, ChatStyle.nestedLine)
