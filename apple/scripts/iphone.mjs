@@ -385,7 +385,7 @@ async function shoot() {
         const groupFixtures = await startFixtures(stub, { blank: true, group: true });
         stubs.addresses.listgroup = groupFixtures.address;
         // Allow, Deny and Remote Control off all stick, so the tests that press them get a chat stub no other run has touched.
-        const answered = await startChatStub();
+        const answered = await startChatStub({ extra: ['holds-cut'] });
         const answerFixtures = await startFixtures(answered);
         stubs.addresses.answers = answerFixtures.address;
         const since = new Date().toLocaleString('sv-SE');

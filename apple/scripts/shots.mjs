@@ -999,6 +999,25 @@ async function chatFlow(bundle, appearance) {
   }
 }
 
+// A held message cut at the foot, with its hidden character warning. It has its own stub, so the other chat shots keep their sidebar.
+async function heldCutFlow(bundle, appearance) {
+  const stub = await startChatStub({ extra: ['holds-cut'] });
+  console.log(`\n== ${appearance}: a cut held message`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
+  try {
+    await signInToChatStub(app, stub);
+    app.chooseRow(rowOf(stub, 'holds-cut'));
+    check(await until('cut hold', () => app.hasText('This message has hidden characters, so it may say more than it shows.'), 20), 'a held message with hidden characters says so');
+    await sleep(800);
+    await app.both('chat-notice-holds-cut');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // The chats only `more` adds: sent quotes, thread dividers and a thread that fails to load.
 async function chatsMoreFlow(bundle, appearance) {
   const stub = await startChatStub({ more: true });
@@ -3656,6 +3675,7 @@ try {
     }
     if (flows.includes('marks')) await marks(bundle, appearance);
     if (flows.includes('chats')) await chatFlow(bundle, appearance);
+    if (flows.includes('chats')) await heldCutFlow(bundle, appearance);
     if (flows.includes('chats')) await chatsMoreFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetsMoreFlow(bundle, appearance);

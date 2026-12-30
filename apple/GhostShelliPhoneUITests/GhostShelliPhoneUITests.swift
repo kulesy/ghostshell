@@ -461,6 +461,16 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(sent, [["id": "holds", "hold": "h4", "holdId": "hold-4", "decision": "deliver"]], "The card's id and hold id are sent, once")
     }
 
+    func testACutHeldMessageWithHiddenCharactersWarns() throws {
+        let app = launch(stub: "answers")
+        signIn(app, stub: "answers")
+        open(app, "Ship the upload hotfix", expecting: "Message from Build laptop is held")
+        XCTAssertTrue(app.staticTexts["This message has hidden characters, so it may say more than it shows."].firstMatch.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(app.buttons["Allow message from Build laptop"].firstMatch.exists, app.debugDescription)
+        sleep(1)
+        shot("chat-notice-holds-cut")
+    }
+
     func testTheModelMenuSwitchesRemoteControlOff() async throws {
         let app = launch(stub: "answers")
         signIn(app, stub: "answers")
