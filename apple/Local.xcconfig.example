@@ -1,4 +1,6 @@
-// Copy to apple/Local.xcconfig (git ignores that copy) and fill in the three values. Setup is in apple/README.md.
+// Copy to apple/Local.xcconfig (git ignores that copy) and fill in the values you need. Setup is in apple/README.md.
+// Uncomment the Mac identity to sign `npm run apple:install` with it. The other three are for the iPhone app's passkeys.
+// GHOSTSHELL_MAC_SIGNING_IDENTITY = FORTY_CHARACTER_HASH_FROM_SECURITY_FIND_IDENTITY
 DEVELOPMENT_TEAM = YOUR_TEN_CHARACTER_TEAM_ID
 GHOSTSHELL_PASSKEY_DOMAIN = your-mac.your-tailnet.ts.net
 GHOSTSHELL_IPHONE_ENTITLEMENTS = GhostShelliPhone/Passkeys.entitlements

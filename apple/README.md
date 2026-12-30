@@ -47,7 +47,13 @@ Xcode 16.4 and Node 20 are enough. Nothing needs signing. The app uses an ad hoc
 
 To run the app by hand, start `npm run apple:server`, open `apple/GhostShell.xcodeproj` in Xcode and run the GhostShell scheme. Type the printed address and the password from the file. The scratch server never touches port 4310 or your real state.
 
-The first launch of a new build asks the Keychain for access to its own item. The ad hoc signature changes with every build, so macOS asks again after each rebuild. A stable signature from a paid developer account ends that.
+The first launch of a new build asks the Keychain for access to its own item. The ad hoc signature changes with every build, so macOS asks again after each install. Signing every install with one identity stops that, and a free personal team is enough:
+
+1. In Xcode, open Settings, then Accounts, and add your Apple ID. Under Manage Certificates, add an Apple Development certificate.
+2. Run `security find-identity -v -p codesigning` and copy the 40-character hash of that identity.
+3. Put it in `apple/Local.xcconfig` (git ignores it) as `GHOSTSHELL_MAC_SIGNING_IDENTITY = <hash>`. The other values in `Local.xcconfig.example` are for the iPhone app and can stay out.
+
+`npm run apple:install` then signs the Release build with it and checks the signature. Without the setting the build stays ad hoc, as on CI and a fresh clone. The first launch of the first signed build still asks once, because an ad hoc build made the Keychain item: type the Mac's password and choose Always Allow. Later installs signed with the same identity open signed in with no dialog. The token stays in the legacy file keychain.
 
 ## GitHub Actions
 
@@ -326,6 +332,5 @@ A slot view of 87 reads `OrganiseModel` from the environment. `OrganiseHost`, ap
 
 ## What the base does not do
 
-1. Signing with a stable identity needs a paid developer account. Until then each new build asks for Keychain access once.
-2. The watch app has been run only in the Simulator, paired with an iPhone Simulator, and not on a real watch. Recording has not met a real microphone, a real wrist drop or a locked iPhone, so whether a recording started in the foreground goes on in the background, whether the iPhone is woken to take the file, and how well the on-device recogniser reads speech are all unchecked. It cannot dictate in the Simulator, and the Simulator cannot show whether a watch reaches the server through the iPhone's Tailscale. The iPhone app has no notifications.
-3. The session list polls every 3 seconds while the window is visible, and keeps polling while hidden when notifications are on, so alerts arrive within a few seconds. The server has no push for the index. A push would replace `SessionIndexFeed` without touching its callers.
+1. The watch app has been run only in the Simulator, paired with an iPhone Simulator, and not on a real watch. Recording has not met a real microphone, a real wrist drop or a locked iPhone, so whether a recording started in the foreground goes on in the background, whether the iPhone is woken to take the file, and how well the on-device recogniser reads speech are all unchecked. It cannot dictate in the Simulator, and the Simulator cannot show whether a watch reaches the server through the iPhone's Tailscale. The iPhone app has no notifications.
+2. The session list polls every 3 seconds while the window is visible, and keeps polling while hidden when notifications are on, so alerts arrive within a few seconds. The server has no push for the index. A push would replace `SessionIndexFeed` without touching its callers.
