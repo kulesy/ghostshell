@@ -620,15 +620,15 @@ function heldChats() {
 }
 const DRAINING = { show: true, kind: 'update', stage: 'restarting', count: 1, restart: true, busy: 1, draining: true, changes: [] };
 
-// With `decisions`, an approve call is accepted: the prompt leaves the chat's `pending` and the open streams hear `approval-resolved`, as the real server sends it.
-// A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
-// `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
-// `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
 // The chat only the `linkreply` extra adds, so the other shots keep their rows: a reply that links pull requests and issues in each state.
 const linkChats = () => ({
   linkreply: { title: 'Where the pull requests stand', items: [user('Where do the pull requests and issues stand?', 6), reply('lk1', LINK_REPLY, 5)] },
 });
 
+// With `decisions`, an approve call is accepted: the prompt leaves the chat's `pending` and the open streams hear `approval-resolved`, as the real server sends it.
+// A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
+// `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
+// `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
 export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false, held: restarting = false } = {}) {
   const others = [...Object.entries(moreChats()).filter(([id]) => more || extra.includes(id)), ...Object.entries(linkChats()).filter(([id]) => extra.includes(id))];
   const all = restarting ? heldChats() : { ...chats(), ...Object.fromEntries(others), ...(extra.includes('holds-cut') && cutHoldChats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };

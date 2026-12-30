@@ -20,7 +20,7 @@ public final class LinkStore {
     func draw(_ urls: [String], for message: UUID) { drawn[message] = urls.isEmpty ? nil : urls }
 
     /// Keeps the badges of `urls` current while the caller's task lives: it holds for the reply to settle, then asks about every link drawn anywhere, as the
-    /// page asks again when a link appears or the window comes back, and asks again every four seconds while the server is still reading these.
+    /// page asks again when a link appears or the window comes back, and asks again every four seconds while the server is still reading any of them.
     func watch(_ urls: [String], client: GhostShellClient?, on: Bool) async {
         guard on, let client, !urls.isEmpty else { return }
         try? await Task.sleep(for: .seconds(LinkRules.hold))
@@ -29,7 +29,7 @@ public final class LinkStore {
         while !Task.isCancelled, settling {
             try? await Task.sleep(for: .seconds(LinkRules.settle))
             guard !Task.isCancelled else { return }
-            settling = await ask(urls, client: client)
+            settling = await ask(allDrawn, client: client)
         }
     }
 
