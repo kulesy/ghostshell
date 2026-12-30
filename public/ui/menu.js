@@ -231,7 +231,8 @@ function Panel({ root, box, items: listed, path, open, label, labelledBy, trigge
     if (!which) return;
     if (finding) { search.current.focus({ preventScroll: true }); return; }
     const list = enabled();
-    list[which === 'last' ? list.length - 1 : 0]?.focus();
+    // A sub-menu with only a disabled row takes the focus itself, so the left arrow can still close it.
+    (list[which === 'last' ? list.length - 1 : 0] ?? box.current).focus();
   }, [open, placed, entry]);
 
   // Focus that lands anywhere but on the open sub-menu or its item closes it, as the pointer moving on to another item does.

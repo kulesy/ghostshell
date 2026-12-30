@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { findChromium, launch, notFound, serve } from './browser.mjs';
 
 const LISTED = [['opus', 'claude-opus-5-5', 'Opus 5.5', true], ['fable', 'claude-fable-5-2', 'Fable 5.2'], ['sonnet', 'claude-sonnet-5-5', 'Sonnet 5.5'], ['haiku', 'claude-haiku-5-5', 'Haiku 5.5']]
-  .map(([alias, id, label, fast = false]) => ({ id, label, fast, alias }));
+  .map(([alias, id, label, fast = false]) => ({ id, label, fast, alias }))
+  .concat({ id: 'claude-opus-4-8', label: 'Opus 4.8', fast: true, alias: null });
 const ORDER = ['Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5', 'Effort', 'More models', 'Enable fast mode'];
 const MAIN = '.menu:not([data-sub])';
 const SUB = '.menu[data-sub]';
@@ -56,7 +57,7 @@ let browser;
 
 before(async () => {
   if (skip) return;
-  site = await serve({ '/': pageWith(LISTED, 'claude-opus-5-5'), '/unlisted': pageWith(null, 'opus') });
+  site = await serve({ '/': pageWith(LISTED, 'claude-opus-5-5'), '/unlisted': pageWith(null, 'opus[1m]'), '/loading': pageWith(null, 'opus'), '/mains': pageWith(LISTED.filter(m => m.alias), 'claude-opus-5-5') });
   browser = await launch(chromium);
 });
 
@@ -160,7 +161,7 @@ test('the arrows move the focus through the items in order and stop at either en
   assert.deepEqual(page.problems, []);
 });
 
-for (const [count, listed] of [['fewer', LISTED.slice(0, 2)], ['more', [...LISTED, { id: 'claude-nova-1', label: 'Nova 1', fast: false, alias: 'nova' }]]]) {
+for (const [count, listed] of [['fewer', [...LISTED.slice(0, 2), LISTED.at(-1)]], ['more', [...LISTED, { id: 'claude-nova-1', label: 'Nova 1', fast: false, alias: 'nova' }]]]) {
   test(`an open sub-menu and its focus stay when the CLI's list arrives with ${count} main models`, { skip, timeout }, async t => {
     const page = await menuPage(t, '/unlisted');
     await page.press('ArrowDown');
@@ -168,8 +169,10 @@ for (const [count, listed] of [['fewer', LISTED.slice(0, 2)], ['more', [...LISTE
     await page.press('ArrowRight');
     await focusIs(page, 'Opus (1M)');
     await page.evaluate(`window.arrive(${JSON.stringify(listed)})`);
-    await page.until(`document.querySelectorAll('${MAIN} .menu-item').length === ${listed.length + 3}`);
+    // The main rows, then Effort, More models and Fast mode. The one older model is in More models and not among them.
+    await page.until(`document.querySelectorAll('${MAIN} .menu-item').length === ${listed.filter(m => m.alias).length + 3}`);
     await focusIs(page, 'Opus 5.5 (1M)');
+    assert.deepEqual((await rows(page, SUB)).map(r => r.label), ['Opus 4.8', 'Opus 5.5 (1M)']);
     assert.equal((await subMenu(page)).state, 'open');
     await page.press('ArrowLeft');
     await focusIs(page, 'More models');
@@ -189,6 +192,35 @@ test('More models ends in a disabled Loading models row until the CLI\'s list ar
   await focusIs(page, 'Opus (1M)');
   await page.press('End');
   await focusIs(page, 'Opus (1M)');
+  assert.deepEqual(page.problems, []);
+});
+
+test('a More models holding only the Loading row opens by key, and the left arrow and Esc still work', { skip, timeout }, async t => {
+  const page = await menuPage(t, '/loading');
+  await page.press('ArrowDown');
+  await reach(page, 'More models');
+  await page.press('ArrowRight');
+  await focusIs(page, 'menu');
+  assert.deepEqual((await rows(page, SUB)).map(r => r.label), ['Loading models']);
+  await page.press('ArrowDown');
+  await focusIs(page, 'menu');
+  await page.press('ArrowLeft');
+  await focusIs(page, 'More models');
+  await page.until(`!document.querySelector('${SUB}')`);
+  await page.press('Enter');
+  await focusIs(page, 'menu');
+  await escape(page);
+  await focusIs(page, 'open');
+  await gone(page);
+  assert.deepEqual(page.problems, []);
+});
+
+test('with only main models listed there is no More models, and no separator is doubled or trailing', { skip, timeout }, async t => {
+  const page = await menuPage(t, '/mains');
+  await page.press('ArrowDown');
+  await focusIs(page, 'Opus 5.5');
+  assert.deepEqual((await rows(page, MAIN)).map(r => r.label), ORDER.filter(label => label !== 'More models'));
+  assert.equal(await page.evaluate(`document.querySelectorAll('${MAIN} [role=separator]').length`), 2);
   assert.deepEqual(page.problems, []);
 });
 

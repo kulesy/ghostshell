@@ -30,10 +30,10 @@ public enum ModelMenuRules {
         case submenu(label: String, value: String?, warn: Bool, rows: [Row])
     }
 
-    /// Whether a menu with these titles is the model menu, told by its two submenus. The models can't tell it, because an open Mac menu does not redraw
-    /// when the CLI's list changes them.
+    /// Whether a menu with these titles is the model menu, told by its Effort submenu, since More models is left out when empty. The models can't
+    /// tell it, because an open Mac menu does not redraw when the CLI's list changes them.
     public static func isModelMenu(_ titles: [String]) -> Bool {
-        titles.contains("More models") && titles.contains { $0.hasPrefix("Effort") }
+        titles.contains { $0.hasPrefix("Effort") }
     }
 
     /// The menu's items. `listed` is the CLI's models while they are known and nil before, and `error` says why they could not be loaded.
@@ -60,9 +60,8 @@ public enum ModelMenuRules {
             efforts.append(Row(id: "effort:\(effort)", label: effort, checked: true))
         }
 
-        let long = ComposerOptions.longModel(listed: listed)
         let more = ComposerOptions.moreModels(listed: listed)
-        var models = more.map { modelRow($0, name: $0 == long ? ComposerOptions.longAlias.id : nil) }
+        var models = more.map { modelRow($0) }
         if let model, !model.isEmpty, !(mains + more).contains(where: { $0.id == now }) {
             models.append(Row(id: "model:\(model)", label: ComposerOptions.modelName(model, listed: listed), checked: true))
         }
@@ -73,9 +72,8 @@ public enum ModelMenuRules {
             .group(name: "Model", heading: false, rows: main),
             .separator,
             .submenu(label: "Effort", value: effort.flatMap { $0.isEmpty ? nil : ComposerOptions.effortName($0) }, warn: effort == "max", rows: efforts),
-            .separator,
-            .submenu(label: "More models", value: nil, warn: false, rows: models),
         ]
+        if !models.isEmpty { items += [.separator, .submenu(label: "More models", value: nil, warn: false, rows: models)] }
         if let model, !model.isEmpty, ComposerOptions.takesFast(model, listed: listed) {
             items += [.separator, .group(name: "Fast mode", heading: true, rows: [Row(id: "fast", label: "Enable fast mode", pick: .fast(!fast), isOn: fast)])]
         }

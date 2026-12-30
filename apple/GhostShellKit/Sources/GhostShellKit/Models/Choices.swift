@@ -12,7 +12,7 @@ public struct Choice: Hashable, Sendable, Identifiable {
 
 // NOTE: [8 Nov 2026] EK - These lists copy public/ui/model-rules.js (EFFORTS) and public/ui/composer.js (MODES). A new effort or mode there needs the
 // same line here. The models are ComposerOptions' aliases. A value the lists lack is still kept by the choice functions, so an edit never drops it.
-private let models = (ComposerOptions.aliases + [ComposerOptions.longAlias]).map { Choice($0.id, $0.label) }
+private let models = ComposerOptions.aliases.map { Choice($0.id, $0.label) }
 private let efforts = [Choice("low", "Low"), Choice("medium", "Medium"), Choice("high", "High"), Choice("xhigh", "Extra"), Choice("max", "Max")]
 private let modes = [Choice("manual", "Manual"), Choice("acceptEdits", "Accept edits"), Choice("plan", "Plan"), Choice("auto", "Auto"),
                      Choice("bypassPermissions", "Bypass permissions")]

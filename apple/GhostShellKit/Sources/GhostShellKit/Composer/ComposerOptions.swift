@@ -12,7 +12,6 @@ public enum ComposerOptions {
     public static let efforts: [Choice] = [("low", "Low"), ("medium", "Medium"), ("high", "High"), ("xhigh", "Extra"), ("max", "Max")].map(Choice.init)
     /// The CLI's own names for its main models, so they name no version. They are the menu's rows until its list arrives.
     public static let aliases: [Choice] = [("opus", "Opus"), ("fable", "Fable"), ("sonnet", "Sonnet"), ("haiku", "Haiku")].map(Choice.init)
-    public static let longAlias = Choice(id: "opus[1m]", label: "Opus (1M)")
 
     /// Opus 5.5 is one fixed model known to take fast mode, which keeps Fast on its button before the list. The list's own flag decides after.
     private static let fastBeforeList = ["claude-opus-5-5"]
@@ -41,18 +40,10 @@ public enum ComposerOptions {
         return named.isEmpty ? aliases : named.map { Choice(id: $0.id, label: $0.label) }
     }
 
-    /// The 1M row is the current Opus, and a list whose main models have no Opus gets none.
-    public static func longModel(listed: [ListedModel]?) -> Choice? {
-        let named = (listed ?? []).filter { $0.alias != nil }
-        if named.isEmpty { return longAlias }
-        return named.first { $0.alias == "opus" }.map { Choice(id: "\($0.id)[1m]", label: "\($0.label) (1M)") }
-    }
-
-    /// "More models": the 1M Opus, then the CLI's own list without the models already on the main menu.
+    /// "More models": the CLI's own list without the models already on the main menu.
     public static func moreModels(listed: [ListedModel]?) -> [Choice] {
-        let long = [longModel(listed: listed)].compactMap { $0 }
-        let held = Set((mainModels(listed: listed) + long).map(\.id))
-        return long + (listed ?? []).filter { !held.contains($0.id) }.map { Choice(id: $0.id, label: $0.label) }
+        let held = Set(mainModels(listed: listed).map(\.id))
+        return (listed ?? []).filter { !held.contains($0.id) }.map { Choice(id: $0.id, label: $0.label) }
     }
 
     public static func modelName(_ model: String, listed: [ListedModel]? = nil) -> String {

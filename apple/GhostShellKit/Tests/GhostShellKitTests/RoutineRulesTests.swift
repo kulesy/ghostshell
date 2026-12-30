@@ -101,9 +101,9 @@ final class RoutineRulesTests: XCTestCase {
     }
 
     func testSelectsOfferDefaultFirstAndKeepAValueTheListsDoNotHold() {
-        XCTAssertEqual(modelChoices(current: "").map(\.value), ["", "opus", "fable", "sonnet", "haiku", "opus[1m]"])
+        XCTAssertEqual(modelChoices(current: "").map(\.value), ["", "opus", "fable", "sonnet", "haiku"])
         XCTAssertEqual(modelChoices(current: "").first?.label, "Default")
-        XCTAssertEqual(modelChoices(current: "opus[1m]").count, 6)
+        XCTAssertEqual(modelChoices(current: "opus[1m]").last, Choice("opus[1m]", "Opus (1M)"))
         XCTAssertEqual(modelChoices(current: "claude-opus-5-5").last, Choice("claude-opus-5-5", "Opus 5.5"))
         XCTAssertEqual(modelChoices(current: "claude-opus-4-8").last, Choice("claude-opus-4-8", "Opus 4.8"))
         XCTAssertEqual(effortChoices(current: nil).map(\.value), ["", "low", "medium", "high", "xhigh", "max"])

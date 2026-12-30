@@ -1,11 +1,10 @@
 // What the model menu offers and what its button says, with no page in it so node can test it. The names are Claude Desktop's.
 import { modelLabel } from './format.js';
 
-// NOTE: [22 Dec 2026] EK - The models come from the CLI's list, so ALIASES name no version. ALIASES, LONG_ALIAS and EFFORTS are copied in
+// NOTE: [22 Dec 2026] EK - The models come from the CLI's list, so ALIASES name no version. ALIASES and EFFORTS are copied in
 // apple/GhostShellKit/Sources/GhostShellKit (Composer/ComposerOptions.swift, and EFFORTS in Models/Choices.swift too), and the menu rules are ported to
 // Rules/ModelMenuRules.swift with their tests in ModelMenuRulesTests.swift. A change here needs the same one there.
 export const ALIASES = [['opus', 'Opus'], ['fable', 'Fable'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
-export const LONG_ALIAS = ['opus[1m]', 'Opus (1M)'];
 export const EFFORTS = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra'], ['max', 'Max']];
 export const MAX_TIP = 'May use excessive tokens resulting in long response times and may hit token limits. Use sparingly for the hardest tasks.';
 
@@ -68,12 +67,9 @@ export function modelMenu({ model, effort, fast, listed, error, pick }) {
   const efforts = EFFORTS.map(entry => row('effort', effort, entry, entry[0] === 'max' ? { warn: true, tip: MAX_TIP } : null));
   if (effort && !EFFORTS.some(([id]) => id === effort)) efforts.push({ id: `effort:${effort}`, label: effort, checked: true });
 
-  // The 1M row is the current Opus, and a list whose main models have no Opus gets none.
-  const opus = mains.find(m => m.alias === 'opus');
-  const long = opus && [`${opus.id}[1m]`, `${opus.label} (1M)`];
-  const held = new Set([...mains.map(m => m.id), long?.[0]]);
+  const held = new Set(mains.map(m => m.id));
   const more = (listed || []).filter(m => !held.has(m.id)).map(m => [m.id, m.label]);
-  const models = [...(long ? [row('model', now, long, null, LONG_ALIAS[0])] : []), ...more.map(entry => row('model', now, entry))];
+  const models = more.map(entry => row('model', now, entry));
   if (model && !held.has(now) && !more.some(([id]) => id === now)) models.push({ id: `model:${model}`, label: modelName(model, listed), checked: true });
   if (error) models.push({ label: error, disabled: true });
   else if (!listed) models.push({ label: 'Loading models', disabled: true });
@@ -82,8 +78,7 @@ export function modelMenu({ model, effort, fast, listed, error, pick }) {
     { group: 'Model', heading: false, items: main },
     { separator: true },
     { id: 'effort', label: 'Effort', value: effort ? effortName(effort) : null, warn: effort === 'max', items: efforts },
-    { separator: true },
-    { id: 'more', label: 'More models', items: models },
+    ...(models.length ? [{ separator: true }, { id: 'more', label: 'More models', items: models }] : []),
     ...(model && takesFast(model, listed) ? [{ separator: true }, { group: 'Fast mode', items: [{ label: 'Enable fast mode', switch: !!fast, run: () => pick('fast', !fast) }] }] : []),
   ];
 }
