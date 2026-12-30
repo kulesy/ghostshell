@@ -167,21 +167,24 @@ private struct ChatLayout: View {
         VStack(spacing: 0) {
             header(chat)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-            if let remote {
-                ElsewhereView(remote: remote, chat: chat)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
-            } else {
-                ChatThreadView()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
+            VStack(spacing: 0) {
+                if let remote {
+                    ElsewhereView(remote: remote, chat: chat)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
+                } else {
+                    ChatThreadView()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { threadHeight = $0 }
+                }
+                // The dock starts under the header, so a taller cap would put a card's buttons past the window's edge.
+                ChatSlots.prompts(chat).environment(\.chatHeight, height - headerHeight)
+                ChatNotices()
+                if remote == nil { ChatSlots.composer(chat) } else { ElsewhereNotice(chat: chat) }
             }
-            // The dock starts under the header, so a taller cap would put a card's buttons past the window's edge.
-            ChatSlots.prompts(chat).environment(\.chatHeight, height - headerHeight)
-            ChatNotices()
-            if remote == nil { ChatSlots.composer(chat) } else { ElsewhereNotice(chat: chat) }
+            #if os(iOS)
+            // Starts under the header, so the slash list stops at it.
+            .coordinateSpace(.named(ComposerView.screen))
+            #endif
         }
-        #if os(iOS)
-        .coordinateSpace(.named(ComposerView.screen))
-        #endif
         .environment(\.threadHeight, threadHeight)
     }
 

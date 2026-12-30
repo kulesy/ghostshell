@@ -62,14 +62,20 @@ private struct NewSessionBody: View {
     var body: some View {
         VStack(spacing: 0) {
             head
-            Text("Say what Claude should do. Your first message starts the session.")
-                .font(.geist(0.875 * Self.rem)).lineSpacing(0.875 * Self.rem * 0.16).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
-                // Keeps both lines when the keyboard is up on the SE, where the space below gives way first.
-                .fixedSize(horizontal: false, vertical: true)
-                // The page's .new-hint: the transcript's 1rem, the hint's 1rem out and 3rem in at the top, so the line sits 5rem down, 2.5rem in from the sides, on a 1.5 line.
-                .padding(.horizontal, 2.5 * Self.rem).padding(.top, 5 * Self.rem)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            ComposerView(model: model, autofocus: true)
+            VStack(spacing: 0) {
+                Text("Say what Claude should do. Your first message starts the session.")
+                    .font(.geist(0.875 * Self.rem)).lineSpacing(0.875 * Self.rem * 0.16).foregroundStyle(Color.ghost.mutedForeground).multilineTextAlignment(.center)
+                    // Keeps both lines when the keyboard is up on the SE, where the space below gives way first.
+                    .fixedSize(horizontal: false, vertical: true)
+                    // The page's .new-hint: the transcript's 1rem, the hint's 1rem out and 3rem in at the top, so the line sits 5rem down, 2.5rem in from the sides, on a 1.5 line.
+                    .padding(.horizontal, 2.5 * Self.rem).padding(.top, 5 * Self.rem)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                ComposerView(model: model, autofocus: true)
+            }
+            #if os(iOS)
+            // Starts under the header, so the slash list stops at it.
+            .coordinateSpace(.named(ComposerView.screen))
+            #endif
         }
         .modifier(OfflineAlert(question: Binding(get: { model.offline }, set: { model.offline = $0 })) { question in Task { await model.send(here: question) } })
         #if os(iOS)
@@ -85,7 +91,6 @@ private struct NewSessionBody: View {
         .toolbarBackground(Color.ghost.background, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         #else
-        .coordinateSpace(.named(ComposerView.screen))
         // NOTE: [11 Nov 2026] EK - A large title looped the layout on the iPhone 16 Pro and stalled the screen.
         .navigationBarTitleDisplayMode(.inline)
         #endif

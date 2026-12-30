@@ -49,7 +49,7 @@ struct ComposerView: View {
     }
 
     #if os(iOS)
-    /// The column a screen stacks the box in. It starts under the navigation bar, which would cover the top of a taller list.
+    /// The column a screen stacks the box in. It starts under the header or the navigation bar, which would cover the top of a taller list.
     static let screen = "composer screen"
     private static let sidePadding: CGFloat = 8
     private static let topPadding: CGFloat = 8
