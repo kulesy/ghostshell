@@ -1310,7 +1310,7 @@ const SCREENS = {
   ],
   // Named after the Mac drag flow's shots (tag 16). Each holds a pointer drag: a group over the slot after Support with the Move strip over the header, a group over the
   // Docs row of the rail (the rail covers the list at 640, so only the wide size), a project over the slot before Website, a row under Nest here, a selection under Can't nest,
-  // a row over the edge of Support with the ring round the whole section, and a row over the empty Started here with its Drop here line.
+  // a family over the edge of Support with the ring round the whole section, and a row over the empty Started here with its Drop here line.
   drag: [
     ['16-drag-group-slot', async (page, ctx) => {
       await letGo(page);
@@ -1353,7 +1353,7 @@ const SCREENS = {
       await letGo(page);
       await ctx.go('#/');
       await setRail(page, false);
-      await holdDrag(page, page.locator('a.row[data-id="rel-2"]'), page.locator('a.row[data-id="sup-1"]'), 0.08);
+      await holdDrag(page, page.locator('a.row[data-id="fam"]'), page.locator('a.row[data-id="sup-1"]'), 0.08);
       await page.locator('section[data-section="g5"][data-over]').waitFor({ timeout: 15_000 });
     }],
     ['16-drag-drop-here', async (page, ctx) => {
