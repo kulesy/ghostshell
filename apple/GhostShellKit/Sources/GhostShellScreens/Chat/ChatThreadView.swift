@@ -65,8 +65,9 @@ struct ChatThreadView: View {
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) }
                     }
                     .labelStyle(.iconOnly).buttonStyle(.ghost(.floating, size: .icon))
-                    // The icon button is 32 wide and 44 tall to touch, so the 16 gap is measured from the drawn square.
-                    .padding(.bottom, 16 - 6)
+                    // On the phone the icon button is 44 tall to touch, so the 16 gap is measured from the drawn square.
+                    // The Mac's is the drawn square, and takes the page's 1rem, 15 on a pointer.
+                    .padding(.bottom, macOr(GhostMetrics.current.rem, 16 - 6))
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95)).combined(with: .offset(y: 16)))
                     .help("Scroll to end")
                 }
@@ -81,8 +82,9 @@ struct ChatThreadView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if model.hasEarlier {
-                        Button("Load earlier") { loadEarlier() }
-                            .buttonStyle(.ghost(.outline, size: .compact))
+                        // The Mac's extra 1.5 a side makes up the page's 1pt border and wider text, for its 105 by 34.
+                        Button { loadEarlier() } label: { Text("Load earlier").padding(.horizontal, macOr(1.5, 0)) }
+                            .buttonStyle(.ghost(.outline, size: macOr(GhostButtonStyle.Size.regular, .compact)))
                             .disabled(model.loadingEarlier)
                             .frame(maxWidth: .infinity)
                             .padding(.bottom, 16)

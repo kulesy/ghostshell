@@ -5,7 +5,7 @@ import SwiftUI
 /// A phone's toolbar always has it and turns it off for a chat whose server has no terminal, because UIKit does not take a toolbar item added to a window that is showing.
 struct TerminalToggle: View {
     let chat: ChatContext
-    /// Keeps the button's place, unseen, until the chat says it has a terminal, so the buttons beside it stay put. See https://github.com/kulesy/ghostshell/issues/365.
+    /// Keeps the button's place, unseen, while the chat has no terminal, so the buttons beside it stay put. See https://github.com/kulesy/ghostshell/issues/365.
     var holdsPlace = false
 
     var body: some View {

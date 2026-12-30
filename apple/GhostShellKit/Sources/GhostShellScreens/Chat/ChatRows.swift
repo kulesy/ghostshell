@@ -286,7 +286,8 @@ struct ThinkRow: View {
                 Text(verbatim: ChatText.preview(text)).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
             }
             if open {
-                MarkdownView(blocks: model.blocks(key: key, text: text), face: ChatStyle.bodyFace)
+                // The page's `.think-text` spaces its blocks closer than a reply's.
+                MarkdownView(blocks: model.blocks(key: key, text: text), face: ChatStyle.bodyFace, gap: 12)
                     .foregroundStyle(ChatStyle.muted).selectable()
                     .railed(padding: 12)
                     .padding(.leading, ChatStyle.thinkIndent).padding(.trailing, 8).padding(.bottom, ChatStyle.thinkBottom)

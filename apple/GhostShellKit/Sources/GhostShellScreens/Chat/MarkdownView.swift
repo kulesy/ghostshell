@@ -94,6 +94,10 @@ enum ChatStyle {
     /// WebKit draws a disc two thirds of the font's ascent, halved, so about 5pt at 14. Its centre sits about 5pt above the baseline.
     static let discSize: CGFloat = 5 * k
     static let discLift: CGFloat = 2.5 * k
+    /// Between a reply's blocks. The Mac's 16, a point over the page's 1rem, lands a list the page's 33 below its paragraph.
+    static let blockGap: CGFloat = macOr(16, 12)
+    /// Above a heading and around a rule, whose own padding makes up the page's 1.25rem.
+    static let headingGap: CGFloat = 12
     static let headingTop: CGFloat = 8 * k
     static let headingBottom: CGFloat = -4 * k
     static let ruleGap: CGFloat = 8 * k
@@ -285,11 +289,13 @@ struct MarkdownView: View {
     let blocks: [MDBlock]
     var face: GhostFace = ChatStyle.bodyFace
     var canRun = false
+    var gap = ChatStyle.blockGap
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { n, block in
                 MarkdownBlockView(block: block, face: face, depth: 0)
+                    .padding(.top, n == 0 ? 0 : space(above: block, after: blocks[n - 1]))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -297,6 +303,13 @@ struct MarkdownView: View {
         .environment(\.pictureGallery, MarkdownPieces.gallery(blocks, without: refused))
         .environment(\.refusedPictures, refused)
         .environment(\.refusePicture) { refused.insert($0) }
+    }
+
+    private func space(above block: MDBlock, after previous: MDBlock) -> CGFloat {
+        switch (previous, block) {
+        case (.rule, _), (_, .rule), (_, .heading): ChatStyle.headingGap
+        default: gap
+        }
     }
 }
 
