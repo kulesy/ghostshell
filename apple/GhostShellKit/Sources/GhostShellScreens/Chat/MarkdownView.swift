@@ -42,8 +42,9 @@ enum ChatStyle {
     /// The page's line heights. It sets replies tighter with a pointer.
     static let replyLine: CGFloat = macOr(1.4, 1.625) * 14 * k
     static let thinkLine: CGFloat = 1.625 * 14 * k
-    /// A code line is never shorter than the reply line around it, because a `pre` keeps its parent's strut.
-    static let codeLine: CGFloat = max(1.6 * 13 * k, replyLine)
+    static let codeLine = codeHeight(in: replyLine)
+    /// A code line is never shorter than the line of the text around it, because a `pre` keeps its parent's strut.
+    static func codeHeight(in line: CGFloat) -> CGFloat { max(1.6 * 13 * k, line) }
     static let noticeLine: CGFloat = 20 * k
     static let tableLine: CGFloat = 20 * k
     static let ioLine: CGFloat = 18 * k
@@ -53,8 +54,6 @@ enum ChatStyle {
     static let captionLine: CGFloat = 16 * k
     /// What each box adds to its font's own line: this much between two lines, and half of it above the first and under the last.
     static let lineSpacing = bodyFace.leading(in: replyLine)
-    static let thinkLineSpacing = bodyFace.leading(in: thinkLine)
-    static let codeLineSpacing = monoFace.leading(in: codeLine)
     static let noticeLineSpacing = bodyFace.leading(in: noticeLine)
     static let tableLineSpacing = bodyFace.leading(in: tableLine)
     static let ioLineSpacing = monoSmallFace.leading(in: ioLine)
@@ -305,6 +304,14 @@ private extension EnvironmentValues {
 extension EnvironmentValues {
     /// The space between a reply's lines, for a box whose text has its own line height.
     @Entry var markdownLeading = ChatStyle.lineSpacing
+    @Entry var markdownCodeLine = ChatStyle.codeLine
+}
+
+extension View {
+    /// Sets the Markdown inside on lines `height` tall in `face`.
+    func markdownLine(_ face: GhostFace, _ height: CGFloat) -> some View {
+        environment(\.markdownLeading, face.leading(in: height)).environment(\.markdownCodeLine, ChatStyle.codeHeight(in: height))
+    }
 }
 
 /// A reply's Markdown blocks: headings, lists, quotes, code with a label and Copy, and tables. `canRun` lets a code block draw the Run slot, which
@@ -497,6 +504,7 @@ struct Hairline: View {
 struct CodeBlockView: View {
     @Environment(ChatModel.self) private var model
     @Environment(\.codeCanRun) private var canRun
+    @Environment(\.markdownCodeLine) private var line
     let block: ChatCodeBlock
     @Environment(\.chatToast) private var toast
     @State private var copied = false
@@ -507,6 +515,8 @@ struct CodeBlockView: View {
         copied = true
         Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
     }
+
+    private var leading: CGFloat { ChatStyle.monoFace.leading(in: line) }
 
     private var wraps: Bool {
         canRun && model.chat.terminalAvailable && TerminalRules.runnableBlock(language: block.language, text: block.text) != nil
@@ -529,15 +539,15 @@ struct CodeBlockView: View {
             .frame(minHeight: ChatStyle.codeHeadHeight)
             .padding(ChatStyle.codeHead)
             if wraps {
-                Self.marked(block).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).fixedSize(horizontal: false, vertical: true)
-                    .threadLeaf(verbatim: block.text, spacing: ChatStyle.codeLineSpacing, native: true)
-                    .commandMarks().padding(.vertical, ChatStyle.codeLineSpacing / 2)
+                Self.marked(block).font(ChatStyle.mono).lineSpacing(leading).fixedSize(horizontal: false, vertical: true)
+                    .threadLeaf(verbatim: block.text, spacing: leading, native: true)
+                    .commandMarks().padding(.vertical, leading / 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(ChatStyle.codeBody)
             } else {
                 ScrollView(.horizontal) {
-                    Text(block.text).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).fixedSize(horizontal: true, vertical: true)
-                        .threadLeaf(verbatim: block.text, spacing: ChatStyle.codeLineSpacing, native: true).padding(.vertical, ChatStyle.codeLineSpacing / 2)
+                    Text(block.text).font(ChatStyle.mono).lineSpacing(leading).fixedSize(horizontal: true, vertical: true)
+                        .threadLeaf(verbatim: block.text, spacing: leading, native: true).padding(.vertical, leading / 2)
                         .padding(ChatStyle.codeBody)
                 }
                 .scrollIndicators(.automatic)

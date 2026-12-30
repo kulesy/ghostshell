@@ -315,7 +315,7 @@ struct ThinkRow: View {
             if open {
                 // The page's `.think-text` spaces its blocks closer than a reply's.
                 MarkdownView(blocks: model.blocks(key: key, text: text), face: ChatStyle.bodyFace, gap: ChatStyle.thinkGap)
-                    .environment(\.markdownLeading, ChatStyle.thinkLineSpacing)
+                    .markdownLine(ChatStyle.bodyFace, ChatStyle.thinkLine)
                     .foregroundStyle(ChatStyle.muted).selectable()
                     .railed(padding: 12)
                     .padding(.leading, ChatStyle.thinkIndent).padding(.trailing, 8).padding(.bottom, ChatStyle.thinkBottom)

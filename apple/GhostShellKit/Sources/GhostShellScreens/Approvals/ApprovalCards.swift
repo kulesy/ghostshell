@@ -26,7 +26,7 @@ private struct CardFrame<Content: View, Actions: View>: View {
         VStack(alignment: .leading, spacing: ChatStyle.cardGap) {
             HStack(alignment: ChatStyle.titleAlignment, spacing: 8) {
                 ChatLamp(state: "waiting").padding(.top, ChatStyle.cardLamp).accessibilityHidden(true)
-                Text(verbatim: title).font(ChatStyle.body).fontWeight(.semibold).foregroundStyle(ChatStyle.warningText)
+                Text(verbatim: title).font(ChatStyle.body).fontWeight(.semibold).foregroundStyle(ChatStyle.warningText).noticeLine()
                     .frame(minHeight: ChatStyle.titleHeight).textSelection(.enabled)
             }
             Group {
@@ -76,7 +76,7 @@ private struct FarNotes: View {
         let lines = LinkedRules.farNotes(prompt).joined(separator: " ")
         let link = LinkedRules.farLink(prompt)
         if !lines.isEmpty || link != nil {
-            Text(sentence(lines, link)).font(ChatStyle.body).tint(Color.ghost.primary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Text(sentence(lines, link)).font(ChatStyle.body).noticeLine().tint(Color.ghost.primary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
     }
 
@@ -172,14 +172,14 @@ struct PermissionCard: View {
         let id = prompt.requestID
         CardFrame(title: parts.title, prompt: prompt, state: state, uncapped: !parts.notes.isEmpty, startsWithPath: parts.path?.isEmpty == false) {
             if let path = parts.path, !path.isEmpty {
-                Text(verbatim: Approvals.breakable(path)).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted)
+                Text(verbatim: Approvals.breakable(path)).font(ChatStyle.monoSmall).foregroundStyle(ChatStyle.muted).cssLine(ChatStyle.monoSmallFace, ChatStyle.captionLine)
                     .accessibilityLabel(Text(verbatim: path)).padding(.leading, ChatStyle.pathMargin.leading)
             }
             if !parts.notes.isEmpty {
                 // The page's 0.25rem between notes.
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(parts.notes.enumerated()), id: \.offset) { _, note in
-                        Text(verbatim: note).font(ChatStyle.body).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        Text(verbatim: note).font(ChatStyle.body).noticeLine().fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     }
                 }
                 .padding(ChatStyle.pathMargin)
@@ -189,7 +189,7 @@ struct PermissionCard: View {
             }
             if let diff = parts.diff { DiffBlock(diff: diff) }
             if let description = prompt.description, !description.isEmpty {
-                Text(verbatim: description).font(ChatStyle.body).foregroundStyle(ChatStyle.muted).textSelection(.enabled)
+                Text(verbatim: description).font(ChatStyle.body).noticeLine().foregroundStyle(ChatStyle.muted).textSelection(.enabled)
             }
             AllInput(prompt: prompt, state: state)
         } actions: {
