@@ -211,6 +211,24 @@ final class GhostShelliPhoneUITests: XCTestCase {
         open(app, "Fix the flaky upload test", expecting: "Thanks. Can you add a note to the changelog?")
     }
 
+    /// A tap on the status bar scrolls in an animation the reader didn't drag, so the thread must neither stop it early nor go back to the end.
+    func testAStatusBarTapGoesToTheTopOfALongChat() throws {
+        let app = launch()
+        signIn(app)
+        open(app, "Walk through the migration", expecting: "Question 600: what does step 600 of the migration do?")
+        sleep(1)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 10)).tap()
+        let top = app.buttons["Load earlier"]
+        XCTAssertTrue(top.waitForExistence(timeout: 10), "The thread goes to its top\n\(app.debugDescription)")
+        sleep(3)
+        shot("04-chat-long-top")
+        assertTouchable(top, "Load earlier")
+        app.buttons["Scroll to end"].tap()
+        XCTAssertTrue(contains(app, "Question 600: what does step 600 of the migration do?").waitForExistence(timeout: 10), "The button goes back to the end")
+        sleep(2)
+        XCTAssertFalse(app.buttons["Scroll to end"].exists, "The button hides at the end")
+    }
+
     /// The page leaves Sign in live with nothing typed and the browser sends the person to the password field. The app does the same and sends nothing.
     func testSignInWithNoPasswordFocusesTheField() throws {
         let app = launch()

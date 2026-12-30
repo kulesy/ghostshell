@@ -87,6 +87,13 @@ final class ChatThreadScrollTests: XCTestCase {
         r.scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cg)))
     }
 
+    /// Moves the thread as its scroll bar does. 0 is the top and 1 the end.
+    private func drag(_ r: Rig, to end: Double) {
+        let clip = r.scroll.contentView
+        clip.scroll(to: NSPoint(x: 0, y: end * ((r.scroll.documentView?.frame.height ?? 0) - clip.bounds.height)))
+        r.scroll.reflectScrolledClipView(clip)
+    }
+
     private func offersScrollToEnd(_ r: Rig) -> Bool {
         func walk(_ element: NSObject) -> Bool {
             if (element.responds(to: Selector(("accessibilityLabel"))) ? element.perform(Selector(("accessibilityLabel")))?.takeUnretainedValue() as? String : nil) == "Scroll to end" { return true }
@@ -156,6 +163,35 @@ final class ChatThreadScrollTests: XCTestCase {
         XCTAssertTrue(letGo, "the thread did not offer Scroll to end after a page up")
     }
 
+    func testOneJumpToTheTopStaysThere() async throws {
+        try await jumpToTheTop(try await rig(rows: 600))
+    }
+
+    /// The thread follows a resize by scrolling to its end in code, and that must not hold it there once the reader jumps away.
+    func testOneJumpToTheTopStaysThereAfterAResize() async throws {
+        let r = try await rig(rows: 600)
+        for size in [smaller, first] {
+            r.window.setContentSize(size)
+            try await settle(r, 15)
+        }
+        XCTAssertLessThan(gap(r), 1, "the resizes left the thread short of its end")
+        try await jumpToTheTop(r)
+    }
+
+    /// The jump lands on rows never measured, so the content changes size a moment later.
+    private func jumpToTheTop(_ r: Rig) async throws {
+        let letGo = try await letGoDuring(r) { drag(r, to: 0) }
+        XCTAssertTrue(letGo, "the thread did not offer Scroll to end after a jump to the top")
+        XCTAssertLessThan(r.scroll.contentView.bounds.minY, 1, "the thread left the top")
+        try await arrives(r)
+        XCTAssertLessThan(r.scroll.contentView.bounds.minY, 1, "a message that arrived pulled the reader off the top")
+        drag(r, to: 1)
+        try await settle(r, 20)
+        XCTAssertLessThan(gap(r), 1, "a jump back to the end did not stay there")
+        let stillAway = try await letGoDuring(r) {}
+        XCTAssertFalse(stillAway, "the thread still offered Scroll to end at its end")
+    }
+
     func testAThreadScrolledToItsTopStaysThereWhenTheWindowShrinks() async throws {
         let r = try await rig()
         for _ in 0..<25 { try wheel(r, up: 400); try await settle(r, 1) }
@@ -171,16 +207,11 @@ final class ChatThreadScrollTests: XCTestCase {
         let fence = String(repeating: "`", count: 3)
         let text = (0..<14).map { "Block \($0) runs a command and this sentence wraps at the smaller size of the window here.\\n\\n\(fence)bash\\ndocker run --rm -it -v work:/work -w /work -e NODE_ENV=production node:20 npm run build\\n\(fence)" }.joined(separator: "\\n\\n")
         let r = try await rig(page: #"{"kind":"user","text":"Run it"},{"kind":"assistant","msgId":"m1","text":"\#(text)"}"#)
-        func drag(to end: Double) {
-            let clip = r.scroll.contentView
-            clip.scroll(to: NSPoint(x: 0, y: end * ((r.scroll.documentView?.frame.height ?? 0) - clip.bounds.height)))
-            r.scroll.reflectScrolledClipView(clip)
-        }
         let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
         NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
         defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
         for end in [0.0, 1.0] {
-            drag(to: end)
+            drag(r, to: end)
             try await settle(r, 20)
             for size in [first, smaller] {
                 r.window.setContentSize(size)
