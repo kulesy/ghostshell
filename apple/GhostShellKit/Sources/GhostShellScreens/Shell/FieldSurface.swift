@@ -42,7 +42,10 @@ private struct FieldSurface: NSViewRepresentable {
 final class FieldSurfaceView: NSView {
     var colors: (ground: Color, tint: Color)?
     var color: NSColor = .clear
-    private weak var field: NSTextField?
+    private weak var field: NSTextField? {
+        didSet { if field !== oldValue { watch() } }
+    }
+    private var watches: [NSKeyValueObservation] = []
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -68,6 +71,12 @@ final class FieldSurfaceView: NSView {
         guard let field, field.backgroundColor !== color || !field.drawsBackground else { return }
         field.drawsBackground = true
         field.backgroundColor = color
+    }
+
+    /// SwiftUI turns the field's fill off again whenever it updates the field, such as when editing ends, so the fill goes back on after it.
+    private func watch() {
+        let refill: @Sendable () -> Void = { [weak self] in MainActor.assumeIsolated { self?.fill() } }
+        watches = field.map { [$0.observe(\.drawsBackground) { _, _ in refill() }, $0.observe(\.backgroundColor) { _, _ in refill() }] } ?? []
     }
 
     private func find(_ place: NSRect) -> NSTextField? {

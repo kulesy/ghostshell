@@ -98,13 +98,13 @@ final class FieldSurfaceTests: XCTestCase {
             window.appearance = NSAppearance(named: name)
             try await settle(host)
             let rep = try picture(host)
-            // Right of the typed word, in the field's row.
-            let pixel = try XCTUnwrap(rep.colorAt(x: rep.pixelsWide * 9 / 10, y: rep.pixelsHigh * 3 / 4)?.usingColorSpace(.sRGB))
+            // Right of the typed word, in the field's row. The picture holds sRGB values but is labelled with another colour space, so its numbers are read as they are.
+            let pixel = try XCTUnwrap(rep.colorAt(x: rep.pixelsWide * 9 / 10, y: rep.pixelsHigh * 3 / 4))
             var env = EnvironmentValues()
             env.colorScheme = scheme
             let ground = Color.ghost.card.resolve(in: env), over = tint.resolve(in: env)
-            XCTAssertEqual(pixel.redComponent, CGFloat(over.red * over.opacity + ground.red * (1 - over.opacity)), accuracy: 0.02, "\(scheme)")
-            XCTAssertEqual(pixel.blueComponent, CGFloat(over.blue * over.opacity + ground.blue * (1 - over.opacity)), accuracy: 0.02, "\(scheme)")
+            XCTAssertEqual(pixel.redComponent, CGFloat(over.red * over.opacity + ground.red * (1 - over.opacity)), accuracy: 0.02, "\(scheme) in \(rep.colorSpace.localizedName ?? "?")")
+            XCTAssertEqual(pixel.blueComponent, CGFloat(over.blue * over.opacity + ground.blue * (1 - over.opacity)), accuracy: 0.02, "\(scheme) in \(rep.colorSpace.localizedName ?? "?")")
         }
     }
 }
