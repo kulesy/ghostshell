@@ -381,6 +381,8 @@ struct SearchDialog: View {
             TextField("", text: $search.query, selection: $caret, prompt: Text("Search").foregroundStyle(Color.ghost.mutedForeground))
                 .textFieldStyle(.plain)
                 .font(.geist(font, relativeTo: .body))
+                // Without it AppKit draws the query in its own black, which reads heavier than the page's ink.
+                .foregroundStyle(Color.ghost.foreground)
                 // The browser's own start padding on the page's input.
                 .padding(.leading, 2)
                 .focused($focused)

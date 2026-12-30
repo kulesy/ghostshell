@@ -121,6 +121,19 @@ struct SidebarTopBar: View {
             .accessibilityLabel("GhostShell")
             .padding(.leading, brandInset)
             Spacer(minLength: 0)
+            actions
+        }
+        .padding(.leading, leading)
+        .padding(.trailing, 4)
+        .padding(.vertical, GhostMetrics.current.touch ? 0 : 8)
+        .frame(minHeight: GhostMetrics.current.touch ? nil : 3.25 * GhostMetrics.current.rem)
+    }
+
+    /// The page's .list-actions: two 2rem icon-sm buttons a quarter rem apart. A Mac borderless menu sizes to its glyph, so each takes the button's box.
+    private var actions: some View {
+        let rem = GhostMetrics.current.rem
+        let box: CGFloat? = GhostMetrics.current.touch ? nil : 2 * rem
+        return HStack(spacing: GhostMetrics.current.touch ? 0 : 0.25 * rem) {
             Menu {
                 Button { model.newSession() } label: { Label("New session", page: .messageSquarePlus) }
                 Button { model.navigator.startSession(NewSessionStart()) } label: { Label("New session in Home", page: .messageSquarePlus) }
@@ -128,22 +141,20 @@ struct SidebarTopBar: View {
                 if model.hasLoaded { Button { organise?.newGroup() } label: { Label("New group", page: .folderPlus) } }
             } label: {
                 // An image, as a Mac borderless menu draws no shape in its label.
-                PageIconShape.headerPlus.image(size: GhostMetrics.current.rem).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+                PageIconShape.headerPlus.image(size: rem).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .frame(width: box, height: box)
             .help("New session or group (\u{2318}N)")
             .accessibilityLabel("New session or group")
             Button { model.navigator.openSearch() } label: {
-                PageIcon(.headerFind, size: GhostMetrics.current.rem).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+                PageIcon(.headerFind, size: rem).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             }
             .buttonStyle(.borderless)
+            .frame(width: box, height: box)
             .accessibilityLabel("Search")
         }
-        .padding(.leading, leading)
-        .padding(.trailing, 4)
-        .padding(.vertical, GhostMetrics.current.touch ? 0 : 8)
-        .frame(minHeight: GhostMetrics.current.touch ? nil : 3.25 * GhostMetrics.current.rem)
     }
 }
 
