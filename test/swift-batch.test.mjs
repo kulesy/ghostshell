@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { NEEDS, NEXT_STEP_JOB, NIGHTLY_TITLE, changedSinceRun, isNightly, isSwift, issueForRun, mergeDocs, mergeVerdict, nightlyIssue, nightlyVerdict,
-  onlyDropped, onlyKnownFailures, parseBatch, rerunsFailed, swiftPaths } from '../bin/swift-batch.mjs';
+  onlyDropped, onlyKnownFailures, parseBatch, rerunsFailed, retryJob, swiftPaths } from '../bin/swift-batch.mjs';
 
 const workflow = fs.readFileSync(new URL('../.github/workflows/swift.yml', import.meta.url), 'utf8');
 const paths = swiftPaths(workflow);
@@ -114,14 +114,22 @@ test('a failed nightly reruns once, then gets an issue unless only the known pag
   const gone = [job('mac-shots', 'cancelled')];
   assert.equal(nightlyVerdict([gone], ''), 'rerun');
   assert.equal(nightlyVerdict([gone, gone, gone, gone, gone], ''), 'dropped');
+  // https://github.com/kulesy/ghostshell/actions/runs/52517861877, where GitHub dropped three jobs beside two that failed twice.
+  const shots = job('iphone-shots (se, light)');
+  const both = [shots, { ...gone[0], id: 41 }];
+  assert.equal(nightlyVerdict([[shots], both], ''), 'retry');
+  assert.equal(retryJob([[shots], both]).id, 41);
+  assert.equal(nightlyVerdict([[shots], both, both, both, both], ''), 'failed');
 });
 
 test("a run's issue is found by its run link, and names the failed jobs and the commits to look through", () => {
   const run = { url: 'https://github.com/o/r/actions/runs/12', headSha: 'bbb', createdAt: '2026-12-28T12:30:00Z' };
-  const jobs = [{ name: 'mac-shots', conclusion: 'failure' }, { name: 'build-and-test', conclusion: 'success' }];
+  const jobs = [{ name: 'mac-shots', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }, { name: 'build-and-test', conclusion: 'success' },
+    { name: 'iphone-shots (se, dark)', conclusion: 'cancelled', steps: [] },
+    { name: 'iphone-parity', conclusion: 'cancelled', steps: [{ conclusion: 'cancelled' }], timedOut: true }];
   const { title, body } = nightlyIssue(run, jobs, { headSha: 'aaa' });
   assert.equal(title, '🌙 Nightly | Swift run failed on 28 Dec 2026');
-  assert.match(body, /- mac-shots/);
+  assert.match(body, /- mac-shots: failed\n- iphone-shots \(se, dark\): never ran, as no runner took it\n- iphone-parity: ran out of time/);
   assert.doesNotMatch(body, /- build-and-test/);
   assert.match(body, /compare\/aaa\.\.\.bbb/);
   assert.match(body, /git log aaa\.\.bbb/);
@@ -187,7 +195,8 @@ else if (line.startsWith('run list -w node.yml')) {
 else if (line.startsWith('run list') && line.includes(' -b main ')) out(state.nightlies || []);
 else if (line.startsWith('run list')) out(state.lost ? [] : [{ databaseId: 1, status: state.status || 'completed', conclusion: state.conclusion, attempt: 2, url: 'https://run.invalid/1', createdAt: state.createdAt }]);
 else if (line.startsWith('run view') && line.endsWith('--json jobs')) out({ jobs: [{ name: 'mac-shots', status: state.status === 'queued' ? 'queued' : 'in_progress' }] });
-else if (line.startsWith('run rerun')) state.reruns = [...(state.reruns || []), args[2]];
+else if (line.startsWith('run rerun')) state.reruns = [...(state.reruns || []), args[3] === '--job' ? args[2] + ' job ' + args[4] : args[2]];
+else if (line.includes('/annotations')) out((state.annotations || {})[args[1].split('/')[4]] || []);
 else if (line.includes('--log-failed')) console.log(state.log || '');
 else if (line.includes('/attempts/')) out({ jobs: state.jobs || [{ name: 'shots', conclusion: 'failure', steps: [{ conclusion: 'failure' }] }] });
 else if (line.startsWith('api --paginate --slurp repos/{owner}/{repo}/issues/comments?')) out([state.issueComments || []]);
@@ -632,6 +641,23 @@ test('a step leaves a nightly cancelled by hand or never started alone, and reru
   }
   const dropped = [{ name: 'mac-shots', conclusion: 'cancelled', steps: [] }];
   assert.deepEqual(step(undefined, { nightlies: night('cancelled'), jobs: dropped }).reruns, ['7']);
+  // A job over its time limit also leaves the run cancelled, and gets its rerun.
+  const late = [{ ...byHand[0], id: 5 }];
+  const annotations = { 5: [{ message: 'The job has exceeded the maximum execution time of 45m0s' }] };
+  assert.deepEqual(step(undefined, { nightlies: night('cancelled'), jobs: late, annotations, reruns: [] }).reruns, ['7']);
+});
+
+test('a step retries one job GitHub dropped beside a job that failed twice, then opens the issue', t => {
+  const { script, step } = fakeRepo(t, {});
+  const night = attempt => [{ databaseId: 7, status: 'completed', conclusion: 'failure', attempt, displayTitle: NIGHTLY_TITLE,
+    url: 'https://github.com/o/r/actions/runs/7', headSha: 'sha7', createdAt: '2026-12-27T12:30:00Z' }];
+  const jobs = [{ id: 3, name: 'iphone-shots (se, light)', conclusion: 'failure', steps: [{ conclusion: 'failure' }] },
+    { id: 4, name: 'mac-shots', conclusion: 'cancelled', steps: [] }];
+  assert.deepEqual(step(undefined, { nightlies: night(2), jobs }).reruns, ['7 job 4']);
+  assert.match(script('nightly'), /failed, waiting to retry a job no runner took/);
+  const after = step(undefined, { nightlies: night(5), jobs, reruns: [] });
+  assert.deepEqual(after.reruns, []);
+  assert.match(after.issues[0].body, /- mac-shots: never ran, as no runner took it/);
 });
 
 test('a run fails only on the known page shots, or only on jobs GitHub dropped', () => {

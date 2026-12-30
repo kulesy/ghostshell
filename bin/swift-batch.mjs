@@ -210,6 +210,8 @@ const failed = jobs => jobs.filter(j => !['success', 'skipped'].includes(j.concl
 // A job GitHub dropped was cancelled before any step ran.
 const wasDropped = j => j.conclusion === 'cancelled' && !j.steps?.some(st => st.conclusion && st.conclusion !== 'skipped');
 export const onlyDropped = jobs => failed(jobs).every(wasDropped);
+// Why a job didn't pass, for the nightly's issue. attemptsOf sets timedOut from the job's annotations.
+const whyFailed = j => wasDropped(j) ? 'never ran, as no runner took it' : j.timedOut ? 'ran out of time' : 'failed';
 
 // NOTE: [25 Dec 2026] EK - Mirrors the parity jobs' needs: lines in .github/workflows/swift.yml, less runner. A parity job fails whenever
 // its shots do, so that failure doesn't use up its own rerun.
@@ -359,9 +361,13 @@ function settle(last) {
   return last;
 }
 
+// A job or step over its timeout-minutes, which GitHub says only in the job's annotations.
+const TIMED_OUT = /exceeded the maximum execution time|has timed out/;
+const timedOut = j => JSON.parse(gh(['api', `repos/{owner}/{repo}/check-runs/${j.id}/annotations`])).some(a => TIMED_OUT.test(a.message));
 // Each attempt's jobs, oldest first.
 const attemptsOf = ({ databaseId, attempt }) => Array.from({ length: attempt }, (_, i) =>
-  JSON.parse(gh(['api', `repos/{owner}/{repo}/actions/runs/${databaseId}/attempts/${i + 1}/jobs?per_page=100`])).jobs);
+  JSON.parse(gh(['api', `repos/{owner}/{repo}/actions/runs/${databaseId}/attempts/${i + 1}/jobs?per_page=100`])).jobs
+    .map(j => failed([j]).length && !wasDropped(j) ? { ...j, timedOut: timedOut(j) } : j));
 const rerun = ({ databaseId }) => gh(['run', 'rerun', String(databaseId), '--failed']);
 // A job GitHub dropped may have no log to fetch, and an empty log never counts as a known failure.
 const failedLog = ({ databaseId }) => {
@@ -428,12 +434,16 @@ export const NIGHTLY_TITLE = 'Swift app nightly';
 export const isNightly = run => run.displayTitle === NIGHTLY_TITLE;
 const NIGHTLY_LABEL = 'nightly-failed';
 
-// What a nightly that didn't succeed calls for: passed, rerun, dropped or failed. Takes each attempt's jobs, oldest
+// The job a nightly retries once it has no reruns left, so a job GitHub dropped beside one that failed twice still runs.
+export const retryJob = attempts => attempts.length < 5 ? attempts.at(-1).find(wasDropped) : undefined;
+
+// What a nightly that didn't succeed calls for: passed, rerun, retry, dropped or failed. Takes each attempt's jobs, oldest
 // first, and the last attempt's failed log. Only a failed one gets an issue, as a job GitHub dropped blames no PR.
 export function nightlyVerdict(attempts, log) {
   const jobs = attempts.at(-1);
   if (onlyKnownFailures(jobs, log)) return 'passed';
   if (rerunsFailed(attempts)) return 'rerun';
+  if (retryJob(attempts)) return 'retry';
   return onlyDropped(jobs) ? 'dropped' : 'failed';
 }
 
@@ -453,7 +463,7 @@ export function nightlyIssue(run, jobs, lastPassed) {
     title: `🌙 Nightly | Swift run failed on ${dayOf(run)}`,
     body: [
       `The [nightly Swift run](${run.url}) on main failed, and a rerun did not clear it.`,
-      `Failed jobs:\n\n${failed(jobs).map(j => `- ${j.name}`).join('\n')}`,
+      `Failed jobs:\n\n${failed(jobs).map(j => `- ${j.name}: ${whyFailed(j)}`).join('\n')}`,
       range
         ? `Commits since the last passed nightly ([compare](${repo}/compare/${lastPassed.headSha}...${run.headSha})):\n\n\`\`\`\ngit log ${range}\n\`\`\``
         : `No earlier nightly passed, so there is no commit range. This run tested ${run.headSha}.`,
@@ -474,12 +484,13 @@ function stateOf(run) {
   const comments = JSON.parse(gh(['api', '--paginate', '--slurp', `repos/{owner}/{repo}/issues/comments?since=${run.createdAt}&per_page=100`])).flat();
   const issue = issueForRun(nightlyIssues(), run.databaseId, comments);
   if (issue) return { state: 'failed', issue };
-  // A run cancelled by hand, or one that never started, is left alone. GitHub dropping its jobs also reads as cancelled.
+  // A run cancelled by hand, or one that never started, is left alone. GitHub dropping its jobs, or a job running out
+  // of time, also reads as cancelled.
   if (!['failure', 'cancelled'].includes(run.conclusion)) return { state: run.conclusion };
   const attempts = attemptsOf(run);
   const bad = failed(attempts.at(-1));
-  if (run.conclusion === 'cancelled' && !(bad.length && onlyDropped(bad))) return { state: 'cancelled' };
-  return { state: nightlyVerdict(attempts, failedLog(run)) };
+  if (run.conclusion === 'cancelled' && !(bad.length && bad.every(j => wasDropped(j) || j.timedOut))) return { state: 'cancelled' };
+  return { state: nightlyVerdict(attempts, failedLog(run)), attempts };
 }
 
 function reportFailure(run) {
@@ -492,13 +503,15 @@ function reportFailure(run) {
   gh(['api', '-X', 'POST', 'repos/{owner}/{repo}/issues', '-f', `title=${title}`, '-f', `body=${body}`, '-f', `labels[]=${NIGHTLY_LABEL}`]);
 }
 
-// Reruns the latest nightly's failed jobs, or reports it on an issue once a rerun hasn't cleared it.
+// Reruns the latest nightly's failed jobs, or reports it on an issue once a rerun hasn't cleared it. GitHub takes one
+// job's rerun at a time, so each step retries one dropped job and the step its run's end starts retries the next.
 function stepNightly() {
   let [run] = nightlies();
   if (!run) return;
   run = settle(run);
-  const { state, issue } = stateOf(run);
+  const { state, issue, attempts } = stateOf(run);
   if (state === 'rerun') rerun(run);
+  else if (state === 'retry') gh(['run', 'rerun', String(run.databaseId), '--job', String(retryJob(attempts).id)]);
   else if (state === 'failed' && !issue) reportFailure(run);
 }
 
@@ -506,7 +519,7 @@ function reportNightly() {
   const [run] = nightlies();
   if (!run) return console.log('No nightly run yet.');
   const { state, issue } = stateOf(run);
-  const says = { rerun: 'failed, waiting for its rerun', dropped: 'dropped by GitHub' }[state] ?? state;
+  const says = { rerun: 'failed, waiting for its rerun', retry: 'failed, waiting to retry a job no runner took', dropped: 'dropped by GitHub' }[state] ?? state;
   console.log(`Nightly of ${dayOf(run)}: ${says}. ${run.url}`);
   if (state === 'failed') console.log(issue ? `Issue: ${issue.html_url}` : 'No issue yet.');
 }

@@ -264,7 +264,8 @@ jobs:
     needs: runner
     if: inputs.iphone || inputs.smoke
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
-    timeout-minutes: 90
+    # A full suite took up to 88 minutes on GitHub's Macs in a nightly's rerun.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -327,7 +328,8 @@ jobs:
     needs: [runner, iphone-shots]
     if: ${{ !cancelled() && inputs.iphone && !inputs.smoke && inputs.tests == '' }}
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
-    timeout-minutes: 45
+    # The WebKit page shots take 40 minutes on the Mac and 45 on GitHub's, four passes of every set. See https://github.com/kulesy/ghostshell/issues/512.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -345,7 +347,8 @@ jobs:
       - run: npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund "playwright-core@$PLAYWRIGHT_VERSION"
       # WebKit draws the page shots, as Safari does on the phone. Chromium headless shell draws parity.mjs's side-by-side images.
       - run: npx --yes "playwright@$PLAYWRIGHT_VERSION" install webkit chromium-headless-shell
-      - run: |
+      - timeout-minutes: 60
+        run: |
           status=0
           for width in 375 402; do
             node apple/scripts/page-shots.mjs --set all --size "$width" --browser webkit --out "$RUNNER_TEMP/shots/iphone-web" || status=1
