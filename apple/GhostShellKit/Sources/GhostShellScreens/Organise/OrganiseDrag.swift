@@ -69,9 +69,9 @@ struct SidebarDrop: DropDelegate {
 
 extension View {
     /// The page's `[data-over]`: the sidebar accent behind and a 2pt ring over.
-    func dragRing(_ on: Bool, tint: Color = Color.ghost.ring) -> some View {
-        background { if on { GhostShape(GhostRadius.md).fill(Color.ghost.sidebarAccent) } }
-            .overlay { if on { GhostShape(GhostRadius.md).strokeBorder(tint, lineWidth: 2).allowsHitTesting(false) } }
+    func dragRing(_ on: Bool, tint: Color = Color.ghost.ring, trailing: CGFloat = 0) -> some View {
+        background { if on { GhostShape(GhostRadius.md).fill(Color.ghost.sidebarAccent).padding(.trailing, trailing) } }
+            .overlay { if on { GhostShape(GhostRadius.md).strokeBorder(tint, lineWidth: 2).padding(.trailing, trailing).allowsHitTesting(false) } }
     }
 
     /// The page's ring round a whole section, drawn in pieces: each strip fills with the accent and draws its sides, and the first and last round their corners.
@@ -80,6 +80,9 @@ extension View {
             .overlay { if on { RingPiece(top: top, bottom: bottom, stroked: true) } }
     }
 }
+
+/// An iPhone's list rows run to the screen's edge, so what a drag draws on one stops short of it, as the page's does.
+@MainActor private var dragInset: CGFloat { GhostMetrics.current.touch ? 8 : 0 }
 
 /// One strip's part of the section ring. The page's rounded box is drawn taller than the strip and clipped to it, so only the first and last strip show a corner.
 private struct RingPiece: View {
@@ -97,6 +100,7 @@ private struct RingPiece: View {
             }
             .clipped()
             .allowsHitTesting(false)
+            .padding(.trailing, dragInset)
     }
 }
 
@@ -112,6 +116,7 @@ struct DropHint: View {
             .foregroundStyle(Color.ghost.mutedForeground)
             .frame(maxWidth: .infinity, minHeight: metrics.row)
             .overlay { GhostShape(GhostRadius.md).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+            .padding(.trailing, dragInset)
             .contentShape(Rectangle())
             .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "hint:\(section)") { _ in organise.carrying.isEmpty ? nil : .section(section) })
             .sectionRing(organise.ringed == section, bottom: true)
@@ -198,7 +203,7 @@ struct RowDragDrop: ViewModifier {
             let (height, zone) = (self.size.height, section)
             source(content.onGeometryChange(for: CGSize.self) { $0.size } action: { self.size = $0 })
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { target(at: $0, height: height, section: zone.id) })
-                .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring)
+                .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring, trailing: dragInset)
                 .sectionRing(zone.id != nil && organise.ringed == zone.id, bottom: zone.last == row.id)
                 .overlay { if nesting { NestHint(refused: refused) } }
                 #if os(macOS)
@@ -346,8 +351,10 @@ private struct NestHint: View {
             .font(.geist(0.75 * GhostMetrics.current.rem, relativeTo: .caption))
             .foregroundStyle(refused ? Color.ghost.destructive : Color.ghost.sidebarMuted)
             .padding(.leading, 8)
-            .padding(.trailing, 10)
+            // On an iPhone the fill stops inside the ring, which it would otherwise paint over.
+            .padding(.trailing, dragInset > 0 ? 8 : 10)
             .background(Color.ghost.sidebarAccent)
+            .padding(.trailing, dragInset > 0 ? dragInset + 2 : 0)
             .frame(maxWidth: .infinity, alignment: .trailing)
             .allowsHitTesting(false)
     }
