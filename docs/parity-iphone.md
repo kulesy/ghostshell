@@ -969,4 +969,5 @@ Open questions for a person:
 **18 Dec 2026, https://github.com/kulesy/ghostshell/issues/227, file panel sizes.** From code, with no pair yet. The iPhone shares the file panel with the Mac, so it takes the same page sizes, icons and scrolling clip list. P14.17c, P14.29a and P14.30c were closed. A missing clip now keeps Previous, Next and the clip list under the note, row P14.32.
 
 **18 Dec 2026, https://github.com/kulesy/ghostshell/issues/299, file notes.** From code, with no pair yet. The iPhone shares the Mac's file notes, so the empty note, the file end and the conflict, failed save and draft notes take the page's sizes here too.
+
 **29 Dec 2026, https://github.com/kulesy/ghostshell/issues/386, linked computers in the iPhone app.** Rows P1.28, P4.20, P6.27, P11.6, P9.20, P7.11 moved off `missing`. Checked in light against the shots from https://github.com/kulesy/ghostshell/actions/runs/52515361092. Dark is unchecked. P4.20a records when Runs on reads the computers. A second tap on a row reopens claude.ai here, because going back clears the chosen row.
