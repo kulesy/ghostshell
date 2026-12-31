@@ -77,6 +77,7 @@ struct TerminalInput: View {
                       prompt: Self.ownPrompt ? nil : Text(placeholder).foregroundStyle(Self.promptInk), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(ChatStyle.mono)
+                .fieldSurface(Color.ghost.background, tint: scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear)
                 .lineLimit(1...8)
                 .focused($focused)
                 .autocorrectionDisabled()
@@ -85,9 +86,10 @@ struct TerminalInput: View {
                 #endif
                 .onKeyPress(phases: .down) { press in keyPressed(press) }
                 .accessibilityLabel(labelText(target))
-                .background(alignment: .leading) {
+                .overlay(alignment: .leading) {
                     if Self.ownPrompt, state.input.isEmpty {
                         Text(placeholder).font(ChatStyle.mono).foregroundStyle(Self.promptInk).lineLimit(1).accessibilityHidden(true)
+                            .allowsHitTesting(false)
                     }
                 }
                 .frame(minHeight: Self.lineHeight)

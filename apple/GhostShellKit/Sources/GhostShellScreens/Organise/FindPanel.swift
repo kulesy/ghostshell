@@ -122,6 +122,7 @@ private struct FindPanel: View {
         HStack(spacing: 0.5 * metrics.rem) {
             PageIcon(.search, size: metrics.rem).opacity(0.5).foregroundStyle(Color.ghost.foreground)
             TextField(prompt, text: $query)
+                .fieldSurface(Color.ghost.popover)
                 .textFieldStyle(.plain)
                 .font(.geist(0.875 * metrics.rem, relativeTo: .body))
                 .foregroundStyle(Color.ghost.foreground)

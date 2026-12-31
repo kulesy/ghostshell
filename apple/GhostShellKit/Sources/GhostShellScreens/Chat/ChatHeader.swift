@@ -272,6 +272,7 @@ private struct ChatTitle: View {
             .textFieldStyle(.plain)
             .font(.geist(Self.rem))
             .foregroundStyle(Color.ghost.foreground)
+            .fieldSurface(Color.ghost.background)
             .padding(.horizontal, 0.375 * Self.rem)
             .frame(height: 1.75 * Self.rem)
             .background(Color.ghost.background, in: RoundedRectangle(cornerRadius: GhostRadius.md))

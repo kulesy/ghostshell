@@ -308,6 +308,7 @@ struct AnswerField: ViewModifier {
 
     func body(content: Content) -> some View {
         content.textFieldStyle(.plain).font(ChatStyle.fieldFont)
+            .fieldSurface(Color.ghost.card, tint: Color.ghost.input.opacity(scheme == .dark ? 0.3 : 0))
             .padding(.horizontal, 12)
             .frame(minHeight: ChatStyle.fieldHeight)
             // The page fills its inputs in dark only.

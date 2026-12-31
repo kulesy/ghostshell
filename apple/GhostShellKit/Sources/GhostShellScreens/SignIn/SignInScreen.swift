@@ -148,9 +148,9 @@ public struct SignInScreen: View {
         }
         .textFieldStyle(.plain)
         .padding(1.5 * Self.rem)
-        .background(Self.cardFill, in: GhostShape(Self.cardRadius, rounded: true))
+        // The card's shadow too is its shape's alone, since a shadow on the whole card falls on each filled field inside it.
+        .background(GhostShape(Self.cardRadius, rounded: true).fill(Self.cardFill).shadow(color: .black.opacity(0.06), radius: 2, y: 1))
         .overlay(GhostShape(Self.cardRadius, rounded: true).strokeBorder(Self.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
     }
 
     // NOTE: [11 Nov 2026] EK - The sign-in page loads only app.css, so it keeps shadcn's own radii (14 card, 8 field) and not the 2 to 4 of GhostRadius.
@@ -205,10 +205,12 @@ public struct SignInScreen: View {
             input()
                 .font(.geist(Self.fieldSize))
                 .foregroundStyle(Color.ghost.cardForeground)
+                .fieldSurface(Self.cardFill, tint: Self.fieldTint)
                 .padding(.horizontal, macOr(0.75 * Self.rem, 12))
                 .frame(minHeight: Self.fieldHeight)
                 .background(Self.fieldTint, in: GhostShape(Self.fieldRadius, rounded: true))
-                .background(Self.cardFill, in: GhostShape(Self.fieldRadius, rounded: true))
+                // The shadow is the box's alone, so it doesn't fall on the filled field inside.
+                .background(GhostShape(Self.fieldRadius, rounded: true).fill(Self.cardFill).shadow(color: .black.opacity(0.05), radius: 1, y: 1))
                 .overlay(GhostShape(Self.fieldRadius, rounded: true)
                     .strokeBorder(problem != nil ? Color.ghost.destructive : focused ? Self.ring : Self.inputLine, lineWidth: 1))
                 .overlay {
@@ -219,7 +221,6 @@ public struct SignInScreen: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .shadow(color: .black.opacity(0.05), radius: 1, y: 1)
                 .padding(.top, macOr(0.75 * Self.rem - 0.3 * 0.875 * Self.rem, 0))
             if let problem {
                 Text(problem)

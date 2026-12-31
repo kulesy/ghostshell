@@ -145,6 +145,7 @@ extension View {
         font(mono ? .geistMono(ghostBodySize * scale) : .geist(ghostBodySize * scale))
             .foregroundStyle(Color.ghost.foreground)
             .textFieldStyle(.plain)
+            .fieldSurface(Color.ghost.card)
             .padding(.horizontal, 12 * scale)
             .frame(minHeight: inputHeight * scale)
             .ghostBox(invalid: invalid)

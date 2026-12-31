@@ -41,6 +41,7 @@ struct OrganiseParentForm: View {
                 .foregroundStyle(Color.ghost.sidebarForeground)
                 .submitLabel(.done)
                 .textFieldStyle(.plain)
+                .fieldSurface(Color.ghost.background)
                 .onSubmit { create() }
                 .onEscape { organise.cancelParent() }
                 .onChange(of: text) { _, new in if new.count > OrganiseRules.titleMax { text = String(new.prefix(OrganiseRules.titleMax)) } }
