@@ -43,6 +43,7 @@ struct SidebarSessionRow: View {
         let ringed = state.ring == WalkStop.key(.session, row.id)
         // The page draws a row the key ring is on as a hovered one, with its buttons in place of the dot.
         let showMore = metrics.touch || hovered || menuOpen || ringed
+        // A drag hides them outright, as the page does: none is tapped mid-drag, and `drawn` leaves a ghost.
         let hidesButtons = organise.hidesRowButtons
         // The page keeps a carried row's chevron at full strength, and its nest line too unless its parent is carried.
         let faded = organise.fadedRows
@@ -81,13 +82,13 @@ struct SidebarSessionRow: View {
                     .buttonStyle(.borderless)
                     .help("New session under \(name)")
                     .accessibilityLabel("New session under \(name)")
-                    .drawn(showMore && !hidesButtons)
+                    .drawn(showMore).opacity(hidesButtons ? 0 : 1)
                 }
                 // The page shows the chevron on a folded row, or while the row is hovered, ringed or its menu is open.
                 if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore).unfaded(carried) }
                 if metrics.touch {
                     StatusDot(dot: dot)
-                    RowMore(row: row, name: name).drawn(!hidesButtons)
+                    RowMore(row: row, name: name).opacity(hidesButtons ? 0 : 1)
                 } else {
                     // The ⋯ button takes the status dot's place while the row is hovered or ringed, as the page does.
                     ZStack {

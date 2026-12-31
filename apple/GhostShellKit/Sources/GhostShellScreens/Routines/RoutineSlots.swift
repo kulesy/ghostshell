@@ -139,7 +139,7 @@ private struct QuietRowMore<Items: View>: View {
         .menuStyle(.borderlessButton)
         .buttonStyle(.borderless)
         .accessibilityLabel("Actions for \(name)")
-        .drawn(organise?.hidesRowButtons != true)
+        .opacity(organise?.hidesRowButtons == true ? 0 : 1)
     }
 }
 
