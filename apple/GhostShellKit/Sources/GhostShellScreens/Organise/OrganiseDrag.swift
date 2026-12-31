@@ -181,8 +181,10 @@ struct DragPreview: View {
 
 /// The page's line where a carried group or project would land.
 struct DropLine: View {
+    var inset: CGFloat = 0
+
     var body: some View {
-        Color.ghost.ring.frame(height: 2).padding(.horizontal, 4).allowsHitTesting(false)
+        Color.ghost.ring.frame(height: 2).padding(.horizontal, inset).allowsHitTesting(false)
     }
 }
 
@@ -240,13 +242,8 @@ struct RowDragDrop: ViewModifier {
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { target(at: $0, height: height, section: zone.id) })
                 .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring, trailing: dragInset)
                 #if os(macOS)
+                .opacity(organise.faded(row.id) ? 0.4 : 1)
                 .sectionRing(zone.id != nil && organise.ringed == zone.id, bottom: zone.last == row.id)
-                .overlay {
-                    if nesting {
-                        NestHint(refused: refused).padding(.leading, 8).padding(.trailing, 10).background(Color.ghost.sidebarAccent)
-                            .frame(maxWidth: .infinity, alignment: .trailing).allowsHitTesting(false)
-                    }
-                }
                 .overlay(alignment: .bottom) { if lineBelow { DropLine() } }
                 #else
                 // The page fades a row as one layer, its ring and hint with it.
@@ -281,7 +278,6 @@ struct RowDragDrop: ViewModifier {
         let (title, width, count) = (row.title, size.width, carried.count)
         return content
             .onDrag { organise.begin(sessions: carried) } preview: { DragPreview(title: title, width: width, count: count) }
-            .opacity(organise.faded(row.id) ? 0.4 : 1)
     }
     #endif
 
@@ -390,7 +386,7 @@ struct NestHint: View {
     let refused: Bool
 
     var body: some View {
-        Text(refused ? "Can\u{2019}t nest" : "Nest here")
+        Text(refused ? "Can't nest" : "Nest here")
             .font(.geist(0.75 * GhostMetrics.current.rem, relativeTo: .caption))
             .foregroundStyle(refused ? Color.ghost.destructive : Color.ghost.sidebarMuted)
             .lineLimit(1)

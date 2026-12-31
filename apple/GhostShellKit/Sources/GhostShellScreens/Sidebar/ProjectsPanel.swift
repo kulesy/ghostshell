@@ -332,8 +332,8 @@ private struct RailRowDrag: ViewModifier {
             .opacity(id != nil && organise.fadedProject == id ? 0.4 : 1)
             .redrawingUnfaded()
             #endif
-            .overlay(alignment: .top) { if line(.before) { DropLine().offset(y: -gap) } }
-            .overlay(alignment: .bottom) { if line(.after) { DropLine().offset(y: gap) } }
+            .overlay(alignment: .top) { if line(.before) { DropLine(inset: 4).offset(y: -gap) } }
+            .overlay(alignment: .bottom) { if line(.after) { DropLine(inset: 4).offset(y: gap) } }
     }
 
     private func target(below: Bool) -> DragOver? {

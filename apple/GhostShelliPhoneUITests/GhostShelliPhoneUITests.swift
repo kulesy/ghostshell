@@ -2285,7 +2285,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         func carry(_ request: String) throws { try request.write(toFile: folder + "/drag.txt", atomically: true, encoding: .utf8) }
         let nestHere = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nest here'")).firstMatch
         let dropHere = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Drop here'")).firstMatch
-        let cantNest = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Can\u{2019}t nest")).firstMatch
+        let cantNest = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Can't nest")).firstMatch
         let moveStrip = app.staticTexts["Move to"].firstMatch
         // Only "Write the changelog" is running a turn here.
         let clock = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]+m [0-9]{2}s")).firstMatch
