@@ -1,14 +1,13 @@
 import GhostShellKit
 import SwiftUI
 
-/// The quotes and attachments above the box, each with a button that removes it. On the Mac they are the page's cards.
+/// The quotes and attachments above the box, each with a button that removes it, as the page's cards.
 struct ComposerChips: View {
     let model: ComposerModel
 
     @Environment(\.chatHeight) private var chatHeight
 
     var body: some View {
-        #if os(macOS)
         if !model.quotes.isEmpty || !model.attachments.isEmpty {
             // As the page's two lists, the quotes in a column and the attachments in a row. Together they scroll past a share of the chat's height, so a short window keeps its thread.
             // The page caps each list at 14rem and has no rule for a short window. Prompts waiting on an answer already take half the chat, so the chips leave them more room.
@@ -25,18 +24,6 @@ struct ComposerChips: View {
                 }
             }
         }
-        #else
-        if !model.quotes.isEmpty || !model.attachments.isEmpty {
-            // About two rows. Past that the chips scroll, and a small window shrinks the area before the box.
-            HuggingScroll(minHeight: Self.minHeight, maxHeight: Self.maxHeight) {
-                ChipFlow(spacing: Self.gap) {
-                    ForEach(model.quotes) { quote in QuoteChip(quote: quote, here: model.chat?.sessionID) { model.remove(quote) } }
-                    attachmentChips
-                }
-                .padding([.horizontal, .top], Self.inset)
-            }
-        }
-        #endif
     }
 
     @ViewBuilder private var attachmentChips: some View {
@@ -45,18 +32,11 @@ struct ComposerChips: View {
         }
     }
 
-    #if os(macOS)
     private static let maxHeight = 14 * GhostMetrics.current.rem
     /// A picture chip, the tallest, and its inset, so even a short chat under a waiting prompt shows a whole chip.
     private static let minHeight = 6.75 * GhostMetrics.current.rem
     private static let inset = 0.75 * GhostMetrics.current.rem
     private static let gap = 0.5 * GhostMetrics.current.rem
-    #else
-    private static let maxHeight: CGFloat = 112
-    private static let minHeight = chipHeight
-    private static let inset: CGFloat = 0
-    private static let gap: CGFloat = 8
-    #endif
 }
 
 /// Lays the chips out left to right and starts a new line when the next one does not fit.
@@ -98,33 +78,22 @@ struct ChipFlow: Layout {
     }
 }
 
-private let chipHeight: CGFloat = 48
-
 private struct RemoveButton: View {
     let label: String
-    /// Sits on a picture, so the glyph gets a backing of its own and the 44pt touch area stays clear.
-    var onPicture = false
     let action: () -> Void
+    private let rem = GhostMetrics.current.rem
 
     var body: some View {
         Button(action: action) {
-            #if os(macOS)
-            Image(systemName: "xmark").font(.system(size: 0.6 * GhostMetrics.current.rem, weight: .bold)).foregroundStyle(Color.ghost.foreground)
-                .frame(width: 1.5 * GhostMetrics.current.rem, height: 1.5 * GhostMetrics.current.rem)
+            Image(systemName: "xmark").font(.system(size: 0.6 * rem, weight: .bold)).foregroundStyle(Color.ghost.foreground)
+                .frame(width: 1.5 * rem, height: 1.5 * rem)
                 .background(Color.ghost.secondary, in: Circle())
                 .contentShape(Circle())
-            #else
-            Image(systemName: "xmark.circle.fill").symbolRenderingMode(.hierarchical).font(.system(size: 14))
-                .background { if onPicture { Circle().fill(.regularMaterial) } }
-            #endif
+                #if os(iOS)
+                .phoneIconTouch(drawn: 1.5 * rem)
+                #endif
         }
-        #if os(macOS)
         .buttonStyle(.plain)
-        #else
-        .buttonStyle(.borderless)
-        .foregroundStyle(.secondary)
-        .phoneIconTouch()
-        #endif
         .accessibilityLabel(label)
         .help(label)
     }
@@ -136,28 +105,15 @@ private struct PictureChip: View {
     private let rem = GhostMetrics.current.rem
 
     var body: some View {
-        #if os(macOS)
         tile
             .frame(width: 5 * rem, height: 5 * rem)
             .clipShape(GhostCorner(GhostMetrics.current.lg))
             .padding(0.5 * rem)
             .background(Color.ghost.card, in: GhostCorner(GhostMetrics.current.xl))
             .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(Color.ghost.border))
-            .overlay(alignment: .topTrailing) { RemoveButton(label: "Remove \(item.name)", onPicture: true, action: remove).padding(0.75 * rem) }
+            .overlay(alignment: .topTrailing) { RemoveButton(label: "Remove \(item.name)", action: remove).padding(0.75 * rem) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Image \(item.name)")
-        #else
-        tile
-            .frame(width: chipHeight, height: chipHeight)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-            .overlay(alignment: .topTrailing) {
-                RemoveButton(label: "Remove \(item.name)", onPicture: true, action: remove)
-                    .padding(2)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Image \(item.name)")
-        #endif
     }
 
     private var tile: some View {
@@ -178,7 +134,6 @@ private struct FileChip: View {
     private let rem = GhostMetrics.current.rem
 
     var body: some View {
-        #if os(macOS)
         FileFace(name: item.name, line: item.working ? "Uploading" : ChatFiles.cardLine(name: item.name, size: item.size), working: item.working)
             .padding(EdgeInsets(top: 0.5 * rem, leading: 0.5 * rem, bottom: 0.5 * rem, trailing: 2.5 * rem))
             .frame(width: 14 * rem, alignment: .leading).frame(maxHeight: .infinity)
@@ -187,28 +142,6 @@ private struct FileChip: View {
             .overlay(alignment: .trailing) { RemoveButton(label: "Remove \(item.name)", action: remove).padding(.trailing, 0.5 * rem) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("File \(item.name)")
-        #else
-        HStack(spacing: 8) {
-            ZStack {
-                if item.working { ProgressView().controlSize(.small) } else { Image(systemName: "doc").foregroundStyle(.secondary) }
-            }
-            .frame(width: 32, height: 32)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: item.name).font(ChatStyle.small).lineLimit(1).truncationMode(.middle)
-                Text(item.working ? "Uploading" : ByteCountFormatter.string(fromByteCount: Int64(item.size), countStyle: .file))
-                    .font(ChatStyle.caption).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: 150, alignment: .leading)
-            RemoveButton(label: "Remove \(item.name)", action: remove)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: chipHeight)
-        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("File \(item.name)")
-        #endif
     }
 }
 
@@ -216,9 +149,12 @@ private struct QuoteChip: View {
     let quote: Quote
     let here: String?
     let remove: () -> Void
+    private let rem = GhostMetrics.current.rem
+    private static let face = GhostFace.sans(0.8125 * GhostMetrics.current.rem)
+    /// What the page's 1.5 line height adds to the font's own line.
+    private static let leading = 1.5 * face.size - face.lineHeight
 
     var body: some View {
-        #if os(macOS)
         HStack(alignment: .top, spacing: 0.5 * rem) {
             PageIcon(.quote, size: 0.875 * rem).foregroundStyle(Color.ghost.mutedForeground).padding(.top, 0.3125 * rem)
             VStack(alignment: .leading, spacing: 0) {
@@ -238,32 +174,5 @@ private struct QuoteChip: View {
         .help(quote.text)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Quote: \(quote.text)")
-        #else
-        HStack(alignment: .top, spacing: 6) {
-            Image(systemName: "quote.opening").font(ChatStyle.caption).foregroundStyle(.secondary).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 1) {
-                if quote.fromID != here {
-                    Text("From \(quote.fromTitle.isEmpty ? "another session" : quote.fromTitle)")
-                        .font(ChatStyle.caption).fontWeight(.medium).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Text(verbatim: quote.text).font(ChatStyle.small).lineLimit(quote.fromID != here ? 1 : 2)
-            }
-            .frame(maxWidth: 220, alignment: .leading)
-            RemoveButton(label: "Remove quote", action: remove)
-        }
-        .padding(.horizontal, 8).padding(.vertical, 6)
-        .frame(height: chipHeight)
-        .background(Color.ghost.card, in: GhostCorner(GhostMetrics.current.xl))
-        .overlay(GhostCorner(GhostMetrics.current.xl).strokeBorder(Color.ghost.border))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Quote: \(quote.text)")
-        #endif
     }
-
-    #if os(macOS)
-    private let rem = GhostMetrics.current.rem
-    private static let face = GhostFace.sans(0.8125 * GhostMetrics.current.rem)
-    /// What the page's 1.5 line height adds to the font's own line.
-    private static let leading = 1.5 * face.size - face.lineHeight
-    #endif
 }
