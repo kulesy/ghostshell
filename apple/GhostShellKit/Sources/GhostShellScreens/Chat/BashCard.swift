@@ -91,8 +91,8 @@ struct BashCard: View, Equatable {
 
     /// The page's `.bash-head` sets the command in 13pt on 20pt lines, so a line is padded to sit in the middle of its 20pt.
     private var head: some View {
-        let size = 0.8125 * rem
-        let spacing = 1.25 * rem - size * 1.25
+        let face = GhostFace.mono(0.8125 * rem)
+        let spacing = face.leading(in: 1.25 * rem)
         let pad = 0.125 * rem + spacing / 2
         return HStack(alignment: .top, spacing: 0.5 * rem) {
             Text(verbatim: "!").foregroundStyle(Color.ghost.mutedForeground).padding(.vertical, pad).accessibilityHidden(true)
@@ -100,7 +100,7 @@ struct BashCard: View, Equatable {
                 .padding(.vertical, pad).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Self.toolGap) { tools }
         }
-        .font(.geistMono(size))
+        .font(face.font)
         .padding(EdgeInsets(top: 0.25 * rem, leading: 0.75 * rem, bottom: 0.25 * rem, trailing: Self.toolEdge))
     }
 
@@ -224,12 +224,12 @@ struct BashLiveCards: View {
         let shown = runs.contains { $0.source == TerminalSource.bang.rawValue }
             ? TerminalRules.pendingBangs(runs: runs, items: model.rows.flatMap(\.items), held: chat.status?.held ?? [], hasEarlier: model.hasEarlier) : []
         if !shown.isEmpty {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: ChatStyle.rowGap) {
                 ForEach(shown, id: \.key) { run in
                     BashCard(command: run.command, chunks: run.output, run: run, stoppable: true, chat: chat).equatable()
                 }
             }
-            .padding(.top, 20)
+            .padding(.top, ChatStyle.rowGap)
         }
     }
 }

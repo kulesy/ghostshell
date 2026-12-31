@@ -7,7 +7,7 @@ struct LiveArea: View {
     @Environment(ChatModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: ChatStyle.rowGap) {
             if let think = model.think {
                 ThinkRow(key: "live-think", name: think.done ? "Thought" : "Thinking", text: think.text, open: think.done ? model.opened.contains("live-think") : true, toggles: think.done)
                     // The page's margin-inline of -0.5rem puts the words flush with the thread.
