@@ -199,7 +199,7 @@ A phone needs no paid account to run the app, but installing it is a signing ste
 `apple/scripts/phone.mjs` installs main's newest iPhone app from the Mac, with nothing to click. A scheduler runs it every hour. It builds in its own checkout under `~/.config/ghostshell-phone`, so the live checkout stays as it is. It stays off until `apple/Local.xcconfig` in the main checkout names a team and a phone.
 
 1. Sign an Apple ID into Xcode under Settings, Accounts, once. Under Manage Certificates, add an Apple Development certificate if there is none.
-2. Pair the phone with the Mac and turn on Developer Mode on the phone.
+2. Pair the phone with the Mac and turn on Developer Mode on the phone. After the first install, the phone blocks the app as from an untrusted developer until you trust it once, under Settings, General, VPN & Device Management.
 3. In `apple/Local.xcconfig`, set `DEVELOPMENT_TEAM` to the team id. That is the certificate's Organisational Unit (OU), not the id in brackets in the identity's name.
 4. Set `GHOSTSHELL_PHONE_DEVICE` to the phone's id from `xcrun devicectl list devices`.
 5. For a free team, leave `GHOSTSHELL_IPHONE_ENTITLEMENTS` blank, because a free team can't sign the passkey entitlement.
