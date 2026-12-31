@@ -934,6 +934,24 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Start from the phone"].firstMatch.waitForExistence(timeout: 20), "The new session opens\n\(app.debugDescription)")
     }
 
+    func testALongDraftKeepsSendAndThePickersAboveTheKeyboard() throws {
+        let app = launch()
+        signIn(app)
+        let plus = app.buttons["New session or group"].firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 10), app.debugDescription)
+        plus.tap()
+        app.buttons["New session"].firstMatch.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 15), "A new session's box has the focus\n\(app.debugDescription)")
+        message(app).typeText((1...20).map { "Line \($0)" }.joined(separator: "\n"))
+        shot("new-session-5-long-draft")
+        let mode = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Permission mode: '")).firstMatch
+        for (name, button) in [("Send", app.buttons["Send"].firstMatch), ("Permission mode", mode)] {
+            XCTAssertTrue(button.isHittable, "\(name) is reachable with a long draft\n\(app.debugDescription)")
+            XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY, "\(name) stays above the keyboard\n\(app.debugDescription)")
+        }
+    }
+
     // MARK: Terminal
 
     func testTerminalBlockStopStopsTheRunningCommand() async throws {

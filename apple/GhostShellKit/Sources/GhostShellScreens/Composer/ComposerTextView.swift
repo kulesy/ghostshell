@@ -309,6 +309,8 @@ struct ComposerTextView: UIViewRepresentable {
         view.smartDashesType = .no
         view.accessibilityLabel = "Message"
         view.text = model.text
+        // The cap in `sizeThatFits` follows the keyboard, and nothing else measures the box again once the keyboard has settled.
+        NotificationCenter.default.addObserver(view, selector: #selector(UIView.invalidateIntrinsicContentSize), name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
         context.coordinator.settled = settle.serial
         context.coordinator.focusRequests = focusRequests
         context.coordinator.mono = mono
@@ -358,9 +360,12 @@ struct ComposerTextView: UIViewRepresentable {
         let current: String = view.text ?? ""
         let text = current.hasSuffix("\n") ? current + " " : current
         let box = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil)
-        // The page stops the box growing at 40% of the window, then scrolls it.
-        let most = (view.window?.bounds.height ?? UIScreen.main.bounds.height) * 0.4
-        return CGSize(width: width, height: max(Self.minHeight, min(ceil(box.height) + 2 * Self.inset, most)))
+        // The page stops the box growing at 40% of the window. Here that is what the keyboard leaves, or Send and the pickers go under it.
+        let keyboardTop = view.window?.keyboardLayoutGuide.layoutFrame.minY ?? 0
+        let most = (keyboardTop > 0 ? keyboardTop : view.window?.bounds.height ?? UIScreen.main.bounds.height) * 0.4
+        // And to the room offered, as on the Mac, scrolling inside.
+        let offered = proposal.height.flatMap { $0.isFinite ? $0 : nil } ?? most
+        return CGSize(width: width, height: max(Self.minHeight, min(ceil(box.height) + 2 * Self.inset, most, offered)))
     }
 
     @MainActor
