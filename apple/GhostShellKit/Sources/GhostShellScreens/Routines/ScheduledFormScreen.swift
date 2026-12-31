@@ -68,7 +68,7 @@ private struct ScheduledFields: View {
     private var store: RoutinesStore { model.routines }
 
     var body: some View {
-        FlatForm(spacing: 20 * GhostMetrics.current.scale) {
+        FlatForm(spacing: 20 * GhostMetrics.current.scale, maxWidth: routineFormWidth) {
             FormField(label: "Title", hint: "The session is called this.", message: problems["title"]) {
                 TextField("", text: $draft.title).accessibilityLabel("Title").ghostInput(invalid: problems["title"] != nil).phoneField($focus, .title)
             }

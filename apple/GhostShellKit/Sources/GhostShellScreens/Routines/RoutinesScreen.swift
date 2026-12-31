@@ -185,6 +185,7 @@ private struct RoutineRow: View {
             }))
             .toggleStyle(.switch).labelsHidden().compactOnMac().tint(Color.ghost.primary).disabled(busy)
             Button("Run now") { busy = true; Task { await store.run(routine); busy = false } }
+                .accessibilityLabel("Run \(routine.title) now")
                 .disabled(routine.running || busy)
                 .buttonStyle(.ghost(.outline, size: .compact, radius: pageButtonRadius))
             if editable {

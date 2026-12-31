@@ -100,7 +100,7 @@ private struct RoutineFields: View {
     }
 
     var body: some View {
-        FlatForm(spacing: 20 * GhostMetrics.current.scale) {
+        FlatForm(spacing: 20 * GhostMetrics.current.scale, maxWidth: routineFormWidth) {
             if !store.featuresLoaded {
                 if let failure = store.featuresFailure {
                     Label("Could not check what this server supports, so Save waits until it answers. \(failure)", systemImage: "exclamationmark.triangle.fill")
@@ -181,8 +181,11 @@ private struct RoutineFields: View {
         let message = fileMode ? problems["file"] ?? (loadedUnchanged ? loaded.error : nil) : problems["prompt"] ?? (loadedUnchanged ? loaded.error : nil)
         if files {
             VStack(alignment: .leading, spacing: 0.4 * GhostMetrics.current.rem) {
-                FieldLabel(text: "Prompt").accessibilityAddTraits(.isHeader)
-                PhoneRadios(selection: $draft.promptKind, options: [("GhostShell's own text", .text), ("A prompt file", .file)])
+                // The page's legend sits outside the fieldset's grid, so no gap comes between it and the choices on the Mac.
+                VStack(alignment: .leading, spacing: macOr(0, 0.4 * GhostMetrics.current.rem)) {
+                    FieldLabel(text: "Prompt").accessibilityAddTraits(.isHeader)
+                    PhoneRadios(selection: $draft.promptKind, options: [("GhostShell's own text", .text), ("A prompt file", .file)])
+                }
                 if fileMode {
                     TextField("", text: $draft.file, prompt: Text("/Users/you/prompts/daily-scrum.md")).accessibilityLabel("Full path of the prompt file").noAutoCaps()
                         .ghostInput(mono: true, invalid: problems["file"] != nil).phoneField($focus, .file)
@@ -219,14 +222,16 @@ private struct RoutineFields: View {
     @ViewBuilder private var previewView: some View {
         let cron = draft.cron.trimmingCharacters(in: .whitespaces)
         if !cron.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                if let words = scheduleWords(cron, jitterSeconds: jitter ?? 0) { Text(words).font(.geist(labelSize)).foregroundStyle(Color.ghost.foreground) }
+            VStack(alignment: .leading, spacing: macOr(0.15 * GhostMetrics.current.rem, 2)) {
+                if let words = scheduleWords(cron, jitterSeconds: jitter ?? 0) { Text(words).font(.geist(labelSize)).foregroundStyle(Color.ghost.foreground).rowLine(14) }
                 switch preview {
                 case .fires(let times):
-                    // Non-breaking spaces, so a narrow form wraps only between times.
-                    Text("Next   \(times.map { fireTime($0).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: "   "))").font(.geistMono(12)).foregroundStyle(Color.ghost.mutedForeground)
+                    // Non-breaking spaces, so a narrow form wraps only between times. Two mono spaces are the page's 0.9rem gap.
+                    let gap = macOr("  ", "   ")
+                    Text("Next\(gap)\(times.map { fireTime($0).replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: gap))")
+                        .font(.geistMono(0.75 * GhostMetrics.current.rem)).foregroundStyle(Color.ghost.mutedForeground).rowLine(12)
                 case .never where jitter != nil:
-                    Text("This schedule never fires.").ghostMuted(13)
+                    Text("This schedule never fires.").font(.geist(labelSize)).foregroundStyle(Color.ghost.foreground).rowLine(14)
                 default: EmptyView()
                 }
             }
