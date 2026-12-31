@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Installs origin/main's iPhone app on the owner's phone. A scheduler runs it every hour, and each run prints one line.
 // It stays off until apple/Local.xcconfig in the main checkout names a team and a phone. Setup is in apple/README.md.
-//   node apple/scripts/phone.mjs [--now] [--dry-run] [--status]
+//   node apple/scripts/phone.mjs [--now] [--dry-run] [--status] [--ref <commit>]
+// --ref builds another commit, such as a branch to try on the phone before it merges.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -189,7 +190,8 @@ async function phone(argv) {
 
   try {
     git(main, 'fetch', '--quiet', 'origin', 'main');
-    const head = git(main, 'rev-parse', 'origin/main');
+    const ref = argv.includes('--ref') ? argv[argv.indexOf('--ref') + 1] : 'origin/main';
+    const head = git(main, 'rev-parse', '--verify', `${ref}^{commit}`);
     const short = head.slice(0, 7);
     const now = Date.now();
     const verdict = decide({ expiresAt: state.expiresAt, installedAt: state.installedAt, changed: appleChanged(main, state.installedCommit, head), now,
