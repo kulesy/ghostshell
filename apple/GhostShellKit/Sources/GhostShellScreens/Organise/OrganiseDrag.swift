@@ -241,10 +241,14 @@ struct RowDragDrop: ViewModifier {
                 .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring, trailing: dragInset)
                 #if os(macOS)
                 .sectionRing(zone.id != nil && organise.ringed == zone.id, bottom: zone.last == row.id)
-                .overlay { if nesting { NestHint(refused: refused) } }
+                .overlay {
+                    if nesting {
+                        NestHint(refused: refused).padding(.leading, 8).padding(.trailing, 10).background(Color.ghost.sidebarAccent)
+                            .frame(maxWidth: .infinity, alignment: .trailing).allowsHitTesting(false)
+                    }
+                }
                 .overlay(alignment: .bottom) { if lineBelow { DropLine() } }
                 #else
-                .overlay { if nesting { NestHint(refused: refused) } }
                 // The page fades a row as one layer, its ring and hint with it.
                 .compositingGroup()
                 .opacity(organise.faded(row.id) ? 0.4 : 1)
@@ -381,21 +385,15 @@ private struct GroupHandle: ViewModifier {
     }
 }
 
-/// The page's `.row-nest`: its words at the row's end, where the time was. The ring is the row's own.
-private struct NestHint: View {
+/// The page's `.row-nest`. The ring is the row's own.
+struct NestHint: View {
     let refused: Bool
 
     var body: some View {
         Text(refused ? "Can\u{2019}t nest" : "Nest here")
             .font(.geist(0.75 * GhostMetrics.current.rem, relativeTo: .caption))
             .foregroundStyle(refused ? Color.ghost.destructive : Color.ghost.sidebarMuted)
-            .padding(.leading, 8)
-            // On an iPhone the fill stops inside the ring, which it would otherwise paint over.
-            .padding(.trailing, dragInset > 0 ? 8 : 10)
-            .background(Color.ghost.sidebarAccent)
-            .padding(.trailing, dragInset > 0 ? dragInset + 2 : 0)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-            .allowsHitTesting(false)
+            .lineLimit(1)
     }
 }
 
