@@ -254,8 +254,9 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
     public var groupUpdates: Bool
     public var linkedComputers: Bool
     public var subagents: Bool
+    public var linkStatus: Bool
 
-    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent, accounts, chips, groupUpdates, linkedComputers, subagents }
+    private enum Key: String, CodingKey { case many, groupEdits, groupRename, accountPins, groupSessions, sectionSessions, subStatus, pullStatus, routineProjects, sendReach, projectOrder, newParent, accounts, chips, groupUpdates, linkedComputers, subagents, linkStatus }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         many = (try? c.decode(Bool.self, forKey: .many)) ?? false
@@ -275,16 +276,18 @@ public struct SessionFeatures: Hashable, Sendable, Decodable {
         groupUpdates = (try? c.decode(Bool.self, forKey: .groupUpdates)) ?? false
         linkedComputers = (try? c.decode(Bool.self, forKey: .linkedComputers)) ?? false
         subagents = (try? c.decode(Bool.self, forKey: .subagents)) ?? false
+        linkStatus = (try? c.decode(Bool.self, forKey: .linkStatus)) ?? false
     }
     public init(many: Bool = false, groupEdits: Bool = false, groupRename: Bool = false, accountPins: Bool = false,
                 groupSessions: Bool = false, sectionSessions: Bool = false, subStatus: Bool = false, pullStatus: Bool = false, routineProjects: Bool = false, sendReach: Bool = false,
-                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false, chips: Bool = false, groupUpdates: Bool = false, linkedComputers: Bool = false, subagents: Bool = false) {
+                projectOrder: Bool = false, newParent: Bool = false, accounts: Bool = false, chips: Bool = false, groupUpdates: Bool = false, linkedComputers: Bool = false, subagents: Bool = false, linkStatus: Bool = false) {
         (self.many, self.groupEdits, self.groupRename, self.accountPins) = (many, groupEdits, groupRename, accountPins)
         (self.groupSessions, self.sectionSessions, self.subStatus, self.pullStatus) = (groupSessions, sectionSessions, subStatus, pullStatus)
         (self.routineProjects, self.sendReach) = (routineProjects, sendReach)
         (self.projectOrder, self.newParent, self.accounts, self.chips, self.groupUpdates) = (projectOrder, newParent, accounts, chips, groupUpdates)
         self.linkedComputers = linkedComputers
         self.subagents = subagents
+        self.linkStatus = linkStatus
     }
 }
 
