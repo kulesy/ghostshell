@@ -106,26 +106,22 @@ private struct MeterBody: View {
             .background(open ? Color.ghost.accent : .clear, in: GhostShape(GhostRadius.md))
             .contentShape(Rectangle())
         #else
-        face.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        // The page's 2rem in the bar, which a thumb still hits at 44pt.
+        face.phoneIconTouch(drawn: 2 * GhostMetrics.current.rem)
         #endif
     }
 }
 
-/// The ink of the ring and the text beside it: the page's muted foreground on the Mac, the system's secondary on the iPhone.
+/// The ink of the ring and the text beside it, the page's muted foreground.
 private enum Ink {
-    #if os(macOS)
     static let quiet = Color.ghost.mutedForeground
     static let track = AnyShapeStyle(Color.ghost.mutedForeground.opacity(0.25))
-    #else
-    static let quiet = Color.secondary
-    static let track = AnyShapeStyle(.quaternary)
-    #endif
 }
 
 /// The arc starts at 12 o'clock and runs clockwise. A ring with nothing in it draws no arc, because a round cap would still leave a dot.
 private struct Ring: View {
     // The page draws a radius of 7 and a 2.25 line in a 20 unit box at 16px.
-    private static let line: CGFloat = macOr(1.8, 2.25)
+    private static let line: CGFloat = 1.8
     let fill: Double
     let warning: Bool
 
@@ -138,7 +134,7 @@ private struct Ring: View {
                     .rotationEffect(.degrees(-90))
             }
         }
-        .padding(macOr(2.4, 1.5))
+        .padding(2.4)
         .frame(width: 16, height: 16)
     }
 }
