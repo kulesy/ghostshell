@@ -482,6 +482,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["With 2 pictures. Not sent yet: its turn is open in another app. GhostShell tries again every minute."].firstMatch.exists, app.debugDescription)
         sleep(1)
         shot("chat-held")
+        back(app)
+        open(app, "Cut the release", expecting: "Tag the release once the checks pass.")
+        XCTAssertTrue(app.staticTexts["Sends once GhostShell has restarted."].firstMatch.waitForExistence(timeout: 10), "The held message is still there after leaving the chat\n\(app.debugDescription)")
     }
 
     func testTheModelMenuSwitchesRemoteControlOff() async throws {
