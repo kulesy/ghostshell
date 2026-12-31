@@ -1853,8 +1853,10 @@ const SCREENS = {
       await newRoutine(page, ctx);
       await page.getByLabel('Title', { exact: true }).fill('Phone check');
       // The schedule the iPhone's shot types, so the pair shows the words and the next times on both sides.
-      await page.getByLabel('Schedule', { exact: true }).fill('0 8 * * 1-5');
+      const cron = page.getByLabel('Schedule', { exact: true });
+      await cron.fill('0 8 * * 1-5');
       await page.locator('.routine-fires').waitFor();
+      await cron.blur();
     }, 'phone'],
     ['routines-4-form-bottom', async (page, ctx) => { await newRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
     ['routines-7b-form-with-note', async (page, ctx) => {
