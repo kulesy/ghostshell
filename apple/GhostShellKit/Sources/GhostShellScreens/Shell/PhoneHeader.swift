@@ -117,14 +117,16 @@ struct PhoneRenameField: View {
     let cancel: () -> Void
     @State private var selection: TextSelection?
     @FocusState private var focused: Bool
+    @Environment(\.colorScheme) private var scheme
 
     private var rem: CGFloat { GhostMetrics.current.rem }
 
+    // The page's `.name-form .input` on a phone: 1rem regular text, a 2px ring, radius-md corners and in dark its input colour at 30%.
     var body: some View {
-        let box = RoundedRectangle(cornerRadius: 6)
+        let box = GhostShape(GhostRadius.md)
         TextField(label, text: $text, selection: $selection)
             .focused($focused)
-            .font(.geist(rem, weight: .bold)).foregroundStyle(Color.ghost.foreground)
+            .font(.geist(rem)).foregroundStyle(Color.ghost.foreground)
             .textFieldStyle(.plain)
             .submitLabel(.done)
             .onSubmit(save)
@@ -133,7 +135,7 @@ struct PhoneRenameField: View {
             .onChange(of: focused) { was, now in if was && !now { save() } }
             .padding(.horizontal, 0.375 * rem)
             .frame(height: 1.75 * rem)
-            .background(Color.ghost.background, in: box)
+            .background(scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear, in: box)
             .overlay(box.strokeBorder(Color.ghost.ring, lineWidth: 2))
             .padding(.leading, -0.375 * rem)
             .accessibilityLabel(label)
