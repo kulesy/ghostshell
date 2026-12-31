@@ -1849,7 +1849,15 @@ const SCREENS = {
       await page.getByRole('button', { name: 'Actions for Website' }).click();
       await page.locator('[role=menu]').waitFor();
     }, 'phone'],
-    ['routines-3-form-top', async (page, ctx) => { await newRoutine(page, ctx); await page.getByLabel('Title', { exact: true }).fill('Phone check'); }, 'phone'],
+    ['routines-3-form-top', async (page, ctx) => {
+      await newRoutine(page, ctx);
+      await page.getByLabel('Title', { exact: true }).fill('Phone check');
+      // The schedule the iPhone's shot types, so the pair shows the words and the next times on both sides.
+      const cron = page.getByLabel('Schedule', { exact: true });
+      await cron.fill('0 8 * * 1-5');
+      await page.locator('.routine-fires').waitFor();
+      await cron.blur();
+    }, 'phone'],
     ['routines-4-form-bottom', async (page, ctx) => { await newRoutine(page, ctx); await scrollToEnd(page); }, 'phone'],
     ['routines-7b-form-with-note', async (page, ctx) => {
       await editRoutine(page, ctx);

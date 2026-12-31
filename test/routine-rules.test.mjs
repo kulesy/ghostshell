@@ -6,6 +6,7 @@ import {
   ago, byHeading, byTitle, choices, deleteDetail, effortChoices, FIELDS, fireTime, formOf, headingNames, idleWords, isEarlierRun, jitterOf, jitterWords, modelChoices, newForm, promptHint, promptSource, refusals, requestOf, retryTip, retryWords, routineFor, routineHash,
   routineRoute, scheduleWords, skippedWords, supportsRoutineEdits, supportsRoutineFiles, supportsRoutineHeadings, supportsRoutineProjects, routineMoveTargets, titledRoutine, unrunRoutines, wasOf,
 } from '../public/ui/routine-rules.js';
+import { upcoming } from '../lib/routines.mjs';
 
 test('a server that does not set routineEdits leaves the page read-only', () => {
   assert.equal(supportsRoutineEdits({ features: { routineEdits: true } }), true);
@@ -90,6 +91,20 @@ test('today is the Mac\'s today, so a reader in another zone sees the same words
   assert.equal(fireTime('2026-10-24T07:42:00+10:00', late), 'Tomorrow, 07:42');
   assert.equal(fireTime('2026-10-22T20:00:00-05:00', Date.parse('2026-10-23T03:00:00Z')), 'Today, 20:00');
   assert.equal(fireTime('2026-10-23T00:10:00Z', Date.parse('2026-10-23T23:50:00Z')), 'Today, 00:10');
+});
+
+// https://github.com/kulesy/ghostshell/issues/537: a phone in another zone read 08:00 in the words and 09:00 in the times.
+test('the words and the next times say the same hour when the server and the reader are in different zones', () => {
+  const was = process.env.TZ;
+  try {
+    process.env.TZ = 'Australia/Sydney';
+    const next = upcoming('0 8 * * 1-5', 0, Date.parse('2026-10-23T06:00:00+11:00'));
+    process.env.TZ = 'America/Los_Angeles';
+    assert.equal(scheduleWords('0 8 * * 1-5'), 'Weekdays at 08:00');
+    assert.deepEqual(next.map(t => fireTime(t, Date.parse('2026-10-23T06:00:00+11:00'))), ['Today, 08:00', 'Mon 26 Oct, 08:00', 'Tue 27 Oct, 08:00']);
+  } finally {
+    if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  }
 });
 
 test('a time with no offset is read in the reader\'s own day, and one that cannot be read is an empty string', () => {

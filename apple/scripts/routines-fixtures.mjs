@@ -2,6 +2,7 @@
 // a pending and a skipped scheduled session, and a Website project that holds a group, a routine with a run and a pinned row on every view. Every write is recorded. By default each is refused; with `accept` it is applied to this stub's own lists
 // and nothing else, so no real routine is made, changed, started or deleted. Never point the app at a real server for this: a Run now there starts a real session.
 import http from 'node:http';
+import { JITTER_PROBLEM, upcoming, validJitter } from '../../lib/routines.mjs';
 
 // Returns the server without listening, so the caller picks the port. `writes` holds each write, and GET /__writes returns them to a test.
 // `empty` serves no routines and no scheduled sessions, for the empty states.
@@ -126,7 +127,15 @@ export function routinesStub({ accept = false, empty = false, variant = '' } = {
       if (pathname === '/api/routines') return send(res, 200, routineList);
       if (/^\/api\/routines\/[\w-]+\/prompt$/.test(pathname)) return send(res, 200, { file: '/Users/me/.ghostshell/routines/weekly.md', text: 'Write the weekly report from the merged pull requests.\n', ours: true });
       if (pathname === '/api/scheduled') return send(res, 200, scheduledList);
-      if (pathname === '/api/schedule') return send(res, 200, { next: [iso(at(monday, 9)), iso(at(monday + 7, 9)), iso(at(monday + 14, 9))] });
+      // The server's own scheduler, so the times under a typed schedule are the hours it names, as the real server gives them.
+      if (pathname === '/api/schedule') {
+        const q = new URL(req.url, 'http://stub').searchParams;
+        const jitter = Number(q.get('jitter') || 0);
+        try {
+          if (!validJitter(jitter)) throw new Error(JITTER_PROBLEM);
+          return send(res, 200, { next: upcoming(q.get('cron') ?? '', jitter, Date.now()), problem: null });
+        } catch (e) { return send(res, 200, { next: [], problem: e.message }); }
+      }
       if (pathname === '/api/folders') return send(res, 200, { folders: ['/Users/me', '/Users/me/Projects/site', '/Users/me/Projects/web'] });
       if (pathname === '/api/accounts') return send(res, 200, { accounts: [{ id: 'work', name: 'Work', active: true }, { id: 'home', name: 'Home' }] });
       if (pathname === '/api/pull-links') return send(res, 200, { links: {}, reading: false });
