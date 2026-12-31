@@ -71,6 +71,8 @@ final class OrganiseModel {
     var carryingProject: String?
     /// Keeps a carried drag's hints off the screen: the iPhone sets it until a drop target hears from the drag, and after a quiet spell, as a cancelled drag sends no word.
     var dragHidden = false
+    /// Whether the drag has reached a drop target, before which an iPhone dims no group: a long press that only opens a menu lifts it too. The Mac's has from its lift.
+    var dragMet = false
     var shownCarrying: [String] { dragHidden ? [] : carrying }
     /// What a drop under the pointer would do, which the row, heading, rail row or chip there draws. `overPlace` names the place that set it.
     var over: DragOver?

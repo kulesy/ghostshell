@@ -34,4 +34,32 @@ final class OrganiseDragTests: XCTestCase {
         organise.endDrag()
         XCTAssertEqual(organise.fadedRows, [])
     }
+
+    func testACarriedGroupDimsOnceItsDragHasMetATarget() {
+        let store = UserDefaults(suiteName: "OrganiseDragTests")!
+        let app = AppModel(store: MemoryTokenStore(), defaults: store)
+        let organise = OrganiseModel()
+        defer { organise.endDrag() }
+        organise.bind(app, SidebarState(defaults: store))
+        _ = app.show(guess: SessionIndex(groups: [SessionGroup(id: "g1", name: "Release", sessions: [SessionRow(id: "head", children: [SessionRow(id: "kid")])]),
+                                                  SessionGroup(id: "g2", name: "Support", sessions: [SessionRow(id: "other")])]))
+        _ = organise.begin(group: "g1")
+        // As an iPhone's lift leaves it, where the Mac's has met a target already.
+        organise.dragMet = false
+        organise.hover(nil, at: "row:head")
+        XCTAssertNil(organise.fadedGroup, "A long press that only opens the menu dims nothing")
+        XCTAssertFalse(organise.faded("head"))
+        organise.hover(.slot(DragSlot(side: .after, beside: "g2")), at: "heading:g2")
+        XCTAssertEqual(organise.fadedGroup, "g1")
+        XCTAssertTrue(organise.faded("head"))
+        XCTAssertTrue(organise.faded("kid"))
+        XCTAssertFalse(organise.faded("other"))
+        organise.dragHidden = true
+        XCTAssertNil(organise.fadedGroup, "The fade goes with the hints")
+        XCTAssertFalse(organise.faded("head"))
+        organise.dragHidden = false
+        organise.endDrag()
+        XCTAssertNil(organise.fadedGroup)
+        XCTAssertFalse(organise.faded("head"))
+    }
 }

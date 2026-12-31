@@ -186,6 +186,41 @@ struct DropLine: View {
 }
 #endif
 
+#if os(iOS)
+/// The parts a faded row leaves at full strength, each with where it sits.
+private struct UnfadedParts: PreferenceKey {
+    static var defaultValue: [(place: Anchor<CGRect>, view: AnyView)] { [] }
+    static func reduce(value: inout [(place: Anchor<CGRect>, view: AnyView)], nextValue: () -> [(place: Anchor<CGRect>, view: AnyView)]) { value += nextValue() }
+}
+#endif
+
+extension View {
+    /// Keeps this part of a carried row at full strength, as the page does: the iPhone hides it in the faded layer, and `RowDragDrop` draws it again on top.
+    func unfaded(_ on: Bool) -> some View {
+        #if os(iOS)
+        opacity(on ? 0 : 1).anchorPreference(key: UnfadedParts.self, value: .bounds) { on ? [(place: $0, view: AnyView(self))] : [] }
+        #else
+        self
+        #endif
+    }
+
+    #if os(iOS)
+    /// Draws the parts `unfaded` took out of a layer over it, each where it was.
+    fileprivate func redrawingUnfaded() -> some View {
+        overlayPreferenceValue(UnfadedParts.self) { parts in
+            if !parts.isEmpty {
+                GeometryReader { proxy in
+                    ForEach(parts.indices, id: \.self) { at in
+                        let frame = proxy[parts[at].place]
+                        parts[at].view.frame(width: frame.width, height: frame.height).offset(x: frame.minX, y: frame.minY)
+                    }
+                }
+            }
+        }
+    }
+    #endif
+}
+
 /// A drag source on a session row, and a drop target that nests what is dropped in its middle half. A row in a selection of several drags them all.
 struct RowDragDrop: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
@@ -204,10 +239,17 @@ struct RowDragDrop: ViewModifier {
             source(content.onGeometryChange(for: CGSize.self) { $0.size } action: { self.size = $0 })
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { target(at: $0, height: height, section: zone.id) })
                 .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring, trailing: dragInset)
+                #if os(macOS)
                 .sectionRing(zone.id != nil && organise.ringed == zone.id, bottom: zone.last == row.id)
                 .overlay { if nesting { NestHint(refused: refused) } }
-                #if os(macOS)
                 .overlay(alignment: .bottom) { if lineBelow { DropLine() } }
+                #else
+                .overlay { if nesting { NestHint(refused: refused) } }
+                // The page fades a row as one layer, its ring and hint with it.
+                .compositingGroup()
+                .opacity(organise.faded(row.id) ? 0.4 : 1)
+                .redrawingUnfaded()
+                .sectionRing(zone.id != nil && organise.ringed == zone.id, bottom: zone.last == row.id)
                 #endif
         }
     }
@@ -221,16 +263,13 @@ struct RowDragDrop: ViewModifier {
     }
 
     #if os(iOS)
-    private func source(_ content: some View) -> some View {
-        Group {
-            // A test run sets `still`: while a draggable row's menu is open, iOS 27's test runner waits 60s a step on its lift animation. The Mac has no lift.
-            if LiveMotion.still {
-                content
-            } else {
-                content.onDrag { organise.begin(sessions: carried) }
-            }
+    @ViewBuilder private func source(_ content: some View) -> some View {
+        // A test run sets `still`: while a draggable row's menu is open, iOS 27's test runner waits 60s a step on its lift animation. The Mac has no lift.
+        if LiveMotion.still {
+            content
+        } else {
+            content.onDrag { organise.begin(sessions: carried) }
         }
-        .opacity(organise.fadedRows.contains(row.id) ? 0.4 : 1)
     }
     #else
     private func source(_ content: some View) -> some View {
@@ -238,7 +277,7 @@ struct RowDragDrop: ViewModifier {
         let (title, width, count) = (row.title, size.width, carried.count)
         return content
             .onDrag { organise.begin(sessions: carried) } preview: { DragPreview(title: title, width: width, count: count) }
-            .opacity(lifted ? 0.4 : 1)
+            .opacity(organise.faded(row.id) ? 0.4 : 1)
     }
     #endif
 
@@ -249,11 +288,6 @@ struct RowDragDrop: ViewModifier {
     }
 
     #if os(macOS)
-    /// Carried sessions dim with the ones nested under them, and a carried group over all of its rows, as the page does.
-    private var lifted: Bool {
-        organise.fadedRows.contains(row.id) || (organise.carryingGroup != nil && organise.group(holding: row.id)?.id == organise.carryingGroup)
-    }
-
     /// The line under the last row drawn of a group that would land after it.
     private var lineBelow: Bool {
         guard case let .slot(slot)? = organise.over, slot.side == .after, let group = organise.group(holding: row.id), group.id == slot.beside else { return false }
@@ -289,6 +323,8 @@ struct HeadingDrop: ViewModifier {
                 .opacity(heading.kind == .group && organise.carryingGroup == heading.id ? 0.4 : 1)
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.dropOver(on: heading, below: $0.y > height / 2) })
                 #else
+                .compositingGroup()
+                .opacity(heading.kind == .group && organise.fadedGroup == heading.id ? 0.4 : 1)
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
                 .background { if takesGroup { DropRing(corner: 4) } }
                 #endif
@@ -401,7 +437,7 @@ struct MoveStrip: View {
                                     guard items.contains(where: { $0.group == group.id }) else { return false }
                                     organise.move(group, toProject: move.project)
                                     return true
-                                } isTargeted: { if $0 { over = move.project ?? "" } else if over == (move.project ?? "") { over = nil }; organise.keepDrag() }
+                                } isTargeted: { if $0 { over = move.project ?? ""; organise.dragMet = true } else if over == (move.project ?? "") { over = nil }; organise.keepDrag() }
                                 .accessibilityLabel(move.label)
                         }
                     }
@@ -413,7 +449,8 @@ struct MoveStrip: View {
             // A drag that ends away from every chip sends no word, so the strip goes after a quiet spell. One still going brings it back over a heading.
             .task(id: organise.dragStamp) {
                 try? await Task.sleep(for: .seconds(8))
-                if !Task.isCancelled { organise.dragHidden = true }
+                // A finger held still over a heading keeps its hints, the group's fade among them.
+                if !Task.isCancelled, organise.over == nil { organise.dragHidden = true }
             }
         }
     }
@@ -480,8 +517,10 @@ extension OrganiseModel {
         #if os(iOS)
         // A long press that only opens a row's menu lifts it too.
         dragHidden = !ids.isEmpty
+        dragMet = false
         #else
         dragHidden = false
+        dragMet = true
         #endif
         keepDrag()
         let data = (try? JSONEncoder().encode(DraggedSessions(sessions: ids, group: group, project: project))) ?? Data()
@@ -505,8 +544,28 @@ extension OrganiseModel {
     /// The lifted rows to dim, which are none while an iPhone hides the drag's hints.
     var fadedRows: Set<String> { dragHidden ? [] : liftedRows }
 
+    /// Whether the drag's hints are up: it has reached a target, and no quiet spell has hidden them.
+    var hintsShown: Bool { dragging && !dragHidden && dragMet }
+
+    /// The carried group, whose heading and rows dim, or nil while its hints are down.
+    var fadedGroup: String? { hintsShown ? carryingGroup : nil }
+
+    /// Carried sessions dim with the ones nested under them, and a carried group over all of its rows, as the page does.
+    func faded(_ row: String) -> Bool {
+        fadedRows.contains(row) || (fadedGroup != nil && group(holding: row)?.id == fadedGroup)
+    }
+
+    /// The page hides its rows' menu buttons during a drag. Only the iPhone does, so the Mac's stay.
+    var hidesRowButtons: Bool {
+        #if os(iOS)
+        hintsShown
+        #else
+        false
+        #endif
+    }
+
     func endDrag() {
-        carrying = []; carryingGroup = nil; carryingProject = nil; over = nil; overPlace = nil; dragHidden = false
+        carrying = []; carryingGroup = nil; carryingProject = nil; over = nil; overPlace = nil; dragHidden = false; dragMet = false
         dragWatch?.cancel(); dragWatch = nil
     }
 
@@ -578,6 +637,7 @@ extension OrganiseModel {
     func hover(_ target: DragOver?, at place: String) {
         if let target {
             dragHidden = false
+            if !dragMet { dragMet = true }
             overPlace = place
             if over != target { over = target }
         } else {
@@ -684,6 +744,8 @@ extension OrganiseModel {
     /// The shots put the sidebar into a drag without a pointer or a finger, on the drag fixture's ids. An unknown state ends the drag.
     func debugDrag(_ state: String) {
         endDrag()
+        // A staged drag stands for one that has met its target.
+        dragMet = true
         switch state {
         case "group-slot": carryingGroup = "g1"; over = .slot(DragSlot(side: .after, beside: "g5"))
         case "group-rail": carryingGroup = "g1"; over = .view("p3")
