@@ -7,11 +7,12 @@ struct LiveArea: View {
     @Environment(ChatModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ChatStyle.rowGap) {
+        VStack(alignment: .leading, spacing: 0) {
             if let think = model.think {
                 ThinkRow(key: "live-think", name: think.done ? "Thought" : "Thinking", text: think.text, open: think.done ? model.opened.contains("live-think") : true, toggles: think.done)
                     // The page's margin-inline of -0.5rem puts the words flush with the thread.
                     .padding(.horizontal, -8 * GhostMetrics.current.scale)
+                    .padding(.top, ChatStyle.liveGap)
             }
             if !model.live.isEmpty {
                 MarkdownView(blocks: ChatMarkdown.parse(model.live, fileLinks: model.chat.fileLinks), linkBadges: true)
@@ -20,9 +21,10 @@ struct LiveArea: View {
                     // The container takes the label instead. See https://github.com/kulesy/ghostshell/issues/133.
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Claude is writing")
+                    .padding(.top, ChatStyle.rowGap)
             }
-            if let hold = model.widgetHold { WidgetWaitCard(hold: hold).id(hold.id) }
-            if model.turn != .none { WorkingLine() }
+            if let hold = model.widgetHold { WidgetWaitCard(hold: hold).id(hold.id).padding(.top, ChatStyle.rowGap) }
+            if model.turn != .none { WorkingLine().padding(.top, ChatStyle.liveGap) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The phrases are for the eye, so a screen reader hears one line when the place appears, as the page's status line does.

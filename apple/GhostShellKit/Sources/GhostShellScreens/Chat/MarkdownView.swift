@@ -118,6 +118,8 @@ enum ChatStyle {
     static let headingGap: CGFloat = 20 * k
     /// `.items > li + li`, between two rows of the thread.
     static let rowGap: CGFloat = 20 * k
+    /// `.live-think` and `.working`, which sit closer to the row above than a reply does.
+    static let liveGap: CGFloat = 12 * k
     static let quoteGap: CGFloat = 16 * k
     static let tablePadding = EdgeInsets(top: 8 * k, leading: 8 * k, bottom: 8 * k, trailing: 8 * k)
     static let tableColumnGap: CGFloat = 16 * k
