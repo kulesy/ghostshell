@@ -21,6 +21,9 @@ const DERIVED = path.join(STATE_DIR, 'build');
 const LOG = path.join(os.homedir(), 'Library', 'Logs', 'ghostshell-phone', 'phone.log');
 const LOCK = '/tmp/ghostshell-phone.lock';
 const DAY = 86_400_000;
+const PROFILES = path.join(os.homedir(), 'Library', 'Developer', 'Xcode', 'UserData', 'Provisioning Profiles');
+const OLD_PROFILES = path.join(STATE_DIR, 'old-profiles');
+const BUNDLE = 'com.kulesy.ghostshell.iphone';
 
 export function parseXcconfig(text) {
   const settings = {};
@@ -31,14 +34,19 @@ export function parseXcconfig(text) {
   return settings;
 }
 
-// Reinstalls with under 2 days left on the signing profile, and a build waits for the Swift runner's VMs until the last day.
-// With no expiry known, the install date stands in: due after 5 days, urgent after 6.
+// True with under 2 days left on the signing profile, or 5 days after the install when its expiry isn't known.
+export function profileDue({ expiresAt, installedAt, now }) {
+  if (expiresAt) return Date.parse(expiresAt) - now < 2 * DAY;
+  return !installedAt || now - Date.parse(installedAt) > 5 * DAY;
+}
+
+// Reinstalls when the profile is due, and a build waits for the Swift runner's VMs until the last day.
+// With no expiry known, the install date stands in for the last day too: urgent after 6 days.
 export function decide({ expiresAt, installedAt, changed, now, force, vmRunning }) {
   if (force) return 'install';
   const left = expiresAt ? (Date.parse(expiresAt) - now) / DAY : null;
   const days = installedAt ? (now - Date.parse(installedAt)) / DAY : null;
-  const due = left !== null ? left < 2 : days === null || days > 5;
-  if (!changed && !due) return 'current';
+  if (!changed && !profileDue({ expiresAt, installedAt, now })) return 'current';
   const urgent = left !== null ? left < 1 : days > 6;
   return vmRunning && !urgent ? 'wait' : 'install';
 }
@@ -47,6 +55,11 @@ export function decide({ expiresAt, installedAt, changed, now, force, vmRunning 
 export function unrenewed(before, after, now) {
   if (!before || !after || Date.parse(before) - now >= 2 * DAY || Date.parse(after) > Date.parse(before)) return '';
   return `signing profile did not renew, expires ${after}`;
+}
+
+// The cached profiles of the app and what it embeds. `appId` is `<team>.<bundle id>`.
+export function ownProfiles(profiles) {
+  return profiles.filter(({ appId }) => `${appId.slice(appId.indexOf('.') + 1)}.`.startsWith(`${BUNDLE}.`)).map(p => p.file);
 }
 
 // Why the phone can't take an install, or '' when it can. `disconnected` is a paired phone in reach, because devicectl connects when asked.
@@ -125,18 +138,27 @@ function listDevices() {
   }
 }
 
-// When the app's signing profile runs out, or null when that can't be read.
-function profileExpiry(app) {
+// One field of a signing profile, or null when it can't be read.
+function profileField(file, key) {
   try {
-    const plist = run('security', ['cms', '-D', '-i', path.join(app, 'embedded.mobileprovision')]);
-    return run('plutil', ['-extract', 'ExpirationDate', 'raw', '-o', '-', '-'], plist);
+    const plist = run('security', ['cms', '-D', '-i', file]);
+    return run('plutil', ['-extract', key, 'raw', '-o', '-', '-'], plist);
   } catch {
     return null;
   }
 }
 
+// Xcode reuses a cached profile until it runs out, so these move aside for it to fetch new ones.
+function setAsideProfiles() {
+  if (!fs.existsSync(PROFILES)) return;
+  const cached = fs.readdirSync(PROFILES).map(name => path.join(PROFILES, name));
+  const own = ownProfiles(cached.map(file => ({ file, appId: profileField(file, 'Entitlements.application-identifier') ?? '' })));
+  fs.mkdirSync(OLD_PROFILES, { recursive: true });
+  for (const file of own) fs.renameSync(file, path.join(OLD_PROFILES, path.basename(file)));
+}
+
 // Returns the installed app's expiry.
-function buildAndInstall(main, head, settings) {
+function buildAndInstall(main, head, settings, renew) {
   if (fs.existsSync(path.join(CHECKOUT, '.git'))) git(CHECKOUT, 'checkout', '--quiet', '--force', '--detach', head);
   else git(main, 'worktree', 'add', '--force', '--detach', CHECKOUT, head);
 
@@ -149,11 +171,12 @@ function buildAndInstall(main, head, settings) {
   // The queue that takes turns on heavy work, on a Mac that has one.
   const heavy = path.join(os.homedir(), '.claude', 'scripts', 'heavy');
   const [command, ...args] = [...(fs.existsSync(heavy) ? [heavy, 'job', '--'] : []), 'taskpolicy', '-b', ...xcodebuild];
+  if (renew) setAsideProfiles();
   logged(command, args, { cwd: CHECKOUT });
 
   const app = path.join(DERIVED, 'Build', 'Products', 'Release-iphoneos', 'GhostShelliPhone.app');
   checkNoHooks(app, [path.join(app, 'GhostShelliPhone'), ...fs.readdirSync(app).filter(n => n.endsWith('.dylib')).map(n => path.join(app, n))]);
-  const expiresAt = profileExpiry(app);
+  const expiresAt = profileField(path.join(app, 'embedded.mobileprovision'), 'ExpirationDate');
   logged('xcrun', ['devicectl', 'device', 'install', 'app', '--device', udid, app], { timeout: 10 * 60_000 });
   return expiresAt;
 }
@@ -216,7 +239,7 @@ async function phone(argv) {
       say(`would build ${short} and install it on the phone`);
       return 0;
     }
-    const expiresAt = buildAndInstall(main, head, settings);
+    const expiresAt = buildAndInstall(main, head, settings, profileDue({ expiresAt: state.expiresAt, installedAt: state.installedAt, now }));
     const stale = unrenewed(state.expiresAt, expiresAt, now);
     record({ installedCommit: head, installedAt: new Date().toISOString(), expiresAt, lastError: null, lastErrorAt: null });
     if (stale) fail(stale);

@@ -1,7 +1,7 @@
 // Run with `npm test`. The choices apple/scripts/phone.mjs makes before it builds or installs anything.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decide, failure, parseXcconfig, phoneProblem, redact, unrenewed } from '../apple/scripts/phone.mjs';
+import { decide, failure, ownProfiles, parseXcconfig, phoneProblem, profileDue, redact, unrenewed } from '../apple/scripts/phone.mjs';
 
 test('settings are read past comments, and a blank value counts as unset', () => {
   const text = '// Local signing. See apple/README.md.\nDEVELOPMENT_TEAM = TEAM000000 // mine\n\nGHOSTSHELL_PHONE_DEVICE=UDID-1\nGHOSTSHELL_IPHONE_ENTITLEMENTS =\n';
@@ -38,6 +38,15 @@ test('with no expiry known, the install date decides: due after 5 days, urgent a
   assert.equal(unknown({ installedAt: inDays(-5.5) }), 'install');
   assert.equal(unknown({ installedAt: inDays(-5.5), vmRunning: true }), 'wait');
   assert.equal(unknown({ installedAt: inDays(-6.1), vmRunning: true }), 'install');
+});
+
+test('the cached profiles set aside are the ones for the app and what it embeds, when its profile is due', () => {
+  const profile = (file, bundle) => ({ file, appId: `TEAM000000.${bundle}` });
+  const cached = [profile('app', 'com.kulesy.ghostshell.iphone'), profile('watch', 'com.kulesy.ghostshell.iphone.watchkitapp'),
+    profile('lookalike', 'com.kulesy.ghostshell.iphonex'), profile('other', 'com.example.app'), { file: 'unread', appId: '' }];
+  assert.deepEqual(ownProfiles(cached), ['app', 'watch']);
+  assert.equal(profileDue({ expiresAt: inDays(1.9), installedAt: inDays(-1), now }), true);
+  assert.equal(profileDue({ expiresAt: inDays(6), installedAt: inDays(-1), now }), false);
 });
 
 test('a reinstall due on expiry that gets no later date is reported', () => {
