@@ -192,7 +192,7 @@ struct SendingBubble: View {
                 .frame(maxWidth: ChatStyle.column * 0.8, alignment: .trailing)
             }
             if let note {
-                Text(verbatim: note).font(ChatStyle.caption).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.trailing)
+                Text(verbatim: note).font(ChatStyle.caption).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.trailing).cssLine(ChatStyle.captionFace, ChatStyle.captionLine)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
