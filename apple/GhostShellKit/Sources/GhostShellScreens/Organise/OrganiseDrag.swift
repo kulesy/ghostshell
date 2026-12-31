@@ -326,7 +326,7 @@ struct HeadingDrop: ViewModifier {
                 .compositingGroup()
                 .opacity(heading.kind == .group && organise.fadedGroup == heading.id ? 0.4 : 1)
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
-                .background { if takesGroup { DropRing(corner: 4) } }
+                .dragRing(takesGroup, trailing: dragInset)
                 #endif
                 .sectionRing(organise.ringed == heading.id, top: true, bottom: zone.last == nil)
                 #if os(macOS)
@@ -392,19 +392,6 @@ struct NestHint: View {
             .lineLimit(1)
     }
 }
-
-#if os(iOS)
-private struct DropRing: View {
-    let corner: CGFloat
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: corner)
-            .strokeBorder(Color.accentColor, lineWidth: 2)
-            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: corner))
-            .allowsHitTesting(false)
-    }
-}
-#endif
 
 /// The page's Move strip: while a group's heading is carried, these chips stand where the header is, one for each view the group can move to.
 struct MoveStrip: View {

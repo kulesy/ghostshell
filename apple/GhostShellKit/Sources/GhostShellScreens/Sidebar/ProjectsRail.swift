@@ -57,14 +57,8 @@ final class ProjectsRail {
     /// The docked rail's `width: 14rem`.
     static func dockWidth(rem: CGFloat) -> CGFloat { 14 * rem }
 
-    /// The sheet's width. The page's `--sidebar-width` is 18rem, held to the window. The phone keeps its own wider sheet.
-    static func sheetWidth(window: CGFloat, rem: CGFloat) -> CGFloat {
-        #if os(macOS)
-        min(18 * rem, window)
-        #else
-        min(0.85 * window, 360)
-        #endif
-    }
+    /// The sheet's width. The page's `--sidebar-width` is 18rem, held to the window.
+    static func sheetWidth(window: CGFloat, rem: CGFloat) -> CGFloat { min(18 * rem, window) }
 
     /// The dot on the toggle. The page shows it only while the rail is closed, and only for a chat in another view that waits on the person.
     /// The phone's header also shows a working chat, which its ledger records as a gap.
