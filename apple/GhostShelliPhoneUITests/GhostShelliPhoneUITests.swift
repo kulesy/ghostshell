@@ -721,7 +721,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         // No keyboard on opening a chat, and the controls are in reach.
         XCTAssertTrue(message(app).waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A phone does not raise the keyboard when a chat opens.")
-        for name in ["Attach files", "Attach photos"] { assertTouchable(app.buttons[name].firstMatch, name) }
+        assertTouchable(app.buttons["Attach files"].firstMatch, "Attach files")
+        assertTouchable(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Permission mode: '")).firstMatch, "Permission mode")
         assertTouchable(app.buttons["Send"].firstMatch, "Send")
         XCTAssertFalse(app.buttons["Send"].firstMatch.isEnabled, "Send waits for something to send.")
         shot("composer-1-chat")
@@ -739,7 +740,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
 
         // The real photo picker: the newest photo in the Simulator's library is the one script put there.
-        app.buttons["Attach photos"].firstMatch.tap()
+        app.buttons["Attach files"].firstMatch.tap()
+        app.buttons["Photo Library"].firstMatch.tap()
         let photo = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
         // The picker runs outside the app, and on iOS 27 in CI it can still say Loading after 15 seconds.
         XCTAssertTrue(photo.waitForExistence(timeout: 45), app.debugDescription)
@@ -752,6 +754,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // The real Files sheet opens and cancels. It lists nothing in a Simulator, so the file comes in through the Debug hook.
         app.buttons["Attach files"].firstMatch.tap()
+        app.buttons["Choose File"].firstMatch.tap()
         let cancel = app.buttons["Cancel"].firstMatch
         // The Files sheet runs outside the app, and on iOS 27 in CI it can take 20 seconds to show.
         XCTAssertTrue(cancel.waitForExistence(timeout: 45), app.debugDescription)
@@ -918,8 +921,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         message(app).typeText("Start from the phone")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         shot("new-session-2-keyboard")
-        let start = app.buttons["Start session"].firstMatch
-        assertTouchable(start, "Start session")
+        let start = app.buttons["Send"].firstMatch
+        assertTouchable(start, "Send")
         XCTAssertTrue(start.isHittable, "Start is reachable with the keyboard up\n\(app.debugDescription)")
         start.tap()
         try await Task.sleep(for: .seconds(3))
@@ -2440,7 +2443,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Start without pinning"].firstMatch.waitForExistence(timeout: 10), "New session in Pinned starts a pinned session\n\(app.debugDescription)")
         focusByEdge(message(app), "Message")
         message(app).typeText("Start from the pin")
-        let start = app.buttons["Start session"].firstMatch
+        let start = app.buttons["Send"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 5), app.debugDescription)
         start.tap()
         XCTAssertTrue(app.buttons["Start without pinning"].firstMatch.waitForNonExistence(timeout: 20), "The chat opens once the session starts\n\(app.debugDescription)")
@@ -2808,6 +2811,6 @@ final class GhostShelliPhoneUITests: XCTestCase {
         if shooting { shot("linked-draft") }
         focusField(message(app), in: app)
         message(app).typeText("Run the tests")
-        app.buttons["Start session"].firstMatch.tap()
+        app.buttons["Send"].firstMatch.tap()
     }
 }
