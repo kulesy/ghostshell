@@ -2536,7 +2536,12 @@ test('the idle sweep leaves a chat with a wakeup still to come running, stops it
   assert.equal(chat.status().running, true, 'the wakeup would die with the CLI');
   assert.equal(logged.mock.callCount(), 0);
 
-  chat.wakeAt = Date.now() - 1;
+  chat.wakeAt = Date.now() - 60_000;
+  sweep(30);
+  await wait(100);
+  assert.equal(chat.status().running, true, 'a wakeup a minute late still fires');
+
+  chat.wakeAt = Date.now() - 2 * 60_000 - 1;
   sweep(30);
   await until(() => !chat.status().running);
   assert.deepEqual(logged.mock.calls.map(c => c.arguments[0]), [`The idle sweep stopped the process of ${chat.id}, idle for 31 minutes.`]);
@@ -2556,6 +2561,19 @@ test('a switch leaves a chat with a wakeup still to come on its process, which r
   assert.equal(chat.status().account, 'first', 'the wakeup ran on the old process');
   await until(() => !chat.status().running);
   assert.deepEqual(startedDirs(dir), ['/accounts/first']);
+});
+
+test('a switch off a spent account does not wait for a wakeup that would fail: the chat moves at once and is told the wakeup is gone', async t => {
+  const { dir, chat, move } = await heldJob(t, { job: 'wake', ready: waiting });
+  const old = chat.proc;
+  move();
+  retireOtherAccounts();
+  await until(() => usersOf(dir).length === 3);
+  assert.notEqual(chat.proc, old);
+  assert.equal(chat.status().account, 'second');
+  const content = usersOf(dir).at(-1).content;
+  assert.equal(content[1].text, 'Continue.');
+  assert.match(content[0].text, /^<session-message from="ghostshell" from-name="GhostShell">\nThis session moved from Personal to Work, because Personal is out of usage\. The wakeup it scheduled was cancelled by the move\. Schedule it again if it is still needed\.\n<\/session-message>$/);
 });
 
 test('a message to a switched chat with a wakeup still to come moves it and tells Claude the wakeup is gone, with any job it cut', async t => {
