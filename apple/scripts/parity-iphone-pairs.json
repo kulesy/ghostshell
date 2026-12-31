@@ -1,5 +1,6 @@
 [
   {"iphone": "01-sign-in", "page": "01-sign-in"},
+  {"iphone": "01b-sign-in-keyboard", "page": "01-sign-in", "note": "The page's shot has no keyboard, which a headless browser cannot raise"},
   {"iphone": "01b-sign-in-wrong", "page": "1-wrong-password", "note": "The page's wrong-password shot is from the scratch server"},
   {"iphone": "17-signin-no-passkey", "page": "01-sign-in", "note": "The iPhone says This app cannot use passkeys. where the build has no passkey setup. The page says nothing here, because its browser can"},
   {"iphone": "17b-signin-passkey", "page": "17b-signin-passkey"},

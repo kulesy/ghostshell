@@ -134,7 +134,8 @@ function startFixtures(stub, { empty = false, blank = false, group = false, bann
   const passkeys = { available: true, passkeys: [
     { id: 'pk-1', device: 'MacBook Pro, Safari', rpId: 'example.ts.net', created: new Date(now - 40 * day).toISOString(), used: new Date(now - 2 * day).toISOString() },
   ] };
-  if (empty) { accounts.accounts = []; passkeys.passkeys = []; }
+  // The server checks Chrome only with two accounts or more (lib/chrome-check.mjs), and the page's empty set serves the switch off.
+  if (empty) { Object.assign(accounts, { accounts: [], chrome: undefined, autoSwitch: false }); passkeys.passkeys = []; }
   const decisions = [];
   // The settings choice decides which sessions can message each other with no card, so only this stub is ever written, and `settingsCalls` is what the test reads back.
   const settings = { sendReach: 'family' };

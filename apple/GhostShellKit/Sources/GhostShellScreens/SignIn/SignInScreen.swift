@@ -1,5 +1,8 @@
 import GhostShellKit
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 public struct SignInScreen: View {
     @Environment(AppModel.self) private var model
@@ -16,6 +19,7 @@ public struct SignInScreen: View {
 
     private enum Field { case address, password }
     private static let top = "top"
+    private static let buttons = "buttons"
 
     #if os(iOS)
     private static let addressPrompt = "https://mac.tailnet.ts.net"
@@ -48,8 +52,10 @@ public struct SignInScreen: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 // On the phone the keyboard scrolls the card up under the status bar, so it goes back to the middle once the keyboard leaves or a sign-in fails. The Mac stays where it is.
+                // While the password has the keyboard, the buttons sit just above it, since on the SE the keyboard covers the foot of the card.
                 #if os(iOS)
-                .onChange(of: focus) { if focus == nil { scroll.scrollTo(Self.top, anchor: .top) } }
+                .onChange(of: focus) { focus == nil ? scroll.scrollTo(Self.top, anchor: .top) : revealButtons(scroll) }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in revealButtons(scroll) }
                 .onChange(of: failure == nil) { scroll.scrollTo(Self.top, anchor: .top) }
                 #endif
             }
@@ -145,6 +151,7 @@ public struct SignInScreen: View {
                 }
                 #endif
             }
+            .id(Self.buttons)
         }
         .textFieldStyle(.plain)
         .padding(1.5 * Self.rem)
@@ -233,6 +240,13 @@ public struct SignInScreen: View {
             }
         }
     }
+
+    #if os(iOS)
+    // Only for the password, so a tall card at a large text size never scrolls the address being typed off the top.
+    private func revealButtons(_ scroll: ScrollViewProxy) {
+        if focus == .password { scroll.scrollTo(Self.buttons, anchor: .bottom) }
+    }
+    #endif
 
     private func signIn() {
         guard !working, !passkeyWorking else { return }
