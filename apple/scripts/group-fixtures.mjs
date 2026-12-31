@@ -35,7 +35,7 @@ export async function startGroupStub(variant = '') {
   ];
   const index = {
     station: 'stub', projects: [], pinned: [], routines: [], started: [], other: [],
-    features: { groupSessions: variant !== 'nogroups', sectionSessions: true, subStatus: variant !== 'nosub', pullStatus: true, ...(variant === 'edits' || variant === 'workingedits' ? { groupEdits: true } : {}) },
+    features: { groupSessions: variant !== 'nogroups', sectionSessions: true, groupRename: true, subStatus: variant !== 'nosub', pullStatus: true, ...(variant === 'edits' || variant === 'workingedits' ? { groupEdits: true } : {}) },
     sections: [],
     groups: [{ id: 'g1', name: 'Release', project: null, ...(variant === 'opening' || variant === 'openfail' ? {} : { session: { id: 'gchat', state: working ? 'working' : 'idle' } }), sessions: variant === 'empty' ? [] : subs }],
     ungrouped: [row('solo', 'A session outside the group', { lastActivityAt: now - 40 * HOUR })],

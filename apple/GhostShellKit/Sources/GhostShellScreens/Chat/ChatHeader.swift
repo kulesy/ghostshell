@@ -42,7 +42,9 @@ struct ChatHeader: View {
         HStack(alignment: .center, spacing: 0.75 * Self.rem) {
             VStack(alignment: .leading, spacing: 0) {
                 ChatTitle(title: shown.isEmpty ? "Untitled" : shown, renamer: renamer)
+                // The page's meta line is 0.75rem at a 1.35 line height.
                 Text(verbatim: subtitle(chat)).font(.geistMono(0.75 * Self.rem)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
+                    .frame(height: 0.75 * 1.35 * Self.rem)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
@@ -56,7 +58,8 @@ struct ChatHeader: View {
                 ChatLamp(state: lampState(chat)).accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, Self.rem).padding(.vertical, 0.65 * Self.rem)
+        // The page's 1px border sits below its padding, so the hairline adds its own point.
+        .padding(.horizontal, Self.rem).padding(.top, 0.65 * Self.rem).padding(.bottom, 0.65 * Self.rem + 1)
         .frame(maxWidth: .infinity)
         .background(Color.ghost.background)
         .overlay(alignment: .bottom) { Hairline() }
@@ -224,6 +227,22 @@ private struct ChatTitle: View {
 
     private static let rem = GhostMetrics.current.rem
 
+    #if os(macOS)
+    // The page's `.name-form .input` from 48rem across: 0.875rem text, a 2px ring, its cut corners, and in dark its input colour at 30%.
+    @Environment(\.colorScheme) private var scheme
+    private static let fieldFont = Font.geist(0.875 * rem)
+    private static let ringWidth: CGFloat = 2
+    private var box: GhostShape { GhostShape(GhostRadius.md) }
+    private var tint: Color { scheme == .dark ? Color.ghost.input.opacity(0.3) : .clear }
+    private var fill: Color { tint }
+    #else
+    private static let fieldFont = Font.geist(rem)
+    private static let ringWidth: CGFloat = 1
+    private var box: RoundedRectangle { RoundedRectangle(cornerRadius: GhostRadius.md) }
+    private var tint: Color { .clear }
+    private var fill: Color { Color.ghost.background }
+    #endif
+
     var body: some View {
         HStack(spacing: 0) {
             if renaming, let renamer {
@@ -270,13 +289,13 @@ private struct ChatTitle: View {
         TextField(renamer.label, text: $text, selection: $selection)
             .focused($fieldFocused)
             .textFieldStyle(.plain)
-            .font(.geist(Self.rem))
+            .font(Self.fieldFont)
             .foregroundStyle(Color.ghost.foreground)
-            .fieldSurface(Color.ghost.background)
+            .fieldSurface(Color.ghost.background, tint: tint)
             .padding(.horizontal, 0.375 * Self.rem)
             .frame(height: 1.75 * Self.rem)
-            .background(Color.ghost.background, in: RoundedRectangle(cornerRadius: GhostRadius.md))
-            .overlay(RoundedRectangle(cornerRadius: GhostRadius.md).strokeBorder(Color.ghost.ring, lineWidth: 1))
+            .background(fill, in: box)
+            .overlay(box.strokeBorder(Color.ghost.ring, lineWidth: Self.ringWidth))
             .padding(.leading, -0.375 * Self.rem)
             .onSubmit { finish(renamer, save: true, away: false) }
             // The field editor turns Escape into a cancel that onExitCommand never hears, so the key is read here.
