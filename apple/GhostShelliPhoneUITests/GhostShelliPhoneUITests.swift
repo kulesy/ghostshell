@@ -1882,7 +1882,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         openFromFooter(app, "Routines")
         XCTAssertTrue(app.staticTexts["Nightly check"].waitForExistence(timeout: 10), app.debugDescription)
         shot("routines-2-list")
-        for name in ["Run now", "Actions for Nightly check", "New routine"] {
+        for name in ["Run Nightly check now", "Actions for Nightly check", "New routine"] {
             assertTouchable(app.descendants(matching: .any)[name].firstMatch, name)
         }
 
@@ -1935,7 +1935,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(body(made)["prompt"] as? String, "Check the build")
 
         // Run now, on the stub only. It goes before the switch, because scrolling down to that one takes the first routine's Run now off screen.
-        reveal(app, app.buttons["Run now"].firstMatch).tap()
+        reveal(app, app.buttons["Run Nightly check now"].firstMatch).tap()
         try await Task.sleep(for: .seconds(2))
         let ran = try await writes("POST", "/api/routines/").filter { ($0["pathname"] as? String)?.hasSuffix("/run") == true }
         XCTAssertEqual(ran.count, 1, "One tap runs one routine")
