@@ -613,7 +613,7 @@ function heldChats() {
     items: [user('Get the release ready.', 6), reply('h0', 'The release notes are written.', 5)],
     held: [
       entry('h1', { kind: 'user', text: 'Tag the release once the checks pass.' }),
-      entry('h2', { kind: 'user', text: 'Add these two screenshots to the notes.' }, { images: 2, why: 'The session is open in another app.' }),
+      entry('h2', { kind: 'user', text: 'Add these two screenshots to the notes.' }, { images: 2, why: 'its turn is open in another app' }),
       entry('h3', { kind: 'bash', command, stdout, stderr: '' }),
     ] } };
 }

@@ -479,7 +479,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("held-banner")
         open(app, "Cut the release", expecting: "Tag the release once the checks pass.")
         XCTAssertTrue(app.staticTexts["Sends once GhostShell has restarted."].firstMatch.exists, app.debugDescription)
-        XCTAssertTrue(app.staticTexts["With 2 pictures. Not sent yet: The session is open in another app. GhostShell tries again every minute."].firstMatch.exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["With 2 pictures. Not sent yet: its turn is open in another app. GhostShell tries again every minute."].firstMatch.exists, app.debugDescription)
         sleep(1)
         shot("chat-held")
     }
