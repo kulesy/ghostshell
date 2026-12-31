@@ -1025,7 +1025,7 @@ async function chatsMoreFlow(bundle, appearance) {
   const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
   try {
     await signInToChatStub(app, stub);
-    app.chooseRow(rowOf(stub, 'quotes'));
+    await app.chooseRowNamed(titleOf(stub, 'quotes'));
     check(await until('quotes', () => app.hasText('It ends with the same timeout, three times in a row.'), 20), 'a chat with sent quotes shows its last reply');
     await sleep(800);
     await app.both('chat-quotes');
