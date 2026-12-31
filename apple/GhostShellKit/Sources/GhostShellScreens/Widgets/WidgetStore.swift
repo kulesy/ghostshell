@@ -30,7 +30,9 @@ final class WidgetStore {
                 // A widget's button sends its text as the owner's message, in the mode the prompt box would use, and shows as a sending bubble like a typed one.
                 let mine = chat.beginSending(SendingMessage(text: text))
                 do {
-                    var reply = try await chat.client.sendMessage(OutgoingMessage(text: text, mode: chat.status?.mode), to: sessionID).status
+                    let sent = try await chat.client.sendMessage(OutgoingMessage(text: text, mode: chat.status?.mode), to: sessionID)
+                    if sent.queued { chat.endSending(mine) }
+                    var reply = sent.status
                     if let now = chat.status { (reply.fast, reply.remote) = (now.fast, now.remote) }
                     chat.apply(status: reply)
                     chat.refresh()

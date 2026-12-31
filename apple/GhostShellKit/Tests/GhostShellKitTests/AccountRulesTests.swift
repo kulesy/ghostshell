@@ -166,6 +166,8 @@ final class AccountRulesTests: XCTestCase {
         XCTAssertEqual(card(#"{"show":true,"stage":"restarting","count":1,"busy":3,"jobs":["A","B","C"]}"#)?.progress, "Restarting once the background work in “A”, “B” and 1 more chat ends.")
         XCTAssertEqual(card(#"{"show":true,"stage":"restarting","count":1,"busy":4,"jobs":["A","B","C","D"]}"#)?.progress, "Restarting once the background work in “A”, “B” and 2 more chats ends.")
         XCTAssertEqual(card(#"{"show":true,"stage":"restarting","count":1,"busy":3,"jobs":["A"]}"#)?.progress, "Restarting once 2 running chats finish and the background work in “A” ends.")
+        XCTAssertEqual(card(#"{"show":true,"stage":"restarting","count":1,"busy":1,"draining":true}"#)?.progress, "Restarting once 1 running chat finishes. New messages wait until then.")
+        XCTAssertEqual(card(#"{"show":true,"stage":"restarting","count":1,"busy":0,"draining":true}"#)?.progress, "Restarting now.")
         XCTAssertEqual(card(#"{"show":true,"stage":"restarting","count":1}"#)?.action, BannerAction(label: "Restarting", busy: true))
         XCTAssertEqual(card(#"{"show":true,"count":1,"force":true}"#)?.force, "Force restart")
         XCTAssertEqual(card(#"{"show":true,"count":1,"problem":"Pull failed"}"#)?.problem, "Pull failed")

@@ -31,13 +31,16 @@ extension TerminalRules {
     }
 
     /// The runs started with ! that the transcript does not hold yet. With earlier messages not loaded, a run that began before the oldest item on show may be in them.
-    public static func pendingBangs(runs: [TerminalRun], items: [ChatItem], hasEarlier: Bool) -> [TerminalRun] {
+    /// A run in `held`, the messages a restart is keeping, is drawn there.
+    public static func pendingBangs(runs: [TerminalRun], items: [ChatItem], held: [HeldMessage] = [], hasEarlier: Bool) -> [TerminalRun] {
         let bangs = runs.filter { $0.source == TerminalSource.bang.rawValue }
         if bangs.isEmpty { return bangs }
         let landed = landedRuns(bangs, items: items)
         let times = items.compactMap { $0.at.map { $0.timeIntervalSince1970 * 1000 } }
         let oldest = hasEarlier ? (times.min() ?? -Double.infinity) : -Double.infinity
-        return bangs.filter { !landed.contains($0.key) && $0.startedAt >= oldest }
+        let pending = bangs.filter { !landed.contains($0.key) && $0.startedAt >= oldest }
+        let waiting = landedRuns(pending, items: held.flatMap(\.items))
+        return pending.filter { !waiting.contains($0.key) }
     }
 
     /// The run in the panel that a bash item came from: the latest run with its command that started before it.

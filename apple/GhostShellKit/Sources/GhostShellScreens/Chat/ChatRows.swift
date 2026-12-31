@@ -142,9 +142,29 @@ private struct BubbleWidth: Layout {
     }
 }
 
+/// A message a waiting restart is keeping, drawn as one still sending with a note on when it goes.
+struct HeldRowView: View {
+    @Environment(ChatModel.self) private var model
+    let row: HeldRow
+
+    var body: some View {
+        switch row {
+        case .bubble(let key, let message, let note):
+            SendingBubble(message: SendingMessage(text: message.text, files: message.files), key: key, note: note)
+        case .item(let item):
+            ChatRowView(row: .item(item), opened: model.opened, running: false, fileLinks: model.chat.fileLinks, connectors: model.chat.session.connectors, gapAbove: 0)
+        case .note(_, let text):
+            DividerLine(text: text, lines: nil)
+        }
+    }
+}
+
 /// A message the composer has sent and the transcript does not hold yet.
 struct SendingBubble: View {
     let message: SendingMessage
+    /// Names a held message's quotes, whose `SendingMessage` is made again on each draw.
+    var key: String?
+    var note: String?
     @Environment(ChatModel.self) private var model
 
     var body: some View {
@@ -156,8 +176,8 @@ struct SendingBubble: View {
                 ChatSlots.attachments(ChatAttachments(files: message.files, images: refs, source: .user, sending: message.images.map(\.data)), model.chat)
             }
             ForEach(Array(quotes.enumerated()), id: \.offset) { n, quote in
-                let key = "sending\(message.id)q\(n)"
-                QuotedView(quote: quote, open: model.opened.contains(key), key: key)
+                let id = "\(key ?? "sending\(message.id)")q\(n)"
+                QuotedView(quote: quote, open: model.opened.contains(id), key: id)
             }
             if !body.isEmpty {
                 BubbleWidth() {
@@ -168,6 +188,9 @@ struct SendingBubble: View {
                         .background(ChatStyle.bubble, in: ChatStyle.bubbleShape)
                 }
                 .frame(maxWidth: ChatStyle.column * 0.8, alignment: .trailing)
+            }
+            if let note {
+                Text(verbatim: note).font(ChatStyle.caption).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.trailing)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -528,11 +551,12 @@ private struct SystemNoticeView: View {
 
 private struct DividerLine: View {
     let text: String
+    var lines: Int? = 2
 
     var body: some View {
         HStack(spacing: 12) {
             Rectangle().fill(ChatStyle.border).frame(height: 1)
-            Text(verbatim: text).font(ChatStyle.small).fontWeight(.medium).foregroundStyle(ChatStyle.muted).lineLimit(2).multilineTextAlignment(.center).layoutPriority(1)
+            Text(verbatim: text).font(ChatStyle.small).fontWeight(.medium).foregroundStyle(ChatStyle.muted).lineLimit(lines).multilineTextAlignment(.center).layoutPriority(1)
             Rectangle().fill(ChatStyle.border).frame(height: 1)
         }
     }

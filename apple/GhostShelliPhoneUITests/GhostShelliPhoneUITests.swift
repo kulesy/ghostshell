@@ -471,6 +471,19 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("chat-notice-holds-cut")
     }
 
+    func testAMessageHeldForARestartShowsWithItsNote() throws {
+        let app = launch(stub: "held")
+        signIn(app, stub: "held", expecting: "Cut the release")
+        XCTAssertTrue(app.staticTexts["Restarting once 1 running chat finishes. New messages wait until then."].firstMatch.waitForExistence(timeout: 20),
+                      "The banner says new messages wait\n\(app.debugDescription)")
+        shot("held-banner")
+        open(app, "Cut the release", expecting: "Tag the release once the checks pass.")
+        XCTAssertTrue(app.staticTexts["Sends once GhostShell has restarted."].firstMatch.exists, app.debugDescription)
+        XCTAssertTrue(app.staticTexts["With 2 pictures. Not sent yet: The session is open in another app. GhostShell tries again every minute."].firstMatch.exists, app.debugDescription)
+        sleep(1)
+        shot("chat-held")
+    }
+
     func testTheModelMenuSwitchesRemoteControlOff() async throws {
         let app = launch(stub: "answers")
         signIn(app, stub: "answers")
