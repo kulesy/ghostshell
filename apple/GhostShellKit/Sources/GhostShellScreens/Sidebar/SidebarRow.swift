@@ -67,7 +67,9 @@ struct SidebarSessionRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // With the buttons' gap, the space between the title and the timer or note: 16pt for a finger and the page's half rem for a pointer.
                 .padding(.trailing, metrics.touch ? 10 : trails ? metrics.inset - metrics.gap : 0)
-                if let start = row.turnStart { TurnTimer(start: start, tint: quiet) }
+                // The Mac lays its label over the row's end instead, in `RowDragDrop`.
+                if metrics.touch, organise.over == .nest(row.id) { NestHint(refused: organise.refusesNest(on: row)) }
+                else if let start = row.turnStart { TurnTimer(start: start, tint: quiet) }
                 else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(quiet).lineLimit(1) }
                 else if note?.isEmpty != false, let remote = row.remote {
                     // The page's `max-width: 9rem`, so a long name can't push the title out.
