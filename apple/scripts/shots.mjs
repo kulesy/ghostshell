@@ -2375,7 +2375,9 @@ async function routinesFlow(bundle, appearance) {
     await app.both('sidebar-routines');
 
     // Delete from a routine's run row asks over the sidebar, as the page does, and Cancel sends nothing.
-    const run = app.sessionRowNodes().findIndex(node => node.kid(0, 0).role !== 'AXButton');
+    // The run row is found by its routine's title, because the Scheduled rows above it are not plain buttons either.
+    const under = (node, kid) => kid.path.length > node.path.length && kid.path.slice(0, node.path.length).join() === node.path.join();
+    const run = app.sessionRowNodes().findIndex(node => app.findAll(kid => under(node, kid) && [kid.value, kid.desc, kid.help].some(text => typeof text === 'string' && text.includes('Nightly check'))).length > 0);
     check(run >= 0 && app.rowMenu('row', run, 'Delete'), 'Delete is pressed in a routine run row\'s menu');
     check(await until('delete question', () => app.hasText('It stops running.')), 'Delete asks in place and names what goes');
     check(app.press('Cancel'), 'the question is cancelled');
