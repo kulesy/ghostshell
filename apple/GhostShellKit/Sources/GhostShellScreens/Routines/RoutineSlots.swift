@@ -4,25 +4,37 @@ import SwiftUI
 struct RoutineHeadingTool: View {
     @Environment(AppModel.self) private var model
     let heading: SidebarHeading
+    /// The pointer or the keyboard walk is on the heading. The Mac page shows the button only then, and the phone always.
+    let shown: Bool
 
     var body: some View {
         if heading.kind == .routines {
-            tool("Manage routines", icon: "calendar.badge.clock", current: isRoutinesPage(model.navigator.page)) { model.navigator.show(page: "routines") { RoutinesScreen() } }
+            tool("Manage routines", icon: .calendarClock, symbol: "calendar.badge.clock", current: isRoutinesPage(model.navigator.page)) { model.navigator.show(page: "routines") { RoutinesScreen() } }
         } else if heading.id == "scheduled" {
-            tool("Manage scheduled sessions", icon: "calendar.badge.plus", current: isScheduledPage(model.navigator.page)) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
+            tool("Manage scheduled sessions", icon: .calendarPlus, symbol: "calendar.badge.plus", current: isScheduledPage(model.navigator.page)) { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
         }
     }
 
-    private func tool(_ label: String, icon: String, current shown: Bool, action: @escaping () -> Void) -> some View {
-        let current = macOr(shown, false)
-        let size = GhostMetrics.current.button
+    private func tool(_ label: String, icon: PageIconShape, symbol: String, current: Bool, action: @escaping () -> Void) -> some View {
+        let metrics = GhostMetrics.current
+        // The page keeps the current screen's button shown, on the accent square.
+        let here = macOr(current, false)
         return Button(action: action) {
-            Image(systemName: icon).font(.system(size: 13)).foregroundStyle(current ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
-                .frame(width: size.width, height: size.height).contentShape(Rectangle())
+            Group {
+                if metrics.touch {
+                    Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(Color.ghost.sidebarMuted)
+                } else {
+                    PageIcon(icon, size: 15).foregroundStyle(Color.ghost.sidebarForeground)
+                        .frame(width: 20, height: 20).background(here ? Color.ghost.sidebarAccent : .clear, in: GhostShape(GhostRadius.md))
+                }
+            }
+            .frame(width: metrics.button.width, height: metrics.button.height).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityAddTraits(here ? .isSelected : [])
+        .drawn(metrics.touch || shown || here)
     }
 }
 
@@ -68,18 +80,16 @@ private struct ScheduledSidebarRow: View {
 
     var body: some View {
         let note = noteOf(entry), ringed = state.ring == WalkStop.key(.scheduled, entry.id)
-        HStack(spacing: 0) {
-            Button {
-                let id = entry.id
-                if entry.isPending { model.navigator.show(page: scheduledPage(id)) { ScheduledFormScreen(id: id) } } else { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
-            } label: {
-                QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? Color.ghost.warningForeground : nil, ringed: ringed)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(entry.title), \(note.text)")
-            .help("\(entry.title): \(note.text)")
-            if GhostMetrics.current.touch { QuietRowMore(name: entry.title) { ScheduledMenu(entry: entry) } }
+        Button {
+            let id = entry.id
+            if entry.isPending { model.navigator.show(page: scheduledPage(id)) { ScheduledFormScreen(id: id) } } else { model.navigator.show(page: "scheduled") { ScheduledScreen() } }
+        } label: {
+            QuietRow(title: entry.title, line: note.text, tint: note.tone == .problem ? (GhostMetrics.current.touch ? .red : Color.ghost.destructive) : note.tone == .warning ? Color.ghost.warningForeground : nil, ringed: ringed)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(entry.title), \(note.text)")
+        .help(note.text)
+        .modifier(QuietRowMore(name: entry.title, ringed: ringed) { ScheduledMenu(entry: entry) })
         .contextMenu { ScheduledMenu(entry: entry) }
         .sidebarListRow(ringed: ringed).selectionDisabled()
     }
@@ -105,40 +115,56 @@ struct IdleRoutineRow: View {
     var body: some View {
         if let full = model.routines.routine(routine.id) {
             let words = idleWords(full), ringed = state.ring == WalkStop.key(.idle, routine.id)
-            HStack(spacing: 0) {
-                Button {
-                    let id = full.id
-                    if model.routines.features.routineEdits { model.navigator.show(page: routinePage(id)) { RoutineFormScreen(id: id) } } else { model.navigator.show(page: "routines") { RoutinesScreen() } }
-                } label: {
-                    QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == routinePage(full.id), false), ringed: ringed)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(full.title), \(words)")
-                .help("\(full.title): \(words)")
-                if GhostMetrics.current.touch { QuietRowMore(name: full.title) { RoutineMenu(routine: full, withRun: true, askDelete: nil) } }
+            Button {
+                let id = full.id
+                if model.routines.features.routineEdits { model.navigator.show(page: routinePage(id)) { RoutineFormScreen(id: id) } } else { model.navigator.show(page: "routines") { RoutinesScreen() } }
+            } label: {
+                QuietRow(title: full.title, line: words, tint: nil, selected: macOr(model.navigator.page == routinePage(full.id), false), ringed: ringed)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(full.title), \(words)")
+            .help(retryTip(full) ?? "")
+            .modifier(QuietRowMore(name: full.title, ringed: ringed) { RoutineMenu(routine: full, withRun: true, askDelete: nil) })
             .contextMenu { RoutineMenu(routine: full, withRun: true, askDelete: nil) }
             .sidebarListRow(ringed: ringed).selectionDisabled()
         }
     }
 }
 
-/// A phone has no hover, so the more button shows on every row.
-private struct QuietRowMore<Items: View>: View {
+/// Puts the ⋯ button at the end of a routine or scheduled row. A phone has no hover, so it shows on every row there, after the row. A Mac draws it
+/// in the place the row leaves for it, while the pointer or the keyboard walk is on the row or its menu is open, as a session row does.
+private struct QuietRowMore<Items: View>: ViewModifier {
     @Environment(OrganiseModel.self) private var organise: OrganiseModel?
+    @State private var hovered = false
+    @State private var open = false
     let name: String
+    let ringed: Bool
     @ViewBuilder let items: () -> Items
 
-    var body: some View {
-        let size = GhostMetrics.current.button
+    func body(content: Content) -> some View {
+        let metrics = GhostMetrics.current
+        HStack(spacing: 0) {
+            content
+            if metrics.touch { more }
+        }
+        .overlay(alignment: .trailing) {
+            if !metrics.touch { more.padding(.trailing, metrics.end) }
+        }
+        .onHover { hovered = $0 }
+    }
+
+    private var more: some View {
         Menu {
             items()
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.ghost.sidebarMuted).frame(width: size.width, height: size.height).contentShape(Rectangle())
+            MoreIcon()
         }
         .menuStyle(.borderlessButton)
-        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .buttonStyle(MenuOpenStyle { open = $0 })
+        .help("Actions for \(name)")
         .accessibilityLabel("Actions for \(name)")
+        .drawn(GhostMetrics.current.touch || hovered || open || ringed)
         .opacity(organise?.hidesRowButtons == true ? 0 : 1)
     }
 }

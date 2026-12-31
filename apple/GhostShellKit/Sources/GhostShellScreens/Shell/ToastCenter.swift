@@ -23,6 +23,8 @@ final class ToastCenter {
     }
 
     private(set) var note: Note?
+    /// How much of the window's foot the drawn note covers, for `toastRoom`.
+    var covers: CGFloat = 0
     /// The pointer or the keyboard focus is on the note.
     var pointer = false { didSet { sync() } }
     var focus = false { didSet { sync() } }
@@ -90,6 +92,7 @@ struct ToastRegion: View {
         Group {
             if let note = toasts.note {
                 OrganiseToast(note: note, width: Self.width(room: room)) { toasts.dismiss() }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { toasts.covers = $0 + Self.inset }
                     .padding(Self.inset)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -110,4 +113,20 @@ struct ToastRegion: View {
     private static let inset: CGFloat = 16
     private static func width(room: CGFloat) -> CGFloat? { nil }
     #endif
+}
+
+private struct ToastRoom: ViewModifier {
+    @Environment(ToastCenter.self) private var toasts
+
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            content
+            Color.clear.frame(height: toasts.note == nil ? 0 : toasts.covers)
+        }
+    }
+}
+
+extension View {
+    /// Ends a form above the note while one shows, so it never covers Save, as the page's `--toast-room` does.
+    func toastRoom() -> some View { modifier(ToastRoom()) }
 }

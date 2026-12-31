@@ -5,11 +5,6 @@ import SwiftUI
 struct ScheduledScreen: View {
     @Environment(AppModel.self) private var model
     @State private var deleting: ScheduledSummary?
-    @State private var asked = false
-    private let confirmFirst: String?
-
-    /// `confirmDelete` raises the delete question for that session as the screen opens, which is how the sidebar's Delete reaches it.
-    init(confirmDelete: String? = nil) { confirmFirst = confirmDelete }
 
     private var store: RoutinesStore { model.routines }
 
@@ -31,14 +26,10 @@ struct ScheduledScreen: View {
         #endif
         .pageHeader("Scheduled sessions", button: store.features.scheduled ? "Schedule a session" : nil, perform: { model.navigator.show(page: scheduledPage(nil)) { ScheduledFormScreen(id: nil) } })
         .ghostScreen()
-        .noteBar()
         #if os(macOS)
         .pinnedProblem(pinned)
         #endif
         .task { await store.refresh() }
-        .task(id: store.scheduled?.count) {
-            if let id = confirmFirst, !asked, let s = store.scheduled?.first(where: { $0.id == id }) { asked = true; deleting = s }
-        }
         .alert("Delete scheduled session “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { s in
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Delete scheduled session", role: .destructive) { Task { await store.delete(s) } }
@@ -142,11 +133,11 @@ struct ScheduledMenu: View {
 
     var body: some View {
         let can = takes(entry)
-        if can.start { Button("Start now", systemImage: "play.circle") { Task { await model.routines.startNow(entry) } }.disabled(entry.running) }
-        if can.edit { Button("Edit", systemImage: "pencil") { model.navigator.show(page: scheduledPage(entry.id)) { ScheduledFormScreen(id: entry.id) } } }
-        if can.cancel { Button("Cancel", systemImage: "xmark") { Task { await model.routines.cancel(entry) } }.disabled(entry.running) }
-        Button("Delete", systemImage: "trash", role: .destructive) {
-            if let askDelete { askDelete() } else { model.navigator.show(page: "scheduled") { ScheduledScreen(confirmDelete: entry.id) } }
-        }
+        if can.start { Button { Task { await model.routines.startNow(entry) } } label: { Label("Start now", page: .circlePlay) }.disabled(entry.running) }
+        if can.edit { Button { model.navigator.show(page: scheduledPage(entry.id)) { ScheduledFormScreen(id: entry.id) } } label: { Label("Edit", page: .pencil) } }
+        if can.cancel { Button { Task { await model.routines.cancel(entry) } } label: { Label("Cancel", page: .x) }.disabled(entry.running) }
+        Button(role: .destructive) {
+            if let askDelete { askDelete() } else { model.organise?.askDelete(entry) }
+        } label: { Label("Delete", page: .trash) }
     }
 }

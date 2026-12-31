@@ -5,11 +5,6 @@ import SwiftUI
 struct RoutinesScreen: View {
     @Environment(AppModel.self) private var model
     @State private var deleting: RoutineSummary?
-    @State private var asked = false
-    private let confirmFirst: String?
-
-    /// `confirmDelete` raises the delete question for that routine as the screen opens, which is how the sidebar's Delete reaches it.
-    init(confirmDelete: String? = nil) { confirmFirst = confirmDelete }
 
     private var store: RoutinesStore { model.routines }
 
@@ -29,14 +24,10 @@ struct RoutinesScreen: View {
         #endif
         .pageHeader("Routines", button: store.features.routineEdits ? "New routine" : nil, perform: { model.navigator.show(page: routinePage(nil)) { RoutineFormScreen(id: nil) } })
         .ghostScreen()
-        .noteBar()
         #if os(macOS)
         .pinnedProblem(pinned)
         #endif
         .task { await store.refresh() }
-        .task(id: store.routines?.count) {
-            if let id = confirmFirst, !asked, let r = store.routine(id) { asked = true; deleting = r }
-        }
         .alert("Delete routine “\(deleting?.title ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { r in
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
             Button("Delete routine", role: .destructive) { Task { await store.delete(r) } }
@@ -219,15 +210,15 @@ struct RoutineMenu: View {
 
     var body: some View {
         if withRun {
-            Button("Run now", systemImage: "play.circle") { Task { await model.routines.run(routine) } }.disabled(routine.running)
-            Button(routine.enabled ? "Pause" : "Resume", systemImage: routine.enabled ? "pause" : "play") { Task { await model.routines.setEnabled(routine, !routine.enabled) } }
+            Button { Task { await model.routines.run(routine) } } label: { Label("Run now", page: .circlePlay) }.disabled(routine.running)
+            Button { Task { await model.routines.setEnabled(routine, !routine.enabled) } } label: { Label(routine.enabled ? "Pause" : "Resume", page: routine.enabled ? .pause : .play) }
             RoutineMoveMenu(routine: routine)
         }
         if model.routines.features.routineEdits {
-            Button("Edit", systemImage: "pencil") { model.navigator.show(page: routinePage(routine.id)) { RoutineFormScreen(id: routine.id) } }
-            Button("Delete", systemImage: "trash", role: .destructive) {
-                if let askDelete { askDelete() } else { model.navigator.show(page: "routines") { RoutinesScreen(confirmDelete: routine.id) } }
-            }
+            Button { model.navigator.show(page: routinePage(routine.id)) { RoutineFormScreen(id: routine.id) } } label: { Label("Edit", page: .pencil) }
+            Button(role: .destructive) {
+                if let askDelete { askDelete() } else { model.organise?.askDelete(routine) }
+            } label: { Label("Delete", page: .trash) }
         }
     }
 }
@@ -240,11 +231,11 @@ private struct RoutineMoveMenu: View {
     var body: some View {
         let places = routineMoveTargets(model.index, routine.id)
         if let organise, !places.isEmpty {
-            Menu("Move to project", systemImage: "folder") {
+            Menu {
                 ForEach(places) { place in
                     Toggle(place.label, isOn: Binding(get: { place.current }, set: { _ in if !place.current { organise.move(routine: routine.id, titled: routine.title, to: place) } }))
                 }
-            }
+            } label: { Label("Move to project", page: .folderInput) }
         }
     }
 }

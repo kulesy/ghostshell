@@ -45,7 +45,7 @@ struct HeadingRow: View {
                     } else {
                         HeadingLabel(heading: heading, count: count)
                         Spacer(minLength: 4)
-                        RoutineHeadingTool(heading: heading)
+                        RoutineHeadingTool(heading: heading, shown: hovered || ringed)
                         FoldButton(fold: RowFold(open: open, label: open ? "Fold \(heading.title)" : "Unfold \(heading.title)") { state.setOpen(heading.id, !open) }, muted: !(hovered || ringed))
                     }
                 }

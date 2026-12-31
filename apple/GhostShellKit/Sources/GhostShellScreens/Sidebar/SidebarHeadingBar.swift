@@ -41,7 +41,7 @@ struct HeadingBar: View {
                 .accessibilityLabel("New session in \(start.name)")
                 .drawn(touch || hovered)
             }
-            RoutineHeadingTool(heading: heading)
+            RoutineHeadingTool(heading: heading, shown: hovered)
             if let group = heading.group, hasActions(group) {
                 Menu {
                     GroupHeadingMenu(heading: heading)

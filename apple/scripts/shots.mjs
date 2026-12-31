@@ -2362,29 +2362,39 @@ async function routinesFlow(bundle, appearance) {
   const { server: stub, writes } = routinesStub();
   const app = await appOn(stub, bundle, appearance, '9');
   const sees = text => app.texts().includes(text);
-  const hovers = () => app.sessionRows().map(([, help]) => help);
-  const hasRow = start => hovers().some(help => help.startsWith(start));
+  // An idle or scheduled row is one button named "<title>, <its line>".
+  const hasRow = title => app.hasButtonLike(`${title}, `);
   try {
     await app.launch();
     app.type('whatever');
     app.submit();
-    // Home: Scheduled, Routines, Release and Ungrouped. The idle rows are plain buttons with their words as hover text.
-    check(await until('home', () => app.headings() >= 4 && hasRow('Weekly report:') && hasRow('Old backup:')), 'Home lists the idle routines under Routines');
+    // Home: Scheduled, Routines, Release and Ungrouped. The idle rows are plain buttons, so they are read by name.
+    check(await until('home', () => app.headings() >= 4 && hasRow('Weekly report') && hasRow('Old backup')), 'Home lists the idle routines under Routines');
     // Scheduled loads on its own fetch, so it can land after the routines.
-    check(await until('scheduled', () => hasRow('Draft the release notes:') && hasRow('Rotate the keys:') && !hasRow('Archive the old logs:')), 'Scheduled lists the pending and skipped sessions and not the started one');
+    check(await until('scheduled', () => hasRow('Draft the release notes') && hasRow('Rotate the keys') && !hasRow('Archive the old logs')), 'Scheduled lists the pending and skipped sessions and not the started one');
     await app.both('sidebar-routines');
+
+    // Delete from a routine's run row asks over the sidebar, as the page does, and Cancel sends nothing.
+    // The run row is found by its routine's title, because the Scheduled rows above it are not plain buttons either.
+    const under = (node, kid) => kid.path.length > node.path.length && kid.path.slice(0, node.path.length).join() === node.path.join();
+    const run = app.sessionRowNodes().findIndex(node => app.findAll(kid => under(node, kid) && [kid.value, kid.desc, kid.help].some(text => typeof text === 'string' && text.includes('Nightly check'))).length > 0);
+    check(run >= 0 && app.rowMenu('row', run, 'Delete'), 'Delete is pressed in a routine run row\'s menu');
+    check(await until('delete question', () => app.hasText('It stops running.')), 'Delete asks in place and names what goes');
+    check(app.press('Cancel'), 'the question is cancelled');
+    await sleep(500);
+    check(writes.length === 0, 'cancelling the question sends no call');
 
     // A routine in a project shows in that project's view, above Pinned. The view is set in the defaults and the app relaunched, which also leaves the rail shut.
     await app.quit();
     spawnSync('defaults', ['write', app.suite, 'sidebar.project', 'web'], { stdio: 'ignore', timeout: 10_000 });
     await app.launch();
-    check(await until('project routines', () => app.headings() === 3 && !hasRow('Weekly report:')), 'the Website view lists Routines, Pinned and Launch');
-    check(!hasRow('Old backup:') && !hasRow('Weekly report:'), 'the Website view leaves out the routines that have no project');
+    check(await until('project routines', () => app.headings() === 3 && !hasRow('Weekly report')), 'the Website view lists Routines, Pinned and Launch');
+    check(!hasRow('Old backup') && !hasRow('Weekly report'), 'the Website view leaves out the routines that have no project');
     await app.both('project-routines');
     await app.quit();
     spawnSync('defaults', ['delete', app.suite, 'sidebar.project'], { stdio: 'ignore', timeout: 10_000 });
     await app.launch();
-    check(await until('home again', () => hasRow('Weekly report:') && hasRow('Old backup:')), 'Home lists its routines again');
+    check(await until('home again', () => hasRow('Weekly report') && hasRow('Old backup')), 'Home lists its routines again');
 
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
     check(await until('routines', () => sees('Weekdays at 07:30') && sees('Off')), 'the Routines page lists the routines');
@@ -2479,7 +2489,7 @@ async function routinesStatesFlow(bundle, appearance) {
     }
   };
   await withRoutines('notes', async (app, sees) => {
-    check(await until('notes rows', () => app.headings() >= 2 && app.sessionRows().some(([, help]) => help.startsWith('Send the invoices:'))), 'Home lists the pending scheduled session that has a retry');
+    check(await until('notes rows', () => app.headings() >= 2 && app.hasButtonLike('Send the invoices, ')), 'Home lists the pending scheduled session that has a retry');
     await sleep(1000);
     await app.both('sidebar-routine-notes');
     check(app.press('Routines'), 'Routines is a link in the sidebar footer');
