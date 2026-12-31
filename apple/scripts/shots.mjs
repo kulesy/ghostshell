@@ -2080,8 +2080,8 @@ async function accountsFlow(bundle, appearance) {
       await app.shot(`${app.tag}-mcp-failed-${appearance}-${name}`);
       check(app.press('Reload notes'), `the notes server's Reload button presses at the ${name} size`);
       // The held reload answers after HOLD_MS, so the state is read and shot straight away.
-      // The busy button holds a spinner, and the runner did not list it as a button named Reloading notes, so any node that says Reloading counts.
-      const reloading = () => app.findAll(node => [node.desc, node.title, node.value, node.help].some(text => String(text ?? '').includes('Reloading')));
+      // The busy button keeps its "Reload notes" name, as the page's aria-label does, and the runner lists it as a busy indicator (Swift run 52732136331).
+      const reloading = () => app.findAll(node => node.role === 'AXBusyIndicator' && node.desc === 'Reload notes');
       const saysReloading = await until('reloading', () => reloading().length > 0, 4);
       if (!saysReloading) console.log(app.findAll(node => [node.desc, node.title, node.value, node.help].some(text => /reload|notes/i.test(String(text ?? '')))).map(node => `${node.role} | ${node.desc ?? ''} | ${node.title ?? ''} | ${node.value ?? ''} | ${node.enabled}`).join('\n'));
       check(saysReloading, `a server being reloaded says so at the ${name} size`);
