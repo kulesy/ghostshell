@@ -16,7 +16,7 @@ struct SidebarSections: View {
             let open = state.isOpen(section.id)
             let zone = dropSection(section, open: open)
             HeadingRow(heading: SidebarHeading(section), count: section.count, first: at == 0 && !scheduled,
-                       afterRow: at == 0 ? scheduled && state.isOpen(ScheduledSection.id) : endsInRow(sections[at - 1]), top: at == 0 ? top : nil)
+                       afterRow: at == 0 ? scheduled && state.isOpen(ScheduledSection.id) : endsInRow(sections[at - 1]), above: at == 0 ? nil : sections[at - 1].id, top: at == 0 ? top : nil)
                 .environment(\.dropSection, zone)
             if open {
                 if section.kind == .routines {
