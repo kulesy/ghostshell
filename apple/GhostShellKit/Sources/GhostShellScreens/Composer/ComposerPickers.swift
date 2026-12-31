@@ -1,14 +1,14 @@
 import GhostShellKit
 import SwiftUI
 
-/// The model menu and the permission mode of the chat, in the box's footer. The model menu holds the effort and fast mode too, as the page's does. On the iPhone
-/// each button shrinks to its icon with little room. On the Mac the row wraps instead, as the page's does, and the account the chat runs on shows before the model.
+/// The permission mode and the model menu of the chat, in the bar under the box. The model menu holds the effort, fast mode and account too, as the page's does.
+/// The row wraps when it does not fit, as the page's does, and on the Mac the account the chat runs on shows before the model.
 struct ComposerPickers: View {
     let model: ComposerModel
     let compact: Bool
-    #if os(macOS)
     /// The permission mode on one line and the account, model and effort on the next, at the right.
     var wrapped = false
+    #if os(macOS)
     /// The number keys are on the rows only while their menu is open. A standing `keyboardShortcut` could take a digit typed in the message box.
     @State private var modelMenuOpen = false
     #endif
@@ -37,36 +37,39 @@ struct ComposerPickers: View {
     }
 
     @ViewBuilder private var row: some View {
-        #if os(macOS)
         // The page puts the permission mode on the left and the account and model on the right, with no chevrons.
         if wrapped {
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(spacing: 2) { modeMenu; Spacer(minLength: 0) }
-                HStack(spacing: 2) { AccountLabel(model: model); modelMenu }
+                HStack(spacing: 2) { accountLabel; modelMenu }
             }
         } else {
-            HStack(spacing: 2) { modeMenu; Spacer(minLength: 8); AccountLabel(model: model); modelMenu }
+            HStack(spacing: 2) { modeMenu; Spacer(minLength: 8); accountLabel; modelMenu }
         }
-        #else
-        HStack(spacing: 2) { modelMenu; modeMenu }
+    }
+
+    @ViewBuilder private var accountLabel: some View {
+        // The page hides the label below 448pt, which every iPhone is in portrait.
+        #if os(macOS)
+        AccountLabel(model: model)
         #endif
     }
 
     #if os(macOS)
     private static let font = ChatStyle.body
-    private static let hidesIndicator = true
+    #else
+    private static let font = Font.geist(0.875 * GhostMetrics.current.rem, weight: .medium)
+    #endif
+    /// What the menu's 44pt reaches past the page's 2rem button, above and below.
+    private static let overhang = macOr(0, (44 - 2 * GhostMetrics.current.rem) / 2)
+
     /// The effort is the quiet one, as on the page.
     private func ink(_ quiet: Bool) -> AnyShapeStyle { quiet ? ChatStyle.muted : AnyShapeStyle(Color.ghost.foreground) }
-    #else
-    private static let font = ChatStyle.small
-    private static let hidesIndicator = false
-    private func ink(_ quiet: Bool) -> AnyShapeStyle { AnyShapeStyle(.secondary) }
-    #endif
 
     private func framed<Content: View>(_ content: Content) -> some View {
         content
         .font(Self.font)
-        .padding(.horizontal, 6).padding(.vertical, 3)
+        .padding(.horizontal, macOr(6, 12)).padding(.vertical, 3)
         #if os(iOS)
         .frame(minWidth: 44, minHeight: 44)
         #else
@@ -183,19 +186,18 @@ struct ComposerPickers: View {
                 #endif
             }
         }
-        #if os(macOS)
         AccountSubmenu(model: model)
-        #endif
     }
 
     private var modelMenu: some View {
         Menu { modelItems } label: { modelLook }
         .pickerMenuStyle()
-        .menuIndicator(compact || Self.hidesIndicator ? .hidden : .visible)
+        .menuIndicator(.hidden)
         .fixedSize()
         .disabled(waiting)
         .help(button.label)
         .accessibilityLabel(button.label + (remoteConnected ? ", Remote Control connected" : ""))
+        .padding(.vertical, -Self.overhang)
     }
 
     private var modeMenu: some View {
@@ -209,11 +211,12 @@ struct ComposerPickers: View {
             look(name, "lock.shield")
         }
         .pickerMenuStyle()
-        .menuIndicator(compact || Self.hidesIndicator ? .hidden : .visible)
+        .menuIndicator(.hidden)
         .fixedSize()
         .disabled(waiting)
         .help("Permission mode: \(name)")
         .accessibilityLabel("Permission mode: \(name)")
+        .padding(.vertical, -Self.overhang)
     }
 }
 
@@ -222,18 +225,17 @@ private extension ModelMenuRules.Item {
 }
 
 private extension View {
-    /// The Mac's borderless menu draws its label in the primary colour, which hides the quiet effort. A plain button keeps the label's own colour.
+    /// The borderless menu draws its label in one colour, which hides the quiet effort. A plain button keeps the label's own colour.
     @ViewBuilder func pickerMenuStyle() -> some View {
         #if os(macOS)
         menuStyle(.button).buttonStyle(.plain)
         #else
         // A menu opening upward from the box is reversed by default, which would put Remote Control's status line above its switch.
-        menuStyle(.borderlessButton).menuOrder(.fixed)
+        menuStyle(.button).buttonStyle(.plain).menuOrder(.fixed)
         #endif
     }
 }
 
-#if os(macOS)
 /// What the composer shows of the account: the chat's own, or for a new session the one it will start on.
 @MainActor private func accountOf(_ model: ComposerModel, _ app: AppModel) -> OrganiseRules.ChatAccount {
     let index = app.index ?? SessionIndex()
@@ -241,6 +243,7 @@ private extension View {
     return OrganiseRules.chatAccount(index, app.accounts, group: model.group, parent: model.parent, picked: model.fresh.account)
 }
 
+#if os(macOS)
 /// The account's name before the model, as the page's `account-label`. Menus are fixed in size, so this is the first thing to shrink.
 private struct AccountLabel: View {
     @Environment(AppModel.self) private var app
@@ -259,6 +262,7 @@ private struct AccountLabel: View {
         }
     }
 }
+#endif
 
 /// The Account item at the end of the model menu, as the page's: the choice of account, and for an existing chat where it moves when its pin runs out.
 private struct AccountSubmenu: View {
@@ -285,6 +289,7 @@ private struct AccountSubmenu: View {
     }
 }
 
+#if os(macOS)
 /// Holds its one child to a width, and no wider than the child wants, which a plain `frame(maxWidth:)` would not.
 private struct CappedWidth: Layout {
     let limit: CGFloat
