@@ -101,6 +101,7 @@ private struct WorkingLine: View {
             .monospacedDigit().lineLimit(1).truncationMode(.tail)
         }
         .font(ChatStyle.body).foregroundStyle(.secondary)
+        .cssLine(ChatStyle.bodyFace, ChatStyle.workingLine)
         .help(outside ? "Another app runs this chat, so GhostShell reads the time and tokens from its transcript. They move when a step is saved."
               : "Time since the turn began, and the tokens in the replies Claude has finished this turn. The count moves when a reply ends, not while it is written.")
         .accessibilityElement(children: .combine)
