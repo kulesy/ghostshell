@@ -793,7 +793,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     func testABangRunsACommandInAChatWithATerminal() async throws {
         let app = launch()
         signIn(app)
-        open(app, "Check the build output", expecting: "Run the upload test and show me what the build says.")
+        open(app, "Check the build output", expecting: "And this one is not a command:")
         XCTAssertTrue(message(app).waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.staticTexts["/ for commands, ! for shell"].firstMatch.exists, "The placeholder offers the ! command\n\(app.debugDescription)")
         XCTAssertFalse(app.staticTexts["bang-hint"].exists, "The hint waits for a !")
