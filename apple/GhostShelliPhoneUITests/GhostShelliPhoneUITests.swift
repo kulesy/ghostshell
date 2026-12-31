@@ -2281,8 +2281,18 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let website = app.buttons["Website"], docs = app.buttons["Docs"]
         // Waits, because the new order comes with the next list.
         func expect(_ top: XCUIElement, above bottom: XCUIElement, _ message: String) {
-            for _ in 0..<30 where top.frame.minY >= bottom.frame.minY { usleep(300_000) }
+            for _ in 0..<30 {
+                if top.frame.minY < bottom.frame.minY { break }
+                usleep(300_000)
+            }
             XCTAssertLessThan(top.frame.minY, bottom.frame.minY, "\(message)\n\(app.debugDescription)")
+        }
+        // The dots are tapped outright, because `isHittable` can say no for a button in a panel's scroll view.
+        func moveDown() {
+            app.buttons["Actions for Docs"].tap()
+            let item = app.buttons["Move down"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 5), "No Move down\n\(app.debugDescription)")
+            item.tap()
         }
 
         app.buttons["Projects"].tap()
@@ -2297,9 +2307,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         expect(docs, above: website, "The drop puts Docs before Website")
 
         // The menu still orders them, and two steps down leave the stub in the order the other tests expect.
-        pickMenu(app, app.buttons["Actions for Docs"], "Move down")
+        moveDown()
         expect(website, above: docs, "Move down puts Docs below Website")
-        pickMenu(app, app.buttons["Actions for Docs"], "Move down")
+        moveDown()
         expect(app.buttons["Empty"], above: docs, "Move down puts Docs below Empty")
     }
 
