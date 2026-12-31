@@ -156,6 +156,7 @@
   {"mac": "6-chat-notice-spill", "page": "chat-notice-spill"},
   {"mac": "6-chat-notice-holds", "page": "chat-notice-holds"},
   {"mac": "6-chat-notice-holds-cut", "page": "chat-notice-holds-cut"},
+  {"mac": "6-chat-held", "page": "chat-held"},
   {"mac": "4-upload-too-big", "page": "4-upload-too-big"},
   {"mac": "4-upload-too-many", "page": "4-upload-too-many"},
   {"mac": "4-upload-held", "page": "4-upload-held"},

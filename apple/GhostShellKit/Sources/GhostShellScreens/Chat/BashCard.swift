@@ -222,7 +222,7 @@ struct BashLiveCards: View {
         let chat = model.chat
         let runs = chat.terminalAvailable ? chat.terminal.state.runs : []
         let shown = runs.contains { $0.source == TerminalSource.bang.rawValue }
-            ? TerminalRules.pendingBangs(runs: runs, items: model.rows.flatMap(\.items), hasEarlier: model.hasEarlier) : []
+            ? TerminalRules.pendingBangs(runs: runs, items: model.rows.flatMap(\.items), held: chat.status?.held ?? [], hasEarlier: model.hasEarlier) : []
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(shown, id: \.key) { run in

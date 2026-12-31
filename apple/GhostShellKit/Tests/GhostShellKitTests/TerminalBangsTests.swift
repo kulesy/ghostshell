@@ -35,6 +35,12 @@ final class TerminalBangsTests: XCTestCase {
         XCTAssertEqual(TerminalRules.pendingBangs(runs: runs, items: [], hasEarlier: false).map(\.key), ["a", "b"])
     }
 
+    func testARunAHeldMessageShowsIsNotDrawnTwice() throws {
+        let held = try JSONDecoder().decode(HeldMessage.self, from: Data(#"{"key":"k","items":[{"kind":"bash","command":"ls"}]}"#.utf8))
+        let runs = [run("a", "ls", at: 1000), run("b", "pwd", at: 2000)]
+        XCTAssertEqual(TerminalRules.pendingBangs(runs: runs, items: [], held: [held], hasEarlier: false).map(\.key), ["b"])
+    }
+
     func testWithEarlierMessagesNotLoadedARunBeforeTheOldestItemOnShowIsLeftOut() {
         let runs = [run("old", at: 1000), run("new", "pwd", at: 9000)]
         XCTAssertEqual(TerminalRules.pendingBangs(runs: runs, items: [said(at: 5000)], hasEarlier: true).map(\.key), ["new"])

@@ -388,8 +388,11 @@ async function shoot() {
         const answered = await startChatStub({ extra: ['holds-cut'] });
         const answerFixtures = await startFixtures(answered);
         stubs.addresses.answers = answerFixtures.address;
+        const restarting = await startChatStub({ held: true });
+        const heldFixtures = await startFixtures(restarting);
+        stubs.addresses.held = heldFixtures.address;
         const since = new Date().toLocaleString('sv-SE');
-        const r = await runTests({ udid, device, appearance, out, address: fixtures.address, only: option('--test'), stubs }).finally(() => { stubs.stop(); blankFixtures.stop(); groupFixtures.stop(); answerFixtures.stop(); answered.stop(); });
+        const r = await runTests({ udid, device, appearance, out, address: fixtures.address, only: option('--test'), stubs }).finally(() => { stubs.stop(); blankFixtures.stop(); groupFixtures.stop(); answerFixtures.stop(); answered.stop(); heldFixtures.stop(); restarting.stop(); });
         console.log(r.ok ? `PASS: ${r.summary}` : `FAIL: ${r.summary}\n${r.failed.join('\n')}`);
         const sounds = soundsSince(udid, since);
         if (sounds.length) console.log(`FAIL: the app put a sound out\n${sounds.join('\n')}`);

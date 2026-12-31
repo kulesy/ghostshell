@@ -264,13 +264,23 @@ final class ChatModel {
         guard !chat.sending.isEmpty else { return }
         for sent in chat.sending {
             for item in items {
-                guard case .user(let message) = item.body,
-                      message.text.trimmingCharacters(in: .whitespacesAndNewlines) == sent.text.trimmingCharacters(in: .whitespacesAndNewlines),
-                      message.images.count == sent.images.count, sent.files.isEmpty || message.files.count == sent.files.count else { continue }
+                guard case .user(let message) = item.body, Self.same(sent, message, images: message.images.count) else { continue }
                 chat.endSending(sent.id, savedAs: message.images.map(\.ref))
                 break
             }
         }
+    }
+
+    /// A held message is drawn from the status, so the echo of the send that made it goes.
+    private func dropEcho(of added: HeldMessage) {
+        guard let message = added.items.reversed().lazy.compactMap({ item -> UserMessage? in if case .user(let m) = item.body { m } else { nil } }).first,
+              let sent = chat.sending.first(where: { Self.same($0, message, images: added.images) }) else { return }
+        chat.endSending(sent.id)
+    }
+
+    private static func same(_ sent: SendingMessage, _ message: UserMessage, images: Int) -> Bool {
+        message.text.trimmingCharacters(in: .whitespacesAndNewlines) == sent.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            && images == sent.images.count && (sent.files.isEmpty || message.files.count == sent.files.count)
     }
 
     private static func words(_ error: Error) -> String { error.localizedDescription }
@@ -342,6 +352,8 @@ final class ChatModel {
             fetchNew()
         case .holdEnded(let id, let from, let state, let outcome):
             if state == "dropped" { keepEnded(Array((endedHolds.filter { $0.id != id } + [EndedHold(id: id, from: from, outcome: outcome)]).suffix(100))) }
+        case .held(_, let added):
+            if let added { dropEcho(of: added) }
         case .error(let message):
             say(message)
         case .exit:

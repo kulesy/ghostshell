@@ -280,7 +280,9 @@ public struct UpdateNotice: Hashable, Sendable, Decodable {
     public var force: Bool
     /// The titles of the idle chats whose background work holds the restart. `busy` counts them too, and an older server sends none.
     public var jobs: [String]
-    private enum Key: String, CodingKey { case show, kind, stage, count, changes, restart, blocked, busy, problem, force, jobs }
+    /// The restart is waiting and the server holds new messages until it is done.
+    public var draining: Bool
+    private enum Key: String, CodingKey { case show, kind, stage, count, changes, restart, blocked, busy, problem, force, jobs, draining }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         show = c.value(.show) ?? false
@@ -294,12 +296,13 @@ public struct UpdateNotice: Hashable, Sendable, Decodable {
         problem = c.value(.problem) ?? ""
         force = c.value(.force) ?? false
         jobs = c.list(.jobs)
+        draining = c.value(.draining) ?? false
     }
     public init(show: Bool = true, kind: UpdateKind? = .update, stage: UpdateStage = .idle, count: Int = 0, changes: [UpdateChange] = [], restart: Bool = false,
-                blocked: String = "", busy: Int = 0, problem: String = "", force: Bool = false, jobs: [String] = []) {
+                blocked: String = "", busy: Int = 0, problem: String = "", force: Bool = false, jobs: [String] = [], draining: Bool = false) {
         (self.show, self.kind, self.stage, self.count, self.changes) = (show, kind, stage, count, changes)
         (self.restart, self.blocked, self.busy, self.problem, self.force) = (restart, blocked, busy, problem, force)
-        self.jobs = jobs
+        (self.jobs, self.draining) = (jobs, draining)
     }
 }
 

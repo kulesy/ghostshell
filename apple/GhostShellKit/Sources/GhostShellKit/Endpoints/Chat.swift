@@ -458,6 +458,25 @@ public struct ChatRemote: Hashable, Sendable, Decodable {
     }
 }
 
+/// A message the server keeps while a restart waits, as `shown` in lib/held.mjs sends it.
+public struct HeldMessage: Hashable, Sendable, Decodable {
+    public var key: String
+    /// How many pictures it carries. Their bytes are never sent back.
+    public var images: Int
+    public var items: [ChatItem]
+    /// Why the last try to send it failed.
+    public var why: String?
+
+    private enum Key: String, CodingKey { case key, images, items, why }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        key = c.value(.key) ?? ""
+        images = c.count(.images) ?? 0
+        items = c.list(.items)
+        why = c.value(.why)
+    }
+}
+
 /// `chat.status()` on the server, and the first frame of the event stream.
 public struct ChatStatus: Hashable, Sendable, Decodable {
     public var state: ChatState
@@ -482,14 +501,16 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
     public var blocked: SessionBlock?
     /// A turn run by another app, which the line under the thread also shows.
     public var outside: ChatWork?
+    public var held: [HeldMessage]
 
     public init(state: ChatState = .idle, running: Bool = false, mode: String? = nil, model: String? = nil, live: String = "", think: ChatThink? = nil,
                 work: ChatWork? = nil, pending: [PendingApproval] = [], holds: [ChatHold] = [], outside: ChatWork? = nil) {
         (self.state, self.running, self.mode, self.model, self.live, self.think, self.work, self.pending, self.holds, self.outside) = (state, running, mode, model, live, think, work, pending, holds, outside)
         (self.account, self.jobs, self.shownModel, self.effort, self.fast, self.remote, self.lastError, self.blocked) = (nil, 0, nil, nil, false, nil, nil, nil)
+        held = []
     }
 
-    private enum Key: String, CodingKey { case state, running, account, jobs, mode, model, shownModel, effort, fast, remote, live, think, work, lastError, pending, holds, blocked, outside }
+    private enum Key: String, CodingKey { case state, running, account, jobs, mode, model, shownModel, effort, fast, remote, live, think, work, lastError, pending, holds, blocked, outside, held }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
         state = (try? c.decode(ChatState.self, forKey: .state)) ?? .idle
@@ -510,6 +531,7 @@ public struct ChatStatus: Hashable, Sendable, Decodable {
         holds = ((try? c.decode([LossyItem<ChatHold>].self, forKey: .holds)) ?? []).compactMap(\.value)
         blocked = try? c.decode(SessionBlock.self, forKey: .blocked)
         outside = try? c.decode(ChatWork.self, forKey: .outside)
+        held = c.list(.held)
     }
 }
 
@@ -566,6 +588,8 @@ public enum ChatEvent: Sendable, Equatable {
     case approval(PendingApproval)
     case approvalResolved(requestID: String)
     case hold(ChatHold)
+    /// Every message a waiting restart is keeping, and the one just added.
+    case held([HeldMessage], added: HeldMessage? = nil)
     /// `state` is `released` or `dropped`, and `outcome` says why a dropped hold ended.
     case holdEnded(id: String, from: String = "", state: String = "", outcome: String = "")
     case mode(String)
@@ -605,6 +629,7 @@ public enum ChatEvent: Sendable, Equatable {
         case "approval": return (try? event.decode(PendingApproval.self)).map(ChatEvent.approval)
         case "approval-resolved": return obj()?["requestId"]?.string.map { .approvalResolved(requestID: $0) }
         case "hold": return (try? event.decode(ChatHold.self)).map(ChatEvent.hold)
+        case "held": return (try? event.decode(HeldBody.self)).map { .held($0.held, added: $0.added) }
         case "hold-ended":
             guard let o = obj(), let id = o["id"]?.string else { return nil }
             return .holdEnded(id: id, from: o["from"]?.string ?? "", state: o["state"]?.string ?? "", outcome: o["outcome"]?.string ?? "")
@@ -628,6 +653,17 @@ public enum ChatEvent: Sendable, Equatable {
     }
 
     private struct StateBody: Decodable { let state: ChatState }
+
+    private struct HeldBody: Decodable {
+        let held: [HeldMessage]
+        let added: HeldMessage?
+        private enum Key: String, CodingKey { case held, added }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: Key.self)
+            held = c.list(.held)
+            added = c.value(.added)
+        }
+    }
 }
 
 // A row the app cannot read is left out, so one odd entry never empties a page.

@@ -42,6 +42,7 @@ final class FormStore {
         let mine = chat.beginSending(SendingMessage(text: text))
         do {
             let reply = try await client.sendMessage(OutgoingMessage(text: text, mode: chat.status?.mode, form: OutgoingForm(id: id, skipped: skipped)), to: sessionID)
+            if reply.queued { chat.endSending(mine) }
             var status = reply.status
             if let now = chat.status { (status.fast, status.remote) = (now.fast, now.remote) }
             chat.apply(status: status)

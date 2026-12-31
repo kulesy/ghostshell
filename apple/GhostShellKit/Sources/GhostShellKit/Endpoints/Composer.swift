@@ -42,12 +42,15 @@ public struct SendReply: Decodable, Sendable {
     public let unarchived: Bool
     /// The record of the form this send settled.
     public let form: FormRecord?
+    /// A waiting restart kept the message, so the held list draws it.
+    public let queued: Bool
 
-    private enum Key: String, CodingKey { case unarchived, form }
+    private enum Key: String, CodingKey { case unarchived, form, queued }
     public init(from decoder: Decoder) throws {
         status = try ChatStatus(from: decoder)
         let c = try decoder.container(keyedBy: Key.self)
         form = c.value(.form)
+        queued = c.value(.queued) ?? false
         // The server answers true, or an object describing the move, so anything present that is not false or null counts.
         if let flag = try? c.decode(Bool.self, forKey: .unarchived) { unarchived = flag } else { unarchived = (try? c.decodeNil(forKey: .unarchived)) == false }
     }

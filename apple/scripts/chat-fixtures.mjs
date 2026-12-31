@@ -426,7 +426,7 @@ function stream(chat, res, timers) {
   const effort = chat.effort ?? 'high';
   if (!chat.streaming) {
     send(res, 'status', { state: chat.pending ? 'waiting' : 'idle', running: true, model: 'claude-sonnet-5-6', shownModel: 'claude-sonnet-5-6', effort, mode: 'manual', live: '', pending: chat.pending || [], remote: chat.remote ?? { on: false, state: 'off', error: '' },
-      ...(chat.holds && { holds: chat.holds }), ...(chat.blocked && { blocked: chat.blocked }) });
+      ...(chat.holds && { holds: chat.holds }), ...(chat.blocked && { blocked: chat.blocked }), ...(chat.held && { held: chat.held }) });
     // These follow the status frame, which clears a notice.
     for (const ended of chat.ended ?? []) send(res, 'hold-ended', ended);
     if (chat.error) send(res, 'turn-end', { error: true, ...chat.error });
@@ -604,13 +604,28 @@ export function meterRoutes(pathname, body) {
   ] };
 }
 
+// What a chat shows while a restart waits: a held message, one that could not be sent, and a held `!` command. `held` serves it alone, with the draining banner.
+function heldChats() {
+  const command = 'git status';
+  const stdout = 'nothing to commit, working tree clean\n';
+  const entry = (key, item, extra = {}) => ({ key, at: NOW, images: 0, documents: 0, items: [item], ...extra });
+  return { held: { title: 'Cut the release', terminal: true, runs: () => [bang('h-run', command, 1, 40, 0, [{ stream: 'out', text: stdout }])],
+    items: [user('Get the release ready.', 6), reply('h0', 'The release notes are written.', 5)],
+    held: [
+      entry('h1', { kind: 'user', text: 'Tag the release once the checks pass.' }),
+      entry('h2', { kind: 'user', text: 'Add these two screenshots to the notes.' }, { images: 2, why: 'its turn is open in another app' }),
+      entry('h3', { kind: 'bash', command, stdout, stderr: '' }),
+    ] } };
+}
+const DRAINING = { show: true, kind: 'update', stage: 'restarting', count: 1, restart: true, busy: 1, draining: true, changes: [] };
+
 // With `decisions`, an approve call is accepted: the prompt leaves the chat's `pending` and the open streams hear `approval-resolved`, as the real server sends it.
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
 // `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
-export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false } = {}) {
+export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false, held: restarting = false } = {}) {
   const others = Object.entries(moreChats()).filter(([id]) => more || extra.includes(id));
-  const all = { ...chats(), ...Object.fromEntries(others), ...(extra.includes('holds-cut') && cutHoldChats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
+  const all = restarting ? heldChats() : { ...chats(), ...Object.fromEntries(others), ...(extra.includes('holds-cut') && cutHoldChats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
   for (const chat of Object.values(all)) {
     if (composer === 'maxeffort') chat.effort = 'max';
     if (composer === 'nostatus') chat.noStatus = true;
@@ -664,7 +679,7 @@ export async function startChatStub({ decisions = false, more = false, extra = [
       if (nested && url.pathname === '/api/pulls') return json(res, 200, { pulls: {}, settling: false });
       if (url.pathname === '/api/banners') {
         const to = { id: 'personal', name: 'Personal' };
-        return json(res, 200, outOfUsage > 0 ? { accounts: { out: { name: 'Work', text: 'Resets at 5:00 pm', at: NOW, to } } } : {});
+        return json(res, 200, restarting ? { update: DRAINING } : outOfUsage > 0 ? { accounts: { out: { name: 'Work', text: 'Resets at 5:00 pm', at: NOW, to } } } : {});
       }
       // The spill notice names both accounts from this list, as the page's shots get it from page-shots.mjs.
       if (url.pathname === '/api/accounts') return json(res, 200, { autoSwitch: true, waiting: false, accounts: [{ id: 'work', name: 'Work' }, { id: 'personal', name: 'Personal' }] });

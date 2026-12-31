@@ -303,7 +303,9 @@ final class ComposerModel {
                                          files: files.map { ChatFile(name: $0.name, type: $0.type, size: $0.size, path: "") })
             let mine = chat.beginSending(outgoing)
             do {
-                var reply = try await client.sendMessage(message, to: chat.sessionID).status
+                let sent = try await client.sendMessage(message, to: chat.sessionID)
+                if sent.queued { chat.endSending(mine) }
+                var reply = sent.status
                 // Each change of fast mode and Remote Control reaches the chat over its stream, and a reply can be older than the last one.
                 if let now = chat.status { (reply.fast, reply.remote) = (now.fast, now.remote) }
                 chat.apply(status: reply)

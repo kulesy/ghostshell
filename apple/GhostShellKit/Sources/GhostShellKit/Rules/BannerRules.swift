@@ -86,7 +86,8 @@ func restartingWords(_ update: UpdateNotice) -> String {
         let named = quoted.count <= 2 ? quoted.joined(separator: " and ") : "\(quoted[0]), \(quoted[1]) and \(plural(quoted.count - 2, "more chat", "more chats"))"
         parts.append("the background work in \(named) ends")
     }
-    return parts.isEmpty ? "Restarting now." : "Restarting once \(parts.joined(separator: " and "))."
+    if parts.isEmpty { return "Restarting now." }
+    return "Restarting once \(parts.joined(separator: " and ")).\(update.draining ? " New messages wait until then." : "")"
 }
 
 public func updateCard(_ update: UpdateNotice?) -> BannerCard? {
