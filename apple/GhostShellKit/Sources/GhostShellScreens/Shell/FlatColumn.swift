@@ -141,14 +141,13 @@ extension View {
             .overlay { inputShape.strokeBorder(invalid ? Color.ghost.destructive : Color.ghost.input, lineWidth: 1) }
     }
 
-    /// A one-line input as the page draws it: 16pt text (14pt on the Mac), 12pt at the sides, boxed. Geist Mono for a folder or a schedule.
-    /// It sizes in rem, so the box follows the page's 15pt rem on the Mac.
+    /// A one-line input as the page draws it: 16pt text on a phone and the page's 0.875rem on the Mac, 0.75rem at the sides, boxed. Geist Mono for a folder or a schedule.
     func ghostInput(mono: Bool = false, invalid: Bool = false) -> some View {
         let scale = GhostMetrics.current.scale
         return font(mono ? .geistMono(ghostBodySize * scale) : .geist(ghostBodySize * scale))
             .foregroundStyle(Color.ghost.foreground)
             .textFieldStyle(.plain)
-            .fieldSurface(Color.ghost.card)
+            .fieldSurface(Color.ghost.background, tint: inputFill)
             .padding(.horizontal, 12 * scale)
             .frame(minHeight: inputHeight * scale)
             .ghostBox(invalid: invalid)

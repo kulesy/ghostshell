@@ -181,8 +181,11 @@ private struct RoutineFields: View {
         let message = fileMode ? problems["file"] ?? (loadedUnchanged ? loaded.error : nil) : problems["prompt"] ?? (loadedUnchanged ? loaded.error : nil)
         if files {
             VStack(alignment: .leading, spacing: 0.4 * GhostMetrics.current.rem) {
-                FieldLabel(text: "Prompt").accessibilityAddTraits(.isHeader)
-                PhoneRadios(selection: $draft.promptKind, options: [("GhostShell's own text", .text), ("A prompt file", .file)])
+                // The page's legend sits outside the fieldset's grid, so no gap comes between it and the choices on the Mac.
+                VStack(alignment: .leading, spacing: macOr(0, 0.4 * GhostMetrics.current.rem)) {
+                    FieldLabel(text: "Prompt").accessibilityAddTraits(.isHeader)
+                    PhoneRadios(selection: $draft.promptKind, options: [("GhostShell's own text", .text), ("A prompt file", .file)])
+                }
                 if fileMode {
                     TextField("", text: $draft.file, prompt: Text("/Users/you/prompts/daily-scrum.md")).accessibilityLabel("Full path of the prompt file").noAutoCaps()
                         .ghostInput(mono: true, invalid: problems["file"] != nil).phoneField($focus, .file)
