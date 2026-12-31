@@ -7,6 +7,7 @@
   {"iphone": "17c-signin-server-has-none", "page": "17c-signin-server-has-none"},
   {"iphone": "02-sidebar", "page": "02-sidebar"},
   {"iphone": "03-chat-rich", "page": "03-chat-rich"},
+  {"iphone": "chat-rename-field", "page": "6-chat-rename-field", "note": "The open rename field. The two sides open different chats"},
   {"iphone": "04-chat-scrolled", "page": "04-chat-scrolled", "note": "scroll positions differ"},
   {"iphone": "05-chat-widgets", "page": "05-chat-widgets"},
   {"iphone": "06-approval-question", "page": "06-approval-question"},

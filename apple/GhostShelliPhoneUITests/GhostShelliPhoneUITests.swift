@@ -306,7 +306,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
             line.tap()
             XCTAssertTrue(chatTitle(app, name).waitForExistence(timeout: 20), "The chat \(name) did not open\n\(app.debugDescription)")
         }
-        func rename(to name: String) {
+        func rename(to name: String, shooting: Bool = false) {
             let pencil = app.buttons["Rename session"].firstMatch
             assertTouchable(pencil, "Rename session")
             pencil.tap()
@@ -314,12 +314,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
             XCTAssertTrue(field.waitForExistence(timeout: 5), "The title becomes a field\n\(app.debugDescription)")
             // The old name is selected a beat after the field takes focus, so typing replaces it.
             sleep(1)
+            if shooting { shot("chat-rename-field") }
             field.typeText(name + "\n")
             XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Return saves\n\(app.debugDescription)")
             XCTAssertTrue(chatTitle(app, name).waitForExistence(timeout: 10), "The header has the new name\n\(app.debugDescription)")
         }
         openRow(title)
-        rename(to: renamed)
+        rename(to: renamed, shooting: true)
         back(app)
         openRow(renamed)
         rename(to: title)
