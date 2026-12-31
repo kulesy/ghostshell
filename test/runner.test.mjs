@@ -2296,6 +2296,7 @@ test('an approval the CLI withdraws, as when it is answered on claude.ai, loses 
   assert.deepEqual(of('approval-resolved'), [{ requestId: 'perm-9', decision: 'cancelled' }]);
 });
 
+const holdIdOf = (chat, id) => chat.status().holds.find(h => h.id === id)?.holdId;
 const heldFrame = (id, more = {}) => ({ type: 'system', subtype: 'peer_message_hold', state: 'held', message_uuid: id, from_name: 'Worker', cause: 'mode-mismatch', hold_id: `hold-${id}`, can_deliver: true, session_class: 'bypass', preview: { text: 'Please rebase', total_chars: 13, is_whole: true }, ...more });
 
 test('a held message keeps its hold id, class and preview, cut to 2000 characters and marked when part of it is not shown', async t => {
@@ -2307,7 +2308,8 @@ test('a held message keeps its hold id, class and preview, cut to 2000 character
   frame(heldFrame('old', { hold_id: undefined, can_deliver: undefined, session_class: undefined, preview: undefined }));
   await until(() => chat.status().holds.length === 5);
   const [whole, long, cut, blocks, old] = chat.status().holds;
-  assert.deepEqual([whole.holdId, whole.canDeliver, whole.sessionClass, whole.preview], ['hold-whole', true, 'bypass', { text: 'Please rebase', partial: false }]);
+  assert.deepEqual([whole.cliHold, whole.canDeliver, whole.sessionClass, whole.preview], ['hold-whole', true, 'bypass', { text: 'Please rebase', partial: false }]);
+  assert.equal(new Set(chat.status().holds.map(h => h.holdId).filter(Boolean)).size, 4, 'each hold gets its own hold id');
   assert.deepEqual([long.preview.text.length, long.preview.partial], [2000, true]);
   assert.deepEqual([cut.preview.partial, blocks.preview.partial], [true, true]);
   assert.deepEqual(Object.keys(old).sort(), ['at', 'cause', 'from', 'id'], 'an older CLI\'s hold is as it was');
@@ -2318,20 +2320,39 @@ test('a held message is allowed or denied with the class it was shown under, and
   frame(heldFrame('m1'));
   frame(heldFrame('m2', { can_deliver: false }));
   await until(() => chat.status().holds.length === 2);
-  await assert.rejects(chat.decideHold('m1', 'always'), /Deliver or drop\?/);
-  await assert.rejects(chat.decideHold('m2', 'deliver'), /cannot deliver/);
-  assert.equal(await chat.decideHold('unknown', 'deliver'), 'gone');
+  const [m1, m2] = [holdIdOf(chat, 'm1'), holdIdOf(chat, 'm2')];
+  await assert.rejects(chat.decideHold('m1', 'always', m1), /Deliver or drop\?/);
+  await assert.rejects(chat.decideHold('m2', 'deliver', m2), /cannot deliver/);
+  assert.equal(await chat.decideHold('unknown', 'deliver', m1), 'gone');
+  assert.equal(await chat.decideHold('m1', 'deliver', m2), 'changed');
+  assert.equal(await chat.decideHold('m1', 'deliver', 'hold-m1'), 'changed', 'the CLI\'s own hold id is not enough');
+  assert.equal(await chat.decideHold('m1', 'drop'), 'changed');
   assert.deepEqual(recorded.of('decide_held_peer_message'), []);
 
-  assert.equal(await chat.decideHold('m1', 'deliver'), 'delivered');
-  assert.equal(await chat.decideHold('m2', 'drop'), 'denied');
+  assert.equal(await chat.decideHold('m1', 'deliver', m1), 'delivered');
+  assert.equal(await chat.decideHold('m2', 'drop', m2), 'denied');
   assert.deepEqual(recorded.of('decide_held_peer_message'), [
     { subtype: 'decide_held_peer_message', hold_id: 'hold-m1', decision: 'deliver', session_class: 'bypass' },
     { subtype: 'decide_held_peer_message', hold_id: 'hold-m2', decision: 'drop', session_class: 'bypass' },
   ]);
   frame({ type: 'system', subtype: 'peer_message_hold', state: 'released', message_uuid: 'm1' });
   await until(() => of('hold-ended').length === 1);
-  assert.equal(await chat.decideHold('m1', 'drop'), 'gone');
+  assert.equal(await chat.decideHold('m1', 'drop', m1), 'gone');
+});
+
+test('a message held again under the same id is not answered by a press on the one it replaced, even when the CLI reuses its hold id', async t => {
+  for (const again of ['hold-second', 'hold-m1']) {
+    const { chat, recorded, frame } = remoteChat(t);
+    frame(heldFrame('m1'));
+    await until(() => chat.status().holds.length === 1);
+    const first = holdIdOf(chat, 'm1');
+    frame(heldFrame('m1', { hold_id: again, preview: { text: 'Delete the branch', is_whole: true } }));
+    await until(() => chat.status().holds[0]?.preview.text === 'Delete the branch');
+    assert.equal(await chat.decideHold('m1', 'deliver', first), 'changed', again);
+    assert.deepEqual(recorded.of('decide_held_peer_message'), []);
+    assert.equal(await chat.decideHold('m1', 'deliver', holdIdOf(chat, 'm1')), 'delivered');
+    assert.deepEqual(recorded.of('decide_held_peer_message').map(r => r.hold_id), [again]);
+  }
 });
 
 test('a chat with a held message to answer is not stopped for being idle or for an account switch, and one nobody can answer does not keep it', async t => {
@@ -2364,11 +2385,11 @@ test('a held message the CLI calls gone loses its card, and an outcome other tha
     frame(heldFrame('m1'));
     await until(() => chat.status().holds.length === 1);
     if (outcome === 'gone') {
-      assert.equal(await chat.decideHold('m1', 'deliver'), 'gone');
+      assert.equal(await chat.decideHold('m1', 'deliver', holdIdOf(chat, 'm1')), 'gone');
       assert.deepEqual(chat.status().holds, []);
       assert.deepEqual(of('hold-ended'), [{ id: 'm1', from: 'Worker', state: 'gone', outcome: 'gone' }]);
     } else {
-      await assert.rejects(chat.decideHold('m1', 'deliver'), { message: 'Claude did not deliver the message (it answered denied).' });
+      await assert.rejects(chat.decideHold('m1', 'deliver', holdIdOf(chat, 'm1')), { message: 'Claude did not deliver the message (it answered denied).' });
       assert.equal(chat.status().holds.length, 1);
     }
   }

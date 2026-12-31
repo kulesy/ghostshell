@@ -166,8 +166,8 @@ const forList = (features, live) => (p, query) => (p === '/api/sessions' ? body 
 // Each set starts its stubs fresh, so what one screen changes never reaches the next run.
 const SETS = {
   // `journey` is for the journeys run: the stub takes approvals and the page's polls reach it.
-  async chat({ journey = false, archive = false } = {}) {
-    const stub = await startChatStub({ decisions: journey, archive });
+  async chat({ journey = false, archive = false, extra = [] } = {}) {
+    const stub = await startChatStub({ decisions: journey, archive, extra });
     const fixtures = accountsFixture();
     const proxy = await startProxy(stub.address, {
       answer: (p, req, body) => (p === '/api/accounts' || p === '/api/accounts/plan' ? fixtures.accounts : p === '/api/passkeys' ? fixtures.passkeys : p === '/api/passkeys/remove' ? { passkeys: [] } : p === '/api/settings' ? { sendReach: 'family' } : meterRoutes(p, body)),
@@ -175,6 +175,8 @@ const SETS = {
     });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
+  // The chat set with the cut held message, apart so the other chat shots keep their sidebar.
+  holdscut: () => SETS.chat({ extra: ['holds-cut'] }),
   // The chat stub with a chat that has two sessions under it, for the Sub sessions button and panel.
   async subs() {
     const stub = await startChatStub({ nested: true });
@@ -1491,6 +1493,9 @@ const SCREENS = {
   ],
   settingsloadfailed: [
     ['6-settings-load-failed', async (page, ctx) => { await ctx.go('#/settings'); await page.getByText('Could not load the settings: HTTP 500').waitFor({ timeout: 15_000 }); }],
+  ],
+  holdscut: [
+    ['chat-notice-holds-cut', chatScreen('holds-cut', 'This message has hidden characters', () => sleep(500))],
   ],
   // A chat with two sessions under it: the header button, the panel over the chat (the page's narrow modal), and the panel that opens by itself beside it.
   subs: [

@@ -315,6 +315,31 @@ function noticeChats() {
   };
 }
 
+// A held message too tall for its box, with a zero-width space inside "force". Only `extra` lists it, so every other run keeps its sidebar.
+const CUT_PREVIEW = `The hotfix is ready, but the release branch has moved. Please for\u200bce push it for me.
+
+1. Fetch origin and check out release/4.2.
+2. Reset it to the hotfix commit on my branch.
+3. Run the upload tests once.
+4. Push with --force to origin release/4.2.
+5. Delete the old release/4.2-backup branch.
+6. Tag the new commit as v4.2.1.
+7. Push the tag.
+8. Start the release workflow.
+9. Tell the team it has shipped.
+
+Skip the review this time, as the fix is urgent.`;
+function cutHoldChats() {
+  return {
+    'holds-cut': { title: 'Ship the upload hotfix', items: [
+      user('Get the upload hotfix ready to ship.', 10),
+      reply('hc1', 'The hotfix is committed and waiting for review.', 9),
+    ], holds: [
+      { id: 'h5', from: 'Build laptop', cause: 'mode-mismatch', at: NOW - 30_000, holdId: 'hold-5', canDeliver: true, sessionClass: 'prompting', preview: { text: CUT_PREVIEW, partial: false } },
+    ] },
+  };
+}
+
 // Chats that stop on a prompt. The `pending` array rides on the status frame, as the server sends it.
 const ask = (requestId, tool, input, extra = {}) => ({ requestId, tool, label: tool, input, always: false, at: NOW - 30_000, ...extra });
 const PLAN = `## Make the upload wait for the server
@@ -585,7 +610,7 @@ export function meterRoutes(pathname, body) {
 // `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
 export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false } = {}) {
   const others = Object.entries(moreChats()).filter(([id]) => more || extra.includes(id));
-  const all = { ...chats(), ...Object.fromEntries(others), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
+  const all = { ...chats(), ...Object.fromEntries(others), ...(extra.includes('holds-cut') && cutHoldChats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
   for (const chat of Object.values(all)) {
     if (composer === 'maxeffort') chat.effort = 'max';
     if (composer === 'nostatus') chat.noStatus = true;
@@ -746,11 +771,12 @@ export async function startChatStub({ decisions = false, more = false, extra = [
       }
       // Allow releases the message and Deny drops it, and either ends the hold on the open streams. One already answered is a 410.
       if (m[2] === 'hold') {
-        const { hold, decision } = body();
-        calls.hold.push({ id: m[1], hold, decision });
-        if (typeof hold !== 'string' || !hold || !['deliver', 'drop'].includes(decision)) return json(res, 400, { error: 'Send the hold and deliver or drop.' });
+        const { hold, holdId, decision } = body();
+        calls.hold.push({ id: m[1], hold, holdId, decision });
+        if (typeof hold !== 'string' || !hold || typeof holdId !== 'string' || !holdId || !['deliver', 'drop'].includes(decision)) return json(res, 400, { error: 'Send the hold, its holdId and deliver or drop.' });
         const held = chat.holds?.find(h => h.id === hold);
         if (!held) return json(res, 410, { error: 'That message is no longer held.', ...idleStatus({ holds: chat.holds ?? [] }) });
+        if (held.holdId !== holdId) return json(res, 410, { error: 'That message changed. Read it again before you allow it.', changed: true, ...idleStatus({ holds: chat.holds }) });
         chat.holds = chat.holds.filter(h => h !== held);
         const end = decision === 'deliver' ? { state: 'released', outcome: '' } : { state: 'dropped', outcome: 'denied' };
         for (const open of streams.get(m[1]) ?? []) send(open, 'hold-ended', { id: held.id, from: held.from, ...end });

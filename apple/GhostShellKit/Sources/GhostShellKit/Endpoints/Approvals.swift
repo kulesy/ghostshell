@@ -58,14 +58,14 @@ extension GhostShellClient {
         }
     }
 
-    // NOTE: [24 Dec 2026] EK - `hold` in server.mjs takes the card's `id`, not its `holdId`. Change them together.
-    /// Lets a held message in or drops it. Nothing is retried.
-    public func decideHold(sessionID: String, hold: String, _ decision: HoldDecision) async throws {
+    // NOTE: [24 Dec 2026] EK - server.mjs takes the card's `id` as `hold` and its `holdId` beside it. Change them together.
+    /// Lets a held message in or drops it. Nothing is retried. A 410 is `.refused`, with `changed` set when another message is now held under this id.
+    public func decideHold(sessionID: String, hold: String, holdID: String, _ decision: HoldDecision) async throws {
         guard !sessionID.isEmpty, !sessionID.contains("/") else { throw GhostShellError.badPath(sessionID) }
         do {
-            try await send("api/sessions/\(sessionID)/hold", json: ["hold": hold, "decision": decision.rawValue])
+            try await send("api/sessions/\(sessionID)/hold", json: ["hold": hold, "holdId": holdID, "decision": decision.rawValue], keepsWords: true)
         } catch GhostShellError.server(status: 410) {
-            // A 410 loses the server's words on the way in, so they are said again here.
+            // A 410 with no words of its own.
             throw GhostShellError.refused(status: 410, message: "That message is no longer held.")
         }
     }

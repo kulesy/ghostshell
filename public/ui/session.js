@@ -408,13 +408,14 @@ export function createChat({ id = null, draft = false, row = null, refreshIndex,
   }
 
   // Allows or denies a held message. Resolves with nothing once the server has the answer, so the card can wait for the event that clears it, or with why it failed.
-  async function decideHold(hold, decision) {
+  async function decideHold(hold, decision, holdId) {
     try {
-      await api(`api/sessions/${enc(id)}/hold`, { hold, decision });
+      await api(`api/sessions/${enc(id)}/hold`, { hold, holdId, decision });
       return '';
     } catch (err) {
       // A hold that has ended takes its card with it, so the chat says why.
-      if (err.status === 410) notice(err.message);
+      // A changed one keeps its card, which says so itself.
+      if (err.status === 410 && !err.data?.changed) notice(err.message);
       return err.message;
     }
   }

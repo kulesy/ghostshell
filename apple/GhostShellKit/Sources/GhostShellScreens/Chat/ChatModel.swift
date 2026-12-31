@@ -119,13 +119,13 @@ final class ChatModel {
 
     /// Allows or denies a held message, on the owner's press only. Nil once the server has the answer, so the card waits for the event that clears it,
     /// or why it failed.
-    func decideHold(_ id: String, _ decision: HoldDecision) async -> String? {
+    func decideHold(_ id: String, holdID: String, _ decision: HoldDecision) async -> String? {
         do {
-            try await chat.client.decideHold(sessionID: chat.sessionID, hold: id, decision)
+            try await chat.client.decideHold(sessionID: chat.sessionID, hold: id, holdID: holdID, decision)
             return nil
         } catch {
-            // A hold that has ended takes its card with it, so the chat says why.
-            if case GhostShellError.refused(410, _, _, _) = error { say(Self.words(error)) }
+            // A hold that has ended takes its card with it, so the chat says why. A changed one keeps its card, which says so itself.
+            if case GhostShellError.refused(410, _, _, false) = error { say(Self.words(error)) }
             return Self.words(error)
         }
     }

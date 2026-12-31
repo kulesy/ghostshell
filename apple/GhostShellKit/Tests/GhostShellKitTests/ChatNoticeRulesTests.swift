@@ -93,6 +93,18 @@ final class ChatNoticeRulesTests: XCTestCase {
         XCTAssertEqual(ChatNoticeRules.holdEnd("denied"), "It was denied, so Claude did not see it.")
     }
 
+    func testAReplacedHoldChangesTheCardsAndAPressRightAfterDoesNothing() throws {
+        func holds(_ holdID: String) throws -> [ChatHold] { try JSONDecoder().decode([ChatHold].self, from: Data(#"[{"id":"h","holdId":"\#(holdID)"}]"#.utf8)) }
+        XCTAssertNotEqual(ChatNoticeRules.heldCards(try holds("1"), ended: []), ChatNoticeRules.heldCards(try holds("2"), ended: []))
+        XCTAssertNotEqual(ChatNoticeRules.heldCards(try holds("1"), ended: []), ChatNoticeRules.heldCards(try holds("1"), ended: ["x"]))
+        let moved = ContinuousClock.now
+        XCTAssertFalse(ChatNoticeRules.takesPress(movedAt: moved, at: moved.advanced(by: .milliseconds(499))))
+        XCTAssertTrue(ChatNoticeRules.takesPress(movedAt: moved, at: moved.advanced(by: .milliseconds(500))))
+        XCTAssertTrue(ChatNoticeRules.takesPress(movedAt: nil, at: moved))
+        XCTAssertTrue(TerminalRules.hasHiddenCharacters("Run\u{200B} the tests"))
+        XCTAssertFalse(TerminalRules.hasHiddenCharacters("Run the tests\nthen stop"))
+    }
+
     func testNotSentNamesTheReason() {
         XCTAssertEqual(ChatNoticeRules.notSent("That message is too long for this session."), "Not sent: That message is too long for this session.")
     }

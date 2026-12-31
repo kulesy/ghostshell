@@ -2888,6 +2888,16 @@ button.thumb {
   overflow-wrap: anywhere;
 }
 
+.hold-preview[data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 2rem), transparent);
+}
+
+.hold-preview[data-more]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
 .notice { margin: 0 0 0.6rem; font-size: 0.875rem; color: var(--destructive); }
 
 .dock .notice {
