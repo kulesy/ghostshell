@@ -93,6 +93,7 @@ private struct RingPiece: View {
     var body: some View {
         let shape = GhostShape(GhostRadius.md)
         let reach: CGFloat = 24
+        let touch = GhostMetrics.current.touch
         Color.clear
             .overlay {
                 Group { if stroked { shape.strokeBorder(Color.ghost.ring, lineWidth: 2) } else { shape.fill(Color.ghost.sidebarAccent) } }
@@ -100,7 +101,8 @@ private struct RingPiece: View {
             }
             .clipped()
             .allowsHitTesting(false)
-            .padding(.trailing, dragInset)
+            // The page's ring stands 4px off each edge of the phone (`public/app.css:773`), and the row starts 8pt in.
+            .padding(.leading, touch ? -4 : 0).padding(.trailing, touch ? 4 : 0)
     }
 }
 
