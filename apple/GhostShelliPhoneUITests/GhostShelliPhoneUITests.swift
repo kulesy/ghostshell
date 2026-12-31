@@ -369,6 +369,26 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(signIn.exists, "The person is still on the sign-in screen")
     }
 
+    /// On the SE the keyboard covers the foot of the card, so Sign in has to be reached with the keyboard still up, as a person would tap it.
+    func testSignInIsReachableAboveTheKeyboard() throws {
+        let app = launch()
+        let password = app.secureTextFields.firstMatch
+        XCTAssertTrue(password.waitForExistence(timeout: 15), app.debugDescription)
+        focusField(password, in: app)
+        password.typeText("any-password")
+        let keyboard = app.keyboards.firstMatch
+        let signIn = app.buttons["Sign in"].firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), app.debugDescription)
+        // The card scrolls once the keyboard has finished rising.
+        let above = NSPredicate { _, _ in signIn.frame.maxY <= keyboard.frame.minY }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: above, object: signIn)], timeout: 5), .completed,
+                       "Sign in sits above the keyboard: \(signIn.frame), keyboard \(keyboard.frame)")
+        shot("01b-sign-in-keyboard")
+        // A tap on the spot, so the test tool does not scroll it into view first.
+        signIn.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        awaitList(app)
+    }
+
     /// The chat stub refuses the password "wrong-password" with a 401, as the server does.
     func testAWrongPasswordIsShownUnderTheField() throws {
         let app = launch()
@@ -938,10 +958,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let toggle = app.buttons["Terminal"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 10), app.debugDescription)
         assertTouchable(toggle, "Terminal toggle")
+        // The page's panel takes the focus from the message box on a touch screen and leaves its own box unfocused (public/ui/panel.js:142), so the keyboard goes.
+        focusByEdge(message(app), "Message")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The message box has the keyboard before the terminal opens")
         toggle.tap()
         let input = app.textFields.matching(NSPredicate(format: "label BEGINSWITH 'Send to '")).firstMatch
         XCTAssertTrue(input.waitForExistence(timeout: 15), "The terminal opens full screen with npm run dev running\n\(app.debugDescription)")
-        XCTAssertFalse(app.keyboards.firstMatch.exists, "The keyboard stays down until the box is tapped")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Opening the terminal puts the keyboard away until its box is tapped")
         let requests = try await terminalRequests().count
         for name in ["Ctrl+C", "Ctrl+D", "Tab", "Previous command", "Next command", "Clear finished commands", "Close panel"] {
             let element = app.buttons[name].firstMatch
