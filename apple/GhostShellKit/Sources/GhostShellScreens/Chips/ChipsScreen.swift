@@ -27,7 +27,6 @@ struct ChipsScreen: View {
         .toolbarBackground(Color.ghost.background, for: .windowToolbar)
         .toolbarBackgroundVisibility(.visible, for: .windowToolbar)
         #endif
-        .noteBar()
         // The list follows the count the feed carries, so a chip made, started or dismissed elsewhere shows without a relaunch.
         .task(id: index?.chipCount ?? 0) { store.bind(model); await store.load() }
         // The page also reads every 15 seconds while the app shows it, and when the app comes back, as public/app.js does.
@@ -174,9 +173,9 @@ private struct ChipRow: View {
         let id = chip.toolUseId
         let title = chip.title
         if done {
-            model.routines.say(RoutineNote(text: "\(start ? "Started" : "Dismissed") “\(title)”.", open: start ? cards.chips[id]?.startedId : nil))
+            model.routines.say("\(start ? "Started" : "Dismissed") “\(title)”.", open: start ? cards.chips[id]?.startedId : nil)
         } else if line == nil, let problem = cards.problems[id] {
-            model.routines.say(RoutineNote(text: problem, isProblem: true))
+            model.routines.say(problem, problem: true)
         }
     }
 }

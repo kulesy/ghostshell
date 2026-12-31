@@ -161,6 +161,17 @@ final class OrganiseModel {
         asking = Question(title: title, detail: detail, action: action, run: run, cancel: cancel)
     }
 
+    // MARK: Routines
+
+    /// The page's question before a routine or a scheduled session goes, asked where the person is.
+    func askDelete(_ routine: RoutineSummary) {
+        ask("Delete routine \u{201C}\(routine.title)\u{201D}?", deleteDetail(routine), action: "Delete routine") { [self] in Task { await app?.routines.delete(routine) } }
+    }
+
+    func askDelete(_ entry: ScheduledSummary) {
+        ask("Delete scheduled session \u{201C}\(entry.title)\u{201D}?", deleteDetail(entry), action: "Delete scheduled session") { [self] in Task { await app?.routines.delete(entry) } }
+    }
+
     // MARK: Names
 
     func submitName(_ text: String, away: Bool = false) {
@@ -214,13 +225,13 @@ final class OrganiseModel {
         }
     }
 
-    /// Moves a routine and its runs to a project, or Home. The sidebar says where it went, since the view on show drops it.
+    /// Moves a routine and its runs to a project, or Home. A toast says where it went, since the view on show drops it.
     func move(routine id: String, titled title: String, to place: RoutineMove) {
         Task {
             if let failure = await attempt({ try await $0.moveRoutine(id, project: place.project) }) {
                 say(failure, problem: true)
             } else {
-                app?.routines.sayOnSidebar(RoutineNote(text: "Moved \u{201C}\(title)\u{201D} to \(place.label)."))
+                say("Moved \u{201C}\(title)\u{201D} to \(place.label).")
             }
         }
     }

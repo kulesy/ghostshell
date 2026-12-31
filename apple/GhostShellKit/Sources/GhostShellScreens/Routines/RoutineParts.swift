@@ -1,62 +1,6 @@
 import GhostShellKit
 import SwiftUI
 
-struct NoteBar: View {
-    @Environment(AppModel.self) private var model
-    /// The sidebar keeps its own note, so a move made there does not show again over a routine screen beside it.
-    var onSidebar = false
-
-    private var current: RoutineNote? { onSidebar ? model.routines.sidebarNote : model.routines.note }
-    private func clear() { if onSidebar { model.routines.dismissSidebarNote() } else { model.routines.dismissNote() } }
-
-    var body: some View {
-        if let note = current {
-            let shape = GhostShape(GhostMetrics.current.lg)
-            HStack(spacing: 6) {
-                if note.isProblem {
-                    Image(systemName: "exclamationmark.triangle").font(.system(size: 14)).foregroundStyle(Color.ghost.warningForeground).padding(.trailing, 4).accessibilityHidden(true)
-                }
-                Text(note.text).font(.geist(13, weight: .medium)).foregroundStyle(Color.ghost.foreground).frame(maxWidth: .infinity, alignment: .leading)
-                if let id = note.open {
-                    Button { model.navigator.openSession(id) } label: {
-                        Text("Open").font(.geist(12, weight: .medium)).foregroundStyle(Color.ghost.popover)
-                            .padding(.horizontal, 8).frame(height: 24).background(Color.ghost.foreground, in: GhostShape(4))
-                            .frame(minWidth: macOr(CGFloat(0), 44), minHeight: macOr(CGFloat(0), 44)).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: macOr(CGFloat(356), .infinity))
-            .background(Color.ghost.popover, in: shape)
-            .overlay { shape.strokeBorder(Color.ghost.border, lineWidth: 1) }
-            .shadow(color: .black.opacity(0.1), radius: 6, y: 4)
-            .padding(macOr(CGFloat(24), 16))
-            .transition(.opacity)
-            .gesture(DragGesture(minimumDistance: 10).onEnded { drag in
-                if drag.translation.width > 45 || drag.translation.height > 45 { clear() }
-            })
-            .accessibilityElement(children: .contain)
-            .accessibilityAction(named: "Dismiss") { clear() }
-        }
-    }
-}
-
-extension View {
-    /// Puts the note bar over the foot of a screen. A form passes `belowContent` so the bar takes room under the form and never covers its Save.
-    @ViewBuilder
-    func noteBar(onSidebar: Bool = false, belowContent: Bool = false) -> some View {
-        if belowContent {
-            VStack(spacing: 0) {
-                self
-                NoteBar(onSidebar: onSidebar).frame(maxWidth: .infinity, alignment: macOr(.trailing, .center))
-            }
-        } else {
-            overlay(alignment: macOr(.bottomTrailing, .bottom)) { NoteBar(onSidebar: onSidebar) }
-        }
-    }
-}
-
 struct LoadingLine: View {
     let text: String
     var width: CGFloat = 46

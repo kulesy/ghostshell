@@ -82,6 +82,8 @@ public final class AppModel {
         self.addressText = address ?? defaults.string(forKey: Self.addressKey) ?? ServerAddress.local.baseURL.absoluteString
         #endif
         routines.afterWrite = { [weak self] in await self?.refreshIndex() }
+        routines.toasts = toasts
+        routines.openSession = { [weak self] in self?.navigator.openSession($0) }
     }
 
     /// The menu bar's Projects command: opens the projects rail, or closes it.

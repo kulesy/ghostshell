@@ -79,6 +79,5 @@ struct SidebarWatchSlot: ViewModifier {
         content
             .modifier(RoutineIdleWatch())
             .modifier(OrganiseEditMode())
-            .noteBar(onSidebar: true)
     }
 }

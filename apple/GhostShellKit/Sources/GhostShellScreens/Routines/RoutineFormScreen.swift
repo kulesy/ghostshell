@@ -161,7 +161,7 @@ private struct RoutineFields: View {
             FormButtons(canDelete: !adding, saving: saving, canSave: store.featuresLoaded, delete: { deleting = true }, cancel: leave, save: { Task { await save() } })
         }
         .disabled(saving)
-        .noteBar(belowContent: true)
+        .toastRoom()
         .task(id: PreviewKey(cron: draft.cron, jitter: draft.jitterSeconds)) { await refreshPreview() }
         .task { await loadPickers() }
         .alert("Delete routine “\(baseline?.routine.title ?? draft.title)”?", isPresented: $deleting) {
@@ -296,7 +296,7 @@ private struct RoutineFields: View {
             let body = draft.request(against: baseline)
             if baseline != nil, body.isEmpty { leave(); return }
             if let id { try await client.editRoutine(id: id, body) } else { try await client.addRoutine(body) }
-            store.say(RoutineNote(text: "\(adding ? "Added" : "Saved") “\(draft.title.trimmingCharacters(in: .whitespaces))”."))
+            store.say("\(adding ? "Added" : "Saved") “\(draft.title.trimmingCharacters(in: .whitespaces))”.")
             await store.wrote()
             leave()
         } catch let error as GhostShellError {

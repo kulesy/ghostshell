@@ -2,23 +2,6 @@ import Foundation
 import GhostShellKit
 import Observation
 
-/// A short line the routine screens show after a write, such as Saved or Started, in the page's words. `open` is the session a Run now started.
-struct RoutineNote: Equatable, Identifiable {
-    let id = UUID()
-    var text: String
-    var isProblem = false
-    var open: String?
-    /// How long it stays. A note with an Open button lasts longer, as on the page (`public/ui/toast.js:19`).
-    var life: Duration
-
-    init(text: String, isProblem: Bool = false, open: String? = nil) {
-        self.text = text
-        self.isProblem = isProblem
-        self.open = open
-        life = .seconds(open == nil ? 6 : 10)
-    }
-}
-
 /// The routines and scheduled sessions, kept fresh while the window is visible. Screens read it from `AppModel.routines` and call `wrote()` after a write.
 @Observable @MainActor
 public final class RoutinesStore {
@@ -36,15 +19,14 @@ public final class RoutinesStore {
     public private(set) var failure: String?
     /// Why the last scheduled load failed. The list it has stays on screen, as on the page, and a good load clears this.
     public private(set) var scheduledFailure: String?
-    private(set) var note: RoutineNote?
-    private(set) var sidebarNote: RoutineNote?
     /// Set by AppModel, so a write also loads the session list at once and a new run shows in the sidebar.
     var afterWrite: (@MainActor () async -> Void)?
+    /// Set by AppModel. Every note goes to the window's one toast, and its Open goes to the started session.
+    var toasts: ToastCenter?
+    var openSession: (@MainActor (String) -> Void)?
 
     private var client: GhostShellClient?
     private var polling: Task<Void, Never>?
-    private var noteTask: Task<Void, Never>?
-    private var sidebarNoteTask: Task<Void, Never>?
     private static let interval = Duration.seconds(5)
 
     public init() {}
@@ -68,34 +50,11 @@ public final class RoutinesStore {
         scheduledProblem = nil
         failure = nil
         scheduledFailure = nil
-        dismissNote()
-        dismissSidebarNote()
     }
 
-    // MARK: Notes. The store times them, so a change of screen does not start the wait again, as on the page.
-
-    /// Shows `fresh` on the routine screens, replacing any note there.
-    func say(_ fresh: RoutineNote) {
-        note = fresh
-        noteTask?.cancel()
-        noteTask = Task { [weak self] in
-            try? await Task.sleep(for: fresh.life)
-            if !Task.isCancelled, self?.note?.id == fresh.id { self?.note = nil }
-        }
+    func say(_ text: String, problem: Bool = false, open: String? = nil) {
+        toasts?.say(text, problem: problem, action: open.map { id in ToastAction(label: "Open") { [weak self] in self?.openSession?(id) } })
     }
-
-    /// Shows `fresh` over the sidebar, which keeps its own note so a move made there does not show again beside it.
-    func sayOnSidebar(_ fresh: RoutineNote) {
-        sidebarNote = fresh
-        sidebarNoteTask?.cancel()
-        sidebarNoteTask = Task { [weak self] in
-            try? await Task.sleep(for: fresh.life)
-            if !Task.isCancelled, self?.sidebarNote?.id == fresh.id { self?.sidebarNote = nil }
-        }
-    }
-
-    func dismissNote() { noteTask?.cancel(); noteTask = nil; note = nil }
-    func dismissSidebarNote() { sidebarNoteTask?.cancel(); sidebarNoteTask = nil; sidebarNote = nil }
 
     func setVisible(_ shown: Bool) {
         guard client != nil else { return }
@@ -160,12 +119,12 @@ public final class RoutinesStore {
 
     func routine(_ id: String) -> RoutineSummary? { routines?.first { $0.id == id } }
 
-    // MARK: Writes. Each says what happened in `note`, then loads the lists again.
+    // MARK: Writes. Each says what happened in a toast, then loads the lists again.
 
     func run(_ r: RoutineSummary) async {
         await attempt { client in
             let started = try await client.runRoutine(id: r.id)
-            return RoutineNote(text: "Started “\(r.title)”.", open: started.sessionId)
+            return ("Started “\(r.title)”.", started.sessionId)
         }
     }
 
@@ -173,7 +132,7 @@ public final class RoutinesStore {
     func setEnabled(_ r: RoutineSummary, _ on: Bool, says: Bool = true) async {
         await attempt { client in
             try await client.setRoutineEnabled(id: r.id, on)
-            return says ? RoutineNote(text: "\(on ? "Resumed" : "Paused") “\(r.title)”.") : nil
+            return says ? ("\(on ? "Resumed" : "Paused") “\(r.title)”.", nil) : nil
         }
     }
 
@@ -181,21 +140,21 @@ public final class RoutinesStore {
     func delete(_ r: RoutineSummary) async -> Bool {
         await attempt { client in
             try await client.deleteRoutine(id: r.id)
-            return RoutineNote(text: "Deleted “\(r.title)”.")
+            return ("Deleted “\(r.title)”.", nil)
         }
     }
 
     func startNow(_ s: ScheduledSummary) async {
         await attempt { client in
             let started = try await client.startScheduled(id: s.id)
-            return RoutineNote(text: "Started “\(s.title)”.", open: started.sessionId)
+            return ("Started “\(s.title)”.", started.sessionId)
         }
     }
 
     func cancel(_ s: ScheduledSummary) async {
         await attempt { client in
             try await client.cancelScheduled(id: s.id)
-            return RoutineNote(text: "Cancelled “\(s.title)”.")
+            return ("Cancelled “\(s.title)”.", nil)
         }
     }
 
@@ -203,19 +162,19 @@ public final class RoutinesStore {
     func delete(_ s: ScheduledSummary) async -> Bool {
         await attempt { client in
             try await client.deleteScheduled(id: s.id)
-            return RoutineNote(text: "Deleted “\(s.title)”.")
+            return ("Deleted “\(s.title)”.", nil)
         }
     }
 
     /// Runs one write. A refusal reads as a problem note in the server's own words. Returns whether the server took it.
     @discardableResult
-    private func attempt(_ write: (GhostShellClient) async throws -> RoutineNote?) async -> Bool {
+    private func attempt(_ write: (GhostShellClient) async throws -> (text: String, open: String?)?) async -> Bool {
         guard let client else { return false }
         var done = true
         do {
-            if let made = try await write(client) { say(made) }
+            if let made = try await write(client) { say(made.text, open: made.open) }
         } catch {
-            say(RoutineNote(text: error.localizedDescription, isProblem: true))
+            say(error.localizedDescription, problem: true)
             done = false
         }
         await wrote()

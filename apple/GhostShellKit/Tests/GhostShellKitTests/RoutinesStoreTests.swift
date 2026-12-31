@@ -67,4 +67,27 @@ final class RoutinesStoreTests: XCTestCase {
         XCTAssertNil(store.scheduledFailure)
         XCTAssertTrue(store.featuresLoaded)
     }
+
+    // The page toasts every routine write in its one region, and a started run's Open goes to the session.
+    func testANoteGoesToTheToastAndOpenGoesToTheSession() async {
+        let store = await makeStore()
+        let toasts = ToastCenter()
+        let opened = Opened()
+        store.toasts = toasts
+        store.openSession = { opened.id = $0 }
+
+        store.say("Started \u{201C}Nightly\u{201D}.", open: "run-1")
+        XCTAssertEqual(toasts.note?.text, "Started \u{201C}Nightly\u{201D}.")
+        XCTAssertEqual(toasts.note?.action?.label, "Open")
+        toasts.note?.action?.run()
+        XCTAssertEqual(opened.id, "run-1")
+
+        store.say("Nope", problem: true)
+        XCTAssertEqual(toasts.note?.problem, true)
+        XCTAssertNil(toasts.note?.action)
+    }
+}
+
+@MainActor private final class Opened {
+    var id: String?
 }
