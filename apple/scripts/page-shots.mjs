@@ -1363,7 +1363,7 @@ const SCREENS = {
       await setRail(page, true);
       await holdDrag(page, page.locator('.scope[data-project="p3"]'), page.locator('.scope[data-project="p1"]'), 0.1);
       await page.locator('.scopes > li[data-line]').waitFor({ timeout: 15_000 });
-    }, 'desktop'],
+    }],
     ['16-drag-nest', async (page, ctx) => {
       await letGo(page);
       await ctx.go('#/');

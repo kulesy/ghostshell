@@ -86,6 +86,15 @@ export async function startSidebarStub({ pinned = true, variant = '', anyIndex =
         index.groups.forEach(g => { if (g.project === id) g.project = null; });
         return json(res, {});
       }
+      // The drag variant keeps a project's new place, so its row shows there in the next list.
+      if (variant === 'drag' && pathname === '/api/layout/project/order') {
+        const { id, before, after } = JSON.parse(body || '{}');
+        const moved = index.projects.find(p => p.id === id);
+        const rest = index.projects.filter(p => p !== moved);
+        rest.splice(rest.findIndex(p => p.id === (before ?? after)) + (after == null ? 0 : 1), 0, moved);
+        index.projects = rest;
+        return json(res, {});
+      }
       if (variant === 'layoutfail' && pathname.startsWith('/api/layout/')) return json(res, { error: 'That change could not be saved.' }, 500);
       // The Mac app asks for more than the page does, and the marks flow answers all of it with the list.
       return anyIndex ? json(res, index) : json(res, {}, 404);

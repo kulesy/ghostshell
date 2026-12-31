@@ -400,7 +400,7 @@ private struct NestHint: View {
 }
 
 #if os(iOS)
-private struct DropRing: View {
+struct DropRing: View {
     let corner: CGFloat
 
     var body: some View {
@@ -549,6 +549,9 @@ extension OrganiseModel {
 
     /// The carried group, whose heading and rows dim, or nil while its hints are down.
     var fadedGroup: String? { hintsShown ? carryingGroup : nil }
+
+    /// The carried project, whose rail row dims, or nil while its hints are down.
+    var fadedProject: String? { hintsShown ? carryingProject : nil }
 
     /// Carried sessions dim with the ones nested under them, and a carried group over all of its rows, as the page does.
     func faded(_ row: String) -> Bool {
@@ -723,6 +726,12 @@ extension OrganiseModel {
         return GroupDragRules.slot(order: index.projects.map(\.id), carried: carried, over: id, below: below).map(DragOver.slot)
     }
 
+    /// The iPhone's drop on a rail row. A carried project goes to the half of another project's row it is let go on, as a group does on a heading.
+    func touchOver(rail id: String?, below: Bool) -> DragOver? {
+        guard features.projectOrder, let carried = carryingProject, let id, id != carried else { return nil }
+        return .slot(DragSlot(side: below ? .after : .before, beside: id))
+    }
+
     #if os(macOS)
     /// The Mac tells a drag source nothing when its drag ends, so this waits for the mouse button to stay up and then clears every hint.
     func watchDrag() {
@@ -750,6 +759,8 @@ extension OrganiseModel {
         case "group-slot": carryingGroup = "g1"; over = .slot(DragSlot(side: .after, beside: "g5"))
         case "group-rail": carryingGroup = "g1"; over = .view("p3")
         case "project-slot": carryingProject = "p3"; over = .slot(DragSlot(side: .before, beside: "p1"))
+        // The staged project let go there, through the write a real drop makes.
+        case "project-drop": take(DraggedSessions(sessions: [], project: "p3"), over: .slot(DragSlot(side: .before, beside: "p1")))
         case "section": carrying = ["fam"]; over = .section("g5")
         case "drop-here": carrying = ["rel-2"]; over = .section("started")
         case "nest": carrying = ["rel-2"]; over = .nest("pin-1")
