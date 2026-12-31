@@ -1018,6 +1018,25 @@ async function heldCutFlow(bundle, appearance) {
   }
 }
 
+// Messages held while a restart waits, with the draining banner beside them, paired with the page's `chat-held` shot.
+async function chatsHeldFlow(bundle, appearance) {
+  const stub = await startChatStub({ held: true });
+  console.log(`\n== ${appearance}: messages held for a restart`);
+  const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
+  try {
+    await signInToChatStub(app, stub);
+    app.chooseRow(rowOf(stub, 'held'));
+    check(await until('held', () => app.hasText('Sends once GhostShell has restarted.') && app.hasText('Restarting once 1 running chat finishes. New messages wait until then.'), 20), 'held messages show their note and the banner says new messages wait');
+    await sleep(800);
+    await app.both('chat-held');
+    app.signOutFromMenu();
+    check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
+  } finally {
+    await app.quit();
+    stub.stop();
+  }
+}
+
 // The chats only `more` adds: sent quotes, thread dividers and a thread that fails to load.
 async function chatsMoreFlow(bundle, appearance) {
   const stub = await startChatStub({ more: true });
@@ -3677,6 +3696,7 @@ try {
     if (flows.includes('chats')) await chatFlow(bundle, appearance);
     if (flows.includes('chats')) await heldCutFlow(bundle, appearance);
     if (flows.includes('chats')) await chatsMoreFlow(bundle, appearance);
+    if (flows.includes('chats')) await chatsHeldFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetFlow(bundle, appearance);
     if (flows.includes('widgets')) await widgetsMoreFlow(bundle, appearance);
     if (flows.includes('accounts')) await accountsFlow(bundle, appearance);

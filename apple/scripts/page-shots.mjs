@@ -189,6 +189,12 @@ const SETS = {
     const proxy = await startProxy(stub.address, { answer: p => (p === '/api/banners' ? {} : undefined), patch: forList(FEATURES) });
     return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
   },
+  // The chat whose messages are held while a restart waits, with the draining banner.
+  async restartheld() {
+    const stub = await startChatStub({ held: true });
+    const proxy = await startProxy(stub.address, { patch: forList(FEATURES) });
+    return { address: proxy.address, stop: () => { proxy.stop(); stub.stop(); } };
+  },
   // The prompt box in one of the chat stub's `composer` variants, with the chats only the page draws (a long reply to quote, terminals with no runs).
   async composer(variant = '') {
     const stub = await startChatStub({ more: true, composer: variant });
@@ -617,6 +623,14 @@ const runsOnMenu = text => async (page, ctx) => {
 };
 
 const SCREENS = {
+  restartheld: [
+    ['chat-held', chatScreen('held', 'Tag the release once the checks pass.', async page => {
+      await page.getByText('Sends once GhostShell has restarted.').first().waitFor({ timeout: 15_000 });
+      // Below the desktop width the banner is in the list behind the chat, so it only has to be in the page.
+      await page.getByText('New messages wait until then.').first().waitFor({ state: 'attached', timeout: 15_000 });
+      await sleep(500);
+    })],
+  ],
   linked: [
     ['17-linked-rows', linkedScreen('#/', 'Choose a logo colour')],
     ['17-linked-card', linkedScreen('#/s/r-wait', 'npm test')],
