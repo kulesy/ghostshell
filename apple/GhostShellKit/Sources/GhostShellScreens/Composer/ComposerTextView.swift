@@ -279,7 +279,8 @@ struct ComposerTextView: UIViewRepresentable {
     let mono: Bool
 
     static let minHeight: CGFloat = 44
-    static let maxLines = 8
+    /// The page's padding, more when a line is short, so one line sits in the middle of the 44pt row.
+    static var inset: CGFloat { max(10, (minHeight - ceil(font.lineHeight)) / 2) }
 
     /// Geist at the page's 0.875rem, scaled with Dynamic Type.
     static let font = named(GhostFonts.sans)
@@ -301,7 +302,7 @@ struct ComposerTextView: UIViewRepresentable {
         view.font = mono ? Self.monoFont : Self.font
         view.adjustsFontForContentSizeCategory = true
         view.textColor = .label
-        view.textContainerInset = .zero
+        view.textContainerInset = UIEdgeInsets(top: Self.inset, left: 0, bottom: Self.inset, right: 0)
         view.textContainer.lineFragmentPadding = 0
         // The text is code and commands as often as prose, so it is not rewritten as it is typed.
         view.smartQuotesType = .no
@@ -357,8 +358,9 @@ struct ComposerTextView: UIViewRepresentable {
         let current: String = view.text ?? ""
         let text = current.hasSuffix("\n") ? current + " " : current
         let box = (text as NSString).boundingRect(with: CGSize(width: width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil)
-        let most = ceil(font.lineHeight) * CGFloat(Self.maxLines)
-        return CGSize(width: width, height: max(Self.minHeight, min(ceil(box.height), most)))
+        // The page stops the box growing at 40% of the window, then scrolls it.
+        let most = (view.window?.bounds.height ?? UIScreen.main.bounds.height) * 0.4
+        return CGSize(width: width, height: max(Self.minHeight, min(ceil(box.height) + 2 * Self.inset, most)))
     }
 
     @MainActor
