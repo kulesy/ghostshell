@@ -882,7 +882,7 @@ Data and state differences the pair run should fix, so the ledger leaves them al
 
 - Fixtures differ: the page stub turns Scheduled on in the footer and the iPhone run does not; the two sides searched different words in organise-search-results; the routine, scheduled and chip fixtures give different names, folders and times; the iPhone files carry "Typed on the phone." from the editor test.
 - States differ: the iPhone keyboard is up in sign-in, composer, new session, terminal and editor shots; the thread scroll positions differ in the chat, terminal and files shots; the picture viewer opens 3 of 7 on the iPhone and 1 of 7 on the page; the page shots keep hover tooltips and focus rings from the clicks.
-- The iPhone run typed a schedule into the routine form and the page run left it empty.
+- The iPhone run typed a schedule into the routine form and the page run left it empty. Fixed by https://github.com/kulesy/ghostshell/issues/537, which types the same schedule on the page.
 - Headless WebKit can't play the WAV in files-5-audio, so the page control shows Error.
 
 **5 Dec 2026, [run 47229253099](https://github.com/kulesy/ghostshell/actions/runs/47229253099) on commit 546ce88b, for https://github.com/kulesy/ghostshell/issues/280.** The pass judged the chat thread, widget and notice rows (P5.13 to P5.17, P6.3 to P6.25, P8.1 and P8.10) from the pairs, light and dark, on both phones. The spill notice, the answered form and the group chat margin match the page. The 16 Pro dark leg failed the group chat margin check that run, so the thread now takes its width from a GeometryReader. Its four groups-2 pairs were checked again on the run for this PR's last commit.
