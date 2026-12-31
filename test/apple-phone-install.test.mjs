@@ -10,7 +10,7 @@ test('settings are read past comments, and a blank value counts as unset', () =>
 
 const now = Date.parse('2030-01-10T00:00:00Z');
 const inDays = days => new Date(now + days * 86_400_000).toISOString();
-const pick = given => decide({ installedAt: inDays(-1), expiresAt: inDays(6), changed: false, now, force: false, vmRunning: false, ...given });
+const pick = given => decide({ installedAt: inDays(-1), expiresAt: inDays(6), changed: false, now, force: false, ...given });
 
 test('an install is due on a change under apple/, with under 2 days left on the profile, or when forced', () => {
   assert.equal(pick({}), 'current');
@@ -21,23 +21,10 @@ test('an install is due on a change under apple/, with under 2 days left on the 
   assert.equal(pick({ force: true }), 'install');
 });
 
-test('a running VM holds an install back until the profile has under a day left', () => {
-  const held = given => pick({ changed: true, vmRunning: true, ...given });
-  assert.equal(held({}), 'wait');
-  assert.equal(held({ expiresAt: inDays(1.5), changed: false }), 'wait');
-  assert.equal(held({ installedAt: undefined, expiresAt: undefined }), 'wait');
-  assert.equal(held({ expiresAt: inDays(0.9) }), 'install');
-  assert.equal(held({ expiresAt: inDays(-1), changed: false }), 'install');
-  assert.equal(held({ force: true }), 'install');
-  assert.equal(held({ changed: false }), 'current');
-});
-
-test('with no expiry known, the install date decides: due after 5 days, urgent after 6', () => {
+test('with no expiry known, the install date decides: due after 5 days', () => {
   const unknown = given => pick({ expiresAt: undefined, ...given });
   assert.equal(unknown({}), 'current');
   assert.equal(unknown({ installedAt: inDays(-5.5) }), 'install');
-  assert.equal(unknown({ installedAt: inDays(-5.5), vmRunning: true }), 'wait');
-  assert.equal(unknown({ installedAt: inDays(-6.1), vmRunning: true }), 'install');
 });
 
 test('the cached profiles set aside are the ones for the app and what it embeds, when its profile is due', () => {

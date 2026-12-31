@@ -40,15 +40,8 @@ export function profileDue({ expiresAt, installedAt, now }) {
   return !installedAt || now - Date.parse(installedAt) > 5 * DAY;
 }
 
-// Reinstalls when the profile is due, and a build waits for the Swift runner's VMs until the last day.
-// With no expiry known, the install date stands in for the last day too: urgent after 6 days.
-export function decide({ expiresAt, installedAt, changed, now, force, vmRunning }) {
-  if (force) return 'install';
-  const left = expiresAt ? (Date.parse(expiresAt) - now) / DAY : null;
-  const days = installedAt ? (now - Date.parse(installedAt)) / DAY : null;
-  if (!changed && !profileDue({ expiresAt, installedAt, now })) return 'current';
-  const urgent = left !== null ? left < 1 : days > 6;
-  return vmRunning && !urgent ? 'wait' : 'install';
+export function decide({ expiresAt, installedAt, changed, now, force }) {
+  return force || changed || profileDue({ expiresAt, installedAt, now }) ? 'install' : 'current';
 }
 
 // What to report when a reinstall that was due on expiry got no later date, or ''.
@@ -119,13 +112,6 @@ function appleChanged(dir, from, to) {
   if (from === to) return false;
   if (!from || spawnSync('git', ['-C', dir, 'merge-base', '--is-ancestor', from, to]).status !== 0) return true;
   return git(dir, 'log', '--format=%H', `${from}..${to}`, '--', 'apple') !== '';
-}
-
-// The Swift runner names its throwaway VMs sr-*. No tart means no VMs. A scheduler's PATH may lack Homebrew.
-function runnerVmRunning() {
-  const r = spawnSync('tart', ['list', '--source', 'local', '--format', 'json'],
-    { encoding: 'utf8', timeout: 60_000, env: { ...process.env, PATH: `${process.env.PATH}:/opt/homebrew/bin` } });
-  return r.status === 0 && JSON.parse(r.stdout).some(vm => vm.Name.startsWith('sr-') && vm.State === 'running');
 }
 
 function listDevices() {
@@ -218,14 +204,10 @@ async function phone(argv) {
     const short = head.slice(0, 7);
     const now = Date.now();
     const verdict = decide({ expiresAt: state.expiresAt, installedAt: state.installedAt, changed: appleChanged(main, state.installedCommit, head), now,
-      force: argv.includes('--now'), vmRunning: runnerVmRunning() });
+      force: argv.includes('--now') });
     if (verdict === 'current') {
       const days = Math.floor((now - Date.parse(state.installedAt)) / DAY);
       say(`up to date, installed ${state.installedCommit.slice(0, 7)} ${days} day${days === 1 ? '' : 's'} ago`);
-      return 0;
-    }
-    if (verdict === 'wait') {
-      say(`waiting to install ${short}: a Swift runner VM is running`);
       return 0;
     }
     record({ lastAttemptAt: new Date(now).toISOString() });
