@@ -29,11 +29,13 @@ struct HeadingRow: View {
             guard let named = organise.naming, let group = heading.group, named.target == .group(group.id) else { return nil }
             return named
         }()
+        // A touch drag rings the heading a group would land beside, and the page draws no rule inside a ring (`public/app.css:783`).
+        let ruleHidden = metrics.touch && organise.takesGroup(beside: heading.group?.id)
         VStack(spacing: 0) {
             // The page pads each group above and below, and draws the rule inside the lower group's padding.
             if !first && !sub {
                 let rowGap: CGFloat = metrics.touch ? 0 : 1
-                Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1).padding(.trailing, metrics.touch ? 8 : 0)
+                Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1).padding(.trailing, metrics.touch ? 8 : 0).opacity(ruleHidden ? 0 : 1)
                     .padding(.top, metrics.rule - (afterRow ? rowGap : 0)).padding(.bottom, metrics.rule - rowGap)
             }
             HStack(spacing: metrics.gap) {

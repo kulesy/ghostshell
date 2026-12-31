@@ -19,6 +19,17 @@ final class OrganiseDragTests: XCTestCase {
         XCTAssertNil(organise.touchOver(on: SidebarHeading(id: "pinned", title: "Pinned", kind: .pinned), below: true))
     }
 
+    func testOnlyTheHeadingAGroupWouldLandBesideTakesIt() {
+        let organise = OrganiseModel()
+        XCTAssertFalse(organise.takesGroup(beside: "g2"))
+        organise.over = .slot(DragSlot(side: .after, beside: "g2"))
+        XCTAssertTrue(organise.takesGroup(beside: "g2"))
+        XCTAssertFalse(organise.takesGroup(beside: "g3"))
+        XCTAssertFalse(organise.takesGroup(beside: nil), "A heading with no group, such as Pinned")
+        organise.over = .section("g2")
+        XCTAssertFalse(organise.takesGroup(beside: "g2"), "A session over the section rings it another way")
+    }
+
     func testAFingersCarriedProjectGoesByTheHalfOfAnotherProjectsRow() {
         let store = UserDefaults(suiteName: "OrganiseDragTests")!
         let app = AppModel(store: MemoryTokenStore(), defaults: store)

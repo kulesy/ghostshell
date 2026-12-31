@@ -142,7 +142,7 @@ struct ProjectsPanel: View {
                 if let count {
                     Text("\(count)")
                         .font(.geist(metrics.countFont, relativeTo: .caption2)).monospacedDigit()
-                        .foregroundStyle(pointer ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
+                        .foregroundStyle(Color.ghost.sidebarForeground)
                         .frame(minWidth: pointer ? 1.25 * metrics.rem : 0, minHeight: pointer ? 1.25 * metrics.rem : 0)
                         .opacity(showsCount ? 1 : 0)
                         .padding(.trailing, pointer ? -0.25 * metrics.rem : 0)
@@ -190,8 +190,8 @@ struct ProjectsPanel: View {
         #endif
         return row
             .background(current || over ? Color.ghost.sidebarAccent : .clear, in: rowShape())
-            #if os(macOS)
             .overlay { if current { rowShape().strokeBorder(Color.ghost.sidebarForeground.opacity(0.16), lineWidth: 1).allowsHitTesting(false) } }
+            #if os(macOS)
             .onHover { inside in
                 if inside { hovered = key } else if hovered == key { hovered = nil }
             }
@@ -210,8 +210,8 @@ struct ProjectsPanel: View {
         return Menu {
             ProjectActionsMenu(project: project) { rail.closeSheet() }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: pointer ? metrics.rem : 15, weight: .semibold))
-                .foregroundStyle(pointer ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted)
+            Image(systemName: "ellipsis").font(.system(size: pointer ? metrics.rem : 13, weight: .semibold))
+                .foregroundStyle(Color.ghost.sidebarForeground)
                 .frame(width: size.width, height: size.height).contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
@@ -225,7 +225,7 @@ struct ProjectsPanel: View {
         } else {
             Button { begin() } label: {
                 HStack(spacing: gap) {
-                    Image(systemName: "plus").font(.system(size: pointer ? metrics.rem : 14, weight: pointer ? .regular : .semibold)).frame(width: pointer ? metrics.rem : 8)
+                    Image(systemName: "plus").font(.system(size: pointer ? metrics.rem : 14, weight: pointer ? .regular : .semibold)).frame(width: pointer ? metrics.rem : 12)
                     Text("New project").font(.geist(font, relativeTo: .body))
                     Spacer(minLength: 0)
                 }

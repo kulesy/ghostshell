@@ -326,7 +326,7 @@ struct HeadingDrop: ViewModifier {
                 .compositingGroup()
                 .opacity(heading.kind == .group && organise.fadedGroup == heading.id ? 0.4 : 1)
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
-                .background { if takesGroup { DropRing(corner: 4) } }
+                .dragRing(organise.takesGroup(beside: heading.group?.id), trailing: dragInset)
                 #endif
                 .sectionRing(organise.ringed == heading.id, top: true, bottom: zone.last == nil)
                 #if os(macOS)
@@ -338,12 +338,7 @@ struct HeadingDrop: ViewModifier {
         }
     }
 
-    #if os(iOS)
-    private var takesGroup: Bool {
-        guard case let .slot(slot)? = organise.over else { return false }
-        return heading.group?.id == slot.beside
-    }
-    #else
+    #if os(macOS)
     /// A line above a heading that a group would land before. A group with no rows showing has its line below its heading, where it would land after.
     private func line(_ side: OrderSide) -> Bool {
         guard heading.kind == .group, let group = heading.group, case let .slot(slot)? = organise.over, slot.side == side, slot.beside == group.id else { return false }
@@ -392,19 +387,6 @@ struct NestHint: View {
             .lineLimit(1)
     }
 }
-
-#if os(iOS)
-private struct DropRing: View {
-    let corner: CGFloat
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: corner)
-            .strokeBorder(Color.accentColor, lineWidth: 2)
-            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: corner))
-            .allowsHitTesting(false)
-    }
-}
-#endif
 
 /// The page's Move strip: while a group's heading is carried, these chips stand where the header is, one for each view the group can move to.
 struct MoveStrip: View {
