@@ -134,11 +134,12 @@ private struct ChipRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 0.75 * k) {
                 Text(chip.title.isEmpty ? "Untitled task" : chip.title).font(.geist(0.9375 * k, weight: .semibold)).foregroundStyle(Color.ghost.foreground)
                     .fixedSize(horizontal: false, vertical: true)
+                    .cssLine(.sans(0.9375 * k, weight: .semibold), 0.9375 * 1.4 * k)
                 Spacer(minLength: 0)
                 Text(chipAgeWords(chip.at)).font(.geist(0.75 * k)).foregroundStyle(Color.ghost.mutedForeground).lineLimit(1)
             }
             if !chip.tldr.isEmpty {
-                Text(chip.tldr).font(.geist(0.875 * k)).foregroundStyle(Color.ghost.foreground).fixedSize(horizontal: false, vertical: true)
+                Text(chip.tldr).font(.geist(0.875 * k)).foregroundStyle(Color.ghost.foreground).fixedSize(horizontal: false, vertical: true).noticeLine()
             }
             meta(GroupRules.chipStartsIn(folder: folder, home: cards.home, model: GroupRules.chipValue(record: chip.model, input: nil), effort: GroupRules.chipValue(record: chip.effort, input: nil), computer: chip.computer))
                 .accessibilityIdentifier("chip-starts-in")

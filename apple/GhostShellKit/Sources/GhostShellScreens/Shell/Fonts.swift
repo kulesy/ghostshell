@@ -14,7 +14,7 @@ public extension Font {
     }
 
     static func geistMono(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
-        GhostFace(family: GhostFonts.mono, size: size, weight: weight, style: style).font
+        GhostFace.mono(size, weight: weight, relativeTo: style).font
     }
 }
 
@@ -27,6 +27,10 @@ struct GhostFace {
 
     static func sans(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> GhostFace {
         GhostFace(family: GhostFonts.sans, size: size, weight: weight, style: style)
+    }
+
+    static func mono(_ size: CGFloat, weight: Font.Weight = .regular, relativeTo style: Font.TextStyle = .body) -> GhostFace {
+        GhostFace(family: GhostFonts.mono, size: size, weight: weight, style: style)
     }
 
     var font: Font {
@@ -45,11 +49,21 @@ struct GhostFace {
         return Font(CTFontCreateCopyWithAttributes(base, scaledSize, &slant, variation))
     }
 
-    /// The height SwiftUI gives one line: whole points of ascent, descent and leading.
+    /// What a CSS line box of `height` adds to the face's own line.
+    func leading(in height: CGFloat) -> CGFloat { max(0, height - lineHeight) }
+
+    /// The height SwiftUI gives one line at the size before Dynamic Type, so larger text keeps its leading. macOS rounds the ascent, descent and
+    /// leading to whole points each. iOS rounds their sum up to a device pixel.
     var lineHeight: CGFloat {
         GhostFonts.register()
-        let base = CTFontCreateWithName(family as CFString, scaledSize, nil)
+        let base = CTFontCreateWithName(family as CFString, size, nil)
+        #if os(iOS)
+        let scale = UITraitCollection.current.displayScale
+        let pixels = scale > 0 ? scale : 3
+        return ((CTFontGetAscent(base) + CTFontGetDescent(base) + CTFontGetLeading(base)) * pixels - 0.01).rounded(.up) / pixels
+        #else
         return CTFontGetAscent(base).rounded() + CTFontGetDescent(base).rounded() + CTFontGetLeading(base).rounded()
+        #endif
     }
 
     /// How wide `text` sets in this face at `weight`, read from CoreText so a view can leave room for a drawn box before the text is laid out.
@@ -86,7 +100,7 @@ struct GhostFace {
 extension View {
     /// A CSS `line-height`: the extra over the font's own line is leading between lines and half of it above and below.
     func cssLine(_ face: GhostFace, _ height: CGFloat) -> some View {
-        let extra = max(0, height - face.lineHeight)
+        let extra = face.leading(in: height)
         return lineSpacing(extra).padding(.vertical, extra / 2)
     }
 }

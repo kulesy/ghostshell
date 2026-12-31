@@ -63,7 +63,7 @@ struct MessageTime: View {
         if let at {
             let _ = model.today
             Text(ChatTime.sentAt(at))
-                .font(ChatStyle.caption).monospacedDigit().foregroundStyle(ChatStyle.muted)
+                .font(ChatStyle.caption).monospacedDigit().foregroundStyle(ChatStyle.muted).cssLine(ChatStyle.captionFace, ChatStyle.captionLine)
                 .accessibilityLabel("Sent \(ChatTime.sentAt(at))")
         }
     }
@@ -94,7 +94,8 @@ struct UserMessageView: View {
                 }
                 .frame(maxWidth: ChatStyle.column * 0.8, alignment: .trailing)
             }
-            MessageTime(at: item.at)
+            // The page pulls the time a quarter rem into the gap under the bubble.
+            MessageTime(at: item.at).padding(.top, -4)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .contextMenu { Button("Copy") { ChatLinks.copy(message.text) }; ChatSlots.messageActions(item, model.chat) }
@@ -118,6 +119,7 @@ struct UserMessageView: View {
         Text(verbatim: body)
             .font(ChatStyle.body).lineSpacing(ChatStyle.lineSpacing)
             .threadLeaf(verbatim: body, spacing: ChatStyle.lineSpacing)
+            .padding(.vertical, ChatStyle.lineSpacing / 2)
             .selectableMarkdown()
     }
 }
@@ -182,7 +184,7 @@ struct SendingBubble: View {
             if !body.isEmpty {
                 BubbleWidth() {
                     Text(verbatim: body)
-                        .font(ChatStyle.body).lineSpacing(ChatStyle.lineSpacing)
+                        .font(ChatStyle.body).cssLine(ChatStyle.bodyFace, ChatStyle.replyLine)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(ChatStyle.bubblePadding)
                         .background(ChatStyle.bubble, in: ChatStyle.bubbleShape)
@@ -190,7 +192,7 @@ struct SendingBubble: View {
                 .frame(maxWidth: ChatStyle.column * 0.8, alignment: .trailing)
             }
             if let note {
-                Text(verbatim: note).font(ChatStyle.caption).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.trailing)
+                Text(verbatim: note).font(ChatStyle.caption).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.trailing).cssLine(ChatStyle.captionFace, ChatStyle.captionLine)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -214,8 +216,10 @@ private struct QuotedView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if let from = quote.from {
                         Text("From \(from.isEmpty ? "another session" : from)").font(ChatStyle.caption).fontWeight(.medium).foregroundStyle(ChatStyle.muted)
+                            .cssLine(ChatStyle.captionFace, ChatStyle.noticeLine)
                     }
                     Text(verbatim: ChatText.lf(quote.text)).font(ChatStyle.small).foregroundStyle(ChatStyle.muted).lineLimit(open ? nil : 3).multilineTextAlignment(.leading)
+                        .cssLine(ChatStyle.smallFace, ChatStyle.nestedLine)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
@@ -310,7 +314,8 @@ struct ThinkRow: View {
             }
             if open {
                 // The page's `.think-text` spaces its blocks closer than a reply's.
-                MarkdownView(blocks: model.blocks(key: key, text: text), face: ChatStyle.bodyFace, gap: 12)
+                MarkdownView(blocks: model.blocks(key: key, text: text), face: ChatStyle.bodyFace, gap: ChatStyle.thinkGap)
+                    .markdownLine(ChatStyle.bodyFace, ChatStyle.thinkLine)
                     .foregroundStyle(ChatStyle.muted).selectable()
                     .railed(padding: 12)
                     .padding(.leading, ChatStyle.thinkIndent).padding(.trailing, 8).padding(.bottom, ChatStyle.thinkBottom)
@@ -328,9 +333,10 @@ struct ToolIO: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            Text(verbatim: text).font(command ? ChatStyle.commandMono : ChatStyle.monoSmall).lineSpacing(command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing)
-                .threadLeaf(verbatim: text, spacing: command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing, native: true)
-                .padding(.vertical, command ? ChatStyle.commandHalfLeading : 0)
+            let spacing = command ? ChatStyle.commandLineSpacing : ChatStyle.ioLineSpacing
+            Text(verbatim: text).font(command ? ChatStyle.mono : ChatStyle.monoSmall).lineSpacing(spacing)
+                .threadLeaf(verbatim: text, spacing: spacing, native: true)
+                .padding(.vertical, spacing / 2)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(ChatStyle.ioPadding)
         }
         .frame(maxHeight: maxHeight)
@@ -430,8 +436,8 @@ private struct ChipCard: View {
         let input = call.input
         VStack(alignment: .leading, spacing: ChatStyle.chipGap) {
             Text(verbatim: GroupRules.chipKind(tool: call.name)).font(ChatStyle.small).fontWeight(.medium).foregroundStyle(ChatStyle.muted)
-            Text(verbatim: input["title"]?.string ?? "Untitled task").font(ChatStyle.body).fontWeight(.semibold).pageLeading(2.8)
-            if let tldr = input["tldr"]?.string, !tldr.isEmpty { Text(verbatim: tldr).font(ChatStyle.body).foregroundStyle(ChatStyle.muted).pageLeading(1.8) }
+            Text(verbatim: input["title"]?.string ?? "Untitled task").font(ChatStyle.body).fontWeight(.semibold).cssLine(ChatStyle.bodyFace, 21 * GhostMetrics.current.scale)
+            if let tldr = input["tldr"]?.string, !tldr.isEmpty { Text(verbatim: tldr).font(ChatStyle.body).foregroundStyle(ChatStyle.muted).noticeLine() }
             if let prompt = input["prompt"]?.string, !prompt.isEmpty { ToolIO(text: ChatText.clip(prompt, lines: 8), maxHeight: macOr(144 * GhostMetrics.current.scale, 144)).padding(.top, ChatStyle.chipGap) }
             ChatSlots.chipActions(call, model.chat)
         }
@@ -459,7 +465,7 @@ struct ToolGroupView: View {
                 HStack(spacing: 6) {
                     if running { Spinner(size: .mini) }
                     Text(running ? ChatFold.step(group.rows, connectors: connectors) : summary.title)
-                        .fontWeight(.medium).lineLimit(running ? 1 : nil).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+                        .fontWeight(.medium).lineLimit(running ? 1 : nil).truncationMode(.tail).fixedSize(horizontal: false, vertical: true).noticeLine()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             } trail: {
@@ -515,12 +521,13 @@ private struct SystemNoticeView: View {
         HStack(alignment: .top, spacing: 12) {
             ChatLamp(state: notice.state).padding(.top, ChatStyle.noticeLamp)
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: notice.title).font(ChatStyle.body).fontWeight(.medium).tracking(ChatStyle.noticeTracking)
+                Text(verbatim: notice.title).font(ChatStyle.body).fontWeight(.medium).tracking(ChatStyle.noticeTracking).noticeLine()
                     .foregroundStyle(failed ? AnyShapeStyle(ChatStyle.removed) : ChatStyle.text)
                 if let text = notice.text, !text.isEmpty {
                     Text(verbatim: ChatText.lf(text)).font(ChatStyle.body).lineSpacing(ChatStyle.noticeLineSpacing)
                         .foregroundStyle(failed ? AnyShapeStyle(ChatStyle.removed.opacity(0.9)) : ChatStyle.muted)
                         .threadLeaf(verbatim: ChatText.lf(text), spacing: ChatStyle.noticeLineSpacing, native: true)
+                        .padding(.vertical, ChatStyle.noticeLineSpacing / 2)
                 }
                 if let output = notice.output, !output.isEmpty { ToolIO(text: ChatText.clip(output, lines: 500, characters: 50_000), maxHeight: 144) }
                 if !notice.details.isEmpty {
@@ -532,8 +539,10 @@ private struct SystemNoticeView: View {
                         Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 4) {
                             ForEach(Array(notice.details.enumerated()), id: \.offset) { _, detail in
                                 GridRow {
-                                    Text(verbatim: detail.label).foregroundStyle(ChatStyle.muted)
-                                    Text(verbatim: ChatText.lf(detail.value)).font(ChatStyle.detailValue).threadLeaf(verbatim: ChatText.lf(detail.value), native: true)
+                                    Text(verbatim: detail.label).foregroundStyle(ChatStyle.muted).cssLine(ChatStyle.smallFace, ChatStyle.noticeLine)
+                                    let gap = ChatStyle.monoSmallFace.leading(in: ChatStyle.noticeLine)
+                                    Text(verbatim: ChatText.lf(detail.value)).font(ChatStyle.detailValue).lineSpacing(gap)
+                                        .threadLeaf(verbatim: ChatText.lf(detail.value), spacing: gap, native: true).padding(.vertical, gap / 2)
                                 }
                             }
                         }

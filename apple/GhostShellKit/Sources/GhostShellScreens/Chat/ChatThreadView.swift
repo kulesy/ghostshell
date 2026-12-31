@@ -93,15 +93,15 @@ struct ChatThreadView: View {
                     let rows = model.rows
                     ForEach(Array(rows.enumerated()), id: \.element.id) { n, row in
                         ChatRowView(row: row, opened: model.opened, running: isRunning(row, last: n == rows.count - 1), fileLinks: model.chat.fileLinks,
-                                    connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : 20))
+                                    connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : ChatStyle.rowGap))
                             .equatable()
                             .threadRowIndex(n)
                             .threadRow()
                     }
                     BashLiveCards().threadRowIndex(rows.count).threadRow()
-                    ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, 20).threadRowIndex(rows.count + 1).threadRow() }
-                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRowIndex(rows.count + 2).threadRow() }
-                    LiveArea().padding(.top, 20).threadRowIndex(rows.count + 3).threadRow()
+                    ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 1).threadRow() }
+                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 2).threadRow() }
+                    LiveArea().padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 3).threadRow()
                 }
                 .scrollTargetLayout()
                 .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))

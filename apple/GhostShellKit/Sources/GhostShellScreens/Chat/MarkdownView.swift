@@ -12,15 +12,16 @@ enum ChatStyle {
     // MARK: Text
     static let bodyFace = GhostFace.sans(14 * k)
     static let smallFace = GhostFace.sans(12 * k, relativeTo: .caption)
+    /// A reply inside a card. Its inline code is the same size, so a line holding some is no taller than the rest.
+    static let nestedFace = GhostFace.sans(13 * k, relativeTo: .caption)
     static let body = bodyFace.font
     static let small = smallFace.font
-    static let caption = Font.geist(11 * k, relativeTo: .caption2)
-    static let mono = Font.geistMono(13 * k)
-    static let monoSmall = Font.geistMono(12 * k, relativeTo: .caption)
-    static let commandMono = Font.geistMono(13 * k)
-    /// The page sets a well at 19.5 over 13, and Geist Mono already stands 16.9 tall. The half left over sits above the first line and under the last.
-    static let commandLineSpacing: CGFloat = 2.6 * k
-    static let commandHalfLeading: CGFloat = 1.3 * k
+    static let captionFace = GhostFace.sans(11 * k, relativeTo: .caption2)
+    static let caption = captionFace.font
+    static let monoFace = GhostFace.mono(13 * k)
+    static let mono = monoFace.font
+    static let monoSmallFace = GhostFace.mono(12 * k, relativeTo: .caption)
+    static let monoSmall = monoSmallFace.font
     static let labelWeight = Font.Weight.medium
     static let chipInk = AnyShapeStyle(Color.ghost.foreground)
     static let chipFont = Font.geist(12 * k, weight: .medium, relativeTo: .caption)
@@ -38,10 +39,27 @@ enum ChatStyle {
     static let thinkText = body
     static let codeAction = Font.geist(12 * k, weight: .medium, relativeTo: .caption)
     static let linkWeight = Font.Weight.medium
-    /// The page sets replies at 22.75 over 14, and code at 20.8 over 13.
-    static let lineSpacing: CGFloat = 6 * k
-    static let codeLineSpacing: CGFloat = 5 * k
-    static let noticeLineSpacing: CGFloat = 3 * k
+
+    // MARK: Line boxes
+    /// The page's line heights. It sets replies tighter with a pointer.
+    static let replyLine: CGFloat = macOr(1.4, 1.625) * 14 * k
+    static let thinkLine: CGFloat = 1.625 * 14 * k
+    static let codeLine = codeHeight(in: replyLine)
+    /// A code line is never shorter than the line of the text around it, because a `pre` keeps its parent's strut.
+    static func codeHeight(in line: CGFloat) -> CGFloat { max(1.6 * 13 * k, line) }
+    static let noticeLine: CGFloat = 20 * k
+    static let tableLine: CGFloat = 20 * k
+    static let ioLine: CGFloat = 18 * k
+    static let commandLine: CGFloat = 19.5 * k
+    /// An agent's reply and a quote, 1.5 over 0.8125rem.
+    static let nestedLine: CGFloat = 19.5 * k
+    static let captionLine: CGFloat = 16 * k
+    /// What each box adds to its font's own line: this much between two lines, and half of it above the first and under the last.
+    static let lineSpacing = bodyFace.leading(in: replyLine)
+    static let noticeLineSpacing = bodyFace.leading(in: noticeLine)
+    static let tableLineSpacing = bodyFace.leading(in: tableLine)
+    static let ioLineSpacing = monoSmallFace.leading(in: ioLine)
+    static let commandLineSpacing = monoFace.leading(in: commandLine)
     static let noticeTracking: CGFloat = -0.35 * k
     /// The widest the thread's text runs, as on the page (46rem).
     static let column: CGFloat = 736 * k
@@ -93,18 +111,17 @@ enum ChatStyle {
     /// WebKit draws a disc two thirds of the font's ascent, halved, so about 5pt at 14. Its centre sits about 5pt above the baseline.
     static let discSize: CGFloat = 5 * k
     static let discLift: CGFloat = 2.5 * k
-    /// Between a reply's blocks. The Mac's 16, a point over the page's 1rem, lands a list the page's 33 below its paragraph.
-    static let blockGap: CGFloat = macOr(16, 12)
-    /// Above a heading and around a rule, whose own padding makes up the page's 1.25rem.
-    static let headingGap: CGFloat = 12
-    static let headingTop: CGFloat = 8 * k
-    static let headingBottom: CGFloat = -4 * k
-    static let ruleGap: CGFloat = 8 * k
+    /// The page's margins between a reply's blocks, a thought's blocks, a list's items, and above a heading or either side of a rule.
+    static let blockGap: CGFloat = macOr(16, 12) * k
+    static let thinkGap: CGFloat = 8 * k
+    static let itemGap: CGFloat = 4 * k
+    static let headingGap: CGFloat = 20 * k
+    /// `.items > li + li`, between two rows of the thread.
+    static let rowGap: CGFloat = 20 * k
     static let quoteGap: CGFloat = 16 * k
     static let tablePadding = EdgeInsets(top: 8 * k, leading: 8 * k, bottom: 8 * k, trailing: 8 * k)
     static let tableColumnGap: CGFloat = 16 * k
     static let tableHeadWeight = Font.Weight.medium
-    static let tableLineSpacing: CGFloat = 3 * k
     static let tableRowHeight: CGFloat = 20 * k
     static let tableHeadHeight: CGFloat = 24 * k
     static let codeHead = EdgeInsets(top: 4 * k, leading: 16 * k, bottom: 0 * k, trailing: 8 * k)
@@ -124,7 +141,6 @@ enum ChatStyle {
     static let ioGap: CGFloat = 4 * k
     static let ioBottom: CGFloat = 8 * k
     static let ioPadding = EdgeInsets(top: 8 * k, leading: 12 * k, bottom: 8 * k, trailing: 12 * k)
-    static let ioLineSpacing: CGFloat = 3 * k
     /// Includes the page's 1pt border, which this app draws inside the box.
     static let noticePadding = EdgeInsets(top: 13 * k, leading: 17 * k, bottom: 13 * k, trailing: 17 * k)
     static let noticeLamp: CGFloat = 4 * k
@@ -290,6 +306,14 @@ private extension EnvironmentValues {
 extension EnvironmentValues {
     /// The space between a reply's lines, for a box whose text has its own line height.
     @Entry var markdownLeading = ChatStyle.lineSpacing
+    @Entry var markdownCodeLine = ChatStyle.codeLine
+}
+
+extension View {
+    /// Sets the Markdown inside on lines `height` tall in `face`.
+    func markdownLine(_ face: GhostFace, _ height: CGFloat) -> some View {
+        environment(\.markdownLeading, face.leading(in: height)).environment(\.markdownCodeLine, ChatStyle.codeHeight(in: height))
+    }
 }
 
 /// A reply's Markdown blocks: headings, lists, quotes, code with a label and Copy, and tables. `canRun` lets a code block draw the Run slot, which
@@ -304,19 +328,31 @@ struct MarkdownView: View {
     var linkBadges = false
 
     var body: some View {
+        MarkdownBlocks(blocks: blocks, face: face, depth: 0, gap: gap)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.codeCanRun, canRun)
+            .environment(\.pictureGallery, MarkdownPieces.gallery(blocks, without: refused))
+            .environment(\.refusedPictures, refused)
+            .environment(\.refusePicture) { refused.insert($0) }
+            .environment(\.linkBadges, linkBadges)
+            .modifier(LinkWatch(urls: linkBadges ? MarkdownPieces.linkURLs(blocks) : []))
+    }
+}
+
+/// A reply's or a quote's blocks, one under another at the page's margins.
+private struct MarkdownBlocks: View {
+    let blocks: [MDBlock]
+    let face: GhostFace
+    let depth: Int
+    let gap: CGFloat
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { n, block in
-                MarkdownBlockView(block: block, face: face, depth: 0)
+                MarkdownBlockView(block: block, face: face, depth: depth, gap: gap)
                     .padding(.top, n == 0 ? 0 : space(above: block, after: blocks[n - 1]))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.codeCanRun, canRun)
-        .environment(\.pictureGallery, MarkdownPieces.gallery(blocks, without: refused))
-        .environment(\.refusedPictures, refused)
-        .environment(\.refusePicture) { refused.insert($0) }
-        .environment(\.linkBadges, linkBadges)
-        .modifier(LinkWatch(urls: linkBadges ? MarkdownPieces.linkURLs(blocks) : []))
     }
 
     private func space(above block: MDBlock, after previous: MDBlock) -> CGFloat {
@@ -357,6 +393,7 @@ private struct MarkdownBlockView: View {
     let block: MDBlock
     let face: GhostFace
     let depth: Int
+    let gap: CGFloat
     @Environment(\.markdownLeading) private var leading
 
     var body: some View {
@@ -364,25 +401,24 @@ private struct MarkdownBlockView: View {
         case .paragraph(let inlines):
             InlineRuns(inlines: inlines, face: face, lineSpacing: leading, kind: .paragraph)
         case .heading(let level, let inlines):
-            InlineRuns(inlines: inlines, face: Self.headingFace(level))
+            let (face, line) = Self.heading(level)
+            InlineRuns(inlines: inlines, face: face, lineSpacing: face.leading(in: line))
                 .fontWeight(.semibold)
-                .padding(.top, ChatStyle.headingTop)
-                .padding(.bottom, ChatStyle.headingBottom)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
         case .code(let lang, let text):
             CodeBlockView(block: ChatCodeBlock(language: lang, text: text))
         case .rule:
-            Hairline().padding(.vertical, ChatStyle.ruleGap)
+            Hairline()
         case .list(let ordered, let start, let items):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: ChatStyle.itemGap) {
                 ForEach(Array(items.enumerated()), id: \.offset) { n, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         marker(ordered ? "\(start + n)." : nil, depth: depth)
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: ChatStyle.itemGap) {
                             InlineRuns(inlines: item.text, face: face, lineSpacing: leading)
                             ForEach(Array(item.children.enumerated()), id: \.offset) { _, child in
-                                MarkdownBlockView(block: child, face: face, depth: depth + 1)
+                                MarkdownBlockView(block: child, face: face, depth: depth + 1, gap: gap)
                             }
                         }
                     }
@@ -391,10 +427,8 @@ private struct MarkdownBlockView: View {
         case .quote(let inner):
             HStack(alignment: .top, spacing: ChatStyle.quoteGap) {
                 RoundedRectangle(cornerRadius: 1).fill(ChatStyle.quoteBar).frame(width: 2)
-                VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(inner.enumerated()), id: \.offset) { _, child in MarkdownBlockView(block: child, face: face, depth: depth) }
-                }
-                .foregroundStyle(ChatStyle.muted)
+                MarkdownBlocks(blocks: inner, face: face, depth: depth, gap: gap)
+                    .foregroundStyle(ChatStyle.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .table(let head, let rows):
@@ -402,9 +436,11 @@ private struct MarkdownBlockView: View {
         }
     }
 
-    private static func headingFace(_ level: Int) -> GhostFace {
-        let size: CGFloat = switch level { case 1: 20; case 2: 18; case 3: 16; default: 14 }
-        return GhostFace.sans(size, relativeTo: .headline)
+    /// The page's heading sizes and their line boxes.
+    private static func heading(_ level: Int) -> (GhostFace, CGFloat) {
+        let (size, line): (CGFloat, CGFloat) = switch level { case 1: (20, 28); case 2: (18, 28); case 3: (16, 24); default: (14, 21) }
+        let k = GhostMetrics.current.scale
+        return (GhostFace.sans(size * k, relativeTo: .headline), line * k)
     }
 
     /// The page's `list-style: disc`, and `circle` one level in, each a drawn shape because the bullet glyph is smaller than the page's.
@@ -470,6 +506,7 @@ struct Hairline: View {
 struct CodeBlockView: View {
     @Environment(ChatModel.self) private var model
     @Environment(\.codeCanRun) private var canRun
+    @Environment(\.markdownCodeLine) private var line
     let block: ChatCodeBlock
     @Environment(\.chatToast) private var toast
     @State private var copied = false
@@ -480,6 +517,8 @@ struct CodeBlockView: View {
         copied = true
         Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
     }
+
+    private var leading: CGFloat { ChatStyle.monoFace.leading(in: line) }
 
     private var wraps: Bool {
         canRun && model.chat.terminalAvailable && TerminalRules.runnableBlock(language: block.language, text: block.text) != nil
@@ -502,15 +541,15 @@ struct CodeBlockView: View {
             .frame(minHeight: ChatStyle.codeHeadHeight)
             .padding(ChatStyle.codeHead)
             if wraps {
-                Self.marked(block).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).fixedSize(horizontal: false, vertical: true)
-                    .threadLeaf(verbatim: block.text, spacing: ChatStyle.codeLineSpacing, native: true)
-                    .commandMarks()
+                Self.marked(block).font(ChatStyle.mono).lineSpacing(leading).fixedSize(horizontal: false, vertical: true)
+                    .threadLeaf(verbatim: block.text, spacing: leading, native: true)
+                    .commandMarks().padding(.vertical, leading / 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(ChatStyle.codeBody)
             } else {
                 ScrollView(.horizontal) {
-                    Text(block.text).font(ChatStyle.mono).lineSpacing(ChatStyle.codeLineSpacing).fixedSize(horizontal: true, vertical: true)
-                        .threadLeaf(verbatim: block.text, spacing: ChatStyle.codeLineSpacing, native: true)
+                    Text(block.text).font(ChatStyle.mono).lineSpacing(leading).fixedSize(horizontal: true, vertical: true)
+                        .threadLeaf(verbatim: block.text, spacing: leading, native: true).padding(.vertical, leading / 2)
                         .padding(ChatStyle.codeBody)
                 }
                 .scrollIndicators(.automatic)

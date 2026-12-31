@@ -332,17 +332,19 @@ struct ChipAccountLineView: View {
         let pageLook = inChat && macOr(true, false)
         let shade = pageLook ? ChipActions.quiet : AnyShapeStyle(tint)
         let stopped = pageLook ? ChipActions.stopped : GroupTint.color(.error)
-        let leading: CGFloat = pageLook ? 4.4 : 0
         VStack(alignment: .leading, spacing: pageLook ? ChatStyle.chipGap : 2) {
-            Text(verbatim: line.line)
+            lineBox(Text(verbatim: line.line))
                 .foregroundStyle(line.ok ? shade : AnyShapeStyle(stopped))
-                .pageLeading(leading)
                 .accessibilityIdentifier("chip-account-line")
-            if !line.replaces.isEmpty { Text(verbatim: line.replaces).foregroundStyle(shade).pageLeading(leading) }
+            if !line.replaces.isEmpty { lineBox(Text(verbatim: line.replaces)).foregroundStyle(shade) }
         }
         .font(ChatStyle.monoSmall)
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func lineBox(_ text: Text) -> some View {
+        if inChat { text.pageLeading(4.4) } else { text.cssLine(ChatStyle.monoSmallFace, ChatStyle.noticeLine) }
     }
 }
 
