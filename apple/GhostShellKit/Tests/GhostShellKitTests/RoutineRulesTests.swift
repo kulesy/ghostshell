@@ -60,6 +60,18 @@ final class RoutineRulesTests: XCTestCase {
         XCTAssertEqual(fireTime(time("2026-10-23T00:10:00Z"), now: at("2026-10-23T23:50:00Z")), "Today, 00:10")
     }
 
+    // https://github.com/kulesy/ghostshell/issues/537: a phone in another zone read 08:00 in the words and 09:00 in the times.
+    func testTheWordsAndTheNextTimesSayTheSameHourWhenTheDeviceIsInAnotherZone() {
+        let was = NSTimeZone.default
+        defer { NSTimeZone.default = was }
+        NSTimeZone.default = TimeZone(identifier: "America/Los_Angeles")!
+        // What a Sydney server sends for 0 8 * * 1-5, as test/routine-rules.test.mjs gets from its scheduler.
+        let next = ["2026-10-23T08:00:00+11:00", "2026-10-26T08:00:00+11:00", "2026-10-27T08:00:00+11:00"].map(time)
+        let early = at("2026-10-23T06:00:00+11:00")
+        XCTAssertEqual(scheduleWords("0 8 * * 1-5"), "Weekdays at 08:00")
+        XCTAssertEqual(next.map { fireTime($0, now: early) }, ["Today, 08:00", "Mon 26 Oct, 08:00", "Tue 27 Oct, 08:00"])
+    }
+
     func testATimeWithNoOffsetIsReadInTheDevicesDay() {
         let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 23, hour: 12))!
         XCTAssertEqual(fireTime(time("2026-10-23T07:42:00"), now: noon), "Today, 07:42")
