@@ -98,8 +98,9 @@ struct ChatThreadView: View {
                             .threadRowIndex(n)
                             .threadRow()
                     }
-                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRowIndex(rows.count).threadRow() }
-                    LiveArea().padding(.top, 20).threadRowIndex(rows.count + 1).threadRow()
+                    BashLiveCards().threadRowIndex(rows.count).threadRow()
+                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, 20).threadRowIndex(rows.count + 1).threadRow() }
+                    LiveArea().padding(.top, 20).threadRowIndex(rows.count + 2).threadRow()
                 }
                 .scrollTargetLayout()
                 .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
