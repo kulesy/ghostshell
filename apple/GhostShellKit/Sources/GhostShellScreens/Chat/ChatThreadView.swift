@@ -224,8 +224,9 @@ struct ChatThreadView: View {
     }
 }
 
-/// The page's `.load-state`: its words and button centred near the top of an empty thread, on the page background.
-private struct LoadState<Content: View>: View {
+/// The page's `.load-state`: its words and button centred near the top of an empty thread or the session list, on the pane's background.
+struct LoadState<Content: View>: View {
+    var background = Color.ghost.background
     @ViewBuilder let content: Content
     private let rem = GhostMetrics.current.rem
 
@@ -236,7 +237,7 @@ private struct LoadState<Content: View>: View {
             .padding(.vertical, 3 * rem).padding(.horizontal, 1.5 * rem)
             .padding(.top, rem)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Color.ghost.background.ignoresSafeArea())
+            .background(background.ignoresSafeArea())
     }
 }
 

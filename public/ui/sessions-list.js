@@ -31,7 +31,7 @@ import { chipCount, CHIPS_HASH, supportsChips } from './chips-rules.js';
 import { inSidebar, noteOf, ordered, scheduledHash, SCHEDULED_HASH, supportsScheduled } from './scheduled-rules.js';
 import { groupsIn, HOME_VIEW, routinesIn, routineView } from './scopes.js';
 import { findPlaces, findSessions } from './search-rules.js';
-import { Shell } from './shell.js';
+import { LoadState, Shell } from './shell.js';
 import { archiveHint, keyHint, onMac, shortcut } from './shortcuts.js';
 import { local } from './storage.js';
 import { familyNote } from './sub-panel-rules.js';
@@ -1420,7 +1420,7 @@ export function SessionList({ ix, projects, error, current, place, nest, placeMa
     <div class="sections" id="sections" ref=${box} onDblClick=${renameAt} onClick=${clickRow} onMouseDown=${pressRow} onPointerDown=${e => { pointer.current = e.pointerType; }}>
       ${ix
         ? html`<${Sections} ix=${ix} view=${view} current=${current} collapsed=${collapsed} toggle=${toggle} folded=${folded} toggleFold=${toggleFold} openRoutines=${openRoutines} toggleRoutine=${toggleRoutine} routines=${routines} routinesOpen=${routinesOpen} scheduled=${scheduled} scheduledOpen=${scheduledOpen} drag=${drag?.kind === 'row' ? drag : null} carry=${groupDrag} tree=${tree} picked=${new Set(pick.ids)} newKey=${keyHint(mod, 'N')} />`
-        : html`<p class="quiet pad">${error ? `Could not load sessions: ${error}` : 'Loading sessions'}</p>`}
+        : error ? html`<p class="quiet pad">Could not load sessions: ${error}</p>` : html`<${LoadState}>Loading sessions</${LoadState}>`}
     </div>
     <span class="sr" role="status">${pick.ids.length ? `${pick.ids.length} selected` : ''}</span>
     ${pick.ids.length && making
