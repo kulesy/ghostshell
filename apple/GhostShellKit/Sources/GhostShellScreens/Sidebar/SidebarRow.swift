@@ -149,7 +149,7 @@ private struct RemoteMark: View {
     var body: some View {
         HStack(spacing: 4) {
             PageIcon(away ? .externalLink : .laptop, size: 12)
-            Text(remote.computer).font(GhostMetrics.current.touch ? .geist(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).lineLimit(1)
+            Text(remote.computer).font(.geist(0.75 * GhostMetrics.current.rem, relativeTo: .caption)).lineLimit(1)
         }
         .foregroundStyle(Color.ghost.sidebarMuted)
     }
@@ -162,7 +162,7 @@ struct TurnTimer: View {
 
     var body: some View {
         EverySecond { now in
-            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(GhostMetrics.current.touch ? .geistMono(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).monospacedDigit().foregroundStyle(tint)
+            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(.geist(0.75 * GhostMetrics.current.rem, relativeTo: .caption)).monospacedDigit().foregroundStyle(tint)
         }
     }
 }
