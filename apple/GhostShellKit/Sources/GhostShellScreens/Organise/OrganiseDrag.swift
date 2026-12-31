@@ -326,7 +326,7 @@ struct HeadingDrop: ViewModifier {
                 .compositingGroup()
                 .opacity(heading.kind == .group && organise.fadedGroup == heading.id ? 0.4 : 1)
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
-                .dragRing(takesGroup, trailing: dragInset)
+                .dragRing(organise.takesGroup(beside: heading.group?.id), trailing: dragInset)
                 #endif
                 .sectionRing(organise.ringed == heading.id, top: true, bottom: zone.last == nil)
                 #if os(macOS)
@@ -338,12 +338,7 @@ struct HeadingDrop: ViewModifier {
         }
     }
 
-    #if os(iOS)
-    private var takesGroup: Bool {
-        guard case let .slot(slot)? = organise.over else { return false }
-        return heading.group?.id == slot.beside
-    }
-    #else
+    #if os(macOS)
     /// A line above a heading that a group would land before. A group with no rows showing has its line below its heading, where it would land after.
     private func line(_ side: OrderSide) -> Bool {
         guard heading.kind == .group, let group = heading.group, case let .slot(slot)? = organise.over, slot.side == side, slot.beside == group.id else { return false }

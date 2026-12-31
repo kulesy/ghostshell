@@ -77,6 +77,12 @@ final class OrganiseModel {
     /// What a drop under the pointer would do, which the row, heading, rail row or chip there draws. `overPlace` names the place that set it.
     var over: DragOver?
     var overPlace: String?
+
+    /// Whether a carried group would land beside this group, which an iPhone shows by ringing its heading.
+    func takesGroup(beside id: String?) -> Bool {
+        guard let id, case let .slot(slot)? = over else { return false }
+        return slot.beside == id
+    }
     var dragStamp = UUID()
     /// Waits for the mouse button to come up, because a drag source on the Mac is told nothing when its drag ends.
     var dragWatch: Task<Void, Never>?
