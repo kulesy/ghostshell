@@ -19,6 +19,31 @@ final class OrganiseDragTests: XCTestCase {
         XCTAssertNil(organise.touchOver(on: SidebarHeading(id: "pinned", title: "Pinned", kind: .pinned), below: true))
     }
 
+    func testAFingersCarriedProjectGoesByTheHalfOfAnotherProjectsRow() {
+        let store = UserDefaults(suiteName: "OrganiseDragTests")!
+        let app = AppModel(store: MemoryTokenStore(), defaults: store)
+        let organise = OrganiseModel()
+        defer { organise.endDrag() }
+        organise.bind(app, SidebarState(defaults: store))
+        _ = app.show(guess: SessionIndex(projects: [SessionProject(id: "p1", name: "Website"), SessionProject(id: "p2", name: "Docs")],
+                                         features: SessionFeatures(projectOrder: true)))
+        _ = organise.begin(project: "p2")
+        XCTAssertEqual(organise.touchOver(rail: "p1", below: false), .slot(DragSlot(side: .before, beside: "p1")))
+        XCTAssertEqual(organise.touchOver(rail: "p1", below: true), .slot(DragSlot(side: .after, beside: "p1")))
+        XCTAssertNil(organise.touchOver(rail: "p2", below: true), "Not over itself")
+        XCTAssertNil(organise.touchOver(rail: nil, below: true), "Home takes no project")
+        _ = organise.begin(group: "g1")
+        XCTAssertNil(organise.touchOver(rail: "p1", below: true), "A carried group is not ordered among projects")
+        _ = organise.begin(project: "p2")
+        // As an iPhone's lift leaves it, where the Mac's has met a target already.
+        organise.dragMet = false
+        XCTAssertNil(organise.fadedProject)
+        organise.hover(.slot(DragSlot(side: .before, beside: "p1")), at: "rail:p1")
+        XCTAssertEqual(organise.fadedProject, "p2")
+        organise.dragHidden = true
+        XCTAssertNil(organise.fadedProject, "The fade goes with the hints")
+    }
+
     func testHiddenHintsComeBackOverATarget() {
         let organise = OrganiseModel()
         defer { organise.endDrag() }
@@ -61,5 +86,43 @@ final class OrganiseDragTests: XCTestCase {
         organise.endDrag()
         XCTAssertNil(organise.fadedGroup)
         XCTAssertFalse(organise.faded("head"))
+    }
+}
+
+/// Orders projects on the scratch server `apple/scripts/test.mjs` starts, and removes them again. It never reaches a real server.
+@MainActor
+final class OrganiseDragIntegrationTests: XCTestCase {
+    func testADroppedProjectIsOrderedOnTheServer() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let address = env["GS_SCRATCH_ADDRESS"], let file = env["GS_SCRATCH_PASSWORD_FILE"] else { throw XCTSkip("No scratch server. Run apple/scripts/test.mjs.") }
+        let password = try String(contentsOfFile: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        let store = UserDefaults(suiteName: "OrganiseDragIntegrationTests")!
+        defer { store.removePersistentDomain(forName: "OrganiseDragIntegrationTests") }
+        let app = AppModel(store: MemoryTokenStore(), defaults: store)
+        try await app.signIn(address: address, password: password)
+        defer { app.setVisible(false) }
+        let client = try XCTUnwrap(app.client)
+        let first = try await client.addProject(name: "Drag order first").id
+        let second = try await client.addProject(name: "Drag order second").id
+        let organise = OrganiseModel()
+        defer { organise.endDrag() }
+        organise.bind(app, SidebarState(defaults: store))
+        for _ in 0..<100 where app.index?.projects.contains(where: { $0.id == second }) != true {
+            await app.refreshIndex()
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        _ = organise.begin(project: second)
+        let target = try XCTUnwrap(organise.touchOver(rail: first, below: false), "the scratch server takes a project order")
+        organise.take(try XCTUnwrap(organise.carried), over: target)
+
+        var order: [String] = []
+        for _ in 0..<100 where order != [second, first] {
+            try await Task.sleep(for: .milliseconds(100))
+            order = try await client.sessionIndex().projects.map(\.id).filter { $0 == first || $0 == second }
+        }
+        XCTAssertEqual(order, [second, first])
+        try await client.removeProject(first)
+        try await client.removeProject(second)
     }
 }

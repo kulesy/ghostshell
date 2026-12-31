@@ -195,7 +195,9 @@ struct ProjectsPanel: View {
             .onHover { inside in
                 if inside { hovered = key } else if hovered == key { hovered = nil }
             }
+            #endif
             .modifier(RailRowDrag(id: id, height: rowHeight))
+            #if os(macOS)
             .contextMenu {
                 if let project { ProjectActionsMenu(project: project) { rail.closeSheet() } }
             }
@@ -298,14 +300,17 @@ struct ProjectsPanel: View {
 private struct ClickPress: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View { configuration.label.onTapGesture { configuration.trigger() } }
 }
+#endif
 
-/// A rail row's drag and drop. A project's row drags to be ordered among the others when the server takes it, and a row takes a carried group, which moves
-/// there, or a carried project, which lands beside it. Home never moves and takes no project.
+/// A rail row's drag and drop. A project's row drags to be ordered among the others when the server takes it, and a row takes a carried project, which lands
+/// beside it. On the Mac it also takes a carried group, which moves there. Home never moves and takes no project.
 private struct RailRowDrag: ViewModifier {
     @Environment(OrganiseModel.self) private var organise
     let id: String?
     let height: CGFloat
+    #if os(macOS)
     @State private var width: CGFloat = 0
+    #endif
 
     private var orders: Bool { organise.features.projectOrder && organise.index.projects.count > 1 }
 
@@ -317,21 +322,45 @@ private struct RailRowDrag: ViewModifier {
             // Each row takes half the gap on either side, so a project let go between two rows still lands.
             .padding(.vertical, gap)
             .contentShape(Rectangle())
-            .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "rail:\(id ?? "home")") { organise.dropOver(rail: id, below: $0.y > gap + height / 2) })
+            .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "rail:\(id ?? "home")") { target(below: $0.y > gap + height / 2) })
             .padding(.vertical, -gap)
+            #if os(macOS)
             .opacity(id != nil && organise.carryingProject == id ? 0.4 : 1)
             .dragRing(organise.over == .view(id))
             .overlay(alignment: .top) { if line(.before) { DropLine().offset(y: -gap) } }
             .overlay(alignment: .bottom) { if line(.after) { DropLine().offset(y: gap) } }
+            #else
+            .compositingGroup()
+            .opacity(id != nil && organise.fadedProject == id ? 0.4 : 1)
+            // Over the row, because the current view's fill would hide a ring behind it.
+            .overlay { if line(.before) || line(.after) { DropRing(corner: GhostRadius.md) } }
+            #endif
+    }
+
+    private func target(below: Bool) -> DragOver? {
+        #if os(macOS)
+        organise.dropOver(rail: id, below: below)
+        #else
+        organise.touchOver(rail: id, below: below)
+        #endif
     }
 
     @ViewBuilder private func source(_ content: Content) -> some View {
         if let id, orders {
+            #if os(iOS)
+            // The system's long press lift, which the test runs leave off as a group's heading does.
+            if LiveMotion.still {
+                content
+            } else {
+                content.onDrag { organise.begin(project: id) }
+            }
+            #else
             // The preview inherits no environment, so it is built from the name and width read here.
             let (name, width) = (organise.index.projects.first { $0.id == id }?.name ?? "", self.width)
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { self.width = $0 }
                 .onDrag { organise.begin(project: id) } preview: { DragPreview(title: name, width: width, count: 1) }
+            #endif
         } else {
             content
         }
@@ -342,4 +371,3 @@ private struct RailRowDrag: ViewModifier {
         return slot.side == side && slot.beside == id
     }
 }
-#endif

@@ -145,6 +145,7 @@
   {"iphone": "16-drag-nest", "page": "16-drag-nest"},
   {"iphone": "16-drag-cant-nest", "page": "16-drag-cant-nest"},
   {"iphone": "16-drag-group-slot", "page": "16-drag-group-slot"},
+  {"iphone": "16-drag-project-slot", "page": "16-drag-project-slot"},
   {"iphone": "16-drag-section-ring", "page": "16-drag-section-ring"},
   {"iphone": "16-drag-drop-here", "page": "16-drag-drop-here"}
 ]

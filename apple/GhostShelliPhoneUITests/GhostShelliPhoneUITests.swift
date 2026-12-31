@@ -2271,6 +2271,38 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(dropHere.waitForNonExistence(timeout: 10), "The hint goes with the drag\n\(app.debugDescription)")
     }
 
+    /// The Debug hook stages one project over another in the sheet, then lets it go there.
+    func testOrderProjectsInTheirSheet() throws {
+        let folder = "/tmp/gs-iphone-project-drag-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let app = launch(stub: "drag", attachDir: folder)
+        signIn(app, stub: "drag", expecting: "Pinned checklist")
+        func carry(_ request: String) throws { try request.write(toFile: folder + "/drag.txt", atomically: true, encoding: .utf8) }
+        let website = app.buttons["Website"], docs = app.buttons["Docs"]
+        // Waits, because the new order comes with the next list.
+        func expect(_ top: XCUIElement, above bottom: XCUIElement, _ message: String) {
+            for _ in 0..<30 where top.frame.minY >= bottom.frame.minY { usleep(300_000) }
+            XCTAssertLessThan(top.frame.minY, bottom.frame.minY, "\(message)\n\(app.debugDescription)")
+        }
+
+        app.buttons["Projects"].tap()
+        XCTAssertTrue(docs.waitForExistence(timeout: 10), app.debugDescription)
+        expect(website, above: docs, "The stub lists Website first")
+        try carry("1 project-slot")
+        // The fade and the ring have no element to wait on.
+        sleep(2)
+        shot("16-drag-project-slot")
+
+        try carry("2 project-drop")
+        expect(docs, above: website, "The drop puts Docs before Website")
+
+        // The menu still orders them, and two steps down leave the stub in the order the other tests expect.
+        pickMenu(app, app.buttons["Actions for Docs"], "Move down")
+        expect(website, above: docs, "Move down puts Docs below Website")
+        pickMenu(app, app.buttons["Actions for Docs"], "Move down")
+        expect(app.buttons["Empty"], above: docs, "Move down puts Docs below Empty")
+    }
+
     func testOrganiseGroupsFromTheirHeadings() throws {
         let app = organiseApp()
         for text in ["Heading one", "Heading two"] {
