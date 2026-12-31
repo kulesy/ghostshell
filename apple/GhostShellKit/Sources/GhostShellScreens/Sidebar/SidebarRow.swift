@@ -34,7 +34,8 @@ struct SidebarSessionRow: View {
         let line = [tip, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
         // The computer is named at the row's end, so only the hover text says it in words.
         let hover = [tip, row.remote.map { "Runs on \($0.computer)" }, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
-        let trails = row.turnStart != nil || note?.isEmpty == false || row.remote != nil
+        let nesting = organise.over == .nest(row.id)
+        let trails = nesting || row.turnStart != nil || note?.isEmpty == false || row.remote != nil
         let current = app.navigator.selectedSessionID == row.id
         let picked = state.isPicked(row.id)
         let menuOpen = state.menuRow == row.id
@@ -67,8 +68,7 @@ struct SidebarSessionRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // With the buttons' gap, the space between the title and the timer or note: 16pt for a finger and the page's half rem for a pointer.
                 .padding(.trailing, metrics.touch ? 10 : trails ? metrics.inset - metrics.gap : 0)
-                // The Mac lays its label over the row's end instead, in `RowDragDrop`.
-                if metrics.touch, organise.over == .nest(row.id) { NestHint(refused: organise.refusesNest(on: row)) }
+                if nesting { NestHint(refused: organise.refusesNest(on: row)) }
                 else if let start = row.turnStart { TurnTimer(start: start, tint: quiet) }
                 else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(quiet).lineLimit(1) }
                 else if note?.isEmpty != false, let remote = row.remote {

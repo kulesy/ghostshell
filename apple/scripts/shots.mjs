@@ -3569,10 +3569,10 @@ async function dragFlow(bundle, appearance) {
     check(await until('nest', () => app.hasText('Nest here')), 'a row under a carried row says Nest here');
     await app.both('drag-nest');
     await app.setDrag('cant-nest');
-    check(await until('refused', () => app.hasText('Can\u2019t nest')), 'a selection over one of its own rows says Can\u2019t nest');
+    check(await until('refused', () => app.hasText("Can't nest")), "a selection over one of its own rows says Can't nest");
     await app.both('drag-cant-nest');
     await app.setDrag('none');
-    check(await until('cleared', () => !app.hasText('Nest here') && !app.hasText('Can\u2019t nest')), 'ending the drag clears the hint');
+    check(await until('cleared', () => !app.hasText('Nest here') && !app.hasText("Can't nest")), 'ending the drag clears the hint');
 
     await app.setDrag('section');
     check(await until('hint', () => app.hasText('Drop here')), 'a carried row shows Drop here in the lists with nothing in them');
