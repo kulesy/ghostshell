@@ -177,6 +177,7 @@ struct DragPreview: View {
         }
     }
 }
+#endif
 
 /// The page's line where a carried group or project would land.
 struct DropLine: View {
@@ -184,7 +185,6 @@ struct DropLine: View {
         Color.ghost.ring.frame(height: 2).padding(.horizontal, 4).allowsHitTesting(false)
     }
 }
-#endif
 
 #if os(iOS)
 /// The parts a faded row leaves at full strength, each with where it sits.
@@ -195,7 +195,7 @@ private struct UnfadedParts: PreferenceKey {
 #endif
 
 extension View {
-    /// Keeps this part of a carried row at full strength, as the page does: the iPhone hides it in the faded layer, and `RowDragDrop` draws it again on top.
+    /// Keeps this part of a carried row at full strength, as the page does: the iPhone hides it in the faded layer, and `redrawingUnfaded` draws it again on top.
     func unfaded(_ on: Bool) -> some View {
         #if os(iOS)
         opacity(on ? 0 : 1).anchorPreference(key: UnfadedParts.self, value: .bounds) { on ? [(place: $0, view: AnyView(self))] : [] }
@@ -206,7 +206,7 @@ extension View {
 
     #if os(iOS)
     /// Draws the parts `unfaded` took out of a layer over it, each where it was.
-    fileprivate func redrawingUnfaded() -> some View {
+    func redrawingUnfaded() -> some View {
         overlayPreferenceValue(UnfadedParts.self) { parts in
             if !parts.isEmpty {
                 GeometryReader { proxy in
@@ -400,7 +400,7 @@ private struct NestHint: View {
 }
 
 #if os(iOS)
-struct DropRing: View {
+private struct DropRing: View {
     let corner: CGFloat
 
     var body: some View {

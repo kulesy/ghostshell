@@ -171,7 +171,7 @@ struct ProjectsPanel: View {
         #if os(iOS)
         let row = HStack(spacing: 0) {
             button
-            if let project { actions(for: project) }
+            if let project { actions(for: project).unfaded(organise.fadedProject == project.id) }
         }
         #else
         let showsDots = keepsDots || over || focus == (id.map { Stop.project($0) } ?? Stop.home)
@@ -327,14 +327,13 @@ private struct RailRowDrag: ViewModifier {
             #if os(macOS)
             .opacity(id != nil && organise.carryingProject == id ? 0.4 : 1)
             .dragRing(organise.over == .view(id))
-            .overlay(alignment: .top) { if line(.before) { DropLine().offset(y: -gap) } }
-            .overlay(alignment: .bottom) { if line(.after) { DropLine().offset(y: gap) } }
             #else
             .compositingGroup()
             .opacity(id != nil && organise.fadedProject == id ? 0.4 : 1)
-            // Over the row, because the current view's fill would hide a ring behind it.
-            .overlay { if line(.before) || line(.after) { DropRing(corner: GhostRadius.md) } }
+            .redrawingUnfaded()
             #endif
+            .overlay(alignment: .top) { if line(.before) { DropLine().offset(y: -gap) } }
+            .overlay(alignment: .bottom) { if line(.after) { DropLine().offset(y: gap) } }
     }
 
     private func target(below: Bool) -> DragOver? {
