@@ -412,7 +412,7 @@ private struct ToolItemView: View {
                 Text(call.input["title"]?.string ?? "Chapter").font(ChatStyle.body).fontWeight(.semibold)
                 Rectangle().fill(ChatStyle.border).frame(height: 1)
             }
-            .padding(.top, 8)
+            .cssLine(ChatStyle.bodyFace, ChatStyle.chapterLine)
             .accessibilityAddTraits(.isHeader)
         } else if ChatFold.isWidget(call) {
             ChatSlots.widget(call, model.chat)
@@ -568,5 +568,6 @@ private struct DividerLine: View {
             Text(verbatim: text).font(ChatStyle.small).fontWeight(.medium).foregroundStyle(ChatStyle.muted).lineLimit(lines).multilineTextAlignment(.center).layoutPriority(1)
             Rectangle().fill(ChatStyle.border).frame(height: 1)
         }
+        .cssLine(ChatStyle.smallFace, ChatStyle.dividerLine)
     }
 }

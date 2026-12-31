@@ -54,6 +54,9 @@ enum ChatStyle {
     /// An agent's reply and a quote, 1.5 over 0.8125rem.
     static let nestedLine: CGFloat = 19.5 * k
     static let captionLine: CGFloat = 16 * k
+    /// A divider line keeps the page's 1.5 from `body`, and a chapter heading sets its own 1.25rem.
+    static let dividerLine: CGFloat = 1.5 * 12 * k
+    static let chapterLine: CGFloat = 20 * k
     /// What each box adds to its font's own line: this much between two lines, and half of it above the first and under the last.
     static let lineSpacing = bodyFace.leading(in: replyLine)
     static let noticeLineSpacing = bodyFace.leading(in: noticeLine)
