@@ -2343,7 +2343,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(docs.waitForExistence(timeout: 10), app.debugDescription)
         expect(website, above: docs, "The stub lists Website first")
         try carry("1 project-slot")
-        // The fade and the ring have no element to wait on.
+        // The fade and the line have no element to wait on.
         sleep(2)
         shot("16-drag-project-slot")
 
