@@ -30,6 +30,10 @@ public struct SettingsScreen: View {
             }
             if !progress.isEmpty { Text(progress).ghostMuted(0.8125 * rem).padding(.top, 0.5 * rem) }
             if !state.problem.isEmpty { Notice(text: state.problem, size: macOr(0.875 * rem, 14)).padding(.top, macOr(0.85 * rem, 14)) }
+            // Only a build from apple/scripts/phone.mjs carries a commit.
+            if let commit = Bundle.main.object(forInfoDictionaryKey: "GSCommit") as? String, !commit.isEmpty {
+                Text("Build " + commit.prefix(7)).ghostMuted(0.8125 * rem).padding(.top, rem)
+            }
         }
         .pageHeader("Settings")
         .task { if let client = model.client { await state.load(client) } }
