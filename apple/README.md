@@ -39,7 +39,7 @@ Xcode 16.4 and Node 20 are enough. Nothing needs signing. The app uses an ad hoc
 | `npm run apple:test` | Runs the unit tests, then the integration tests against scratch servers, then one Keychain round trip. `-- --unit` runs the unit tests only. |
 | `npm run apple:shot` | Runs the Debug app against scratch servers, drives it, checks the flow and saves screenshots. See below. |
 | `npm run apple:install` | Builds Release and copies it to `~/Applications/GhostShell.app`. An old copy moves to `~/junk/ghostshell-builds.noindex`, where Spotlight doesn't list it. `-- --dry-run` only reports. |
-| `npm run apple:phone-install` | Builds origin/main's iPhone app and installs it on the owner's phone when one is due. `-- --dry-run` only reports, `-- --now` installs even when up to date, `-- --status` prints the last result, and `-- --ref <commit>` builds that commit instead of main. See Install each new build on the phone below. |
+| `npm run apple:phone-install` | Builds origin/main's iPhone app and installs it on the owner's phone when one is due, with the watch app on the watch when one is set. `-- --dry-run` only reports, `-- --now` installs even when up to date, `-- --status` prints the last result, and `-- --ref <commit>` builds that commit instead of main. See Install each new build on the phone below. |
 | `npm run apple:ios-build` | Builds the iPhone app for the Simulator (Debug). Add `-- --release` for a Release device build with signing off, which is then searched for the Debug hooks like the Mac one. |
 | `npm run apple:watch-build` | Builds the watch app for the Simulator (Debug). Add `-- --release` for a Release device build with signing off, which is then searched for the Debug hooks. The iPhone app embeds the watch app, so `apple:ios-build` builds it too. |
 | `npm run apple:ios-shot` | Runs the iPhone UI tests on an iPhone SE (3rd generation) and an iPhone 16 Pro, light and dark, and saves screenshots to `apple/screenshots/iphone`. See below. |
@@ -204,6 +204,14 @@ A phone needs no paid account to run the app, but installing it is a signing ste
 4. Set `GHOSTSHELL_PHONE_DEVICE` to the phone's id from `xcrun devicectl list devices`.
 5. For a free team, leave `GHOSTSHELL_IPHONE_ENTITLEMENTS` blank, because a free team can't sign the passkey entitlement.
 6. Run `npm run apple:phone-install -- --dry-run`. Then let the scheduler run `npm run apple:phone-install` every hour.
+
+To install the watch app too:
+
+1. Turn on Developer Mode on the watch, under Settings, Privacy & Security.
+2. Set `GHOSTSHELL_WATCH_DEVICE` in `apple/Local.xcconfig` to the watch's id from `xcrun devicectl list devices`. Pick the real watch. An entry whose connection is `sameMachine` is a Simulator.
+3. Run it with the watch in reach. The first such run builds for the watch, which registers it with the team, so the iPhone app carries a watch app the watch can run.
+
+The printed line then ends with how the watch did, such as `and the watch` or `watch not reachable`, and `-- --status` says whether the last build's watch profile lists the watch. A watch that misses an install, or that is older than the phone's last re-sign, is tried again on the next run without reinstalling the phone. A watch failure never fails the phone's install.
 
 It installs when a new commit on main touches `apple/`. A free team signs for 7 days, so it also reinstalls 2 days before the signing profile runs out, first moving the app's cached profiles to `~/.config/ghostshell-phone/old-profiles/` so Xcode fetches new ones, and reports a profile that didn't renew. The build takes its turn in the Mac's build queue, so a Swift batch can run on one VM instead of two while it builds. When the profile's date can't be read, the 5th day after the install stands in for those 2 days. A phone out of reach is tried again on the next run. The last failure is in `~/.config/ghostshell-phone/state.json`, and the build output is in `~/Library/Logs/ghostshell-phone/phone.log`. Settings in the app shows the installed build's commit.
 
