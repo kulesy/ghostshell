@@ -625,13 +625,36 @@ const linkChats = () => ({
   linkreply: { title: 'Where the pull requests stand', items: [user('Where do the pull requests and issues stand?', 6), reply('lk1', LINK_REPLY, 5)] },
 });
 
+// Long chats whose rows are tall, so a lazy list's guess at the rows it hasn't built is far off. Only `extra` lists them.
+// See https://github.com/kulesy/ghostshell/issues/567.
+const longAnswer = (i, sections = 2 + i % 3) => Array.from({ length: sections }, (_, s) => [
+  `## Part ${s + 1} of answer ${i}`,
+  `Step ${i} moves the \`items_${i}\` column to its new name and then checks that no row was lost on the way.`,
+  '1. Read the old column.\n2. Write the new one.\n3. Compare the two counts.\n4. Drop the old column.',
+  '> ### Before you run it\n> Try it on a copy first, as the old column is gone after the last step.',
+  '```js\nconst rows = await db.select(table);\nfor (const row of rows) {\n  await db.update(row.id, { name: row.label });\n}\nawait db.drop(table, "label");\n```',
+].join('\n\n')).join('\n\n');
+function tallChats() {
+  const chat = (title, pairs, long, end, answer = longAnswer) => ({ title, items: Array.from({ length: pairs }, (_, n) => n + 1).flatMap(i => [
+    user(`Question ${i}: what does step ${i} change?`, 900 - i),
+    reply(`m${i}`, (long(i) ? answer(i) : `Step ${i} renames one column.${i % 2 ? '' : '\n\nIt can be undone.'}`) + (i === pairs ? `\n\n${end}` : ''), 900 - i - 0.5),
+  ]) });
+  return {
+    // Every reply is over 100 lines, as in the group's chat the bug was seen in.
+    'group-tall': chat('Long replies only', 60, () => true, 'End of the group chat.', i => longAnswer(i, 6 + i % 3)),
+    mixed: chat('Rows of mixed height', 152, i => i % 4 === 0, 'End of the mixed chat.'),
+    'tall-end': chat('Tall replies at the end', 150, i => i > 142, 'End of the tall-end chat.'),
+  };
+}
+
+// `only` lists the `extra` chats alone, as a query of a long list can time out on a runner.
 // With `decisions`, an approve call is accepted: the prompt leaves the chat's `pending` and the open streams hear `approval-resolved`, as the real server sends it.
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
 // `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
-export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false, held: restarting = false } = {}) {
-  const others = [...Object.entries(moreChats()).filter(([id]) => more || extra.includes(id)), ...Object.entries(linkChats()).filter(([id]) => extra.includes(id))];
-  const all = restarting ? heldChats() : { ...chats(), ...Object.fromEntries(others), ...(extra.includes('holds-cut') && cutHoldChats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
+export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false, held: restarting = false, only = false } = {}) {
+  const others = [...Object.entries(moreChats()).filter(([id]) => more || extra.includes(id)), ...Object.entries(linkChats()).filter(([id]) => extra.includes(id)), ...Object.entries(tallChats()).filter(([id]) => extra.includes(id))];
+  const all = restarting ? heldChats() : { ...(!only && chats()), ...Object.fromEntries(others), ...(extra.includes('holds-cut') && cutHoldChats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
   for (const chat of Object.values(all)) {
     if (composer === 'maxeffort') chat.effort = 'max';
     if (composer === 'nostatus') chat.noStatus = true;

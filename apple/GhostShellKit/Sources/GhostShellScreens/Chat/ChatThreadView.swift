@@ -34,9 +34,16 @@ struct ChatThreadView: View {
     @State private var settlesAt = ContinuousClock.now
     @State private var containerHeight: CGFloat = 0
     @State private var landing: Task<Void, Never>?
+    #if os(iOS)
+    @State private var endCheck: Task<Void, Never>?
+    @State private var endTries = 0
+    #endif
 
     private static let near: CGFloat = 40
     private static let settle = Duration.milliseconds(500)
+    #if os(iOS)
+    private static let endID = "thread-end"
+    #endif
 
     var body: some View {
         switch model.phase {
@@ -103,6 +110,9 @@ struct ChatThreadView: View {
                     ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 1).threadRow() }
                     ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 2).threadRow() }
                     LiveArea().threadRowIndex(rows.count + 3).threadRow()
+                        #if os(iOS)
+                        .id(Self.endID)
+                        #endif
                 }
                 .scrollTargetLayout()
                 .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
@@ -120,7 +130,12 @@ struct ChatThreadView: View {
             .onScrollPhaseChange { _, phase in if phase == .interacting { MessageSelection.of(model.chat).end() } }
             .simultaneousGesture(TapGesture().onEnded { MessageSelection.of(model.chat).end() })
             #endif
-            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) { visible = $0 }
+            .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) {
+                visible = $0
+                #if os(iOS)
+                if !$0.isEmpty { endTries = 0 }
+                #endif
+            }
             .onScrollGeometryChange(for: ScrollMetrics.self) { geometry in
                 ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, top: geometry.visibleRect.minY, content: geometry.contentSize.height, container: geometry.containerSize.height)
             } action: { old, new in
@@ -158,9 +173,16 @@ struct ChatThreadView: View {
                 // A streamed line is about to be followed to the end, so it must not fade for the frame before the jump.
                 let depth = following ? 0 : Self.fadeDepth(gap: new.gap, height: new.container)
                 if fade.depth != depth { fade.depth = depth }
+                #if os(iOS)
+                endCheck?.cancel()
+                endCheck = Task { await drawEnd() }
+                #endif
             }
             .onChange(of: model.chat.scrollRequests) {
                 pinned = true
+                #if os(iOS)
+                endTries = 0
+                #endif
                 if overflows { position.scrollTo(edge: .bottom) }
             }
             .onChange(of: model.earlierCount) { restore() }
@@ -186,6 +208,19 @@ struct ChatThreadView: View {
         pinned = true
         away = false
     }
+
+    #if os(iOS)
+    /// The lazy stack sizes unbuilt rows by estimate, so the end it scrolled to can have no row drawn. A scroll to the last element builds the real end.
+    /// Tries are capped, as a row far taller than the screen also counts as none in view. See https://github.com/kulesy/ghostshell/issues/567.
+    private func drawEnd() async {
+        try? await Task.sleep(for: Self.settle)
+        guard !Task.isCancelled, pinned, overflows, visible.isEmpty, endTries < 3 else { return }
+        endTries += 1
+        // The jump can move up from the estimate, which must not read as the reader scrolling up.
+        settlesAt = .now + Self.settle
+        position.scrollTo(id: Self.endID, anchor: .bottom)
+    }
+    #endif
 
     /// Puts the reader back on the row they were on. Rows not yet measured are sized by estimate, so one jump lands short and a few more settle it.
     private func restore() {

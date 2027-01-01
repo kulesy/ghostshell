@@ -260,6 +260,34 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Scroll to end"].exists, "The button hides at the end")
     }
 
+    /// A long chat with tall rows draws its end with no touch, on its first open and its second.
+    /// See https://github.com/kulesy/ghostshell/issues/567.
+    func testALongChatDrawsItsEndWithNoTouch() {
+        continueAfterFailure = true
+        let app = launch(stub: "tall")
+        signIn(app, stub: "tall", expecting: "Long replies only")
+        for (name, title, end) in [("group-tall", "Long replies only", "End of the group chat."), ("tall-end", "Tall replies at the end", "End of the tall-end chat."), ("mixed", "Rows of mixed height", "End of the mixed chat.")] {
+            for pass in 1...2 {
+                let line = reveal(app, row(app, title))
+                clearOfTheBars(app, line)
+                line.tap()
+                sleep(2)
+                // Before any query of the chat, since reading its tree could make the thread lay its rows out.
+                shot("long-\(name)-open\(pass)-a")
+                let thread = app.scrollViews["Messages"].firstMatch
+                // An exact match, as a substring search over these replies once hung the runner's accessibility queue.
+                let last = thread.descendants(matching: .any).matching(NSPredicate(format: "label == %@", end)).firstMatch
+                let meta = app.staticTexts["chat-meta"].firstMatch
+                let found = last.waitForExistence(timeout: 5)
+                let inside = found && last.frame.minY >= meta.frame.maxY && last.frame.maxY <= thread.frame.maxY && app.windows.firstMatch.frame.contains(last.frame)
+                let result = "\(name) open \(pass) final line exists=\(found) frame=\(found ? "\(last.frame)" : "-") header ends=\(meta.frame.maxY) thread=\(thread.frame) arrow=\(app.buttons["Scroll to end"].exists)"
+                XCTAssertTrue(inside, result)
+                back(app)
+                XCTAssertTrue(app.buttons["Account"].waitForExistence(timeout: 10), "Back returns to the list")
+            }
+        }
+    }
+
     // MARK: The chat's header
 
     /// The chat draws the page's head in place of the system bar: its own Back, and the swipe from the left edge still goes back.
