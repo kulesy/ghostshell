@@ -250,6 +250,13 @@ case "drag":
         event.post(tap: .cghidEventTap)
         Thread.sleep(forTimeInterval: 0.04)
     }
+    if args.count > 6 {
+        mouse(.mouseMoved, x1 - 60, y1 + 60)
+        CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+        Thread.sleep(forTimeInterval: 0.15)
+        mouse(.mouseMoved, x1, y1)
+        Thread.sleep(forTimeInterval: 0.3)
+    }
     mouse(.leftMouseDown, x1, y1)
     for step in 1...10 { mouse(.leftMouseDragged, x1 + (x2 - x1) * Double(step) / 10, y1 + (y2 - y1) * Double(step) / 10) }
     mouse(.leftMouseUp, x2, y2)
@@ -273,6 +280,15 @@ case "drag":
         me.unhide()
     }
     out(["ok": true, "was": was?.bundleIdentifier ?? "none", "gaveBack": gaveBack, "hid": hid, "front": freshFront(after: 0.5)?.bundleIdentifier ?? "none"])
+case "wheel":
+    guard args.count >= 6, let x = Double(args[2]), let y = Double(args[3]), let lines = Int32(args[4]), let ticks = Int(args[5]) else { fail("usage: ax wheel <pid> <x> <y> <lines> <ticks>") }
+    let before = NSWorkspace.shared.frontmostApplication
+    bringForward(app)
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: x, y: y), mouseButton: .left)?.post(tap: .cghidEventTap)
+    Thread.sleep(forTimeInterval: 0.3)
+    for _ in 0..<ticks { CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: lines, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap); Thread.sleep(forTimeInterval: 0.03) }
+    Thread.sleep(forTimeInterval: 0.5)
+    out(["ok": true, "back": giveBack(before) as Any? ?? false])
 case "click", "hover":
     guard args.count >= 4, let x = Double(args[2]), let y = Double(args[3]) else { fail("usage: ax click <pid> <x> <y> [modifier]...  or  ax hover <pid> <x> <y>") }
     let flagNames: [String: CGEventFlags] = ["shift": .maskShift, "option": .maskAlternate, "command": .maskCommand, "control": .maskControl]

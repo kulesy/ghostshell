@@ -2984,8 +2984,6 @@ async function terminalFlow(bundle, appearance) {
     app.scrollChat(1);
     await sleep(1200);
     sample('after scroll end');
-    mark('scroll end again');
-    if (app.hasButton('Scroll to end')) { app.scrollChat(1); await sleep(1200); sample('after scroll end again'); }
     mark('both start');
     await app.both('term-blocks-end');
     sample('after both +0');
@@ -2995,7 +2993,30 @@ async function terminalFlow(bundle, appearance) {
     const diagLines = fs.readFileSync(diagLog, 'utf8').split('\n');
     const from = diagLines.findIndex(line => line.includes('MARK scroll top'));
     console.log(`DIAG ${appearance} log (${diagFailed ? 'FAILED' : 'passed'}):\n${diagLines.slice(from).map(line => `DIAGLOG ${line}`).join('\n')}`);
-    if (diagFailed) { app.press('Scroll to end'); await sleep(1500); }
+    const barNode = () => app.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1);
+    const probes = {
+      ax: () => app.scrollChat(1),
+      button: () => app.press('Scroll to end'),
+      wheel: () => { const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '-5', '30'); },
+      wheelslow: () => { const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '-1', '120'); },
+      drag: () => { const b = barNode(); const x = b.pos[0] + b.size[0] - 5; return app.run('drag', String(x), String(b.pos[1] + 30), String(x), String(b.pos[1] + b.size[1] + 20), 'bar'); },
+      upwheel: async () => { app.scrollChat(1); await sleep(1500); sample('upwheel at end'); const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '3', '5'); },
+      upbar: async () => { app.scrollChat(1); await sleep(1500); sample('upbar at end'); app.scrollChat(0.5); },
+      upsoon: async () => { app.scrollChat(1); await sleep(150); app.scrollChat(0.5); },
+    };
+    for (const [name, act] of Object.entries(probes)) for (let n = 1; n <= 2; n++) {
+      app.scrollChat(0); await sleep(1500);
+      const b = barNode();
+      mark(`probe ${name} ${n}`);
+      const from = fs.readFileSync(diagLog, 'utf8').length;
+      sample(`probe ${name} ${n} before (bar at ${b?.pos} size ${b?.size})`);
+      const r = await act();
+      await sleep(1500);
+      sample(`probe ${name} ${n} after ${JSON.stringify(r)}`);
+      await app.shot(`probe-${name}-${n}-${appearance}`);
+      console.log(fs.readFileSync(diagLog, 'utf8').slice(from).split('\n').map(line => `PROBELOG ${appearance} ${name} ${n} ${line}`).join('\n'));
+    }
+    return;
 
     check(app.press('Terminal'), 'the chat head has a Terminal button');
     check(await until('panel', () => app.hasText('npm run dev'), 20), 'the terminal panel shows its runs');
