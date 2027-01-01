@@ -32,8 +32,7 @@ struct ChatThreadView: View {
     @State private var restoring: Task<Void, Never>?
     @State private var fade = FootFade()
     @State private var settlesAt = ContinuousClock.now
-    /// The container height the last geometry call saw.
-    @State private var height: CGFloat = 0
+    @State private var containerHeight: CGFloat = 0
     @State private var landing: Task<Void, Never>?
 
     private static let near: CGFloat = 40
@@ -126,12 +125,12 @@ struct ChatThreadView: View {
                 ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, top: geometry.visibleRect.minY, content: geometry.contentSize.height, container: geometry.containerSize.height)
             } action: { old, new in
                 overflows = new.content > new.container
-                // NOTE: [1 Jan 2027] EK - Do not compare with old.container. On a window shrink on the Mac, no call has old and new heights that differ,
-                // so the settle window never opened and the resize's own offset move unpinned the thread. See https://github.com/kulesy/ghostshell/issues/570
-                let reheight = new.container != height
-                height = new.container
-                let resized = new.content != old.content || reheight
-                if reheight { settlesAt = .now + Self.settle }
+                // NOTE: [1 Jan 2027] EK - Do not compare with old.container. On a Mac window shrink, no call has old and new heights that differ.
+                // See https://github.com/kulesy/ghostshell/issues/570
+                let heightChanged = new.container != containerHeight
+                containerHeight = new.container
+                let resized = new.content != old.content || heightChanged
+                if heightChanged { settlesAt = .now + Self.settle }
                 landing?.cancel()
                 let settling = resized || .now < settlesAt
                 let following = settling && pinned && overflows && new.gap > 0.5
