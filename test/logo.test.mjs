@@ -101,6 +101,19 @@ test('the sign-in page and the set-up page draw the shell above a heading that i
   }
 });
 
+test('the boot list spins the same shell above "Loading sessions" before the script loads, as the list does once it runs', () => {
+  const plates = [...shell.matchAll(/const (?:TALL|WIDE) = '([^']+)'/g)].map(m => m[1]);
+  assert.equal(plates.length, 2);
+  const loading = /<div class="sections">(<div class="load-state" role="status">[\s\S]*?<\/div>)<\/div>/.exec(index)?.[1];
+  assert.ok(loading, 'the boot list holds a load state');
+  assert.match(loading, /<svg class="load-spin" /);
+  assert.match(loading, /<svg class="shell shell-spin" viewBox="0 0 24 24" aria-hidden="true" focusable="false">/);
+  for (const part of PARTS) assert.match(loading, new RegExp(`class="${part}"`), part);
+  for (const d of plates) assert.ok(loading.includes(d));
+  assert.ok(loading.endsWith('<p>Loading sessions</p></div>'), 'the words come after the mark');
+  assert.match(shell, /export const LoadState = .*<div class="load-state" role="status"><svg class="load-spin" .*<\$\{Shell\} class="shell-spin" \/><p>\$\{children\}<\/p><\/div>`/);
+});
+
 test('the heading of the sign-in and set-up pages is the wordmark in the same ink as the mark', () => {
   const rule = block(css, '.gate-header h1 {');
   assert.match(rule, /background: var\(--gate-shell\)/);

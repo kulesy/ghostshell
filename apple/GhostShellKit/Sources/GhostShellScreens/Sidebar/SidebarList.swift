@@ -23,10 +23,17 @@ struct SidebarList: View {
         let sections = SidebarOutline.sections(index, view: state.project, idleRoutines: state.idleRoutines, dropping: dropping)
         let noGroups = SidebarOutline.hasNoGroups(index, view: state.project)
         Group {
-            if !model.hasLoaded {
-                // The page's `<p class="quiet pad">`: the words, in the list's place, until the first list arrives.
+            if !model.hasLoaded, model.loadError == nil {
+                // The chat's loading state, in the list's place until the first list arrives.
+                LoadState(background: Color.ghost.sidebar) {
+                    ShellSpin(size: 1.5 * GhostMetrics.current.rem).foregroundStyle(Color.ghost.foreground)
+                    Text("Loading sessions")
+                }
+                .accessibilityElement(children: .combine)
+            } else if let error = model.loadError, !model.hasLoaded {
+                // The page's `<p class="quiet pad">`: the words, in the list's place.
                 let rem = GhostMetrics.current.rem
-                Text(model.loadError.map { "Could not load sessions: \($0)" } ?? "Loading sessions")
+                Text("Could not load sessions: \(error)")
                     .font(.geist(rem, relativeTo: .body))
                     .ghostLeading(rem)
                     .foregroundStyle(Color.ghost.mutedForeground)

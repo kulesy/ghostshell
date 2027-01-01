@@ -10,7 +10,7 @@ import { linksOn, useLinkPreviews } from './links.js';
 import { loadingView } from './load-rules.js';
 import { QuoteFloat } from './quote.js';
 import { isChip, Row, Thought } from './rows.js';
-import { Shell } from './shell.js';
+import { LoadState, Shell } from './shell.js';
 import { sessionIndex } from './subs.js';
 import { display, doingNow } from './thread.js';
 import { closeViewer, openViewer } from './viewer.js';
@@ -212,7 +212,7 @@ export function Transcript({ ctrl, quoting }) {
   return html`<div class="scroller">
     <div class="transcript" id="transcript" ref=${box} role="region" aria-label="Messages" tabindex="0" onClick=${openLink}>
       ${ctrl.draft ? html`<p class="new-hint" id="newHint">Say what Claude should do. Your first message starts the session.</p>` : null}
-      ${view === 'loading' ? html`<div class="load-state" role="status"><svg class="load-spin" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="2"/><path d="M10 2.5a7.5 7.5 0 0 1 7.5 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><${Shell} class="shell-spin" /><p>Opening this chat</p></div>` : null}
+      ${view === 'loading' ? html`<${LoadState}>Opening this chat</${LoadState}>` : null}
       ${view === 'failed' ? html`<div class="load-state" role="alert"><p>Could not open this chat.</p><button class="btn" data-variant="outline" type="button" onClick=${ctrl.retry}>Try again</button></div>` : null}
       <button class="btn earlier" data-variant="outline" id="earlier" type="button" hidden=${!hasEarlier} disabled=${loadingEarlier} onClick=${loadEarlier}>Load earlier</button>
       <ol class="items" id="items">
