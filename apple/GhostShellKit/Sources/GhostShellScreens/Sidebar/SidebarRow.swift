@@ -62,7 +62,7 @@ struct SidebarSessionRow: View {
             // A finger's buttons share 8pt of their 44, so their icons stand as close as the page's.
             HStack(spacing: metrics.touch ? -8 : metrics.gap) {
                 if metrics.touch {
-                    // The page's grid: the title and its timer or label on one line, and the second line under both, 16pt down from centre to centre.
+                    // The page's grid: the title and its timer or label on one line, and the second line under both, about 17pt down from centre to centre.
                     VStack(alignment: .leading, spacing: -1) {
                         HStack(spacing: 8) {
                             title(name, bright: true, open: current).frame(maxWidth: .infinity, alignment: .leading)
