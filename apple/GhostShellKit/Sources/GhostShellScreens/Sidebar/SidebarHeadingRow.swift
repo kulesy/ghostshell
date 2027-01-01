@@ -100,13 +100,13 @@ struct HeadingLabel: View {
     }
 }
 
-/// The field at the top of the list while a new group is being named, drawn like a heading.
+/// The field at the top of the list while a new group is being named, drawn like a heading. On a phone its box starts where a row does, as the page's does.
 struct NewGroupRow: View {
     @Environment(OrganiseModel.self) private var organise
 
     var body: some View {
         if let naming = organise.naming, naming.target == .newGroup {
-            SidebarNameField(naming: naming, heading: true).id(naming.id).padding(.leading, GhostMetrics.current.inset).sidebarListRow().selectionDisabled()
+            SidebarNameField(naming: naming, heading: true).id(naming.id).padding(.leading, GhostMetrics.current.touch ? 0 : GhostMetrics.current.inset).sidebarListRow().selectionDisabled()
         }
     }
 }

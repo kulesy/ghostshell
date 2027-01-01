@@ -56,8 +56,8 @@ private struct RoutineBuckets: View {
         ForEach(buckets.filter { $0.heading == nil }) { Rows(bucket: $0) }
         ForEach(buckets.filter { $0.heading != nil }) { bucket in
             HeadingRow(heading: SidebarHeading(id: bucket.id, title: bucket.heading ?? "", kind: .routineHeading), count: bucket.routines.count + bucket.idle.count)
-            // The page sets a named group's routines in under its heading, 19pt on a pointer and 20pt on a touch screen.
-            if state.isOpen(bucket.id) { Rows(bucket: bucket).padding(.leading, GhostMetrics.current.touch ? 20 : 19) }
+            // The page sets a named group's routines in under its heading, by about 19pt at either size.
+            if state.isOpen(bucket.id) { Rows(bucket: bucket).padding(.leading, 19) }
         }
     }
 

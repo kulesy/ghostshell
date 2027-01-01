@@ -168,7 +168,7 @@ struct TurnTimer: View {
 }
 
 /// The corner that ties a nested row to its parent. Rows touch, so the vertical runs on through every child, and only the last has the line across to its text.
-/// For a pointer it starts a little under the parent, as the page's does.
+/// It starts a little under the parent, as the page's does.
 private struct NestLine: Shape {
     let first: Bool
     let last: Bool
@@ -177,13 +177,13 @@ private struct NestLine: Shape {
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        let x = rect.minX + (touch ? 9.5 : 11 + width / 2), mid = rect.midY - (touch ? 0 : width / 2), radius: CGFloat = touch ? 4 : 2.6
-        path.move(to: CGPoint(x: x, y: rect.minY + (first && !touch ? 4.7 : 0)))
+        let x = rect.minX + (touch ? 12 : 11) + width / 2, mid = rect.midY - width / 2, radius: CGFloat = touch ? 1.5 : 2.6
+        path.move(to: CGPoint(x: x, y: rect.minY + (first ? (touch ? 4 : 4.7) : 0)))
         if last {
             path.addLine(to: CGPoint(x: x, y: mid - radius))
             // The page cuts this corner straight for a pointer and rounds it for a finger.
             if touch { path.addQuadCurve(to: CGPoint(x: x + radius, y: mid), control: CGPoint(x: x, y: mid)) } else { path.addLine(to: CGPoint(x: x + radius, y: mid)) }
-            path.addLine(to: CGPoint(x: rect.maxX + (touch ? 0 : 2), y: mid))
+            path.addLine(to: CGPoint(x: rect.maxX + 2, y: mid))
         } else {
             path.addLine(to: CGPoint(x: x, y: rect.maxY))
         }

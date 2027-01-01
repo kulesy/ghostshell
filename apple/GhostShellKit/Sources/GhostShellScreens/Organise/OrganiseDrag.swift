@@ -116,9 +116,10 @@ struct DropHint: View {
         Text("Drop here")
             .font(.geist(0.875 * metrics.rem, relativeTo: .body))
             .foregroundStyle(Color.ghost.mutedForeground)
-            .frame(maxWidth: .infinity, minHeight: metrics.row)
+            // A phone's row height holds the 4pt the page leaves between rows, which its box leaves out.
+            .frame(maxWidth: .infinity, minHeight: metrics.touch ? metrics.row - 4 : metrics.row)
             .overlay { GhostShape(GhostRadius.md).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
-            .padding(.trailing, dragInset)
+            .padding(.vertical, metrics.touch ? 2 : 0).padding(.trailing, dragInset)
             .contentShape(Rectangle())
             .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "hint:\(section)") { _ in organise.carrying.isEmpty ? nil : .section(section) })
             .sectionRing(organise.ringed == section, bottom: true)
