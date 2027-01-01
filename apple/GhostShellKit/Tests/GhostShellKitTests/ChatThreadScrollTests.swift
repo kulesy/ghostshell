@@ -222,5 +222,24 @@ final class ChatThreadScrollTests: XCTestCase {
         }
         XCTAssertLessThan(gap(r), 1, "the resize left the thread short of its end")
     }
+
+    /// At this height the rows measure shorter than their estimate once the thread is at the end, and macOS 27.2 then moves it most of the way up.
+    /// See https://github.com/kulesy/ghostshell/issues/587
+    func testAJumpToTheEndOfAShortChatStaysThere() async throws {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        let fence = String(repeating: "`", count: 3)
+        for blocks in 2...9 {
+            let text = (0..<blocks).map { "Block \($0) runs a command and its output is long enough to wrap here.\\n\\n\(fence)bash\\nnpm test -- upload\\n\(fence)" }.joined(separator: "\\n\\n")
+            let r = try await rig(rows: 2, page: #"{"kind":"user","text":"Run it"},{"kind":"assistant","msgId":"m1","text":"\#(text)"}"#)
+            drag(r, to: 0)
+            try await settle(r, 20)
+            drag(r, to: 1)
+            try await settle(r, 20)
+            XCTAssertLessThan(gap(r), 1, "a thread of \(blocks) blocks left its end")
+            XCTAssertFalse(offersScrollToEnd(r), "a thread of \(blocks) blocks offered Scroll to end at its end")
+        }
+    }
 }
 #endif
