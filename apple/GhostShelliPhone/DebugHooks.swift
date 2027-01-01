@@ -44,7 +44,7 @@ struct StubPasskeyCeremony: PasskeyCeremony {
 /// The Files sheet is empty on a fresh Simulator, and a test can't put a file into it. With `-GSAttachDir <folder>` a test writes `attach.txt` holding
 /// `<number> <file path>` there, and the composer attaches that file as if the sheet had returned it. The Photos picker is driven for real.
 /// No test can hold a drag over a row either, so `drag.txt` holding `<number> <state>` in the same folder puts the list into one of `debugDrag`'s states.
-/// `mark.txt` holding `<number> <words>` puts the words after the caret as the keyboard's pending suggestion, which a test can't make the keyboard offer.
+/// `mark.txt` holding `<number> prediction <words>` or `<number> composing <words>` puts the words in the box as marked text, as the keyboard's inline prediction or an input method would.
 @MainActor
 enum AttachWatcher {
     private static var handled: [String: String] = [:]

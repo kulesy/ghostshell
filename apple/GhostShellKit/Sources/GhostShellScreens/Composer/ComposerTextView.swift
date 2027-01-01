@@ -307,6 +307,9 @@ struct ComposerTextView: UIViewRepresentable {
         // The text is code and commands as often as prose, so it is not rewritten as it is typed.
         view.smartQuotesType = .no
         view.smartDashesType = .no
+        // NOTE: [1 Jan 2027] EK - The keyboard's inline prediction is marked text in the box, so a send took the suggested word with the typed ones.
+        // The suggestion bar still offers words. See https://github.com/kulesy/ghostshell/issues/575.
+        view.inlinePredictionType = .no
         view.accessibilityLabel = "Message"
         view.text = model.text
         // The cap in `sizeThatFits` follows the keyboard, and nothing else measures the box again once the keyboard has settled.
@@ -328,9 +331,12 @@ struct ComposerTextView: UIViewRepresentable {
         let current = model.text
         // Text typed through an input method is the box's until it commits, except a box cleared by Send, which must not get the old text back.
         if view.text != current, view.markedTextRange == nil || current.isEmpty {
+            // `unmarkText()` reports a change, which would put the sent text back in the model.
+            coordinator.applying = true
             view.unmarkText()
             view.text = current
             view.selectedRange = NSRange(location: (current as NSString).length, length: 0)
+            coordinator.applying = false
         }
         if coordinator.settled != settle.serial {
             coordinator.settled = settle.serial
@@ -377,11 +383,13 @@ struct ComposerTextView: UIViewRepresentable {
         var focusRequests = 0
         var settled = 0
         var mono = false
+        /// True while `updateUIView` writes the model's text into the box.
+        var applying = false
 
         init(_ model: ComposerModel) { self.model = model }
 
         func textViewDidChange(_ view: UITextView) {
-            if model.text != view.text { model.text = view.text }
+            if !applying, model.text != view.text { model.text = view.text }
             track(view)
         }
 
@@ -420,9 +428,14 @@ final class ComposerUITextView: UITextView {
     }
 
     #if DEBUG
-    /// The test run's stand-in for the keyboard's inline prediction: marked text after the caret, which is where the keyboard puts it.
+    /// The test run's stand-in for marked text: `prediction <words>` as the keyboard's inline prediction, with the caret before it, or `composing <words>` as an input method's.
     @objc func debugMark(_ note: Notification) {
-        if let words = note.object as? String { setMarkedText(words, selectedRange: NSRange(location: 0, length: 0)) }
+        guard let request = note.object as? String, let space = request.firstIndex(of: " ") else { return }
+        let words = String(request[request.index(after: space)...])
+        let prediction = request[..<space] == "prediction"
+        // The keyboard offers an inline prediction only to a box that takes them.
+        if prediction, inlinePredictionType == .no { return }
+        setMarkedText(words, selectedRange: NSRange(location: prediction ? 0 : (words as NSString).length, length: 0))
     }
     #endif
 

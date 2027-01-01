@@ -787,8 +787,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'File notes.txt'")).firstMatch.waitForNonExistence(timeout: 10), "The chips clear after a send")
     }
 
-    /// The keyboard's inline prediction is marked text after the caret until it is taken, so it is not part of what was typed (https://github.com/kulesy/ghostshell/issues/575).
-    func testASendWithASuggestionPendingSendsOnlyTheTypedWords() async throws {
+    /// The keyboard's inline prediction is marked text in the box, so a send took it with the typed words and the clear put them back (https://github.com/kulesy/ghostshell/issues/575).
+    func testASendTakesOnlyTheTypedWordsAndEmptiesTheBox() async throws {
         let attachDir = "/tmp/gs-iphone-mark-\(UUID().uuidString)"
         try FileManager.default.createDirectory(atPath: attachDir, withIntermediateDirectories: true)
         let app = launch(attachDir: attachDir)
@@ -797,38 +797,34 @@ final class GhostShelliPhoneUITests: XCTestCase {
         openComposerChat(app)
         XCTAssertTrue(message(app).waitForExistence(timeout: 10), app.debugDescription)
         focusByEdge(message(app), "Message")
-        message(app).typeText("Go ahead")
-        try "1  and".write(toFile: attachDir + "/mark.txt", atomically: true, encoding: .utf8)
-        let suggested = NSPredicate(format: "value == 'Go ahead and'")
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: suggested, object: message(app))], timeout: 10), .completed, "The suggestion shows in the box: \(message(app).debugDescription)")
-        shot("composer-suggestion-pending")
+        let empty = NSPredicate { object, _ in ((object as? XCUIElement)?.value as? String ?? "").isEmpty }
 
+        // The box takes no inline prediction, and the words in the suggestion bar are not part of it.
+        message(app).typeText("Go ahead")
+        try "1 prediction  and".write(toFile: attachDir + "/mark.txt", atomically: true, encoding: .utf8)
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertEqual(message(app).value as? String, "Go ahead", "No suggestion in the box")
         app.buttons["Send"].firstMatch.tap()
         try await Task.sleep(for: .seconds(3))
-        let sent = try await calls("send")
+        var sent = try await calls("send")
         XCTAssertEqual(sent.count, sends + 1, "One send")
         XCTAssertEqual((sent.last as? [String: Any])?["text"] as? String, "Go ahead", "Only the typed words go")
-        let empty = NSPredicate { object, _ in ((object as? XCUIElement)?.value as? String ?? "").isEmpty }
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: empty, object: message(app))], timeout: 10), .completed, "The box is empty after a send: \(message(app).debugDescription)")
-        shot("composer-suggestion-sent")
-    }
 
-    // TEMP probe for https://github.com/kulesy/ghostshell/issues/575: does the Simulator's keyboard offer an inline prediction to a test?
-    func testProbeRealKeyboardPrediction() async throws {
-        let app = launch()
-        signIn(app)
-        openComposerChat(app)
-        XCTAssertTrue(message(app).waitForExistence(timeout: 10), app.debugDescription)
-        focusByEdge(message(app), "Message")
-        for word in ["Go ", "ahead"] { message(app).typeText(word); try await Task.sleep(for: .seconds(1)) }
-        try await Task.sleep(for: .seconds(3))
-        print("PROBE575 value=[\(message(app).value as? String ?? "nil")]")
-        print("PROBE575 keyboard=\(app.keyboards.firstMatch.debugDescription)")
-        shot("probe-575-typed")
+        // Text an input method is still composing goes as the box shows it, and leaves nothing marked behind.
+        message(app).typeText("Yes")
+        try "2 composing  please".write(toFile: attachDir + "/mark.txt", atomically: true, encoding: .utf8)
+        let composing = NSPredicate(format: "value == 'Yes please'")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: composing, object: message(app))], timeout: 10), .completed, "The marked words show: \(message(app).debugDescription)")
         app.buttons["Send"].firstMatch.tap()
         try await Task.sleep(for: .seconds(3))
-        print("PROBE575 sent=[\(((try await calls("send")).last as? [String: Any])?["text"] as? String ?? "nil")] after=[\(message(app).value as? String ?? "nil")]")
-        shot("probe-575-sent")
+        sent = try await calls("send")
+        XCTAssertEqual(sent.count, sends + 2, "A second send")
+        XCTAssertEqual((sent.last as? [String: Any])?["text"] as? String, "Yes please")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: empty, object: message(app))], timeout: 10), .completed, "The box is empty after a send: \(message(app).debugDescription)")
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(message(app).value as? String ?? "", "", "Nothing comes back into the box")
+        shot("composer-sent-empty")
     }
 
     func testAMessageIsQuotedIntoTheComposer() async throws {
