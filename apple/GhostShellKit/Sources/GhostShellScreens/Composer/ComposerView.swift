@@ -247,10 +247,16 @@ struct ComposerView: View {
     private func took(_ image: UIImage?) {
         shooting = false
         guard let image else { return }
-        guard let data = image.jpegData(compressionQuality: 0.9) else { model.notice = "That photo could not be read."; return }
-        var n = 1
-        while model.attachments.contains(where: { $0.name == "Photo \(n).jpg" }) { n += 1 }
-        model.attach([Incoming(name: "Photo \(n).jpg", data: data)])
+        Task {
+            // A full-size shot takes a moment to encode, so it happens off the main actor, as files are read.
+            guard let data = await Task.detached(operation: { image.jpegData(compressionQuality: 0.9) }).value else {
+                model.notice = "That photo could not be read."
+                return
+            }
+            var n = 1
+            while model.attachments.contains(where: { $0.name == "Photo \(n).jpg" }) { n += 1 }
+            model.attach([Incoming(name: "Photo \(n).jpg", data: data)])
+        }
     }
     #endif
 
