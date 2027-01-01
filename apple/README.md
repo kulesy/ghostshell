@@ -15,7 +15,7 @@ apple/
   GhostShellWatch/             The watch app: screens, the link to the iPhone, Debug-only test hooks. It uses GhostShellKit only.
   GhostShellComplication/      The watch face complication, a widget extension the watch app embeds. It uses GhostShellKit only.
   GhostShellKit/               A local Swift package with two libraries.
-    Sources/GhostShellKit/       No UI. Foundation, Security, Network, CoreGraphics, ImageIO and UniformTypeIdentifiers only. Builds for macOS, iOS and watchOS. `Watch/` holds the relay between the watch and the iPhone. `Mark/` holds the mark's plates, its one SwiftUI shape, which the watch targets draw too.
+    Sources/GhostShellKit/       No screens. Foundation, Security, Network, CoreGraphics, ImageIO and UniformTypeIdentifiers, plus SwiftUI for the one shape in `Mark/`. Builds for macOS, iOS and watchOS. `Watch/` holds the relay between the watch and the iPhone. `Mark/` holds the mark's plates, which the watch targets draw too, because they can't take GhostShellScreens.
     Sources/GhostShellScreens/   SwiftUI. Builds for macOS and iOS.
     Tests/GhostShellKitTests/    Unit, integration and Keychain tests.
   Info.plist                   Only the local-network exception for http://localhost.

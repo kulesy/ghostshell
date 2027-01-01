@@ -43,6 +43,7 @@ Chosen option: "Native SwiftUI apps that talk to the existing server", because i
 - **Dependencies.** The Swift code uses Apple's SDKs and no third-party packages, for the same reason as the [server](20261007-no-dependencies-no-build-step.md). The server and the page still have no build step. The Swift apps need one.
 - **Signing.** The Mac app is signed ad hoc until the owner has a paid Apple Developer account. The iPhone app runs on the owner's free Apple ID, which signs it for 7 days at a time and has no associated domains, so it signs in with the password only. Push needs the paid account.
 - **Watch (amended 9 Nov 2026).** The watch app does not use the shared client. It asks the iPhone app over WatchConnectivity, and the iPhone makes the server call with its own token. Apple's TN3135 limits what a watch app may open for itself, and WatchConnectivity needs no entitlement, so the free Apple ID signs it. The watch holds no token and no address.
+- **Mark (amended 2 Jan 2027).** `Sources/GhostShellKit/Mark/` holds the mark's plates as a SwiftUI `Shape`, so the watch app and its complication draw the same mark as the Mac and iPhone. They can't take `GhostShellScreens`, which builds for macOS and iOS only. The shape has no views or state, and the Kit still holds no screens.
 
 ### Consequences
 
