@@ -129,11 +129,11 @@ jobs:
           package-manager-cache: false
       - run: |
           sw_vers
-          for v in rows rowsanchor both held main; do cp apple/diag/$v.txt apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift; for i in 1 2; do echo "=== UNIT $v $i"; (cd apple/GhostShellKit && swift test --filter ChatThreadScrollTests) && echo "=== UNIT PASSED $v $i" || echo "=== UNIT FAILED $v $i"; done; done
+          for v in rowsleft rowsanchorleft rows rowsanchor main; do cp apple/diag/$v.txt apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift; for i in 1; do echo "=== UNIT $v $i"; (cd apple/GhostShellKit && swift test --filter ChatThreadScrollTests) && echo "=== UNIT PASSED $v $i" || echo "=== UNIT FAILED $v $i"; done; done
 
   mac-shots:
     needs: runner
-    if: (inputs.mac || inputs.smoke || inputs.flows != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+    if: (inputs.mac || inputs.smoke) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 170
     steps:

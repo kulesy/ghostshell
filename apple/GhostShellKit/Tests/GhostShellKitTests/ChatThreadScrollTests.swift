@@ -78,6 +78,7 @@ final class ChatThreadScrollTests: XCTestCase {
         run.cancel()
         let scroll = try XCTUnwrap(findScroll(try XCTUnwrap(window.contentView)))
         let r = Rig(window: window, model: model, under: under, scroll: scroll, feed: feed)
+        print("MARK rig \(rows)")
         try await settle(r, 25)
         return r
     }
@@ -86,12 +87,14 @@ final class ChatThreadScrollTests: XCTestCase {
 
     /// A trackpad or wheel scroll as the system delivers it. A positive amount scrolls up.
     private func wheel(_ r: Rig, up amount: Int32) throws {
+        print("MARK wheel \(amount)")
         let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: amount, wheel2: 0, wheel3: 0))
         r.scroll.scrollWheel(with: try XCTUnwrap(NSEvent(cgEvent: cg)))
     }
 
     /// Moves the thread as its scroll bar does. 0 is the top and 1 the end.
     private func drag(_ r: Rig, to end: Double) {
+        print("MARK drag \(end)")
         let clip = r.scroll.contentView
         clip.scroll(to: NSPoint(x: 0, y: end * ((r.scroll.documentView?.frame.height ?? 0) - clip.bounds.height)))
         r.scroll.reflectScrolledClipView(clip)
@@ -138,6 +141,7 @@ final class ChatThreadScrollTests: XCTestCase {
         NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
         defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
         try await settle(r, 2)
+        print("MARK change")
         try change()
         var shown = false
         for _ in 0..<40 {

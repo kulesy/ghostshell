@@ -152,6 +152,7 @@ struct ChatThreadView: View {
                     pinned = false
                 }
                 away = !pinned && new.gap > Self.near
+                print("GEO top \(old.top)>\(new.top) gap \(old.gap)>\(new.gap) content \(old.content)>\(new.content) box \(old.container)>\(new.container) settling \(settling) following \(following) pinned \(pinned) away \(away) user \(position.isPositionedByUser)")
                 // A streamed line is about to be followed to the end, so it must not fade for the frame before the jump.
                 let depth = following ? 0 : Self.fadeDepth(gap: new.gap, height: new.container)
                 if fade.depth != depth { fade.depth = depth }
