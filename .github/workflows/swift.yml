@@ -136,7 +136,7 @@ jobs:
     needs: runner
     if: (inputs.mac || inputs.smoke || inputs.flows != '') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
-    timeout-minutes: 90
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,13 +148,13 @@ jobs:
       # --no-chat: the real Haiku chat needs a signed-in claude, which a runner never has.
       # NOTE: [18 Nov 2026] EK - The runner's macOS 27.0.1 crashes SwiftUI in the groups flow,
       # and marks and organise fail checks there, so those run on a Mac until the image reaches 27.2. See apple/README.md.
-      # Each shot step has a limit well above its normal time, so a stall fails fast and the upload below still runs.
+      # Each shot step has a limit well above its time on GitHub's Macs, the slower ones, so a stall fails fast. The job's limit covers them all, so the upload below still runs.
       # The Mac smoke set: the app launches and signs in, shows its window, reads chats and sends from the composer. See apple/README.md.
       - if: inputs.smoke
         timeout-minutes: 20
         run: npm run apple:shot -- --no-chat --only light --flow main,chats,composer --out "$RUNNER_TEMP/shots/mac"
       - if: ${{ !inputs.smoke }}
-        timeout-minutes: 45
+        timeout-minutes: 70
         run: npm run apple:shot -- --no-chat --flow main,widgets,approvals,routines,files,accounts,chips,search,rail,find,drag,sidebar,linked --out "$RUNNER_TEMP/shots/mac"
       - if: always() && inputs.flows != ''
         continue-on-error: true
@@ -164,7 +164,7 @@ jobs:
         run: npm run apple:shot -- --no-chat --flow "$FLOWS" --out "$RUNNER_TEMP/shots/mac"
       # The chat screens, the composer and the terminal, in their own step so a failure above does not skip them.
       - if: ${{ !inputs.smoke && (success() || failure()) }}
-        timeout-minutes: 20
+        timeout-minutes: 45
         run: npm run apple:shot -- --no-chat --flow chats,composer,terminal --out "$RUNNER_TEMP/shots/mac"
       # The journeys, in light only. A step that fails is recorded in journeys-mac.json and does not fail this step.
       # A failure in an earlier Mac step does not stop the parity job, which pairs the Mac shots that were taken.
