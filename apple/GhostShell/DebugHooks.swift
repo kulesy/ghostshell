@@ -131,7 +131,18 @@ enum ShotWatcher {
         NotificationCenter.default.post(name: Notification.Name("GSDebugDrag"), object: String(request[request.index(after: space)...]))
     }
 
+    private static var markSet = ""
+
+    // `mark.txt` holds `<number> <kind> <words>`. The composer takes the words as marked text, because an input method and an inline prediction can't be driven without input.
+    private static func markRequested(_ folder: URL) {
+        guard let request = try? String(contentsOf: folder.appendingPathComponent("mark.txt"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+              request != markSet, let space = request.firstIndex(of: " ") else { return }
+        markSet = request
+        NotificationCenter.default.post(name: Notification.Name("GSDebugMark"), object: String(request[request.index(after: space)...]))
+    }
+
     private static func check(_ folder: URL) {
+        markRequested(folder)
         attachRequested(folder)
         sidebarRequested(folder)
         dragRequested(folder)

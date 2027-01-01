@@ -70,6 +70,9 @@ struct ComposerTextView: NSViewRepresentable {
         view.isAutomaticDashSubstitutionEnabled = false
         view.isAutomaticTextReplacementEnabled = false
         view.isAutomaticSpellingCorrectionEnabled = false
+        // NOTE: [2 Jan 2027] EK - Inline prediction is marked text in the box, so a send took the suggested word with the typed ones.
+        // See https://github.com/kulesy/ghostshell/issues/589.
+        view.inlinePredictionType = .no
         view.setAccessibilityLabel("Message")
         view.string = text
         Self.dress(view)
@@ -77,6 +80,9 @@ struct ComposerTextView: NSViewRepresentable {
         view.onData = { [weak model] in model?.attach($0) }
         view.onFocus = { [weak model] in model?.focused = $0 }
         view.onOver = { ComposerStore.shared.overText = $0 }
+        #if DEBUG
+        NotificationCenter.default.addObserver(view, selector: #selector(ComposerNSTextView.debugMark(_:)), name: Notification.Name("GSDebugMark"), object: nil)
+        #endif
         scroll.documentView = view
         view.takesFocus = autofocus
         return scroll
@@ -91,13 +97,18 @@ struct ComposerTextView: NSViewRepresentable {
             Self.dress(view, mono: mono)
         }
         view.setAccessibilityHelp(mono ? model.bangHint : nil)
-        // Text typed through an input method is the box's until the method commits it.
         // `text` can be a keystroke behind the box, so the model's own value decides, or the box would drop what was typed since.
         let current = model.text
-        if view.string != current, !view.hasMarkedText() {
+        // Text typed through an input method is the box's until it commits, except a box cleared by Send, which must not get the old text back.
+        if view.string != current, !view.hasMarkedText() || current.isEmpty {
+            // Ending the composition can report a change, which would put the sent text back in the model.
+            context.coordinator.applying = true
+            view.unmarkText()
+            view.inputContext?.discardMarkedText()
             view.string = current
             Self.dress(view, mono: mono)
             view.setSelectedRange(NSRange(location: (current as NSString).length, length: 0))
+            context.coordinator.applying = false
         }
         if context.coordinator.settled != settle.serial {
             context.coordinator.settled = settle.serial
@@ -138,18 +149,22 @@ struct ComposerTextView: NSViewRepresentable {
         var focusRequests = 0
         var settled = 0
         var mono = false
+        /// True while `updateNSView` writes the model's text into the box.
+        var applying = false
 
         init(_ model: ComposerModel) { self.model = model }
 
         func textDidChange(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
-            model.text = view.string
+            if !applying { model.text = view.string }
             model.composing = view.hasMarkedText()
             track(view)
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
+            // Marking text can send no `textDidChange`, only this. Without it a send leaves the marked words out, and a cancelled composition comes back.
+            if !applying, model.text != view.string { model.text = view.string }
             model.composing = view.hasMarkedText()
             track(view)
         }
@@ -238,6 +253,20 @@ final class ComposerNSTextView: NSTextView {
         }
         return super.validateUserInterfaceItem(item)
     }
+
+    #if DEBUG
+    /// The test run's stand-in for marked text: `prediction <words>` as an inline prediction, with the caret before it, or `composing <words>` as an input method's.
+    @objc func debugMark(_ note: Notification) {
+        guard let request = note.object as? String, let space = request.firstIndex(of: " ") else { return }
+        let words = String(request[request.index(after: space)...])
+        let prediction = request[..<space] == "prediction"
+        // The system offers an inline prediction only to a box that takes them.
+        if prediction, inlinePredictionType == .no { return }
+        // The words follow the typed ones, wherever setting the box through accessibility left the caret.
+        setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
+        setMarkedText(words, selectedRange: NSRange(location: prediction ? 0 : (words as NSString).length, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+    #endif
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         if Self.fileURLs(sender.draggingPasteboard).isEmpty { return super.draggingEntered(sender) }

@@ -820,6 +820,11 @@ class App {
     this.attachCount = (this.attachCount ?? 0) + 1;
     writeWhole(path.join(this.shotDir, 'attach.txt'), `${this.attachCount} ${file}`);
   }
+  // The Debug build puts the words named in mark.txt into the box as marked text, as an inline prediction or an input method would.
+  markText(request) {
+    this.markCount = (this.markCount ?? 0) + 1;
+    writeWhole(path.join(this.shotDir, 'mark.txt'), `${this.markCount} ${request}`);
+  }
   // The Debug build sets the sidebar's width to the number in sidebar.txt, and back to its own rule for anything else.
   setSidebar(width) {
     this.sidebarCount = (this.sidebarCount ?? 0) + 1;
@@ -1404,6 +1409,23 @@ async function composerFlow(bundle, appearance) {
     check(/^> /m.test(sent.text) && sent.text.includes('From the session "Plan the release notes":') && sent.text.endsWith('Thanks, that is all'), 'the quotes lead the text');
     check(app.composerText() === '', 'the box is empty after a send');
 
+    // Marked text: a pending inline prediction is never sent, and a composition is sent once and leaves the box empty.
+    app.setComposer('Go ahead');
+    app.markText('prediction  and');
+    await sleep(2000);
+    check(app.composerText() === 'Go ahead', 'no inline prediction is put in the box');
+    check(app.press('Send'), 'Send is pressed after the prediction');
+    check(await until('typed words sent', () => stub.calls.send.length === 3, 10) && stub.calls.send[2].text === 'Go ahead', 'only the typed words are sent');
+    check(await until('box cleared', () => app.composerText() === '', 10), 'the box is empty after that send');
+    app.setComposer('Yes');
+    app.markText('composing  please');
+    check(await until('composition', () => app.composerText() === 'Yes please', 10), 'marked text from an input method shows in the box');
+    check(app.press('Send'), 'Send is pressed while text is marked');
+    check(await until('marked words sent', () => stub.calls.send.length === 4, 10) && stub.calls.send[3].text === 'Yes please', 'the marked words are sent with the typed ones');
+    check(await until('box cleared', () => app.composerText() === '', 10), 'the box is empty after a send with text marked');
+    await sleep(1000);
+    check(app.composerText() === '', 'the sent text does not come back');
+
     // A drag from the first paragraph of a long reply to the fourth offers Quote, and the chip then holds the words between.
     await openChat(app, stub, 'longreply');
     check(await until('long reply', () => app.hasText('Fourth, publish the notes.'), 20), 'the long reply opens');
@@ -1418,8 +1440,8 @@ async function composerFlow(bundle, appearance) {
     await app.both('select-quote-chip');
     app.setComposer('Use these');
     check(app.press('Send'), 'Send is pressed with the selection quoted');
-    check(await until('selection sent', () => stub.calls.send.length === 3, 10), 'the quoted selection is sent');
-    const quoted = stub.calls.send[2]?.text ?? '';
+    check(await until('selection sent', () => stub.calls.send.length === 5, 10), 'the quoted selection is sent');
+    const quoted = stub.calls.send[4]?.text ?? '';
     check(['First, bump the version in package.json.', 'Second, run the tests', 'Third, tag the commit', 'Fourth, publish the notes.'].every(part => quoted.includes(part)), 'the quote holds the words from every paragraph the drag crossed');
 
     // Pickers.
