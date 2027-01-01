@@ -2498,6 +2498,22 @@ final class GhostShelliPhoneUITests: XCTestCase {
         expect(app.buttons["Empty"], above: docs, "Move down puts Docs below Empty")
     }
 
+    func testANewGroupInAProjectOpensItsFieldUnderTheGroups() throws {
+        let app = launch(stub: "drag")
+        signIn(app, stub: "drag", expecting: "Pinned checklist")
+        pickProject(app, "Website")
+        XCTAssertTrue(app.staticTexts["Redo the landing page"].waitForExistence(timeout: 10), app.debugDescription)
+        newGroup(app)
+        let field = app.textFields["Name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "New group opens a name field\n\(app.debugDescription)")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        sleep(1)
+        shot("organise-project-new-group")
+        // An empty name cancels, so the stub is sent nothing.
+        field.typeText("\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
+    }
+
     func testOrganiseGroupsFromTheirHeadings() throws {
         let app = organiseApp()
         for text in ["Heading one", "Heading two"] {

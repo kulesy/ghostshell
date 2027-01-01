@@ -1429,6 +1429,18 @@ const SCREENS = {
       await sleep(400);
       await page.locator('section[data-section="started"][data-over]').waitFor({ timeout: 15_000 });
     }],
+    // The iPhone run's New group in a project. It goes last, because the view is kept between screens.
+    ['organise-project-new-group', async (page, ctx) => {
+      await letGo(page);
+      await ctx.go('#/');
+      await page.locator('button.projects-toggle').click();
+      await page.locator('button.scope', { hasText: 'Website' }).click();
+      await page.getByText('Redo the landing page').first().waitFor({ timeout: 15_000 });
+      await page.locator('button.add').click();
+      await page.getByRole('menuitem', { name: /^New group/ }).click();
+      await page.locator('form input:focus').waitFor({ timeout: 15_000 });
+      await sleep(600);
+    }, 'phone'],
   ],
   // Named after the Mac find flow's shots (tag 15): a row's Move to and Nest under lists, open, with a query that finds something, with one that finds nothing, and for sessions.
   find: [

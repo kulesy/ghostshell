@@ -122,6 +122,7 @@
   {"iphone": "new-session-3-group", "page": "new-session-3-group"},
   {"iphone": "organise-projects-sheet", "page": "organise-projects-menu", "note": "The page's sheet is the pair, and the phone's has the same rows"},
   {"iphone": "organise-project-menu", "page": "organise-project-menu"},
+  {"iphone": "organise-project-new-group", "page": "organise-project-new-group", "note": "The page has no keyboard"},
   {"iphone": "organise-groups-heading-more-menu", "page": "organise-group-menu"},
   {"iphone": "organise-toast-undo", "page": "organise-toast-undo"},
   {"iphone": "organise-parent-form", "page": "organise-parent-form"},
