@@ -6,9 +6,6 @@ struct SidebarHeader: View {
     @Environment(AppModel.self) private var model
     private let metrics = GhostMetrics.current
     private static let face = GhostFace.sans(14, relativeTo: .footnote)
-    #if os(iOS)
-    private static let leading = face.leading(in: 21)
-    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,8 +16,7 @@ struct SidebarHeader: View {
                 Text("\(problem).")
                     .font(Self.face.font)
                     #if os(iOS)
-                    // CSS splits a 21px line's leading above and below, so a single line gets it too.
-                    .lineSpacing(Self.leading).padding(.vertical, Self.leading / 2)
+                    .cssLine(Self.face, 21)
                     #else
                     .lineSpacing(0.16 * 14)
                     #endif

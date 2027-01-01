@@ -423,7 +423,8 @@ struct MoveStrip: View {
                 }
             }
             .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: GhostMetrics.current.target, alignment: .leading)
+            // The page's strip fills the 3.25rem `.list-head` it covers.
+            .frame(maxWidth: .infinity, minHeight: 3.25 * GhostMetrics.current.rem, alignment: .leading)
             .background(Color.ghost.sidebar)
             // A drag that ends away from every chip sends no word, so the strip goes after a quiet spell. One still going brings it back over a heading.
             .task(id: organise.dragStamp) {
