@@ -833,6 +833,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(button("Choose File").exists, "Choose File is in the menu")
         XCTAssertLessThan(button("Photo Library").frame.minY, button("Take Photo").frame.minY, "Take Photo is under Photo Library")
         XCTAssertLessThan(button("Take Photo").frame.minY, button("Choose File").frame.minY, "Take Photo is above Choose File")
+        sleep(1)
+        shot("composer-9-attach-menu")
 
         let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Image Photo'")).firstMatch
         button("Take Photo").tap()
