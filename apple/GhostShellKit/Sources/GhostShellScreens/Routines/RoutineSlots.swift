@@ -185,7 +185,7 @@ private struct QuietRow: View {
         // The page puts a pointer's line on the title's row, at the right.
         Group {
             if metrics.touch {
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: -1) {
                     Text(title).font(.geist(metrics.rowFont, relativeTo: .body)).foregroundStyle(Color.ghost.sidebarForeground).lineLimit(1)
                     note
                 }
@@ -201,7 +201,7 @@ private struct QuietRow: View {
         .padding(.leading, metrics.inset)
         // A pointer's line ends where the session rows' notes do, clear of the ⋯ button's place.
         .padding(.trailing, metrics.touch ? 0 : metrics.button.width + 2 * metrics.gap)
-        .frame(maxWidth: .infinity, minHeight: metrics.touch ? 48 : metrics.row - 2, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: metrics.touch ? metrics.row : metrics.row - 2, alignment: .leading)
         .sidebarBox(lit, ringed: ringed)
         .padding(.vertical, metrics.touch ? 0 : 1)
         .contentShape(Rectangle())

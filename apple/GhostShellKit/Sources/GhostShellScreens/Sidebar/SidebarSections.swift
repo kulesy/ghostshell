@@ -27,6 +27,10 @@ struct SidebarSections: View {
                 }
             }
         }
+        #if os(iOS)
+        // No heading follows the last section to close its ring.
+        if let last = sections.last { RingTail(section: last.id).sidebarListRow().selectionDisabled() }
+        #endif
     }
 
     /// Whether an open section's last line is a row rather than its heading or a folded routine name.

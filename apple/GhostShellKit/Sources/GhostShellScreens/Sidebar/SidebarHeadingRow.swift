@@ -31,10 +31,11 @@ struct HeadingRow: View {
             guard let named = organise.naming, let group = heading.group, named.target == .group(group.id) else { return nil }
             return named
         }()
+        let ruled = !first && !sub
         let ruleHidden = metrics.touch && organise.coversRule(of: heading.id, after: above)
         VStack(spacing: 0) {
             // The page pads each group above and below, and draws the rule inside the lower group's padding.
-            if !first && !sub {
+            if ruled {
                 let rowGap: CGFloat = metrics.touch ? 0 : 1
                 Rectangle().fill(Color.ghost.sidebarBorder).frame(height: 1).padding(.trailing, metrics.touch ? 8 : 0).opacity(ruleHidden ? 0 : 1)
                     .padding(.top, metrics.rule - (afterRow ? rowGap : 0)).padding(.bottom, metrics.rule - rowGap)
@@ -50,6 +51,8 @@ struct HeadingRow: View {
                         Spacer(minLength: 4)
                         RoutineHeadingTool(heading: heading, shown: hovered || ringed)
                         FoldButton(fold: RowFold(open: open, label: open ? "Fold \(heading.title)" : "Unfold \(heading.title)") { state.setOpen(heading.id, !open) }, muted: !(hovered || ringed))
+                            // The page's chevron stands 2pt further in where no buttons share the heading.
+                            .offset(x: metrics.touch && !sub ? -2 : 0)
                     }
                 }
             }
@@ -58,8 +61,8 @@ struct HeadingRow: View {
             .frame(minHeight: metrics.heading)
             .sidebarBox((hovered || current) && renaming == nil, ringed: ringed)
             .onHover { hovered = $0 }
-            // The page pads the first group too, where no rule is drawn.
-            .padding(.top, first ? (metrics.touch ? 0.5 * metrics.rem : metrics.rule) : 0)
+            // The page pads the first group too, where no rule is drawn. A phone's label already sits a point down in its row.
+            .padding(.top, first ? (metrics.touch ? 0.5 * metrics.rem - 1 : metrics.rule) : 0)
         }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top?($0) }
         .contentShape(Rectangle())
@@ -68,7 +71,9 @@ struct HeadingRow: View {
         .accessibilityLabel(heading.title)
         .accessibilityAddTraits(.isHeader)
         .contextMenu { HeadingMenuSlot(heading: heading) }
-        .modifier(HeadingSlot(heading: heading, count: count))
+        // A phone's ring starts at the section's own rule, and the one round the section above ends there.
+        .modifier(HeadingSlot(heading: heading, count: count, ringTop: metrics.touch && ruled ? metrics.rule : 0))
+        .overlay(alignment: .top) { if metrics.touch, let above { RingTail(section: above) } }
         .sidebarListRow(ringed: ringed)
         .selectionDisabled()
         .id(heading.id)
@@ -97,6 +102,8 @@ struct HeadingLabel: View {
                 .frame(minWidth: touch ? 20 : 18.75)
                 .accessibilityLabel("\(count) session\(count == 1 ? "" : "s")")
         }
+        // The page's label sits a point lower against the heading's icons.
+        .offset(y: touch ? 1 : 0)
     }
 }
 

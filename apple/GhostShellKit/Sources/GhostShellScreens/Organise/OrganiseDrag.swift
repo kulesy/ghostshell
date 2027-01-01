@@ -75,9 +75,10 @@ extension View {
     }
 
     /// The page's ring round a whole section, drawn in pieces: each strip fills with the accent and draws its sides, and the first and last round their corners.
-    func sectionRing(_ on: Bool, top: Bool = false, bottom: Bool = false) -> some View {
-        background { if on { RingPiece(top: top, bottom: bottom, stroked: false) } }
-            .overlay { if on { RingPiece(top: top, bottom: bottom, stroked: true) } }
+    /// `inset` starts the ring that far down the strip.
+    func sectionRing(_ on: Bool, top: Bool = false, bottom: Bool = false, inset: CGFloat = 0) -> some View {
+        background { if on { RingPiece(top: top, bottom: bottom, stroked: false).padding(.top, inset) } }
+            .overlay { if on { RingPiece(top: top, bottom: bottom, stroked: true).padding(.top, inset) } }
     }
 }
 
@@ -106,6 +107,19 @@ private struct RingPiece: View {
     }
 }
 
+/// The end of a phone's section ring, over the gap between the section's last row and the next section's rule.
+struct RingTail: View {
+    @Environment(OrganiseModel.self) private var organise
+    let section: String
+
+    var body: some View {
+        Color.clear.frame(height: GhostMetrics.current.rule)
+            .sectionRing(organise.ringed == section, bottom: true)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// The page's `.drop-hint`: a dashed line of words in a section with nothing in it, while sessions are carried.
 struct DropHint: View {
     @Environment(OrganiseModel.self) private var organise
@@ -122,7 +136,7 @@ struct DropHint: View {
             .padding(.vertical, metrics.touch ? 2 : 0).padding(.trailing, dragInset)
             .contentShape(Rectangle())
             .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "hint:\(section)") { _ in organise.carrying.isEmpty ? nil : .section(section) })
-            .sectionRing(organise.ringed == section, bottom: true)
+            .sectionRing(organise.ringed == section, bottom: !metrics.touch)
             .sidebarListRow()
             .selectionDisabled()
     }
@@ -253,7 +267,7 @@ struct RowDragDrop: ViewModifier {
                 .compositingGroup()
                 .opacity(organise.faded(row.id) ? 0.4 : 1)
                 .redrawingUnfaded()
-                .sectionRing(zone.id != nil && organise.ringed == zone.id, bottom: zone.last == row.id)
+                .sectionRing(zone.id != nil && organise.ringed == zone.id)
                 #endif
         }
     }
@@ -307,6 +321,7 @@ struct HeadingDrop: ViewModifier {
     @Environment(\.dropSection) private var section
     let heading: SidebarHeading
     let count: Int
+    let ringTop: CGFloat
     @State private var height: CGFloat = 0
 
     private var droppable: Bool {
@@ -331,7 +346,7 @@ struct HeadingDrop: ViewModifier {
                 .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
                 .dragRing(organise.takesGroup(beside: heading.group?.id), trailing: dragInset)
                 #endif
-                .sectionRing(organise.ringed == heading.id, top: true, bottom: zone.last == nil)
+                .sectionRing(organise.ringed == heading.id, top: true, bottom: !GhostMetrics.current.touch && zone.last == nil, inset: ringTop)
                 #if os(macOS)
                 .overlay(alignment: .top) { if line(.before) { DropLine() } }
                 .overlay(alignment: .bottom) { if line(.after) { DropLine() } }
@@ -399,18 +414,13 @@ struct MoveStrip: View {
     var body: some View {
         if !organise.dragHidden, let id = organise.carryingGroup, let group = organise.index.groups.first(where: { $0.id == id }),
            case let moves = OrganiseRules.moveTargets(organise.index.projects, group), !moves.isEmpty {
-            HStack(spacing: 8) {
-                Text("Move to").font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted)
+            HStack(spacing: 10) {
+                Text("Move to").font(.geist(12, weight: .medium, relativeTo: .caption)).foregroundStyle(Color.ghost.mutedForeground)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(moves) { move in
                             let name = move.label.replacingOccurrences(of: "Move to ", with: "")
-                            let hot = over == (move.project ?? "")
-                            Text(name)
-                                .font(.geist(13, weight: .medium, relativeTo: .footnote)).foregroundStyle(Color.ghost.sidebarForeground).lineLimit(1)
-                                .padding(.horizontal, 12).frame(minHeight: 32)
-                                .background(hot ? Color.accentColor.opacity(0.2) : Color.ghost.sidebarAccent, in: GhostShape(GhostRadius.md))
-                                .overlay(GhostShape(GhostRadius.md).strokeBorder(hot ? Color.accentColor : Color.ghost.sidebarBorder, lineWidth: hot ? 2 : 1))
+                            MoveChip(name: name, hot: over == (move.project ?? ""))
                                 .dropDestination(for: DraggedSessions.self) { items, _ in
                                     organise.endDrag()
                                     guard items.contains(where: { $0.group == group.id }) else { return false }
@@ -422,7 +432,7 @@ struct MoveStrip: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 8)
             // The page's strip fills the 3.25rem `.list-head` it covers.
             .frame(maxWidth: .infinity, minHeight: 3.25 * GhostMetrics.current.rem, alignment: .leading)
             .background(Color.ghost.sidebar)
@@ -433,6 +443,31 @@ struct MoveStrip: View {
                 if !Task.isCancelled, organise.over == nil { organise.dragHidden = true }
             }
         }
+    }
+}
+
+/// The page's `.move-chip`: a dashed outline, which fills and takes the ring while the group is over it.
+private struct MoveChip: View {
+    let name: String
+    let hot: Bool
+
+    var body: some View {
+        let metrics = GhostMetrics.current
+        let rem = metrics.rem
+        let shape = GhostShape(GhostRadius.md)
+        Text(name)
+            .font(.geist(0.875 * rem, relativeTo: .body))
+            .foregroundStyle(Color.ghost.sidebarForeground)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            // The page's 1px border adds to its padding.
+            .padding(.horizontal, 0.75 * rem + (metrics.touch ? 1 : 0))
+            .frame(minHeight: 2.25 * rem)
+            .background { if hot { shape.fill(Color.ghost.sidebarAccent) } }
+            .overlay {
+                if hot { shape.strokeBorder(Color.ghost.ring, lineWidth: 2) } else { shape.strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
+            }
+            .contentShape(shape)
     }
 }
 
@@ -450,7 +485,7 @@ struct MacMoveStrip: View {
                     .font(.geist(0.75 * rem, weight: .medium, relativeTo: .caption))
                     .foregroundStyle(Color.ghost.mutedForeground)
                     .padding(.trailing, 0.25 * rem)
-                ForEach(targets) { target in chip(target, rem) }
+                ForEach(targets) { target in chip(target) }
                 Spacer(minLength: 0)
             }
             .padding(0.5 * rem)
@@ -460,21 +495,8 @@ struct MacMoveStrip: View {
         }
     }
 
-    private func chip(_ target: ViewTarget, _ rem: CGFloat) -> some View {
-        let hot = organise.over == .view(target.project)
-        let shape = GhostShape(GhostRadius.md)
-        return Text(target.label)
-            .font(.geist(0.875 * rem, relativeTo: .body))
-            .foregroundStyle(Color.ghost.sidebarForeground)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .padding(.horizontal, 0.75 * rem)
-            .frame(height: 2.25 * rem)
-            .background { if hot { shape.fill(Color.ghost.sidebarAccent) } }
-            .overlay {
-                if hot { shape.strokeBorder(Color.ghost.ring, lineWidth: 2) } else { shape.strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
-            }
-            .contentShape(shape)
+    private func chip(_ target: ViewTarget) -> some View {
+        MoveChip(name: target.label, hot: organise.over == .view(target.project))
             .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "chip:\(target.id)") { _ in .view(target.project) })
             .accessibilityLabel("Move to \(target.label)")
     }
