@@ -270,12 +270,18 @@ class App {
   chooseFirstRow() { return this.chooseRow(0); }
   // Chooses the session row named `title`. A long list is exposed lazily, so only the rows near the viewport are in the tree and an index can land outside them.
   // The sidebar is scrolled from the top in steps until the row is exposed, and the choice answers false when the end has no such row.
+  // The set goes by the row's path, which points at another row if the list moved after the read, so a choice counts only once the named row is the selected one.
   async chooseRowNamed(title) {
     const named = () => this.sessionRowNodes().find(row => row.kid(0, 0)?.desc === title);
+    const chosen = () => this.sessionRowNodes().some(row => row.selected === true && row.kid(0, 0)?.desc === title);
     for (let at = -1; at <= 5; at++) {
       if (at >= 0) { this.scrollSidebar(at / 5); await sleep(300); }
-      const row = named();
-      if (row) return this.set(row, 'AXSelected', true);
+      for (let tries = 0; tries < 3; tries++) {
+        const row = named();
+        if (!row) break;
+        if (this.set(row, 'AXSelected', true) && await until(`${title} chosen`, chosen, 3)) return true;
+        console.log(`     "${title}" was not the selected row after it was chosen, so it is chosen again`);
+      }
     }
     return false;
   }
