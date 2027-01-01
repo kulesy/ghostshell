@@ -13,6 +13,8 @@
 		A10000000000000000000002 /* GhostShellScreens in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000021 /* GhostShellScreens */; };
 		A10000000000000000000110 /* GhostShellKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000120 /* GhostShellKit */; };
 		A10000000000000000000111 /* GhostShellScreens in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000121 /* GhostShellScreens */; };
+		A10000000000000000000300 /* GhostShellKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000320 /* GhostShellKit */; };
+		A10000000000000000000301 /* GhostShellComplication.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A10000000000000000000310 /* GhostShellComplication.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -25,6 +27,17 @@
 				A10000000000000000000201 /* GhostShellWatch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000336 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A10000000000000000000301 /* GhostShellComplication.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -44,6 +57,13 @@
 			remoteGlobalIDString = A10000000000000000000150;
 			remoteInfo = GhostShelliPhone;
 		};
+		A10000000000000000000353 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000350;
+			remoteInfo = GhostShellComplication;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
@@ -53,6 +73,7 @@
 		A10000000000000000000100 /* GhostShelliPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GhostShelliPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000101 /* GhostShelliPhoneUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GhostShelliPhoneUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000105 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = GhostShelliPhone/Signing.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000310 /* GhostShellComplication.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GhostShellComplication.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -68,6 +89,21 @@
 		A10000000000000000000213 /* Exceptions for "GhostShellWatch" folder in "GhostShellWatch" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				Info.plist,
+			);
+			target = A10000000000000000000250 /* GhostShellWatch */;
+		};
+		A10000000000000000000313 /* Exceptions for "GhostShellComplication" folder in "GhostShellComplication" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A10000000000000000000350 /* GhostShellComplication */;
+		};
+		A10000000000000000000314 /* Exceptions for "GhostShellComplication" folder in "GhostShellWatch" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				GhostShellComplication.swift,
 				Info.plist,
 			);
 			target = A10000000000000000000250 /* GhostShellWatch */;
@@ -99,6 +135,15 @@
 		A10000000000000000000104 /* GhostShelliPhoneUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = GhostShelliPhoneUITests;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000312 /* GhostShellComplication */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000313 /* Exceptions for "GhostShellComplication" folder in "GhostShellComplication" target */,
+				A10000000000000000000314 /* Exceptions for "GhostShellComplication" folder in "GhostShellWatch" target */,
+			);
+			path = GhostShellComplication;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -137,6 +182,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000330 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000300 /* GhostShellKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -146,6 +199,7 @@
 				A10000000000000000000012 /* GhostShell */,
 				A10000000000000000000102 /* GhostShelliPhone */,
 				A10000000000000000000212 /* GhostShellWatch */,
+				A10000000000000000000312 /* GhostShellComplication */,
 				A10000000000000000000104 /* GhostShelliPhoneUITests */,
 				A10000000000000000000011 /* Info.plist */,
 				A10000000000000000000105 /* Signing.xcconfig */,
@@ -159,6 +213,7 @@
 				A10000000000000000000010 /* GhostShell.app */,
 				A10000000000000000000100 /* GhostShelliPhone.app */,
 				A10000000000000000000210 /* GhostShellWatch.app */,
+				A10000000000000000000310 /* GhostShellComplication.appex */,
 				A10000000000000000000101 /* GhostShelliPhoneUITests.xctest */,
 			);
 			name = Products;
@@ -174,13 +229,16 @@
 				A10000000000000000000232 /* Sources */,
 				A10000000000000000000230 /* Frameworks */,
 				A10000000000000000000234 /* Resources */,
+				A10000000000000000000336 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A10000000000000000000352 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000212 /* GhostShellWatch */,
+				A10000000000000000000312 /* GhostShellComplication */,
 			);
 			name = GhostShellWatch;
 			packageProductDependencies = (
@@ -261,6 +319,29 @@
 			productReference = A10000000000000000000101 /* GhostShelliPhoneUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		A10000000000000000000350 /* GhostShellComplication */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000360 /* Build configuration list for PBXNativeTarget "GhostShellComplication" */;
+			buildPhases = (
+				A10000000000000000000332 /* Sources */,
+				A10000000000000000000330 /* Frameworks */,
+				A10000000000000000000334 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000312 /* GhostShellComplication */,
+			);
+			name = GhostShellComplication;
+			packageProductDependencies = (
+				A10000000000000000000320 /* GhostShellKit */,
+			);
+			productName = GhostShellComplication;
+			productReference = A10000000000000000000310 /* GhostShellComplication.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -282,6 +363,9 @@
 						TestTargetID = A10000000000000000000150;
 					};
 					A10000000000000000000250 = {
+						CreatedOnToolsVersion = 16.4;
+					};
+					A10000000000000000000350 = {
 						CreatedOnToolsVersion = 16.4;
 					};
 				};
@@ -308,6 +392,7 @@
 				A10000000000000000000150 /* GhostShelliPhone */,
 				A10000000000000000000151 /* GhostShelliPhoneUITests */,
 				A10000000000000000000250 /* GhostShellWatch */,
+				A10000000000000000000350 /* GhostShellComplication */,
 			);
 		};
 /* End PBXProject section */
@@ -335,6 +420,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A10000000000000000000135 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000334 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -372,6 +464,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A10000000000000000000332 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -384,6 +483,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000150 /* GhostShelliPhone */;
 			targetProxy = A10000000000000000000153 /* PBXContainerItemProxy */;
+		};
+		A10000000000000000000352 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000350 /* GhostShellComplication */;
+			targetProxy = A10000000000000000000353 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -633,6 +737,60 @@
 			};
 			name = Release;
 		};
+		A10000000000000000000382 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000105 /* Signing.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GhostShellComplication/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = GhostShell;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kulesy.ghostshell.iphone.watchkitapp.complication;
+				PRODUCT_NAME = GhostShellComplication;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Debug;
+		};
+		A10000000000000000000383 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000105 /* Signing.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GhostShellComplication/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = GhostShell;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kulesy.ghostshell.iphone.watchkitapp.complication;
+				PRODUCT_NAME = GhostShellComplication;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -681,6 +839,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		A10000000000000000000360 /* Build configuration list for PBXNativeTarget "GhostShellComplication" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10000000000000000000382 /* Debug */,
+				A10000000000000000000383 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -710,6 +877,10 @@
 		A10000000000000000000121 /* GhostShellScreens */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = GhostShellScreens;
+		};
+		A10000000000000000000320 /* GhostShellKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = GhostShellKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

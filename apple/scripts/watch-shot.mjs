@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Takes the watch app's record screens in the Simulator, at the smallest watch and one near 46mm. Nothing here opens the Simulator window or takes the keyboard:
+// Takes the watch app's record screens and complication gallery in the Simulator, at the smallest watch and one near 46mm. Nothing here opens the Simulator window or takes the keyboard:
 // devices start with `simctl boot` and the shots come from `simctl io screenshot`. The Debug hooks fake the microphone and the iPhone, so no state needs either.
 //   node apple/scripts/watch-shot.mjs [--out <folder>] [--only <scenario>[,<scenario>...]]
 import { spawnSync } from 'node:child_process';
@@ -28,6 +28,7 @@ export const SCENARIOS = [
   { name: 'micrefused', args: ['-GSWatchRecord', 'micrefused'] },
   { name: 'question', args: ['-GSWatchRecord', 'question'] },
   { name: 'list', args: ['-GSWatchFixture', 'list', '-GSWatchPage', 'list'] },
+  { name: 'complications', args: ['-GSWatchComplication', '1'] },
 ];
 
 const argv = process.argv.slice(2);
