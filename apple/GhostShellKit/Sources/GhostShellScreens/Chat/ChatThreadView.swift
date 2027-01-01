@@ -14,6 +14,62 @@ private final class FootFade {
     var depth: CGFloat = 0
 }
 
+#if os(macOS)
+/// Tells when the reader jumps to the thread's end by its scroll bar, whether dragged, clicked or set by accessibility.
+private struct EndJumps: NSViewRepresentable {
+    let near: CGFloat
+    let landed: () -> Void
+
+    func makeNSView(context: Context) -> Spot { Spot() }
+    func updateNSView(_ view: Spot, context: Context) { (view.near, view.landed) = (near, landed) }
+
+    final class Spot: NSView {
+        var near: CGFloat = 0
+        var landed: () -> Void = {}
+        private var last = NSRect.zero
+        private var dragging = false
+        private var atEnd = false
+        /// A layout that changes the rows' height can throw the thread to its end and back in the same turn. Only a move in a turn of its own is the reader's.
+        private var resizing: Task<Void, Never>?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            let center = NotificationCenter.default
+            center.removeObserver(self)
+            guard window != nil, let scroll = enclosingScrollView else { return }
+            scroll.contentView.postsBoundsChangedNotifications = true
+            center.addObserver(self, selector: #selector(moved), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+            scroll.documentView?.postsFrameChangedNotifications = true
+            center.addObserver(self, selector: #selector(resized), name: NSView.frameDidChangeNotification, object: scroll.documentView)
+            center.addObserver(self, selector: #selector(began), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+            center.addObserver(self, selector: #selector(ended), name: NSScrollView.didEndLiveScrollNotification, object: scroll)
+        }
+
+        @objc private func began() { dragging = NSEvent.pressedMouseButtons != 0 }
+
+        @objc private func resized() {
+            resizing?.cancel()
+            resizing = Task { if !Task.isCancelled { resizing = nil } }
+        }
+
+        @objc private func moved() {
+            guard let scroll = enclosingScrollView, let rows = scroll.documentView else { return }
+            let (old, now) = (last, scroll.contentView.bounds)
+            last = now
+            guard resizing == nil, now.size == old.size else { return }
+            atEnd = rows.frame.height - now.maxY <= near
+            if atEnd, !dragging, now.minY - old.minY > now.height { landed() }
+        }
+
+        /// Opened again during the drag, the thread would lose the bar the reader is holding.
+        @objc private func ended() {
+            if dragging, atEnd { landed() }
+            dragging = false
+        }
+    }
+}
+#endif
+
 /// The rows of a chat in a lazy stack, so a chat of thousands of items only builds what is in view. It follows the end while the reader is at the end,
 /// and loads older items, keeping the row the reader was on, when they press Load earlier.
 struct ChatThreadView: View {
@@ -34,6 +90,9 @@ struct ChatThreadView: View {
     @State private var settlesAt = ContinuousClock.now
     @State private var containerHeight: CGFloat = 0
     @State private var landing: Task<Void, Never>?
+    #if os(macOS)
+    @State private var openings = 0
+    #endif
     #if os(iOS)
     @State private var endCheck: Task<Void, Never>?
     @State private var endTries = 0
@@ -66,11 +125,20 @@ struct ChatThreadView: View {
     // The page floats the button over the thread's bottom edge, centred, and fades it in once the reader is away from the end.
     private var thread: some View {
         scroller
+            #if os(macOS)
+            .id(openings)
+            // The button's own fade would otherwise cross-fade the two threads, and the old one could stay up.
+            .transition(.identity)
+            #endif
             .overlay(alignment: .bottom) {
                 if away {
                     Button("Scroll to end", systemImage: "arrow.down") {
                         pinned = true
+                        #if os(macOS)
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) } completion: { Task { if pinned { reopen() } } }
+                        #else
                         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) }
+                        #endif
                     }
                     .labelStyle(.iconOnly).buttonStyle(.ghost(.floating, size: .icon))
                     // On the phone the icon button is 44 tall to touch, so the 16 gap is measured from the drawn square.
@@ -115,6 +183,9 @@ struct ChatThreadView: View {
                         #endif
                 }
                 .scrollTargetLayout()
+                #if os(macOS)
+                .background(EndJumps(near: Self.near) { if !pinned { Task { reopen() } } })
+                #endif
                 .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
                 .padding(.vertical, ChatStyle.threadInset)
                 .frame(width: geo.size.width)
@@ -208,6 +279,20 @@ struct ChatThreadView: View {
         pinned = true
         away = false
     }
+
+    #if os(macOS)
+    /// A jump to the end crosses rows the lazy stack has only sized by a guess, so it can stop short or land on an empty screen.
+    /// A thread always opens at its real end, so it opens there again. See https://github.com/kulesy/ghostshell/issues/587.
+    private func reopen() {
+        restoring?.cancel()
+        landing?.cancel()
+        position = ScrollPosition()
+        pinned = true
+        away = false
+        settlesAt = .now + Self.settle
+        openings += 1
+    }
+    #endif
 
     #if os(iOS)
     /// The lazy stack sizes unbuilt rows by estimate, so the end it scrolled to can have no row drawn. A scroll to the last element builds the real end.
