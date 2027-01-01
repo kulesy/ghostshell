@@ -94,17 +94,19 @@ final class ChatThreadScrollTests: XCTestCase {
         r.scroll.reflectScrolledClipView(clip)
     }
 
-    private func offersScrollToEnd(_ r: Rig) -> Bool {
-        func walk(_ element: NSObject) -> Bool {
-            if (element.responds(to: Selector(("accessibilityLabel"))) ? element.perform(Selector(("accessibilityLabel")))?.takeUnretainedValue() as? String : nil) == "Scroll to end" { return true }
+    private func scrollToEndButton(_ r: Rig) -> NSObject? {
+        func walk(_ element: NSObject) -> NSObject? {
+            if (element.responds(to: Selector(("accessibilityLabel"))) ? element.perform(Selector(("accessibilityLabel")))?.takeUnretainedValue() as? String : nil) == "Scroll to end" { return element }
             // SwiftUI's own nodes answer the selector and don't conform to the protocol.
             let read = Selector(("accessibilityChildren"))
             var children = element.responds(to: read) ? element.perform(read)?.takeUnretainedValue() as? [Any] ?? [] : []
             if children.isEmpty { children = (element as? NSView)?.subviews ?? [] }
-            return children.contains { ($0 as? NSObject).map(walk) ?? false }
+            return children.lazy.compactMap { ($0 as? NSObject).flatMap(walk) }.first
         }
-        return r.window.contentView.map(walk) ?? false
+        return r.window.contentView.flatMap { walk($0) }
     }
+
+    private func offersScrollToEnd(_ r: Rig) -> Bool { scrollToEndButton(r) != nil }
 
     /// Runs `change` and reports whether "Scroll to end" showed at any tick while the thread settled.
     private func letGoDuring(_ r: Rig, _ change: () throws -> Void) async throws -> Bool {
@@ -221,6 +223,51 @@ final class ChatThreadScrollTests: XCTestCase {
             if end == 0 { r.window.setContentSize(first); try await settle(r, 6) }
         }
         XCTAssertLessThan(gap(r), 1, "the resize left the thread short of its end")
+    }
+
+    /// The jump builds the last rows, which the lazy stack had sized by estimate.
+    func testScrollToEndReachesTheEnd() async throws {
+        let (tall, short) = (tallReply(8), #"{"kind":"user","text":"And again"}"#)
+        let pages = [(50, items(0..<50)), (1, tall), (2, [tall, short].joined(separator: ",")), (52, [items(0..<50), tall, short].joined(separator: ","))]
+        for (rows, page) in pages {
+            let r = try await rig(rows: rows, page: page)
+            for move in ["button", "scroll bar"] {
+                try await leaveTheEnd(r)
+                if move == "button" { try pressScrollToEnd(r) } else { drag(r, to: 1) }
+                try await settle(r, 20)
+                XCTAssertLessThan(gap(r), 1, "the \(move) left a chat of \(rows) rows short of its end")
+                let stillAway = try await letGoDuring(r) {}
+                XCTAssertFalse(stillAway, "a chat of \(rows) rows still offered Scroll to end after the \(move)")
+            }
+        }
+    }
+
+    func testAScrollUpRightAfterScrollToEndLetsGoOfTheEnd() async throws {
+        let r = try await rig()
+        try await leaveTheEnd(r)
+        try pressScrollToEnd(r)
+        try await settle(r, 6)
+        let letGo = try await letGoDuring(r) { try wheel(r, up: 300) }
+        XCTAssertTrue(letGo, "the thread held its end against a scroll up")
+        XCTAssertGreaterThan(gap(r), 100, "the thread pulled the reader back to its end")
+    }
+
+    private func leaveTheEnd(_ r: Rig) async throws {
+        let letGo = try await letGoDuring(r) { drag(r, to: 0) }
+        XCTAssertTrue(letGo, "the thread did not offer Scroll to end after a jump to the top")
+    }
+
+    private func pressScrollToEnd(_ r: Rig) throws {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        _ = try XCTUnwrap(scrollToEndButton(r)).perform(Selector(("accessibilityPerformPress")))
+    }
+
+    private func tallReply(_ blocks: Int) -> String {
+        let fence = String(repeating: "`", count: 3)
+        let text = (0..<blocks).map { "Block \($0) runs a command and its output is long enough to wrap here.\\n\\n\(fence)bash\\nnpm test -- upload\\n\(fence)" }.joined(separator: "\\n\\n")
+        return #"{"kind":"assistant","msgId":"tall","text":"\#(text)"}"#
     }
 }
 #endif

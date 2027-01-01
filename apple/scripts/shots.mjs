@@ -286,8 +286,9 @@ class App {
     return false;
   }
   // The chat is the last vertical scroll bar in the window, after the sidebar's. 0 is the top and 1 the end.
+  chatBar() { return this.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1); }
   scrollChat(to) {
-    const bar = this.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1);
+    const bar = this.chatBar();
     return !!bar && this.set(bar, 'AXValue', to);
   }
   // The terminal panel's scroll area, which holds its own vertical bar.
@@ -2977,8 +2978,10 @@ async function terminalFlow(bundle, appearance) {
     await app.both('term-blocks-top');
     app.scrollChat(1);
     await sleep(1200);
+    const end = app.chatBar()?.value;
+    const atEnd = check(end > 0.99 && !app.hasButton('Scroll to end'), `a chat scrolled to its end reaches it before any resize (scroll bar at ${end})`);
     await app.both('term-blocks-end');
-    check(!app.hasButton('Scroll to end'), 'a chat scrolled to its end stays there through a resize');
+    if (atEnd) check(!app.hasButton('Scroll to end'), 'a chat scrolled to its end stays there through a resize');
 
     check(app.press('Terminal'), 'the chat head has a Terminal button');
     check(await until('panel', () => app.hasText('npm run dev'), 20), 'the terminal panel shows its runs');
