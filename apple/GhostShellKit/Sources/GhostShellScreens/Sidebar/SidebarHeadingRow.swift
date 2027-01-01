@@ -59,7 +59,7 @@ struct HeadingRow: View {
             .sidebarBox((hovered || current) && renaming == nil, ringed: ringed)
             .onHover { hovered = $0 }
             // The page pads the first group too, where no rule is drawn.
-            .padding(.top, first && !metrics.touch ? metrics.rule : 0)
+            .padding(.top, first ? (metrics.touch ? 0.5 * metrics.rem : metrics.rule) : 0)
         }
         .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top?($0) }
         .contentShape(Rectangle())
