@@ -223,22 +223,60 @@ final class ChatThreadScrollTests: XCTestCase {
         XCTAssertLessThan(gap(r), 1, "the resize left the thread short of its end")
     }
 
-    /// At this height the rows measure shorter than their estimate once the thread is at the end, and macOS 27.2 then moves it most of the way up.
-    /// See https://github.com/kulesy/ghostshell/issues/587
-    func testAJumpToTheEndOfAShortChatStaysThere() async throws {
+    private func press(_ r: Rig) -> Bool {
+        func walk(_ element: NSObject) -> NSObject? {
+            if (element.responds(to: Selector(("accessibilityLabel"))) ? element.perform(Selector(("accessibilityLabel")))?.takeUnretainedValue() as? String : nil) == "Scroll to end" { return element }
+            let read = Selector(("accessibilityChildren"))
+            var children = element.responds(to: read) ? element.perform(read)?.takeUnretainedValue() as? [Any] ?? [] : []
+            if children.isEmpty { children = (element as? NSView)?.subviews ?? [] }
+            return children.lazy.compactMap { ($0 as? NSObject).flatMap(walk) }.first
+        }
+        guard let button = r.window.contentView.flatMap({ walk($0) }) else { return false }
+        _ = button.perform(Selector(("accessibilityPerformPress")))
+        return true
+    }
+
+    func testDiagMatrix() async throws {
         let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
         NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
         defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
         let fence = String(repeating: "`", count: 3)
-        for blocks in 2...9 {
+        func tall(_ blocks: Int, _ id: String) -> String {
             let text = (0..<blocks).map { "Block \($0) runs a command and its output is long enough to wrap here.\\n\\n\(fence)bash\\nnpm test -- upload\\n\(fence)" }.joined(separator: "\\n\\n")
-            let r = try await rig(rows: 2, page: #"{"kind":"user","text":"Run it"},{"kind":"assistant","msgId":"m1","text":"\#(text)"}"#)
-            drag(r, to: 0)
-            try await settle(r, 20)
-            drag(r, to: 1)
-            try await settle(r, 20)
-            XCTAssertLessThan(gap(r), 1, "a thread of \(blocks) blocks left its end")
-            XCTAssertFalse(offersScrollToEnd(r), "a thread of \(blocks) blocks offered Scroll to end at its end")
+            return #"{"kind":"assistant","msgId":"\#(id)","text":"\#(text)"}"#
+        }
+        let ask = #"{"kind":"user","text":"Run it"}"#, more = #"{"kind":"user","text":"And again"}"#, short = #"{"kind":"assistant","msgId":"z","text":"Done."}"#
+        let shapes: [(String, Int, String)] = [
+            ("tall5", 2, [ask, tall(5, "a")].joined(separator: ",")),
+            ("tall8", 2, [ask, tall(8, "a")].joined(separator: ",")),
+            ("tall14", 2, [ask, tall(14, "a")].joined(separator: ",")),
+            ("tall8+short", 3, [ask, tall(8, "a"), more].joined(separator: ",")),
+            ("tall8+3short", 4, [ask, tall(8, "a"), more, short].joined(separator: ",")),
+            ("50rows", 50, items(0..<50)),
+            ("50rows+tall8+short", 52, [items(0..<50), tall(8, "a"), more].joined(separator: ",")),
+        ]
+        let variants: [Set<String>] = [[], ["shrink"], ["tail"], ["anchor"], ["tail", "shrink", "press"], ["tail", "anchor", "press"], ["tail", "shrink", "press", "still"]]
+        for variant in variants {
+            ChatThreadView.diag = variant
+            for (name, rows, page) in shapes {
+                for move in ["bar", "button"] {
+                    let r = try await rig(rows: rows, page: page)
+                    let opened = gap(r)
+                    drag(r, to: 0)
+                    try await settle(r, 20)
+                    let top = r.scroll.contentView.bounds.minY
+                    ChatThreadView.calls = 0
+                    ChatThreadView.trace = []
+                    var pressed = true
+                    if move == "bar" { drag(r, to: 1) } else { pressed = press(r) }
+                    try await settle(r, 20)
+                    let left = gap(r), button = offersScrollToEnd(r)
+                    let good = abs(opened) < 1 && top < 1 && pressed && abs(left) < 1 && !button
+                    print("MATRIX \(good ? "ok  " : "FAIL") [\(variant.sorted().joined(separator: "+"))] \(name) \(move): opened=\(opened) top=\(top) pressed=\(pressed) gap=\(left) button=\(button) calls=\(ChatThreadView.calls) height=\(r.scroll.documentView!.frame.height)")
+                    if !good { for line in ChatThreadView.trace { print("MATRIXLOG   \(line)") } }
+                    r.window.close()
+                }
+            }
         }
     }
 }

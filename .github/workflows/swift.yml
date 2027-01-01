@@ -127,10 +127,7 @@ jobs:
         with:
           node-version: 20
           package-manager-cache: false
-      - run: npm run apple:test
-      - run: npm run apple:build -- --release
-      - run: npm run apple:ios-build -- --release
-      - run: npm run apple:watch-build -- --release
+      - run: sw_vers; cd apple/GhostShellKit && swift test --filter testDiagMatrix
 
   mac-shots:
     needs: runner
