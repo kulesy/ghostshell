@@ -360,6 +360,9 @@ async function shoot() {
   const fixtures = await startFixtures(stub);
   const emptyFixtures = await startFixtures(stub, { empty: true });
   const bannerFixtures = await startFixtures(stub, { banners: true });
+  // Only this stub lists the long chats with rows of uneven height, so no other test or shot sees them.
+  const tall = await startChatStub({ extra: ['group-tall', 'tall-end', 'mixed'], only: true });
+  const tallFixtures = await startFixtures(tall);
   const booted = [];
   let ok = true;
   const release = await acquire(SIMULATOR_LOCK, { what: 'the Simulators', checkout: path.resolve(apple, '..') });
@@ -380,6 +383,7 @@ async function shoot() {
         const stubs = await startStubs();
         stubs.addresses.accountsempty = emptyFixtures.address;
         stubs.addresses.banners = bannerFixtures.address;
+        stubs.addresses.tall = tallFixtures.address;
         // Fresh for each run too, because the project and the problem line a test turns on stay on.
         const blankFixtures = await startFixtures(stub, { blank: true });
         stubs.addresses.listempty = blankFixtures.address;
@@ -406,6 +410,8 @@ async function shoot() {
     fixtures.stop();
     emptyFixtures.stop();
     bannerFixtures.stop();
+    tallFixtures.stop();
+    tall.stop();
     stub.stop();
     release();
   }
