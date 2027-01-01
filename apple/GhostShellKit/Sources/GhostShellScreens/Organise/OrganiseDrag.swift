@@ -452,14 +452,16 @@ private struct MoveChip: View {
     let hot: Bool
 
     var body: some View {
-        let rem = GhostMetrics.current.rem
+        let metrics = GhostMetrics.current
+        let rem = metrics.rem
         let shape = GhostShape(GhostRadius.md)
         Text(name)
             .font(.geist(0.875 * rem, relativeTo: .body))
             .foregroundStyle(Color.ghost.sidebarForeground)
             .lineLimit(1)
             .truncationMode(.tail)
-            .padding(.horizontal, 0.75 * rem)
+            // The page's 1px border adds to its padding.
+            .padding(.horizontal, 0.75 * rem + (metrics.touch ? 1 : 0))
             .frame(minHeight: 2.25 * rem)
             .background { if hot { shape.fill(Color.ghost.sidebarAccent) } }
             .overlay {

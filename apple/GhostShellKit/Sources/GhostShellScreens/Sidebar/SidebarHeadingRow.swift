@@ -102,6 +102,8 @@ struct HeadingLabel: View {
                 .frame(minWidth: touch ? 20 : 18.75)
                 .accessibilityLabel("\(count) session\(count == 1 ? "" : "s")")
         }
+        // The page's label sits a point lower against the heading's icons.
+        .offset(y: touch ? 1 : 0)
     }
 }
 
