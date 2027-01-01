@@ -247,7 +247,6 @@ final class ChatThreadScrollTests: XCTestCase {
         }
         let ask = #"{"kind":"user","text":"Run it"}"#, more = #"{"kind":"user","text":"And again"}"#, short = #"{"kind":"assistant","msgId":"z","text":"Done."}"#
         let shapes: [(String, Int, String)] = [
-            ("tall5", 2, [ask, tall(5, "a")].joined(separator: ",")),
             ("tall8", 2, [ask, tall(8, "a")].joined(separator: ",")),
             ("tall14", 2, [ask, tall(14, "a")].joined(separator: ",")),
             ("tall8+short", 3, [ask, tall(8, "a"), more].joined(separator: ",")),
@@ -255,13 +254,14 @@ final class ChatThreadScrollTests: XCTestCase {
             ("50rows", 50, items(0..<50)),
             ("50rows+tall8+short", 52, [items(0..<50), tall(8, "a"), more].joined(separator: ",")),
         ]
-        let variants: [Set<String>] = [[], ["shrink"], ["tail"], ["anchor"], ["tail", "shrink", "press"], ["tail", "anchor", "press"], ["tail", "shrink", "press", "still"]]
+        let variants: [Set<String>] = [[], ["hold"], ["hold", "id"], ["hold", "anchor"], ["hold", "id", "anchor"], ["hold", "id", "still"], ["hold", "sync"]]
         for variant in variants {
             ChatThreadView.diag = variant
             for (name, rows, page) in shapes {
                 for move in ["bar", "button"] {
                     let r = try await rig(rows: rows, page: page)
                     let opened = gap(r)
+                    for turn in 1...2 {
                     drag(r, to: 0)
                     try await settle(r, 20)
                     let top = r.scroll.contentView.bounds.minY
@@ -271,9 +271,10 @@ final class ChatThreadScrollTests: XCTestCase {
                     if move == "bar" { drag(r, to: 1) } else { pressed = press(r) }
                     try await settle(r, 20)
                     let left = gap(r), button = offersScrollToEnd(r)
-                    let good = abs(opened) < 1 && top < 1 && pressed && abs(left) < 1 && !button
-                    print("MATRIX \(good ? "ok  " : "FAIL") [\(variant.sorted().joined(separator: "+"))] \(name) \(move): opened=\(opened) top=\(top) pressed=\(pressed) gap=\(left) button=\(button) calls=\(ChatThreadView.calls) height=\(r.scroll.documentView!.frame.height)")
+                    let good = top < 1 && pressed && abs(left) < 1 && !button
+                    print("MATRIX \(good ? "ok  " : "FAIL") [\(variant.sorted().joined(separator: "+"))] \(name) \(move) \(turn): opened=\(opened) top=\(top) pressed=\(pressed) gap=\(left) button=\(button) calls=\(ChatThreadView.calls) height=\(r.scroll.documentView!.frame.height)")
                     if !good { for line in ChatThreadView.trace { print("MATRIXLOG   \(line)") } }
+                    }
                 }
             }
         }

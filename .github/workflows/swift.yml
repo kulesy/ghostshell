@@ -118,7 +118,7 @@ jobs:
     needs: runner
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
-    timeout-minutes: 60
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

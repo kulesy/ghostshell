@@ -14,12 +14,16 @@ private final class FootFade {
     var depth: CGFloat = 0
 }
 
+private final class LastGap { var gap: CGFloat = 0 }
+
 /// The rows of a chat in a lazy stack, so a chat of thousands of items only builds what is in view. It follows the end while the reader is at the end,
 /// and loads older items, keeping the row the reader was on, when they press Load earlier.
 struct ChatThreadView: View {
-    static var diag: Set<String> = []
+    static var diag = Set((UserDefaults.standard.string(forKey: "GSChatDiag") ?? "").split(separator: "+").map(String.init))
     static var calls = 0
     static var trace: [String] = []
+    @State private var last = LastGap()
+    @State private var holding: Task<Void, Never>?
     @Environment(ChatModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // NOTE: [13 Nov 2026] EK - Do not start at ScrollPosition(edge: .bottom) or scroll to the edge while the rows fit. SwiftUI then leaves the content offset by the thread's inset, 16pt in x and y on iOS 18.6.
@@ -44,9 +48,7 @@ struct ChatThreadView: View {
 
     private static let near: CGFloat = 40
     private static let settle = Duration.milliseconds(500)
-    #if os(iOS)
     private static let endID = "thread-end"
-    #endif
 
     var body: some View {
         switch model.phase {
@@ -73,8 +75,8 @@ struct ChatThreadView: View {
                 if away {
                     Button("Scroll to end", systemImage: "arrow.down") {
                         pinned = true
-                        if Self.diag.contains("press") { settlesAt = .now + Self.settle }
-                        withAnimation(reduceMotion || Self.diag.contains("still") ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) }
+                        if Self.diag.contains("hold") { hold(after: Self.diag.contains("still") || reduceMotion ? 50 : 300) }
+                        withAnimation(reduceMotion || Self.diag.contains("still") ? nil : .easeOut(duration: 0.25)) { jump() }
                     }
                     .labelStyle(.iconOnly).buttonStyle(.ghost(.floating, size: .icon))
                     // On the phone the icon button is 44 tall to touch, so the 16 gap is measured from the drawn square.
@@ -92,7 +94,6 @@ struct ChatThreadView: View {
         // The width comes from the reader so no row can widen it, and a reader adds no ideal width that would widen the Mac pane.
         GeometryReader { geo in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if model.hasEarlier {
                         // The Mac's extra 1.5 a side makes up the page's 1pt border and wider text, for its 105 by 34.
@@ -111,28 +112,13 @@ struct ChatThreadView: View {
                             .threadRowIndex(n)
                             .threadRow()
                     }
-                    if !Self.diag.contains("tail") {
                     BashLiveCards().threadRowIndex(rows.count).threadRow()
                     ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 1).threadRow() }
                     ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 2).threadRow() }
                     LiveArea().threadRowIndex(rows.count + 3).threadRow()
-                        #if os(iOS)
                         .id(Self.endID)
-                        #endif
-                    }
                 }
                 .scrollTargetLayout()
-                if Self.diag.contains("tail") {
-                    let rows = model.rows
-                    BashLiveCards().threadRowIndex(rows.count).threadRow()
-                    ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 1).threadRow() }
-                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 2).threadRow() }
-                    LiveArea().threadRowIndex(rows.count + 3).threadRow()
-                        #if os(iOS)
-                        .id(Self.endID)
-                        #endif
-                }
-                }
                 .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
                 .padding(.vertical, ChatStyle.threadInset)
                 .frame(width: geo.size.width)
@@ -143,6 +129,7 @@ struct ChatThreadView: View {
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(Self.diag.contains("anchor") && pinned ? .bottom : nil, for: .sizeChanges)
+            .onScrollPhaseChange { _, phase in if phase == .interacting || phase == .tracking { stopHolding() } }
             .scrollDismissesKeyboard(.never)
             #if os(iOS)
             // Picking part of a message ends when the reader scrolls or taps away from it.
@@ -164,16 +151,19 @@ struct ChatThreadView: View {
                 let heightChanged = new.container != containerHeight
                 containerHeight = new.container
                 let resized = new.content != old.content || heightChanged
-                if heightChanged || (Self.diag.contains("shrink") && pinned && new.content < old.content && new.gap < 0) { settlesAt = .now + Self.settle }
+                if heightChanged { settlesAt = .now + Self.settle }
                 landing?.cancel()
-                let settling = resized || .now < settlesAt
-                let following = settling && pinned && overflows && new.gap > 0.5
+                let held = holding != nil
+                last.gap = new.gap
+                let settling = resized || held || .now < settlesAt
+                let following = settling && !(held && !Self.diag.contains("sync")) && pinned && overflows && new.gap > 0.5
                 if settling {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
                     // A resize also moves the offset on its own for a moment with the sizes unchanged, which is not the reader scrolling up.
                     if following { position.scrollTo(edge: .bottom) }
                     if !pinned, new.gap <= Self.near { landing = Task { await land() } }
                 } else if new.gap <= Self.near {
+                    if !pinned, Self.diag.contains("hold") { hold(after: 50) }
                     pinned = true
                 } else if new.top < old.top {
                     // Only a scroll up lets go of the end, as on the page. A box that grows under the thread leaves a gap too.
@@ -190,7 +180,7 @@ struct ChatThreadView: View {
                 }
                 away = !pinned && new.gap > Self.near
                 Self.calls += 1
-                if Self.trace.count < 40 { Self.trace.append("gap=\(Int(new.gap)) top=\(Int(old.top))>\(Int(new.top)) content=\(Int(old.content))>\(Int(new.content)) settling=\(settling) pinned=\(pinned)") }
+                if Self.trace.count < 40 { Self.trace.append("gap=\(Int(new.gap)) top=\(Int(old.top))>\(Int(new.top)) content=\(Int(old.content))>\(Int(new.content)) settling=\(settling) pinned=\(pinned) held=\(held)") }
                 // A streamed line is about to be followed to the end, so it must not fade for the frame before the jump.
                 let depth = following ? 0 : Self.fadeDepth(gap: new.gap, height: new.container)
                 if fade.depth != depth { fade.depth = depth }
@@ -220,6 +210,30 @@ struct ChatThreadView: View {
         let rem = GhostMetrics.current.rem
         let t = min(1, max(0, gap) / (6 * rem))
         return (min(0.12 * height, 2.5 * rem) * t * t * (3 - 2 * t)).rounded()
+    }
+
+    private func jump() {
+        if Self.diag.contains("id") { position.scrollTo(id: Self.endID, anchor: .bottom) } else { position.scrollTo(edge: .bottom) }
+    }
+
+    private func stopHolding() { holding?.cancel(); holding = nil }
+
+    private func hold(after wait: Int) {
+        holding?.cancel()
+        holding = Task {
+            try? await Task.sleep(for: .milliseconds(wait))
+            var calm = 0
+            for _ in 0..<12 {
+                guard !Task.isCancelled else { return }
+                Self.trace.append("hold gap=\(Int(last.gap)) calm=\(calm)")
+                if abs(last.gap) < 1 { calm += 1 } else { calm = 0; jump() }
+                if calm == 3 { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard !Task.isCancelled else { return }
+            holding = nil
+            if last.gap > Self.near { pinned = false; away = true }
+        }
     }
 
     /// A thread that comes to rest at its end while its sizes settle holds the end again, or the next resize would leave it short with the arrow on.
