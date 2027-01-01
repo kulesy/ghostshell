@@ -2975,6 +2975,7 @@ async function terminalFlow(bundle, appearance) {
         if (act === 'bar') app.scrollChat(1); else app.press('Scroll to end');
         await sleep(1500); await look(`${act}-${n}`);
       }
+      for (const [label, size] of [['small', MIN_SIZE], ['back', DEFAULT_SIZE], ['small2', MIN_SIZE]]) { app.resize(size); await sleep(1500); await look(label); }
       return;
     }
     check(hasRun, 'a command block shows its Run button');
@@ -3025,10 +3026,19 @@ async function terminalFlow(bundle, appearance) {
     await app.both('term-blocks-top');
     app.scrollChat(1);
     await sleep(1200);
-    const end = app.chatBar()?.value;
-    const atEnd = check(end > 0.99 && !app.hasButton('Scroll to end'), `a chat scrolled to its end reaches it before any resize (scroll bar at ${end})`);
-    await app.both('term-blocks-end');
-    if (atEnd) check(!app.hasButton('Scroll to end'), 'a chat scrolled to its end stays there through a resize');
+    // The bar's own end can be past the last message, so where that message sits counts too.
+    const rise = () => {
+      const bar = app.chatBar();
+      const last = app.findAll(node => node.role === 'AXStaticText' && node.value?.includes('await server.ready();')).at(-1);
+      return bar && last ? bar.pos[1] + bar.size[1] - last.pos[1] - last.size[1] : null;
+    };
+    const atEnd = where => {
+      const [bar, up] = [app.chatBar()?.value, rise()];
+      return check(bar > 0.99 && up > 0 && up < 120 && !app.hasButton('Scroll to end'), `a chat scrolled to its end ${where} (scroll bar at ${bar}, last message ${up} above the edge)`);
+    };
+    const reached = atEnd('reaches it before any resize');
+    await app.both('term-blocks-end', () => { if (reached) atEnd('stays there in a small window'); });
+    if (reached) atEnd('stays there through a resize');
 
     check(app.press('Terminal'), 'the chat head has a Terminal button');
     check(await until('panel', () => app.hasText('npm run dev'), 20), 'the terminal panel shows its runs');

@@ -14,15 +14,6 @@ private final class FootFade {
     var depth: CGFloat = 0
 }
 
-#if os(macOS)
-/// What the hold on the end reads between layouts, kept out of the thread's own state so a scroll redraws nothing.
-@MainActor
-private final class EndWatch {
-    var gap: CGFloat = 0
-    var byHand = false
-}
-#endif
-
 /// The rows of a chat in a lazy stack, so a chat of thousands of items only builds what is in view. It follows the end while the reader is at the end,
 /// and loads older items, keeping the row the reader was on, when they press Load earlier.
 struct ChatThreadView: View {
@@ -44,8 +35,7 @@ struct ChatThreadView: View {
     @State private var containerHeight: CGFloat = 0
     @State private var landing: Task<Void, Never>?
     #if os(macOS)
-    @State private var end = EndWatch()
-    @State private var holding: Task<Void, Never>?
+    @State private var builtFrom: String?
     #else
     @State private var endCheck: Task<Void, Never>?
     @State private var endTries = 0
@@ -54,7 +44,9 @@ struct ChatThreadView: View {
     private static let near: CGFloat = 40
     private static let settle = Duration.milliseconds(500)
     private static let glide = 0.25
-    #if os(iOS)
+    #if os(macOS)
+    private static let built = 20
+    #else
     private static let endID = "thread-end"
     #endif
 
@@ -83,9 +75,6 @@ struct ChatThreadView: View {
                 if away {
                     Button("Scroll to end", systemImage: "arrow.down") {
                         pinned = true
-                        #if os(macOS)
-                        holdEnd(after: reduceMotion ? .zero : .seconds(Self.glide))
-                        #endif
                         withAnimation(reduceMotion ? nil : .easeOut(duration: Self.glide)) { position.scrollTo(edge: .bottom) }
                     }
                     .labelStyle(.iconOnly).buttonStyle(.ghost(.floating, size: .icon))
@@ -104,38 +93,12 @@ struct ChatThreadView: View {
         // The width comes from the reader so no row can widen it, and a reader adds no ideal width that would widen the Mac pane.
         GeometryReader { geo in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if model.hasEarlier {
-                        // The Mac's extra 1.5 a side makes up the page's 1pt border and wider text, for its 105 by 34.
-                        Button { loadEarlier() } label: { Text("Load earlier").padding(.horizontal, macOr(1.5, 0)) }
-                            .buttonStyle(.ghost(.outline, size: macOr(GhostButtonStyle.Size.regular, .compact)))
-                            .disabled(model.loadingEarlier)
-                            .frame(maxWidth: .infinity)
-                            .padding(.bottom, 16)
-                            .threadRow()
-                    }
-                    let rows = model.rows
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { n, row in
-                        ChatRowView(row: row, opened: model.opened, running: isRunning(row, last: n == rows.count - 1), fileLinks: model.chat.fileLinks,
-                                    connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : ChatStyle.rowGap))
-                            .equatable()
-                            .threadRowIndex(n)
-                            .threadRow()
-                    }
-                    BashLiveCards().threadRowIndex(rows.count).threadRow()
-                    ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 1).threadRow() }
-                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 2).threadRow() }
-                    LiveArea().threadRowIndex(rows.count + 3).threadRow()
-                        #if os(iOS)
-                        .id(Self.endID)
-                        #endif
-                }
-                .scrollTargetLayout()
-                .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
-                .padding(.vertical, ChatStyle.threadInset)
-                .frame(width: geo.size.width)
-                .threadContent()
-                .chatText()
+                stack
+                    .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
+                    .padding(.vertical, ChatStyle.threadInset)
+                    .frame(width: geo.size.width)
+                    .threadContent()
+                    .chatText()
             }
             .threadSelecting(position: $position)
             .scrollPosition($position)
@@ -145,14 +108,6 @@ struct ChatThreadView: View {
             // Picking part of a message ends when the reader scrolls or taps away from it.
             .onScrollPhaseChange { _, phase in if phase == .interacting { MessageSelection.of(model.chat).end() } }
             .simultaneousGesture(TapGesture().onEnded { MessageSelection.of(model.chat).end() })
-            #endif
-            #if os(macOS)
-            // Rows built by a jump to the end change the content's size under it. See `holdEnd`.
-            .defaultScrollAnchor(pinned ? .bottom : nil, for: .sizeChanges)
-            .onScrollPhaseChange { _, phase in
-                end.byHand = phase == .tracking || phase == .interacting || phase == .decelerating
-                if end.byHand { letGo() }
-            }
             #endif
             .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.1) {
                 visible = $0
@@ -164,12 +119,6 @@ struct ChatThreadView: View {
                 ScrollMetrics(gap: geometry.contentSize.height - geometry.visibleRect.maxY, top: geometry.visibleRect.minY, content: geometry.contentSize.height, container: geometry.containerSize.height)
             } action: { old, new in
                 overflows = new.content > new.container
-                #if os(macOS)
-                end.gap = new.gap
-                let held = holding != nil
-                #else
-                let held = false
-                #endif
                 // NOTE: [1 Jan 2027] EK - Do not compare with old.container. On a Mac window shrink, no call has old and new heights that differ.
                 // See https://github.com/kulesy/ghostshell/issues/570
                 let heightChanged = new.container != containerHeight
@@ -177,7 +126,7 @@ struct ChatThreadView: View {
                 let resized = new.content != old.content || heightChanged
                 if heightChanged { settlesAt = .now + Self.settle }
                 landing?.cancel()
-                let settling = resized || held || .now < settlesAt
+                let settling = resized || .now < settlesAt
                 let following = settling && pinned && overflows && new.gap > 0.5
                 if settling {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
@@ -185,9 +134,6 @@ struct ChatThreadView: View {
                     if following { position.scrollTo(edge: .bottom) }
                     if !pinned, new.gap <= Self.near { landing = Task { await land() } }
                 } else if new.gap <= Self.near {
-                    #if os(macOS)
-                    if !pinned, !end.byHand { holdEnd() }
-                    #endif
                     pinned = true
                 } else if new.top < old.top {
                     // Only a scroll up lets go of the end, as on the page. A box that grows under the thread leaves a gap too.
@@ -216,12 +162,7 @@ struct ChatThreadView: View {
                 #if os(iOS)
                 endTries = 0
                 #endif
-                if overflows {
-                    #if os(macOS)
-                    holdEnd()
-                    #endif
-                    position.scrollTo(edge: .bottom)
-                }
+                if overflows { position.scrollTo(edge: .bottom) }
             }
             .onChange(of: model.earlierCount) { restore() }
             // NOTE: [19 Dec 2026] EK - An overlay that takes no taps. As a `.mask` here, the form card's field on the SE raised no keyboard (Swift run 50465329616).
@@ -229,6 +170,76 @@ struct ChatThreadView: View {
             .accessibilityLabel("Messages")
             .background(Color.ghost.background.ignoresSafeArea())
         }
+    }
+
+    /// A lazy stack sizes the rows it hasn't built by a guess. On the Mac a jump could then stop short of the chat's end, or go past it to an empty screen.
+    /// So the Mac always builds the last rows, and the end is where they say it is. See https://github.com/kulesy/ghostshell/issues/587.
+    private var stack: some View {
+        let rows = model.rows
+        #if os(macOS)
+        let split = firstBuilt(in: rows)
+        return VStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                earlier
+                drawn(rows, 0..<split)
+            }
+            .scrollTargetLayout()
+            VStack(alignment: .leading, spacing: 0) {
+                drawn(rows, split..<rows.count)
+                foot(after: rows.count)
+            }
+            .scrollTargetLayout()
+        }
+        // The rows change stacks only while the reader is at the end, as a row above them that turns lazy would move what they are reading.
+        .onChange(of: rows.count, initial: true) {
+            if pinned, builtFrom == nil || rows.count - split >= 2 * Self.built { builtFrom = rows.dropLast(Self.built - 1).last?.id ?? rows.first?.id }
+        }
+        #else
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            earlier
+            drawn(rows, 0..<rows.count)
+            foot(after: rows.count)
+        }
+        .scrollTargetLayout()
+        #endif
+    }
+
+    #if os(macOS)
+    private func firstBuilt(in rows: [ChatRow]) -> Int {
+        rows.firstIndex { $0.id == builtFrom } ?? max(0, rows.count - Self.built)
+    }
+    #endif
+
+    @ViewBuilder private var earlier: some View {
+        if model.hasEarlier {
+            // The Mac's extra 1.5 a side makes up the page's 1pt border and wider text, for its 105 by 34.
+            Button { loadEarlier() } label: { Text("Load earlier").padding(.horizontal, macOr(1.5, 0)) }
+                .buttonStyle(.ghost(.outline, size: macOr(GhostButtonStyle.Size.regular, .compact)))
+                .disabled(model.loadingEarlier)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 16)
+                .threadRow()
+        }
+    }
+
+    private func drawn(_ rows: [ChatRow], _ range: Range<Int>) -> some View {
+        ForEach(Array(rows.enumerated())[range], id: \.element.id) { n, row in
+            ChatRowView(row: row, opened: model.opened, running: isRunning(row, last: n == rows.count - 1), fileLinks: model.chat.fileLinks,
+                        connectors: model.chat.session.connectors, gapAbove: n == 0 ? 0 : (Self.toolish(rows[n - 1]) && Self.toolish(row) ? 2 : ChatStyle.rowGap))
+                .equatable()
+                .threadRowIndex(n)
+                .threadRow()
+        }
+    }
+
+    @ViewBuilder private func foot(after count: Int) -> some View {
+        BashLiveCards().threadRowIndex(count).threadRow()
+        ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, ChatStyle.rowGap).threadRowIndex(count + 1).threadRow() }
+        ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, ChatStyle.rowGap).threadRowIndex(count + 2).threadRow() }
+        LiveArea().threadRowIndex(count + 3).threadRow()
+            #if os(iOS)
+            .id(Self.endID)
+            #endif
     }
 
     /// The page's `.transcript` fade: 12% of the thread's height, at most 2.5rem, built up with ease-in-out over the first 6rem away from the end.
@@ -247,28 +258,7 @@ struct ChatThreadView: View {
         away = false
     }
 
-    #if os(macOS)
-    /// A jump to the end builds rows the lazy stack had sized by estimate. macOS 27.2 then moves the thread up by more than the rows shrank, and another jump can land short too.
-    /// So the end is held until the thread rests there, and none of that reads as the reader scrolling up. See https://github.com/kulesy/ghostshell/issues/587.
-    private func holdEnd(after wait: Duration = .zero) {
-        holding?.cancel()
-        holding = Task {
-            try? await Task.sleep(for: wait + .milliseconds(50))
-            var calm = 0
-            for _ in 0..<12 where calm < 3 {
-                guard !Task.isCancelled else { return }
-                if abs(end.gap) < 1 { calm += 1 } else { calm = 0; position.scrollTo(edge: .bottom) }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            if !Task.isCancelled { holding = nil }
-        }
-    }
-
-    private func letGo() {
-        holding?.cancel()
-        holding = nil
-    }
-    #else
+    #if os(iOS)
     /// The lazy stack sizes unbuilt rows by estimate, so the end it scrolled to can have no row drawn. A scroll to the last element builds the real end.
     /// Tries are capped, as a row far taller than the screen also counts as none in view. See https://github.com/kulesy/ghostshell/issues/567.
     private func drawEnd() async {

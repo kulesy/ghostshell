@@ -56,14 +56,17 @@ final class ChatThreadScrollTests: XCTestCase {
         return view.subviews.lazy.compactMap { self.findScroll($0) }.first
     }
 
-    private func rig(rows: Int = 50, page given: String? = nil) async throws -> Rig {
+    private func rig(rows: Int = 50, page given: String? = nil, earlier: Int = 0) async throws -> Rig {
         let tokens = MemoryTokenStore()
         await tokens.save(String(repeating: "ab12", count: 16), for: address)
         let feed = Feed()
-        let page = #"{"items":[\#(given ?? items(0..<rows))],"start":0,"end":\#(rows),"hasEarlier":false}"#
-        let more = #"{"items":[\#(items(rows..<rows + 1))],"start":0,"end":\#(rows + 1)}"#
+        let page = #"{"items":[\#(given ?? items(earlier..<earlier + rows))],"start":\#(earlier),"end":\#(earlier + rows),"hasEarlier":\#(earlier > 0)}"#
+        let older = #"{"items":[\#(items(0..<earlier))],"start":0,"end":\#(earlier),"hasEarlier":false}"#
+        let more = #"{"items":[\#(items(earlier + rows..<earlier + rows + 1))],"start":0,"end":\#(earlier + rows + 1)}"#
         TerminalStub.reset { request in
-            request.url?.query?.contains("after") == true ? (200, feed.arrived ? more : #"{"items":[],"start":0,"end":\#(rows)}"#) : (200, page)
+            let query = request.url?.query ?? ""
+            if query.contains("before") { return (200, older) }
+            return query.contains("after") ? (200, feed.arrived ? more : #"{"items":[],"start":0,"end":\#(earlier + rows)}"#) : (200, page)
         }
         let model = ChatModel(chat: ChatContext(sessionID: "s1", client: GhostShellClient(address: address, store: tokens, protocols: [TerminalStub.self])))
         let under = Under()
@@ -94,9 +97,15 @@ final class ChatThreadScrollTests: XCTestCase {
         r.scroll.reflectScrolledClipView(clip)
     }
 
-    private func scrollToEndButton(_ r: Rig) -> NSObject? {
+    private func element(_ r: Rig, saying words: String) -> NSObject? {
+        func says(_ element: NSObject) -> Bool {
+            ["accessibilityLabel", "accessibilityValue"].contains { name in
+                let read = Selector((name))
+                return element.responds(to: read) && (element.perform(read)?.takeUnretainedValue() as? String)?.contains(words) == true
+            }
+        }
         func walk(_ element: NSObject) -> NSObject? {
-            if (element.responds(to: Selector(("accessibilityLabel"))) ? element.perform(Selector(("accessibilityLabel")))?.takeUnretainedValue() as? String : nil) == "Scroll to end" { return element }
+            if says(element) { return element }
             // SwiftUI's own nodes answer the selector and don't conform to the protocol.
             let read = Selector(("accessibilityChildren"))
             var children = element.responds(to: read) ? element.perform(read)?.takeUnretainedValue() as? [Any] ?? [] : []
@@ -104,6 +113,21 @@ final class ChatThreadScrollTests: XCTestCase {
             return children.lazy.compactMap { ($0 as? NSObject).flatMap(walk) }.first
         }
         return r.window.contentView.flatMap { walk($0) }
+    }
+
+    private func scrollToEndButton(_ r: Rig) -> NSObject? { element(r, saying: "Scroll to end") }
+
+    /// Where a row's words sit in the thread: their bottom above its bottom edge, and their top below its top edge.
+    /// The scroll bar can't say, as the end it knows can be past the last row.
+    private func place(_ r: Rig, of words: String) throws -> (rise: CGFloat, drop: CGFloat) {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        let found = try XCTUnwrap(element(r, saying: words), "no row drawn says \(words)")
+        let frame = try XCTUnwrap(found.value(forKey: "accessibilityFrame") as? NSValue).rectValue
+        let clip = r.scroll.contentView
+        let thread = r.window.convertToScreen(clip.convert(clip.bounds, to: nil))
+        return (frame.minY - thread.minY, thread.maxY - frame.maxY)
     }
 
     private func offersScrollToEnd(_ r: Rig) -> Bool { scrollToEndButton(r) != nil }
@@ -228,15 +252,44 @@ final class ChatThreadScrollTests: XCTestCase {
     /// The jump builds the last rows, which the lazy stack had sized by estimate.
     func testScrollToEndReachesTheEnd() async throws {
         let (tall, short) = (tallReply(8), #"{"kind":"user","text":"And again"}"#)
-        let pages = [(50, items(0..<50)), (1, tall), (2, [tall, short].joined(separator: ",")), (52, [items(0..<50), tall, short].joined(separator: ","))]
-        for (rows, page) in pages {
+        let pages = [(50, items(0..<50), "Answer 49."), (1, tall, "Block 7"), (2, [tall, short].joined(separator: ","), "And again"), (52, [items(0..<50), tall, short].joined(separator: ","), "And again")]
+        for (rows, page, last) in pages {
             let r = try await rig(rows: rows, page: page)
+            let opened = try place(r, of: last).rise
+            XCTAssertTrue((0..<160).contains(opened), "a chat of \(rows) rows opened with its last words \(opened) above the edge")
+            for jump in ["button", "bar", "button", "bar"] {
+                try await leaveTheEnd(r)
+                if jump == "bar" { drag(r, to: 1) } else { try pressScrollToEnd(r) }
+                try await settle(r, 20)
+                XCTAssertLessThan(gap(r), 1, "the \(jump) left a chat of \(rows) rows short of its end")
+                XCTAssertEqual(try place(r, of: last).rise, opened, accuracy: 2, "the \(jump) left the last words of a chat of \(rows) rows in the wrong place")
+                let stillAway = try await letGoDuring(r) {}
+                XCTAssertFalse(stillAway, "a chat of \(rows) rows still offered Scroll to end at its end")
+            }
+        }
+    }
+
+    func testAShrinkingWindowKeepsTheLastWordsInView() async throws {
+        let r = try await rig(rows: 2, page: #"{"kind":"user","text":"Run it"},\#(tallReply(8))"#)
+        let opened = try place(r, of: "Block 7").rise
+        r.window.setContentSize(smaller)
+        try await settle(r, 25)
+        XCTAssertEqual(try place(r, of: "Block 7").rise, opened, accuracy: 30, "the shrink moved the last words")
+    }
+
+    /// With 50 rows the one the reader was on is in the lazy stack, and with 10 it is in the rows always built.
+    func testLoadEarlierKeepsTheReadersRow() async throws {
+        for rows in [50, 10] {
+            let r = try await rig(rows: rows, earlier: 50)
             try await leaveTheEnd(r)
-            try pressScrollToEnd(r)
-            try await settle(r, 20)
-            XCTAssertLessThan(gap(r), 1, "the button left a chat of \(rows) rows short of its end")
-            let stillAway = try await letGoDuring(r) {}
-            XCTAssertFalse(stillAway, "a chat of \(rows) rows still offered Scroll to end at its end")
+            let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+            NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+            _ = try XCTUnwrap(element(r, saying: "Load earlier")).perform(Selector(("accessibilityPerformPress")))
+            NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced)
+            try await settle(r, 40)
+            XCTAssertEqual(r.model.rows.count, 50 + rows)
+            let drop = try place(r, of: "question 50 ").drop
+            XCTAssertTrue((-10..<80).contains(drop), "the reader's row in a chat of \(rows) rows is \(drop) below the thread's top")
         }
     }
 
