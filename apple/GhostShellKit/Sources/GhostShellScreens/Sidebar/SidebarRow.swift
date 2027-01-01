@@ -59,21 +59,27 @@ struct SidebarSessionRow: View {
                     .stroke(metrics.touch ? Color.ghost.sidebarBorder : Color.ghost.sidebarForeground.opacity(0.2), lineWidth: width).frame(width: 19)
                     .unfaded(keepsLine)
             }
-            HStack(spacing: metrics.gap) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(name).font(.geist(metrics.rowFont, relativeTo: .body).weight(current ? .medium : .regular)).foregroundStyle(metrics.touch || lit ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).lineLimit(1)
-                    if metrics.touch, !line.isEmpty { Text(line).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
-                }
-                .padding(.leading, metrics.inset)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // With the buttons' gap, the space between the title and the timer or note: 16pt for a finger and the page's half rem for a pointer.
-                .padding(.trailing, metrics.touch ? 10 : trails ? metrics.inset - metrics.gap : 0)
-                if nesting { NestHint(refused: organise.refusesNest(on: row)) }
-                else if let start = row.turnStart { TurnTimer(start: start, tint: quiet) }
-                else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(quiet).lineLimit(1) }
-                else if note?.isEmpty != false, let remote = row.remote {
-                    // The page's `max-width: 9rem`, so a long name can't push the title out.
-                    Capped(width: 9 * metrics.rem) { RemoteMark(remote: remote, away: LinkedRules.isAway(row)) }
+            // A finger's buttons share 8pt of their 44, so their icons stand as close as the page's.
+            HStack(spacing: metrics.touch ? -8 : metrics.gap) {
+                if metrics.touch {
+                    // The page's grid: the title and its timer or label on one line, and the second line under both.
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 8) {
+                            title(name, bright: true, open: current).frame(maxWidth: .infinity, alignment: .leading)
+                            mark(quiet, nesting: nesting)
+                        }
+                        if !line.isEmpty { Text(line).font(.geist(12, relativeTo: .caption)).foregroundStyle(Color.ghost.sidebarMuted).lineLimit(1) }
+                    }
+                    .padding(.leading, metrics.inset)
+                    // The text ends 8pt before the dot, or before the first icon on a parent's row.
+                    .padding(.trailing, fold == nil && (!startsUnder || state.editing) ? 16 : 4)
+                } else {
+                    title(name, bright: lit, open: current)
+                        .padding(.leading, metrics.inset)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // With the buttons' gap, the page's half rem between the title and the timer or note.
+                        .padding(.trailing, trails ? metrics.inset - metrics.gap : 0)
+                    mark(quiet, nesting: nesting)
                 }
                 // The page's button on a parent's row: always on a touch screen, else with the chevron and the menu button, while the row is hovered, ringed or its menu is open.
                 if startsUnder, !state.editing {
@@ -89,8 +95,9 @@ struct SidebarSessionRow: View {
                 // The page shows the chevron on a folded row, or while the row is hovered, ringed or its menu is open.
                 if let fold { FoldButton(fold: fold).drawn(metrics.touch || !fold.open || showMore).unfaded(carried) }
                 if metrics.touch {
-                    StatusDot(dot: dot)
+                    // The page centres the dot 40pt from the screen's edge, over the button's own edge.
                     RowMore(row: row, name: name).opacity(hidesButtons ? 0 : 1)
+                        .overlay { StatusDot(dot: dot).offset(x: metrics.button.width / 2 - 40).allowsHitTesting(false) }
                 } else {
                     // The ⋯ button takes the status dot's place while the row is hovered or ringed, as the page does.
                     ZStack {
@@ -117,6 +124,21 @@ struct SidebarSessionRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.remote.map { "\(name), Runs on \($0.computer)" } ?? name)
     }
+
+    private func title(_ name: String, bright: Bool, open: Bool) -> some View {
+        Text(name).font(.geist(metrics.rowFont, relativeTo: .body).weight(open ? .medium : .regular)).foregroundStyle(bright ? Color.ghost.sidebarForeground : Color.ghost.sidebarMuted).lineLimit(1)
+    }
+
+    /// What stands beside the title: a drag's nest label, the open turn's timer, the pointer's note, or the computer the session runs on.
+    @ViewBuilder private func mark(_ quiet: Color, nesting: Bool) -> some View {
+        if nesting { NestHint(refused: organise.refusesNest(on: row)) }
+        else if let start = row.turnStart { TurnTimer(start: start, tint: quiet) }
+        else if !metrics.touch, let note, !note.isEmpty { Text(note).font(.geist(11.25, relativeTo: .caption2)).foregroundStyle(quiet).lineLimit(1) }
+        else if note?.isEmpty != false, let remote = row.remote {
+            // The page's `max-width: 9rem`, so a long name can't push the title out.
+            Capped(width: 9 * metrics.rem) { RemoteMark(remote: remote, away: LinkedRules.isAway(row)) }
+        }
+    }
 }
 
 /// The computer a session runs on, with the page's icon for where the row opens: the browser, or the panel while a card waits.
@@ -127,7 +149,7 @@ private struct RemoteMark: View {
     var body: some View {
         HStack(spacing: 4) {
             PageIcon(away ? .externalLink : .laptop, size: 12)
-            Text(remote.computer).font(GhostMetrics.current.touch ? .geist(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).lineLimit(1)
+            Text(remote.computer).font(.geist(0.75 * GhostMetrics.current.rem, relativeTo: .caption)).lineLimit(1)
         }
         .foregroundStyle(Color.ghost.sidebarMuted)
     }
@@ -140,7 +162,7 @@ struct TurnTimer: View {
 
     var body: some View {
         EverySecond { now in
-            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(GhostMetrics.current.touch ? .geistMono(11, relativeTo: .caption2) : .geist(11.25, relativeTo: .caption2)).monospacedDigit().foregroundStyle(tint)
+            Text(SidebarOutline.duration(ms: now.timeIntervalSince(start) * 1000)).font(.geist(0.75 * GhostMetrics.current.rem, relativeTo: .caption)).monospacedDigit().foregroundStyle(tint)
         }
     }
 }
