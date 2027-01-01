@@ -163,8 +163,8 @@ struct ComposerTextView: NSViewRepresentable {
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let view = notification.object as? NSTextView else { return }
-            // Marking text sends no `textDidChange`, only this, and without it a send leaves the marked words out.
-            if !applying, view.hasMarkedText(), model.text != view.string { model.text = view.string }
+            // Marking text can send no `textDidChange`, only this. Without it a send leaves the marked words out, and a cancelled composition comes back.
+            if !applying, model.text != view.string { model.text = view.string }
             model.composing = view.hasMarkedText()
             track(view)
         }
