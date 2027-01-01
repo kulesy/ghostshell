@@ -43,15 +43,14 @@ struct SidebarTopBar: View {
     @FocusState private var toggleFocused: Bool
     #endif
     private let k = GhostMetrics.current.rem / 16
-    // The page's `.list-head` pads 0.5rem with a 0.5rem gap, and `.brand` puts 0.375rem after the mark. The iPhone keeps its own.
+    // The page's `.list-head` pads 0.5rem with a 0.5rem gap, and `.brand` puts 0.375rem after the mark. The iPhone keeps its own padding.
+    private let markGap = 0.375 * GhostMetrics.current.rem
     #if os(macOS)
     private let leading = 0.5 * GhostMetrics.current.rem
     private let brandInset = 0.5 * GhostMetrics.current.rem
-    private let markGap = 0.375 * GhostMetrics.current.rem
     #else
     private let leading: CGFloat = 4
     private let brandInset: CGFloat = 0
-    private let markGap: CGFloat = 8
     #endif
 
     private func projectsIcon(_ others: ViewLamp?) -> some View {
@@ -107,6 +106,10 @@ struct SidebarTopBar: View {
             projectsButton(others)
             HStack(spacing: markGap) {
                 ShellMark().frame(width: 24 * k, height: 24 * k).foregroundStyle(Color.ghost.sidebarForeground)
+                #if os(iOS)
+                // The page's .brand h1: its own letter shapes, 2rem tall.
+                Wordmark().fill(Color.ghost.sidebarForeground).aspectRatio(3440.0 / 1742.0, contentMode: .fit).frame(height: 32)
+                #else
                 // The page's .brand h1: 32pt tall, two lines of regular caps on an 18.4pt pitch.
                 VStack(alignment: .leading, spacing: 0) {
                     Text("GHOST").frame(height: 18.4 * k)
@@ -116,6 +119,7 @@ struct SidebarTopBar: View {
                 .foregroundStyle(Color.ghost.sidebarForeground)
                 .dynamicTypeSize(.large)
                 .frame(height: 32 * k, alignment: .top)
+                #endif
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("GhostShell")

@@ -83,15 +83,18 @@ struct HeadingLabel: View {
 
     var body: some View {
         let sub = heading.kind == .routineHeading
-        HStack(spacing: metrics.inset) {
+        let touch = metrics.touch
+        HStack(spacing: touch ? 8 : metrics.inset) {
             Text(heading.title)
                 .font(.geist(metrics.headingFont, weight: sub ? .medium : .semibold, relativeTo: .caption))
                 .textCase(sub ? nil : .uppercase)
                 .tracking(sub ? 0 : 0.96)
                 .foregroundStyle(sub ? Color.ghost.sidebarMuted : Color.ghost.sidebarForeground)
                 .lineLimit(1)
-            Text("\(count)").font(.geist(metrics.countFont, weight: metrics.touch ? .regular : .medium, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
-                .frame(minWidth: metrics.touch ? nil : 18.75)
+            // The page's `.badge.count`: 12px medium figures, 4px in from each side of a box at least 20px wide.
+            Text("\(count)").font(.geist(touch ? 12 : metrics.countFont, weight: .medium, relativeTo: .caption2)).monospacedDigit().foregroundStyle(Color.ghost.sidebarMuted)
+                .padding(.horizontal, touch ? 4 : 0)
+                .frame(minWidth: touch ? 20 : 18.75)
                 .accessibilityLabel("\(count) session\(count == 1 ? "" : "s")")
         }
     }

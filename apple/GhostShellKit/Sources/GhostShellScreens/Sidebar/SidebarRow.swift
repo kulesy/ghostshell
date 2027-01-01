@@ -167,8 +167,8 @@ struct TurnTimer: View {
     }
 }
 
-/// The corner that ties a nested row to its parent. Rows touch, so the vertical runs on through every child but the last, which turns toward its text.
-/// For a pointer it starts a little under the parent, as the page's does, and only the last child has the line across.
+/// The corner that ties a nested row to its parent. Rows touch, so the vertical runs on through every child, and only the last has the line across to its text.
+/// For a pointer it starts a little under the parent, as the page's does.
 private struct NestLine: Shape {
     let first: Bool
     let last: Bool
@@ -186,10 +186,6 @@ private struct NestLine: Shape {
             path.addLine(to: CGPoint(x: rect.maxX + (touch ? 0 : 2), y: mid))
         } else {
             path.addLine(to: CGPoint(x: x, y: rect.maxY))
-            if touch {
-                path.move(to: CGPoint(x: x, y: mid))
-                path.addLine(to: CGPoint(x: rect.maxX, y: mid))
-            }
         }
         return path
     }
