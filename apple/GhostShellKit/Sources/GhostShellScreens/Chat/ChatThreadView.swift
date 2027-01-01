@@ -262,7 +262,8 @@ struct ChatThreadView: View {
             for _ in 0..<(Self.diag.contains("long") ? 40 : 12) where calm < (Self.diag.contains("long") ? 5 : 3) {
                 guard !Task.isCancelled else { return }
                 Self.trace.append("hold gap=\(Int(end.gap)) calm=\(calm)")
-                if abs(end.gap) < 1 { calm += 1 } else { calm = 0; position.scrollTo(edge: .bottom) }
+                if abs(end.gap) < 1 { calm += 1 } else { calm = 0 }
+                if calm == 0 || Self.diag.contains("blind") { position.scrollTo(edge: .bottom) }
                 try? await Task.sleep(for: .milliseconds(50))
             }
             if !Task.isCancelled { holding = nil }

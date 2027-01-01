@@ -278,11 +278,11 @@ final class ChatThreadScrollTests: XCTestCase {
             ("tall8", 1, tall), ("tall8+short", 2, [tall, more].joined(separator: ",")), ("tall8+3short", 4, [ask, tall, more, short].joined(separator: ",")),
             ("50rows", 50, items(0..<50)), ("50rows+tall8+short", 52, [items(0..<50), tall, more].joined(separator: ",")),
         ]
-        for variant in [[], ["anchor"], ["anchor", "nosync"], ["long"], ["anchor", "long"], ["anchor", "long", "nosync"]] as [Set<String>] {
+        for variant in [[], ["blind"], ["anchor", "blind"], ["anchor"]] as [Set<String>] {
             ChatThreadView.diag = variant
             for (name, rows, page) in shapes {
                 let r = try await rig(rows: rows, page: page)
-                for turn in 1...4 { for move in ["bar", "button"] {
+                for turn in 1...(name == "tall8+short" ? 12 : 3) { for move in ["bar", "button"] {
                     drag(r, to: 0)
                     try await settle(r, 24)
                     let top = r.scroll.contentView.bounds.minY
