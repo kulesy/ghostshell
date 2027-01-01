@@ -274,7 +274,6 @@ final class ChatThreadScrollTests: XCTestCase {
                     let good = abs(opened) < 1 && top < 1 && pressed && abs(left) < 1 && !button
                     print("MATRIX \(good ? "ok  " : "FAIL") [\(variant.sorted().joined(separator: "+"))] \(name) \(move): opened=\(opened) top=\(top) pressed=\(pressed) gap=\(left) button=\(button) calls=\(ChatThreadView.calls) height=\(r.scroll.documentView!.frame.height)")
                     if !good { for line in ChatThreadView.trace { print("MATRIXLOG   \(line)") } }
-                    r.window.close()
                 }
             }
         }
