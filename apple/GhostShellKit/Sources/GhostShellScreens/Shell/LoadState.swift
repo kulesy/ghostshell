@@ -8,7 +8,7 @@ struct LoadState<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0.75 * rem) { content }
-            .font(.system(size: 0.875 * rem)).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.center)
+            .font(.geist(0.875 * rem, relativeTo: .body)).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.center)
             .frame(maxWidth: ChatStyle.column)
             .padding(.vertical, 3 * rem).padding(.horizontal, 1.5 * rem)
             .padding(.top, rem)
