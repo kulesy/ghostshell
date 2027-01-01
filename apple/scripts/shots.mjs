@@ -262,7 +262,7 @@ class App {
     });
   }
   rows() { return this.sessionRowNodes().length; }
-  // Chooses the nth session row (from 0), skipping the section headings.
+  // Chooses the nth session row (from 0), skipping the section headings. Only exposed rows count, so a long list needs chooseRowNamed.
   chooseRow(index = 0) {
     const row = this.sessionRowNodes()[index];
     return !!row && this.set(row, 'AXSelected', true);
@@ -890,10 +890,16 @@ async function signInDirect(server) {
   return /capcom=([0-9a-f]+)/.exec(response.headers.get('set-cookie') || '')?.[1];
 }
 
-// The sidebar lists the stub's chats A to Z by title, so a chat's row comes from its title.
-const rowOf = (stub, id) => stub.rows.map((r) => r.title).sort((a, b) => a.localeCompare(b)).indexOf(stub.rows.find((r) => r.id === id).title);
-
 const titleOf = (stub, id) => stub.rows.find((r) => r.id === id).title;
+
+// Opens a stub's chat by its title. A miss fails here, naming the chat, and not at the next check.
+async function openChat(app, stub, id) {
+  const title = titleOf(stub, id);
+  if (await app.chooseRowNamed(title)) return true;
+  check(false, `the sidebar has a row for ${id}, "${title}"`);
+  app.printSidebar();
+  return false;
+}
 
 // Launches the app, signs in to a chat stub and waits for its chats to be listed.
 async function signInToChatStub(app, stub) {
@@ -930,7 +936,7 @@ async function chatFlow(bundle, appearance) {
   try {
     await signInToChatStub(app, stub);
 
-    app.chooseRow(rowOf(stub, 'rich'));
+    await openChat(app, stub, 'rich');
     // A lazy thread lists only the rows near the bottom to accessibility on macOS 27.2, so the chat is known by its last reply.
     check(await until('rich', () => app.hasText('Done. I added one line under'), 20), 'a rich chat shows its last reply');
     await sleep(800);
@@ -946,12 +952,12 @@ async function chatFlow(bundle, appearance) {
     app.resize(DEFAULT_SIZE);
     await sleep(700);
 
-    app.chooseRow(rowOf(stub, 'stream'));
+    await openChat(app, stub, 'stream');
     check(await until('stream', () => app.texts().includes('Go on, I am ready.'), 20), 'a streaming chat shows its last message');
     await sleep(5000);
     await app.both('chat-streaming');
 
-    app.chooseRow(rowOf(stub, 'long'));
+    await openChat(app, stub, 'long');
     check(await until('long', () => app.texts().includes('Question 600: what does step 600 of the migration do?'), 20), 'a long chat opens at its end');
     await sleep(800);
     await app.both('chat-long-end');
@@ -961,7 +967,7 @@ async function chatFlow(bundle, appearance) {
     await sleep(2500);
     await app.shot(`6-chat-long-scrolled-up-${appearance}`);
 
-    app.chooseRow(rowOf(stub, 'empty'));
+    await openChat(app, stub, 'empty');
     check(await until('empty', () => !app.texts().includes('Question 600: what does step 600 of the migration do?'), 20), 'an empty chat opens blank, as the page does');
     await app.both('chat-empty');
 
@@ -976,19 +982,19 @@ async function chatFlow(bundle, appearance) {
     check(await until('unarchived', () => app.hasText('Unarchived \u201CA chat with nothing in it yet\u201D.') && app.rows() === listed), 'Undo brings the chat back and says so');
 
     // The notices above the prompt box, paired with the page's `chat-notice-*` shots. Nothing is dismissed or switched.
-    app.chooseRow(rowOf(stub, 'usage'));
+    await openChat(app, stub, 'usage');
     check(await until('usage', () => app.hasText('You have hit your usage limit. It resets at 5:00 pm.') && app.hasButtonLike('Switch to Personal and continue'), 20), 'a chat that ran out of usage offers the switch');
     await sleep(800);
     await app.both('chat-notice-usage');
-    app.chooseRow(rowOf(stub, 'blocked'));
+    await openChat(app, stub, 'blocked');
     check(await until('blocked', () => app.hasText('This session is pinned to Personal, which is signed out. Sign it in first.') && app.hasButtonLike('Sign in to Personal'), 20), 'a blocked chat says why and offers the sign in');
     await sleep(800);
     await app.both('chat-notice-blocked');
-    app.chooseRow(rowOf(stub, 'spill'));
+    await openChat(app, stub, 'spill');
     check(await until('spill', () => app.hasText('Work is out of usage, so this session runs on Personal until Work resets.'), 20), 'a chat on its overflow account says so');
     await sleep(800);
     await app.both('chat-notice-spill');
-    app.chooseRow(rowOf(stub, 'holds'));
+    await openChat(app, stub, 'holds');
     check(await until('holds', () => app.hasText('2 messages from Release notes are held') && app.hasText('Message from Build agent was not delivered'), 20), 'held messages show their cards and the undelivered one');
     await sleep(800);
     await app.both('chat-notice-holds');
@@ -1007,7 +1013,7 @@ async function heldCutFlow(bundle, appearance) {
   const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
   try {
     await signInToChatStub(app, stub);
-    app.chooseRow(rowOf(stub, 'holds-cut'));
+    await openChat(app, stub, 'holds-cut');
     check(await until('cut hold', () => app.hasText('This message has hidden characters, so it may say more than it shows.'), 20), 'a held message with hidden characters says so');
     await sleep(800);
     await app.both('chat-notice-holds-cut');
@@ -1026,7 +1032,7 @@ async function chatsHeldFlow(bundle, appearance) {
   const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
   try {
     await signInToChatStub(app, stub);
-    app.chooseRow(rowOf(stub, 'held'));
+    await openChat(app, stub, 'held');
     check(await until('held', () => app.hasText('Sends once GhostShell has restarted.') && app.hasText('Restarting once 1 running chat finishes. New messages wait until then.'), 20), 'held messages show their note and the banner says new messages wait');
     await sleep(800);
     await app.both('chat-held');
@@ -1045,11 +1051,11 @@ async function chatsMoreFlow(bundle, appearance) {
   const app = new App(bundle, { address: stub.address, appearance, tag: '6' });
   try {
     await signInToChatStub(app, stub);
-    await app.chooseRowNamed(titleOf(stub, 'quotes'));
+    await openChat(app, stub, 'quotes');
     check(await until('quotes', () => app.hasText('It ends with the same timeout, three times in a row.'), 20), 'a chat with sent quotes shows its last reply');
     await sleep(800);
     await app.both('chat-quotes');
-    await app.chooseRowNamed(titleOf(stub, 'dividers'));
+    await openChat(app, stub, 'dividers');
     check(await until('dividers', () => app.hasText('Starting on the release notes now.'), 20), 'a chat with dividers shows its last reply');
     await sleep(800);
     await app.both('chat-dividers');
@@ -1066,7 +1072,7 @@ async function chatsMoreFlow(bundle, appearance) {
     // The app sits behind the runner, so its window never gives the field the focus SwiftUI asks for, and the check hands it over.
     check(app.set(titleField(), 'AXFocused', true) && await until('field focused', () => !!titleField()?.focused, 5), 'the title field takes the focus');
     check((await app.keysQuiet('escape')).ok === true && await until('title closed', () => !titleField()), 'Escape closes the title field');
-    await app.chooseRowNamed(titleOf(stub, 'broken'));
+    await openChat(app, stub, 'broken');
     check(await until('failed', () => app.tree().some(node => [node.value, node.desc, node.title].some(text => String(text ?? '').includes('Could not open this chat'))), 20), 'a thread that fails to load says so');
     await sleep(800);
     await app.both('chat-failed');
@@ -1086,7 +1092,7 @@ async function chatLinksFlow(bundle, appearance) {
   const states = ['Merged, pull request status', 'Open, pull request status', 'Draft, pull request status', 'Closed, pull request status', 'Open, issue status', 'Closed, issue status'];
   try {
     await signInToChatStub(app, stub);
-    app.chooseRow(rowOf(stub, 'linkreply'));
+    await openChat(app, stub, 'linkreply');
     check(await until('link reply', () => app.hasText('so look at it before the others.'), 20), 'a reply with links shows its last line');
     check(await until('badges', () => states.every(state => app.hasButtonLike(state)), 20), 'each state of a pull request or issue link gets its badge');
     check(app.buttonsLike('pull request status').length + app.buttonsLike('issue status').length === 7, 'a link that appears twice gets two badges and a link the server cannot read gets none');
@@ -1117,7 +1123,7 @@ async function approvalsFlow(bundle, appearance) {
   console.log(`\n== ${appearance}: approval cards`);
   const app = new App(bundle, { address: stub.address, appearance, tag: '7' });
   const shown = async (id, title) => {
-    app.chooseRow(rowOf(stub, id));
+    await openChat(app, stub, id);
     return check(await until(title, () => app.texts().includes(title), 20), `the card "${title}" is drawn`);
   };
   try {
@@ -1199,7 +1205,7 @@ async function widgetFlow(bundle, appearance) {
   try {
     await signInToChatStub(app, stub);
 
-    app.chooseRow(rowOf(stub, 'widgets'));
+    await openChat(app, stub, 'widgets');
     check(await until('widgets', () => app.texts().includes('Say the word and I will go further on any region.'), 20), 'a chat with widgets shows its last message');
     check(await until('button', () => !!app.centerOf('Show Q4 by region'), 20), 'the widget\'s button is reachable');
     await sleep(1500);
@@ -1215,7 +1221,7 @@ async function widgetFlow(bundle, appearance) {
     check(stub.sends.length === 1, 'the click sent no second message');
     await app.shot(`7-widgets-after-click-${appearance}`);
 
-    app.chooseRow(rowOf(stub, 'widgetask'));
+    await openChat(app, stub, 'widgetask');
     check(await until('ask', () => app.texts().toLowerCase().includes('a widget wants to send this to claude'), 20), 'a widget that sends on its own is asked about');
     await sleep(800);
     check(stub.sends.length === 1, 'the widget with no click sent nothing');
@@ -1224,7 +1230,7 @@ async function widgetFlow(bundle, appearance) {
     check(await until('gone', () => !app.texts().toLowerCase().includes('a widget wants to send this to claude'), 10), 'Cancel closes the bar');
     check(stub.sends.length === 1, 'cancelling sent nothing');
 
-    app.chooseRow(rowOf(stub, 'widgets'));
+    await openChat(app, stub, 'widgets');
     check(await until('probe', () => app.texts().includes('webkit: undefined, top: blocked'), 20), 'the widget sees no bridge and cannot reach the app page');
     app.signOutFromMenu();
     check(await until('signed out', () => app.texts().includes('Address'), 10), 'signed out of the chat stub');
@@ -1242,7 +1248,7 @@ async function approvalsMoreFlow(bundle, appearance) {
   try {
     await signInToChatStub(app, stub);
     const shown = async (id, title) => {
-      app.chooseRow(rowOf(stub, id));
+      await openChat(app, stub, id);
       check(await until(title, () => app.texts().includes(title), 20), `the card "${title}" is drawn`);
       await sleep(800);
     };
@@ -1271,7 +1277,7 @@ async function widgetsMoreFlow(bundle, appearance) {
   console.log(`\n== ${appearance}: more widgets`);
   const app = new App(bundle, { address: stub.address, appearance, tag: '7' });
   const asked = (id, text) => async () => {
-    app.chooseRow(rowOf(stub, id));
+    await openChat(app, stub, id);
     return check(await until(id, () => app.texts().toLowerCase().includes(text), 20), `${id} is asked about`);
   };
   try {
@@ -1289,21 +1295,21 @@ async function widgetsMoreFlow(bundle, appearance) {
     check(await until('not sent', () => app.hasText('Not sent: That message is too long for this session.'), 10), 'the prompt box shows the reason above it, as the page does');
     await sleep(500);
     await app.both('widget-send-failed');
-    app.chooseRow(rowOf(stub, 'widget-closed'));
+    await openChat(app, stub, 'widget-closed');
     check(await until('closed', () => app.texts().includes('This widget tried to open another page, so GhostShell closed it.'), 20), 'a widget that leaves its page is closed with a note');
     await sleep(500);
     await app.both('widget-closed');
-    app.chooseRow(rowOf(stub, 'widget-blank'));
+    await openChat(app, stub, 'widget-blank');
     check(await until('blank', () => app.texts().includes('This widget tried to open another page, so GhostShell closed it.'), 20), 'a widget that sends its frame to about:blank is closed with the same note');
     await sleep(500);
     await app.both('widget-blank');
-    app.chooseRow(rowOf(stub, 'widget-drawing'));
+    await openChat(app, stub, 'widget-drawing');
     check(await until('drawing', () => app.find(node => [node.value, node.desc].includes('Drawing a widget')), 20), 'a widget still being drawn holds a place');
     // The box and the sidebar race for the focus when a chat opens, so its ring would come and go between runs.
     check(app.focusComposer(), 'the message box takes the focus');
     await sleep(500);
     await app.both('widget-drawing');
-    app.chooseRow(rowOf(stub, 'widget-icon'));
+    await openChat(app, stub, 'widget-icon');
     check(await until('icon', () => app.texts().includes('Revenue is up'), 20), 'a widget with an icon is drawn');
     await sleep(1500);
     await app.both('widget-icon');
@@ -1330,11 +1336,11 @@ async function composerFlow(bundle, appearance) {
     check(await until('rows', () => app.rows() === stub.rows.length), 'the composer stub lists its chats');
 
     // A quote from another session, then one from this one.
-    app.chooseRow(rowOf(stub, 'other'));
+    await openChat(app, stub, 'other');
     check(await until('other', () => app.hasText('Draft the release notes for 4.2.'), 20), 'the other chat opens');
     await sleep(800);
     if (!check(app.quote('three headline changes'), 'the message to quote is found and its menu picked')) app.dump();
-    app.chooseRow(rowOf(stub, 'composer'));
+    await openChat(app, stub, 'composer');
     check(await until('composer chat', () => app.hasText('Rename `exportRows` to `exportTable` everywhere.') || app.hasText('Rename exportRows to exportTable everywhere.'), 20), 'the composer chat opens');
     await sleep(800);
     check(app.hasText('From Plan the release notes'), 'the quote chip names the session it came from');
@@ -1393,7 +1399,7 @@ async function composerFlow(bundle, appearance) {
     check(app.composerText() === '', 'the box is empty after a send');
 
     // A drag from the first paragraph of a long reply to the fourth offers Quote, and the chip then holds the words between.
-    app.chooseRow(rowOf(stub, 'longreply'));
+    await openChat(app, stub, 'longreply');
     check(await until('long reply', () => app.hasText('Fourth, publish the notes.'), 20), 'the long reply opens');
     await sleep(800);
     check(await app.dragText('First, bump the version', 'Fourth, publish the notes.'), 'a drag runs from the first paragraph to the fourth');
@@ -1418,7 +1424,7 @@ async function composerFlow(bundle, appearance) {
     await sleep(400);
 
     // Remote Control. The window's self-render draws no native menu, so the shot is the button that says Remote.
-    app.chooseRow(rowOf(stub, 'remote'));
+    await openChat(app, stub, 'remote');
     check(await until('remote chat', () => app.hasText('I sent it the question.'), 20), 'the chat with Remote Control on opens');
     check(await until('connected', () => app.hasButtonLike('Remote Control connected'), 10), 'the model button says Remote Control is connected');
     await sleep(800);
@@ -1428,7 +1434,7 @@ async function composerFlow(bundle, appearance) {
     await sleep(400);
 
     // A stack of approval cards above a tall composer, at the smallest window.
-    app.chooseRow(rowOf(stub, 'ask-two'));
+    await openChat(app, stub, 'ask-two');
     check(await until('cards', () => app.hasText('Bash wants to run a command'), 20), 'the chat with three prompts opens');
     app.attachFile(path.join(dir, 'screenshot.png'));
     check(await until('picture chip', () => app.hasButtonLike('Remove screenshot.png'), 10), 'a picture is attached under the cards');
@@ -1446,7 +1452,7 @@ async function composerFlow(bundle, appearance) {
     // Stop on a busy chat.
     // The exact name, because the header's "Stop and archive" holds the word too.
     const showsStop = () => !!app.find(node => node.role === 'AXButton' && [node.desc, node.help, node.title].includes('Stop'));
-    app.chooseRow(rowOf(stub, 'stream'));
+    await openChat(app, stub, 'stream');
     check(await until('stream', () => app.hasText('Go on, I am ready.'), 20), 'the busy chat opens');
     await sleep(3000);
     check(showsStop(), 'a busy chat with an empty box shows Stop');
@@ -1455,8 +1461,8 @@ async function composerFlow(bundle, appearance) {
     check(await until('stopped', () => stub.calls.stop.length === 1, 10), 'Stop stops a busy chat');
 
     // Escape stops a busy chat with the focus outside the box, as the page's document listener does. A real key, because a Mac key nobody nearer uses reaches the end of the window's responder chain only that way.
-    app.chooseRow(rowOf(stub, 'rich'));
-    app.chooseRow(rowOf(stub, 'stream'));
+    await openChat(app, stub, 'rich');
+    await openChat(app, stub, 'stream');
     check(await until('stream again', () => app.hasText('Go on, I am ready.'), 20), 'the busy chat opens again');
     await sleep(3000);
     check(showsStop(), 'the busy chat shows Stop again');
@@ -1521,7 +1527,7 @@ async function composerStatesFlow(bundle, appearance) {
     const app = new App(bundle, { address: stub.address, appearance, tag: '4' });
     try {
       await signInToChatStub(app, stub);
-      await app.chooseRowNamed(titleOf(stub, 'composer'));
+      await openChat(app, stub, 'composer');
       check(await until('composer chat', () => app.hasText('renamed it in 4 files'), 20), `the composer chat opens (${variant})`);
       await sleep(800);
       await work(app);
@@ -2577,7 +2583,7 @@ async function filesFlow(bundle, appearance) {
     app.submit();
     check(await until('rows', () => app.rows() === stub.rows.length), 'the files stub lists its chat');
     // A reply with Markdown images: one draws inline, a refused path and an https image stay links.
-    app.chooseRow(rowOf(stub, 'pictures'));
+    await openChat(app, stub, 'pictures');
     check(await until('pictures chat', () => app.hasText('That is the whole flow.'), 20), 'the pictures chat shows its last line');
     await sleep(1500);
     await app.both('inline-pictures');
@@ -2589,7 +2595,7 @@ async function filesFlow(bundle, appearance) {
     check(app.press('Close'), 'the inline picture\'s viewer has a Close button');
     check(await until('inline viewer closed', () => !app.hasButton('Close'), 10), 'Close closes the inline picture\'s viewer');
 
-    app.chooseRow(rowOf(stub, 'files'));
+    await openChat(app, stub, 'files');
     check(await until('chat', () => app.hasText('All five match the notes.'), 20), 'the files chat shows its last message');
     await sleep(1200);
 
@@ -2659,7 +2665,7 @@ async function filesFlow(bundle, appearance) {
 
     // The notes the panel draws for an empty file, a long log cut short and a file past the size limit. Written blind: no Mac run has shot these yet.
     if (panel) { app.press('Close panel'); await sleep(600); panel = false; }
-    app.chooseRow(rowOf(stub, 'notes'));
+    await openChat(app, stub, 'notes');
     check(await until('notes chat', () => app.hasText('That is everything it left.'), 20), 'the notes chat shows its last line');
     await sleep(800);
     await opens('an empty file', 'empty.txt', 'This file is empty.');
@@ -2675,7 +2681,7 @@ async function filesFlow(bundle, appearance) {
     await app.both('file-too-large');
 
     if (panel) { app.press('Close panel'); await sleep(600); panel = false; }
-    app.chooseRow(rowOf(stub, 'files'));
+    await openChat(app, stub, 'files');
     check(await until('files chat again', () => app.hasText('All five match the notes.'), 20), 'the files chat shows its last message again');
     await sleep(800);
 
@@ -2692,9 +2698,9 @@ async function filesFlow(bundle, appearance) {
     await sleep(600);
     await app.shot(`10-file-save-failed-${appearance}-default`);
     // Leaving the chat leaves the file, and the changed text stays as a draft.
-    app.chooseRow(rowOf(stub, 'pictures'));
+    await openChat(app, stub, 'pictures');
     check(await until('pictures chat', () => app.hasText('That is the whole flow.'), 20), 'another chat is opened while a file is being edited');
-    app.chooseRow(rowOf(stub, 'files'));
+    await openChat(app, stub, 'files');
     check(await until('files chat', () => app.hasText('All five match the notes.'), 20), 'the files chat is opened again');
     await sleep(800);
     await opens('the markdown file again', 'NOTES.md:14', 'These are your unsaved edits from earlier.');
@@ -2946,7 +2952,7 @@ async function terminalFlow(bundle, appearance) {
   try {
     await signInToChatStub(app, stub);
 
-    app.chooseRow(rowOf(stub, 'term'));
+    await openChat(app, stub, 'term');
     const hasRun = await until('term', () => app.hasButton('Run in terminal'), 20);
     check(hasRun, 'a command block shows its Run button');
     check(toggle()?.enabled === true, 'the Terminal toggle is on in a chat that has a terminal');
@@ -3040,7 +3046,7 @@ async function terminalFlow(bundle, appearance) {
     await sleep(1200);
     await app.shot(`${app.tag}-term-covers-again-${appearance}`);
 
-    app.chooseRow(rowOf(stub, 'rich'));
+    await openChat(app, stub, 'rich');
     check(await until('rich', () => app.hasText('Done. I added one line under'), 20), 'a chat with no terminal opens');
     check(!toggle(), 'the Terminal toggle is not there in a chat that has no terminal');
     await sleep(800);
@@ -3065,7 +3071,7 @@ async function subSessionsFlow(bundle, appearance) {
     app.type('whatever');
     app.submit();
     check(await until('rows', () => app.rows() >= stub.rows.length), 'the chat stub lists its chats');
-    app.chooseRow(rowOf(stub, 'nested'));
+    await openChat(app, stub, 'nested');
     check(await until('chat', () => app.hasText('Two sessions are running under this chat.'), 20), 'the chat with sessions under it opens');
     check(await until('button', () => !!button(), 20), 'the chat head has a Sub sessions button');
     check(app.label(button()) === 'Sub sessions: 2, 1 waiting on you', 'the button names its count and how many wait');
@@ -3120,7 +3126,7 @@ async function subagentsFlow(bundle, appearance) {
     app.type('whatever');
     app.submit();
     check(await until('rows', () => app.rows() >= stub.rows.length), 'the chat stub lists its chats');
-    app.chooseRow(rowOf(stub, 'subagents'));
+    await openChat(app, stub, 'subagents');
     check(await until('chat', () => app.hasText('I started three helpers.'), 20), 'the chat with helpers opens');
     check(await until('button', () => !!button(), 20), 'the chat head has a Subagents button');
     check(app.label(button()) === 'Subagents: 1 running, 2 finished', 'the button names how many run and how many finished');
@@ -3169,7 +3175,7 @@ async function terminalStatesFlow(bundle, appearance) {
   // Text in the panel, which the panel's combined elements report as a description or value rather than a line of text.
   const shows = text => app.tree().some(node => [node.value, node.desc, node.title].some(part => String(part ?? '').includes(text)));
   const open = async id => {
-    app.chooseRow(rowOf(stub, id));
+    await openChat(app, stub, id);
     // A panel left open covers the chat, so either the chat's reply or the panel's Close button shows the chat is open.
     check(await until(id, () => app.hasText('It is open and waiting for a command.') || app.hasButton('Close panel'), 20), `the ${id} chat opens`);
     if (!app.hasButton('Close panel')) check(app.press('Terminal'), 'the chat head has a Terminal button');
@@ -3215,7 +3221,7 @@ async function bashCardsFlow(bundle, appearance) {
   console.log(`\n== ${appearance}: bash cards`);
   const app = new App(bundle, { address: stub.address, appearance, tag: '8' });
   const open = async (id, reply) => {
-    app.chooseRow(rowOf(stub, id));
+    if (!await openChat(app, stub, id)) return;
     check(await until(id, () => app.hasText(reply) && app.hasButton('Copy command'), 20), `the ${id} chat shows its command cards`);
     await sleep(800);
   };
@@ -3261,7 +3267,7 @@ async function chipsFlow(bundle, appearance) {
       ['chip-pins', 'Starts in ~/Projects/site'],
       ['chip-desktop', 'Starts in ~/Projects/site/.claude/worktrees/upload-retry on Opus 5.5 at Extra effort', true],
     ]) {
-      app.chooseRow(rowOf(stub, id));
+      await openChat(app, stub, id);
       const lines = () => app.texts().split('\n');
       if (!check(await until(id, () => lines().includes(line), 20), `${id} says "${line}"`)) console.log(app.texts());
       check(lines().includes('Suggested task from Desktop') === !!desktop && lines().includes('Suggested task') === !desktop, `${id} ${desktop ? 'says' : 'does not say'} it is from Desktop`);
@@ -3597,7 +3603,7 @@ async function dragFlow(bundle, appearance) {
 
 // MARK: Journeys
 
-// The stub for each journey's `stub`: where the app signs in, when its sidebar is ready, and how a chat id becomes a row.
+// The stub for each journey's `stub`: where the app signs in, when its sidebar is ready, and how a chat id becomes its title.
 async function journeyStub(kind) {
   if (kind === 'routines') {
     const { server } = routinesStub({ accept: true });
@@ -3606,7 +3612,7 @@ async function journeyStub(kind) {
   }
   const stub = kind === 'chip' ? await startChipStub() : kind === 'files' ? await startFilesStub() : await startChatStub({ decisions: true, archive: kind === 'archive' });
   // The archive stub's family row has a session under it, which the sidebar may draw as a row of its own.
-  return { address: stub.address, ready: app => (kind === 'archive' ? app.rows() >= stub.rows.length : app.rows() === stub.rows.length), rowOf: id => rowOf(stub, id), stop: () => stub.stop() };
+  return { address: stub.address, ready: app => (kind === 'archive' ? app.rows() >= stub.rows.length : app.rows() === stub.rows.length), titleOf: id => titleOf(stub, id), stop: () => stub.stop() };
 }
 
 // What the window offers when a step can't find its button, so the next run can be fixed from the record.
@@ -3615,7 +3621,10 @@ const FORM_FIELDS = ['Title', 'Group', 'Schedule', 'Jitter', 'Folder'];
 
 // Each verb of journeys.mjs on the Mac, through accessibility. A verb throws the reason a step failed.
 const MAC_VERBS = {
-  open: async (app, stub, id) => { if (!app.chooseRow(stub.rowOf(id))) throw new Error(`the sidebar has no row ${stub.rowOf(id)} for ${id}`); },
+  open: async (app, stub, id) => {
+    const title = stub.titleOf(id);
+    if (!await app.chooseRowNamed(title)) throw new Error(`the sidebar has no row for ${id}, "${title}"`);
+  },
   type: async (app, stub, text) => {
     if (!(app.focusComposer() && app.type(text))) throw new Error('the composer could not be typed into');
     await sleep(400);
