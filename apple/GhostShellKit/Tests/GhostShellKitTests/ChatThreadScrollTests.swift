@@ -70,6 +70,7 @@ final class ChatThreadScrollTests: XCTestCase {
         }
         let model = ChatModel(chat: ChatContext(sessionID: "s1", client: GhostShellClient(address: address, store: tokens, protocols: [TerminalStub.self])))
         let under = Under()
+        setvbuf(stdout, nil, _IONBF, 0)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: first), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.contentView = NSHostingView(rootView: Harness(model: model, under: under))
         window.layoutIfNeeded()
@@ -79,6 +80,7 @@ final class ChatThreadScrollTests: XCTestCase {
         let scroll = try XCTUnwrap(findScroll(try XCTUnwrap(window.contentView)))
         let r = Rig(window: window, model: model, under: under, scroll: scroll, feed: feed)
         print("MARK rig \(rows)")
+        let t0 = ContinuousClock.now; window.layoutIfNeeded(); window.contentView?.displayIfNeeded(); print("MARK cost \(rows) rows \(ContinuousClock.now - t0) footprint \(r.scroll.documentView?.frame.height ?? 0)")
         try await settle(r, 25)
         return r
     }
@@ -156,6 +158,8 @@ final class ChatThreadScrollTests: XCTestCase {
         r.model.chat.refresh()
         try await settle(r, 25)
     }
+
+    func testZCost() async throws { for n in [50, 200, 390, 50, 200, 390] { _ = try await rig(rows: n) } }
 
     func testTheThreadStartsAtItsEnd() async throws {
         let r = try await rig()

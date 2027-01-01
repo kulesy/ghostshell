@@ -129,7 +129,7 @@ jobs:
           package-manager-cache: false
       - run: |
           sw_vers
-          for v in rowsleft rowsanchorleft rows rowsanchor main; do cp apple/diag/$v.txt apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift; for i in 1; do echo "=== UNIT $v $i"; (cd apple/GhostShellKit && swift test --filter ChatThreadScrollTests) && echo "=== UNIT PASSED $v $i" || echo "=== UNIT FAILED $v $i"; done; done
+          for v in rows200 anchor200 both200 main; do cp apple/diag/$v.txt apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift; for i in 1 2; do echo "=== UNIT $v $i"; (cd apple/GhostShellKit && swift test --filter ChatThreadScrollTests) && echo "=== UNIT PASSED $v $i" || echo "=== UNIT FAILED $v $i"; done; done
 
   mac-shots:
     needs: runner
