@@ -51,6 +51,9 @@ struct ChatThreadView: View {
     @State private var endTries = 0
     #endif
 
+    static var diag: Set<String> = []
+    static var calls = 0
+    static var trace: [String] = []
     private static let near: CGFloat = 40
     private static let settle = Duration.milliseconds(500)
     private static let glide = 0.25
@@ -140,6 +143,7 @@ struct ChatThreadView: View {
             .threadSelecting(position: $position)
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(Self.diag.contains("anchor") && pinned ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.never)
             #if os(iOS)
             // Picking part of a message ends when the reader scrolls or taps away from it.
@@ -176,7 +180,7 @@ struct ChatThreadView: View {
                 if heightChanged { settlesAt = .now + Self.settle }
                 landing?.cancel()
                 let settling = resized || held || .now < settlesAt
-                let following = settling && pinned && overflows && new.gap > 0.5
+                let following = settling && !(held && Self.diag.contains("nosync")) && pinned && overflows && new.gap > 0.5
                 if settling {
                     // A jump made while already at the end re-measures the lazy rows, which can resize the content again and never settle.
                     // A resize also moves the offset on its own for a moment with the sizes unchanged, which is not the reader scrolling up.
@@ -201,6 +205,8 @@ struct ChatThreadView: View {
                     pinned = false
                 }
                 away = !pinned && new.gap > Self.near
+                Self.calls += 1
+                if Self.trace.count < 60 { Self.trace.append("gap=\(Int(new.gap)) top=\(Int(old.top))>\(Int(new.top)) content=\(Int(old.content))>\(Int(new.content)) settling=\(settling) pinned=\(pinned) held=\(held)") }
                 // A streamed line is about to be followed to the end, so it must not fade for the frame before the jump.
                 let depth = following ? 0 : Self.fadeDepth(gap: new.gap, height: new.container)
                 if fade.depth != depth { fade.depth = depth }
@@ -253,8 +259,9 @@ struct ChatThreadView: View {
         holding = Task {
             try? await Task.sleep(for: wait + .milliseconds(50))
             var calm = 0
-            for _ in 0..<12 where calm < 3 {
+            for _ in 0..<(Self.diag.contains("long") ? 40 : 12) where calm < (Self.diag.contains("long") ? 5 : 3) {
                 guard !Task.isCancelled else { return }
+                Self.trace.append("hold gap=\(Int(end.gap)) calm=\(calm)")
                 if abs(end.gap) < 1 { calm += 1 } else { calm = 0; position.scrollTo(edge: .bottom) }
                 try? await Task.sleep(for: .milliseconds(50))
             }

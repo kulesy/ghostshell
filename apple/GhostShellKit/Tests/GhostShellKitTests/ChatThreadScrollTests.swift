@@ -269,5 +269,35 @@ final class ChatThreadScrollTests: XCTestCase {
         let text = (0..<blocks).map { "Block \($0) runs a command and its output is long enough to wrap here.\\n\\n\(fence)bash\\nnpm test -- upload\\n\(fence)" }.joined(separator: "\\n\\n")
         return #"{"kind":"assistant","msgId":"tall","text":"\#(text)"}"#
     }
+
+    func testDiagMatrix() async throws {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        let tall = tallReply(8), ask = #"{"kind":"user","text":"Run it"}"#, more = #"{"kind":"user","text":"And again"}"#, short = #"{"kind":"assistant","msgId":"z","text":"Done."}"#
+        let shapes: [(String, Int, String)] = [
+            ("tall8", 1, tall), ("tall8+short", 2, [tall, more].joined(separator: ",")), ("tall8+3short", 4, [ask, tall, more, short].joined(separator: ",")),
+            ("50rows", 50, items(0..<50)), ("50rows+tall8+short", 52, [items(0..<50), tall, more].joined(separator: ",")),
+        ]
+        for variant in [[], ["anchor"], ["anchor", "nosync"], ["long"], ["anchor", "long"], ["anchor", "long", "nosync"]] as [Set<String>] {
+            ChatThreadView.diag = variant
+            for (name, rows, page) in shapes {
+                let r = try await rig(rows: rows, page: page)
+                for turn in 1...4 { for move in ["bar", "button"] {
+                    drag(r, to: 0)
+                    try await settle(r, 24)
+                    let top = r.scroll.contentView.bounds.minY
+                    ChatThreadView.calls = 0
+                    ChatThreadView.trace = []
+                    var pressed = true
+                    if move == "bar" { drag(r, to: 1) } else if let b = scrollToEndButton(r) { _ = b.perform(Selector(("accessibilityPerformPress"))) } else { pressed = false }
+                    try await settle(r, 24)
+                    let left = gap(r), button = offersScrollToEnd(r)
+                    let good = pressed && abs(left) < 1 && !button
+                    print("MATRIX \(good ? "ok  " : "FAIL") [\(variant.sorted().joined(separator: "+"))] \(name) \(move) \(turn): opened=0 top=\(top) pressed=\(pressed) gap=\(left) button=\(button) calls=\(ChatThreadView.calls) height=\(r.scroll.documentView!.frame.height)")
+                    if !good { for line in ChatThreadView.trace { print("MATRIXLOG   \(line)") } }
+                } }
+            }
+        }
+    }
 }
 #endif
