@@ -159,7 +159,31 @@ final class ChatThreadScrollTests: XCTestCase {
         try await settle(r, 25)
     }
 
-    func testZCost() async throws { for n in [50, 200, 390, 50, 200, 390] { _ = try await rig(rows: n) } }
+    func testZCost() async throws {
+        let code = "## Heading\\n\\nSome **bold** text and `code` with a [link](https://example.com).\\n\\n- first point in the list\\n- second point in the list\\n- third point\\n\\n```js\\nconst a = await server.ready();\\nconst b = a.map(x => x + 1);\\nconsole.log(a, b);\\n```\\n\\n| a | b |\\n|---|---|\\n| one | two |\\n| three | four |"
+        for n in [50, 200, 400, 1000, 50, 200, 400, 1000] {
+            let page = (0..<n).map { i in
+                i % 2 == 0 ? #"{"kind":"user","text":"question \#(i) about the build"}"# : #"{"kind":"assistant","msgId":"m\#(i)","text":"Answer \#(i). \#(code)"}"#
+            }.joined(separator: ",")
+            var woke = ContinuousClock.now, worst = Duration.zero, total = Duration.zero
+            let seen = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.allActivities.rawValue, true, 0) { _, what in
+                MainActor.assumeIsolated {
+                    if what == .afterWaiting { woke = .now } else if what == .beforeWaiting { let d = ContinuousClock.now - woke; worst = max(worst, d); total += d }
+                }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), seen, .commonModes)
+            func say(_ what: String) { print("COST \(n) \(what) worst \(worst) total \(total)"); worst = .zero; total = .zero }
+            let r = try await rig(rows: n, page: page); say("open")
+            try await settle(r, 25); say("idle")
+            r.feed.arrived = true; r.model.chat.refresh(); try await settle(r, 25); say("message")
+            r.window.setContentSize(smaller); try await settle(r); say("resize")
+            r.scroll.contentView.scroll(to: .zero); r.scroll.reflectScrolledClipView(r.scroll.contentView); try await settle(r); say("top")
+            var info = mach_task_basic_info(); var c = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size / 4)
+            _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(c)) { task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &c) } }
+            print("COST \(n) memory \(info.resident_size / 1_048_576) MB")
+            CFRunLoopRemoveObserver(CFRunLoopGetMain(), seen, .commonModes)
+        }
+    }
 
     func testTheThreadStartsAtItsEnd() async throws {
         let r = try await rig()
