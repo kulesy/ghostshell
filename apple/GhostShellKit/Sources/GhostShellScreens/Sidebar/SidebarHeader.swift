@@ -56,7 +56,8 @@ struct SidebarTopBar: View {
     private func projectsIcon(_ others: ViewLamp?) -> some View {
         PageIcon(.panelLeft).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
             .overlay(alignment: .topTrailing) {
-                if let others { Circle().fill(others.color).frame(width: 8, height: 8).padding(9) }
+                // The 44pt square reaches 6pt past the page's 32px button on each side.
+                if let others { toggleDot(others).padding(6) }
             }
     }
 
@@ -86,8 +87,8 @@ struct SidebarTopBar: View {
         #endif
     }
 
-    #if os(macOS)
     /// The page's `.projects-toggle .dot`: half a rem, ringed in the sidebar's colour, with a glow.
+    /// Its place is measured from the corner of the page's button.
     private func toggleDot(_ lamp: ViewLamp) -> some View {
         let rem = GhostMetrics.current.rem
         return Circle().fill(lamp.color)
@@ -97,7 +98,6 @@ struct SidebarTopBar: View {
             .padding(.top, 0.45 * rem)
             .padding(.trailing, 0.4 * rem)
     }
-    #endif
 
     var body: some View {
         let index = model.index ?? SessionIndex()
