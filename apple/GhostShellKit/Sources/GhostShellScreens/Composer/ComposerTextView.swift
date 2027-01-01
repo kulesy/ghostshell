@@ -311,6 +311,9 @@ struct ComposerTextView: UIViewRepresentable {
         view.text = model.text
         // The cap in `sizeThatFits` follows the keyboard, and nothing else measures the box again once the keyboard has settled.
         NotificationCenter.default.addObserver(view, selector: #selector(UIView.invalidateIntrinsicContentSize), name: UIResponder.keyboardDidChangeFrameNotification, object: nil)
+        #if DEBUG
+        NotificationCenter.default.addObserver(view, selector: #selector(ComposerUITextView.debugMark(_:)), name: Notification.Name("GSDebugMark"), object: nil)
+        #endif
         context.coordinator.settled = settle.serial
         context.coordinator.focusRequests = focusRequests
         context.coordinator.mono = mono
@@ -415,6 +418,13 @@ final class ComposerUITextView: UITextView {
         Self.leftWithFocus = nil
         if focusOnMount || handedOver { DispatchQueue.main.async { [weak self] in _ = self?.becomeFirstResponder() } }
     }
+
+    #if DEBUG
+    /// The test run's stand-in for the keyboard's inline prediction: marked text after the caret, which is where the keyboard puts it.
+    @objc func debugMark(_ note: Notification) {
+        if let words = note.object as? String { setMarkedText(words, selectedRange: NSRange(location: 0, length: 0)) }
+    }
+    #endif
 
     /// The clipboard's pictures and files, which are the items that carry no text or link. Reads the items, so only a paste may call it: iOS asks "Allow Paste" on that read.
     private var attachable: [NSItemProvider] {
