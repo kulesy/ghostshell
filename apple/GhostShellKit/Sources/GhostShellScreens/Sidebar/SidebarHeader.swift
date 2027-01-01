@@ -48,14 +48,17 @@ struct SidebarTopBar: View {
     @FocusState private var toggleFocused: Bool
     #endif
     private let k = GhostMetrics.current.rem / 16
-    // The page's `.list-head` pads 0.5rem with a 0.5rem gap, and `.brand` puts 0.375rem after the mark. The iPhone keeps its own padding.
+    // The page's `.list-head` pads 0.5rem with a 0.5rem gap, and `.brand` puts 0.375rem after the mark. The iPhone's 44pt buttons
+    // reach 6pt past the page's on each side, so 2pt at each end puts their icons where the page's are.
     private let markGap = 0.375 * GhostMetrics.current.rem
     #if os(macOS)
     private let leading = 0.5 * GhostMetrics.current.rem
     private let brandInset = 0.5 * GhostMetrics.current.rem
+    private let trailing: CGFloat = 4
     #else
-    private let leading: CGFloat = 4
-    private let brandInset: CGFloat = 0
+    private let leading: CGFloat = 2
+    private let brandInset: CGFloat = 2
+    private let trailing: CGFloat = 2
     #endif
 
     private func projectsIcon(_ others: ViewLamp?) -> some View {
@@ -98,8 +101,11 @@ struct SidebarTopBar: View {
         let rem = GhostMetrics.current.rem
         return Circle().fill(lamp.color)
             .frame(width: 0.5 * rem, height: 0.5 * rem)
-            .background(Circle().fill(Color.ghost.sidebar).padding(-2))
-            .shadow(color: lamp.color.opacity(0.45), radius: 0.25 * rem)
+            .background {
+                // Only the dot casts the glow, from under the ring, so the ring keeps the sidebar's colour.
+                Circle().fill(Color.ghost.sidebar).padding(-2)
+                    .background { Circle().fill(lamp.color).shadow(color: lamp.color.opacity(0.45), radius: 0.25 * rem) }
+            }
             .padding(.top, 0.45 * rem)
             .padding(.trailing, 0.4 * rem)
     }
@@ -133,7 +139,7 @@ struct SidebarTopBar: View {
             actions
         }
         .padding(.leading, leading)
-        .padding(.trailing, 4)
+        .padding(.trailing, trailing)
         .padding(.vertical, GhostMetrics.current.touch ? 0 : 8)
         // The page's `.list-head` is 3.25rem tall, which leaves the iPhone's 44pt buttons 4pt above and below.
         .frame(minHeight: 3.25 * GhostMetrics.current.rem)
@@ -151,7 +157,10 @@ struct SidebarTopBar: View {
                 if model.hasLoaded { Button { organise?.newGroup() } label: { Label("New group", page: .folderPlus) } }
             } label: {
                 // An image, as a Mac borderless menu draws no shape in its label.
-                PageIconShape.headerPlus.image(size: rem).foregroundStyle(Color.ghost.sidebarForeground).sidebarIconTouch()
+                PageIconShape.headerPlus.image(size: rem).foregroundStyle(Color.ghost.sidebarForeground)
+                    // The page's icons are 40pt apart, closer than two 44pt squares, so the plus sits 4pt right in its own.
+                    .padding(.leading, GhostMetrics.current.touch ? 8 : 0)
+                    .sidebarIconTouch()
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

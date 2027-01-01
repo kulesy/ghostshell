@@ -51,9 +51,10 @@ struct HeadingMenuSlot: View {
 struct HeadingSlot: ViewModifier {
     let heading: SidebarHeading
     let count: Int
+    let ringTop: CGFloat
 
     func body(content: Content) -> some View {
-        content.modifier(HeadingDrop(heading: heading, count: count))
+        content.modifier(HeadingDrop(heading: heading, count: count, ringTop: ringTop))
     }
 }
 
