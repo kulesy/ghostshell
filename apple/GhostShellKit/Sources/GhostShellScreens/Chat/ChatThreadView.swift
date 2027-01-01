@@ -170,6 +170,9 @@ struct ChatThreadView: View {
                     pinned = false
                 }
                 away = !pinned && new.gap > Self.near
+                #if DEBUG
+                ScrollDiag.log("geo gap=\(new.gap) top=\(new.top) oldTop=\(old.top) content=\(new.content) oldContent=\(old.content) container=\(new.container) oldContainer=\(old.container) settling=\(settling) following=\(following) pinned=\(pinned) away=\(away) user=\(position.isPositionedByUser) edge=\(String(describing: position.edge)) point=\(String(describing: position.point)) style=\(ScrollDiag.style)")
+                #endif
                 // A streamed line is about to be followed to the end, so it must not fade for the frame before the jump.
                 let depth = following ? 0 : Self.fadeDepth(gap: new.gap, height: new.container)
                 if fade.depth != depth { fade.depth = depth }
@@ -207,6 +210,9 @@ struct ChatThreadView: View {
         guard !Task.isCancelled else { return }
         pinned = true
         away = false
+        #if DEBUG
+        ScrollDiag.log("land")
+        #endif
     }
 
     #if os(iOS)
@@ -284,3 +290,19 @@ private struct FootFadeOverlay: View {
         .accessibilityHidden(true)
     }
 }
+
+#if DEBUG
+@MainActor enum ScrollDiag {
+    #if os(macOS)
+    static var style: String { NSScroller.preferredScrollerStyle == .legacy ? "legacy" : "overlay" }
+    #else
+    static let style = ""
+    #endif
+    static let url: URL? = UserDefaults.standard.string(forKey: "GSShotDir").map { URL(fileURLWithPath: $0).appendingPathComponent("scroll.log") }
+    static func log(_ text: String) {
+        guard let url else { return }
+        let line = Data(String(format: "%.3f %@\n", Date().timeIntervalSince1970, text).utf8)
+        if let handle = try? FileHandle(forWritingTo: url) { handle.seekToEndOfFile(); handle.write(line); try? handle.close() } else { try? line.write(to: url) }
+    }
+}
+#endif
