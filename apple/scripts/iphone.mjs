@@ -61,8 +61,16 @@ function build({ release }) {
   const app = path.join(DERIVED, 'Build', 'Products', 'Release-iphoneos', 'GhostShelliPhone.app');
   // The bundle is flat, so its binaries are the executable and any dylib beside it.
   const files = [path.join(app, 'GhostShelliPhone'), ...fs.readdirSync(app).filter(n => n.endsWith('.dylib')).map(n => path.join(app, n))];
+  checkPlist(app);
   checkNoHooks(app, files);
   return app;
+}
+
+// Taking a photo without the camera reason in the built Info.plist crashes the app, and only on a device.
+function checkPlist(app) {
+  const r = spawnSync('plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Info.plist')], { encoding: 'utf8' });
+  if (!JSON.parse(r.stdout || '{}').NSCameraUsageDescription) throw new Error('The iPhone Info.plist has no NSCameraUsageDescription.');
+  console.error('Plist check: camera reason is in the iPhone Info.plist.');
 }
 
 // MARK: Simulators

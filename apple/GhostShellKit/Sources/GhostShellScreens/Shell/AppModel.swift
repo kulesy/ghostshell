@@ -38,6 +38,11 @@ public final class AppModel {
     /// Set by an app that may use passkeys (the iPhone's, with its Associated Domains entitlement). Nil hides every passkey control.
     public var passkeySupport: PasskeySupport?
 
+    #if DEBUG && os(iOS)
+    /// Set by the iPhone app's `-GSCameraStub`. Nil uses the device's camera.
+    public var cameraStub: CameraStub?
+    #endif
+
     /// Set by the iPhone app, which takes the watch's recordings. Nil hides the "Watch inbox" menu item.
     public var watchInbox: WatchInboxChoice?
 
