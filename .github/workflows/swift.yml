@@ -161,7 +161,7 @@ jobs:
         run: |
           sw_vers; sysctl -n hw.ncpu; defaults read -g AppleShowScrollBars || true; system_profiler SPDisplaysDataType | grep -iE 'resolution|looks' || true
           fails=0
-          for i in 1; do echo "=== DIAG terminal pass $i"; npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/mac" || fails=$((fails+1)); done
+          for i in none tail anchor tail+shrink+press tail+anchor+press anchor+press tail+shrink+press+still; do echo "=== DIAG terminal pass $i"; GSDIAG=$i npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/mac" || fails=$((fails+1)); done
           echo "=== DIAG failed passes: $fails"
       # The chat screens, the composer and the terminal, in their own step so a failure above does not skip them.
       - if: ${{ !inputs.smoke && inputs.flows == '' && (success() || failure()) }}

@@ -17,6 +17,7 @@ private final class FootFade {
 /// The rows of a chat in a lazy stack, so a chat of thousands of items only builds what is in view. It follows the end while the reader is at the end,
 /// and loads older items, keeping the row the reader was on, when they press Load earlier.
 struct ChatThreadView: View {
+    static let diag = Set((UserDefaults.standard.string(forKey: "GSChatDiag") ?? "").split(separator: "+").map(String.init))
     @Environment(ChatModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     // NOTE: [13 Nov 2026] EK - Do not start at ScrollPosition(edge: .bottom) or scroll to the edge while the rows fit. SwiftUI then leaves the content offset by the thread's inset, 16pt in x and y on iOS 18.6.
@@ -70,7 +71,8 @@ struct ChatThreadView: View {
                 if away {
                     Button("Scroll to end", systemImage: "arrow.down") {
                         pinned = true
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) }
+                        if Self.diag.contains("press") { settlesAt = .now + Self.settle }
+                        withAnimation(reduceMotion || Self.diag.contains("still") ? nil : .easeOut(duration: 0.25)) { position.scrollTo(edge: .bottom) }
                     }
                     .labelStyle(.iconOnly).buttonStyle(.ghost(.floating, size: .icon))
                     // On the phone the icon button is 44 tall to touch, so the 16 gap is measured from the drawn square.
@@ -88,6 +90,7 @@ struct ChatThreadView: View {
         // The width comes from the reader so no row can widen it, and a reader adds no ideal width that would widen the Mac pane.
         GeometryReader { geo in
             ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if model.hasEarlier {
                         // The Mac's extra 1.5 a side makes up the page's 1pt border and wider text, for its 105 by 34.
@@ -106,6 +109,19 @@ struct ChatThreadView: View {
                             .threadRowIndex(n)
                             .threadRow()
                     }
+                    if !Self.diag.contains("tail") {
+                    BashLiveCards().threadRowIndex(rows.count).threadRow()
+                    ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 1).threadRow() }
+                    ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 2).threadRow() }
+                    LiveArea().threadRowIndex(rows.count + 3).threadRow()
+                        #if os(iOS)
+                        .id(Self.endID)
+                        #endif
+                    }
+                }
+                .scrollTargetLayout()
+                if Self.diag.contains("tail") {
+                    let rows = model.rows
                     BashLiveCards().threadRowIndex(rows.count).threadRow()
                     ForEach(HeldRules.rows(model.chat.status?.held ?? [])) { row in HeldRowView(row: row).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 1).threadRow() }
                     ForEach(model.chat.sending) { message in SendingBubble(message: message).padding(.top, ChatStyle.rowGap).threadRowIndex(rows.count + 2).threadRow() }
@@ -114,7 +130,7 @@ struct ChatThreadView: View {
                         .id(Self.endID)
                         #endif
                 }
-                .scrollTargetLayout()
+                }
                 .frame(width: min(geo.size.width, ChatStyle.column + 2 * ChatStyle.threadInset))
                 .padding(.vertical, ChatStyle.threadInset)
                 .frame(width: geo.size.width)
@@ -124,6 +140,7 @@ struct ChatThreadView: View {
             .threadSelecting(position: $position)
             .scrollPosition($position)
             .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(Self.diag.contains("anchor") && pinned ? .bottom : nil, for: .sizeChanges)
             .scrollDismissesKeyboard(.never)
             #if os(iOS)
             // Picking part of a message ends when the reader scrolls or taps away from it.
@@ -145,7 +162,7 @@ struct ChatThreadView: View {
                 let heightChanged = new.container != containerHeight
                 containerHeight = new.container
                 let resized = new.content != old.content || heightChanged
-                if heightChanged { settlesAt = .now + Self.settle }
+                if heightChanged || (Self.diag.contains("shrink") && pinned && new.content < old.content && new.gap < 0) { settlesAt = .now + Self.settle }
                 landing?.cancel()
                 let settling = resized || .now < settlesAt
                 let following = settling && pinned && overflows && new.gap > 0.5

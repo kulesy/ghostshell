@@ -252,7 +252,7 @@ case "drag":
     }
     if args.count > 6 {
         mouse(.mouseMoved, x1 - 60, y1 + 60)
-        CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 1, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+        CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -1, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
         Thread.sleep(forTimeInterval: 0.15)
         mouse(.mouseMoved, x1, y1)
         Thread.sleep(forTimeInterval: 0.3)

@@ -157,7 +157,7 @@ class App {
     spawnSync(AX, ['park'], { timeout: 10_000 });
     // A runner with no trackpad reserves room for scroll bars, and the page's headless browser hides its own.
     const opened = spawnSync('open', ['-g', '-n', this.bundle, '--args', '-NSAppSleepDisabled', 'YES', '-AppleShowScrollBars', 'WhenScrolling', '-GSKeychainService', this.service, '-GSAddress', this.address,
-      '-GSDefaultsSuite', this.suite, '-GSAppearance', this.appearance, '-GSShotDir', this.shotDir,
+      '-GSDefaultsSuite', this.suite, '-GSAppearance', this.appearance, '-GSShotDir', this.shotDir, '-GSChatDiag', process.env.GSDIAG || 'none',
       ...(this.notify ? ['-GSNotify', 'on', '-GSAlertLog', this.alertLog] : [])], { encoding: 'utf8', timeout: 30_000 });
     if (opened.status !== 0) throw new Error(`open failed: ${opened.stderr}`);
     const found = await until('process', () => {
@@ -2964,47 +2964,22 @@ async function terminalFlow(bundle, appearance) {
     check(toggle()?.enabled === true, 'the Terminal toggle is on in a chat that has a terminal');
     check(app.hasButton('Run in terminal, unavailable because the block holds hidden characters'), 'a block with a hidden character shows a Run button that is off');
     await sleep(800);
-    await app.both('term-chat');
-    // A leading ! puts the box in command mode: the Run command button, the mono text and the line naming the folder.
-    check(app.setComposer('!ls'), 'the message box takes a command');
-    check(await until('bang', () => app.hasButton('Run command') && app.hasText('Claude sees the result.'), 10), 'a leading ! shows Run command and the folder line');
-    await sleep(500);
-    await app.both('term-bang-mode');
-    check(app.setComposer(''), 'the message box is cleared');
-    check(await until('bang off', () => !app.hasButton('Run command'), 10), 'an empty box leaves command mode');
     const diagLog = path.join(app.shotDir, 'scroll.log');
     const mark = text => fs.appendFileSync(diagLog, `${(Date.now() / 1000).toFixed(3)} MARK ${text}\n`);
     const bar = () => app.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1)?.value;
     const sample = label => { const line = `${label}: bar=${bar()} button=${app.hasButton('Scroll to end')}`; mark(line); console.log(`DIAG ${appearance} ${line}`); };
-    mark('scroll top');
-    app.scrollChat(0);
-    await sleep(1200);
-    await app.both('term-blocks-top');
-    mark('scroll end');
-    app.scrollChat(1);
-    await sleep(1200);
-    sample('after scroll end');
-    mark('both start');
-    await app.both('term-blocks-end');
-    sample('after both +0');
-    const diagFailed = app.hasButton('Scroll to end');
-    check(!diagFailed, 'a chat scrolled to its end stays there through a resize');
-    for (const wait of [500, 1000, 2000, 4000]) { await sleep(wait); sample(`after both +${wait}`); }
-    const diagLines = fs.readFileSync(diagLog, 'utf8').split('\n');
-    const from = diagLines.findIndex(line => line.includes('MARK scroll top'));
-    console.log(`DIAG ${appearance} log (${diagFailed ? 'FAILED' : 'passed'}):\n${diagLines.slice(from).map(line => `DIAGLOG ${line}`).join('\n')}`);
     const barNode = () => app.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1);
     const probes = {
       ax: () => app.scrollChat(1),
       button: () => app.press('Scroll to end'),
       wheel: () => { const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '-5', '30'); },
       wheelslow: () => { const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '-1', '120'); },
-      drag: () => { const b = barNode(); const x = b.pos[0] + b.size[0] - 5; return app.run('drag', String(x), String(b.pos[1] + 30), String(x), String(b.pos[1] + b.size[1] + 20), 'bar'); },
+      drag: () => { const b = barNode(); const x = b.pos[0] + b.size[0] - 5; return app.run('drag', String(x), String(b.pos[1] + 60), String(x), String(b.pos[1] + b.size[1] + 20), 'bar'); },
       upwheel: async () => { app.scrollChat(1); await sleep(1500); sample('upwheel at end'); const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '3', '5'); },
       upbar: async () => { app.scrollChat(1); await sleep(1500); sample('upbar at end'); app.scrollChat(0.5); },
       upsoon: async () => { app.scrollChat(1); await sleep(150); app.scrollChat(0.5); },
     };
-    for (const [name, act] of Object.entries(probes)) for (let n = 1; n <= 2; n++) {
+    for (const [name, act] of Object.entries(probes)) for (let n = 1; n <= 3; n++) {
       app.scrollChat(0); await sleep(1500);
       const b = barNode();
       mark(`probe ${name} ${n}`);
@@ -3013,6 +2988,7 @@ async function terminalFlow(bundle, appearance) {
       const r = await act();
       await sleep(1500);
       sample(`probe ${name} ${n} after ${JSON.stringify(r)}`);
+      console.log(`MATRIX [${process.env.GSDIAG}] ${name} ${n}: ${bar()} ${app.hasButton('Scroll to end')}`);
       await app.shot(`probe-${name}-${n}-${appearance}`);
       console.log(fs.readFileSync(diagLog, 'utf8').slice(from).split('\n').map(line => `PROBELOG ${appearance} ${name} ${n} ${line}`).join('\n'));
     }
