@@ -160,7 +160,7 @@ jobs:
         timeout-minutes: 80
         run: |
           fails=0
-          for i in 1 2 3; do echo "=== DIAG terminal pass $i"; npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/mac" || fails=$((fails+1)); done
+          for i in 1 2 3 4 5; do echo "=== DIAG terminal pass $i"; npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/mac" || fails=$((fails+1)); done
           echo "=== DIAG failed passes: $fails"
       # The chat screens, the composer and the terminal, in their own step so a failure above does not skip them.
       - if: ${{ !inputs.smoke && inputs.flows == '' && (success() || failure()) }}
