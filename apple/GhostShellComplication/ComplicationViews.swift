@@ -9,10 +9,9 @@ enum ComplicationLink {
     static func matches(_ other: URL) -> Bool { other.scheme == url.scheme && other.host() == url.host() }
 }
 
-/// The complication's four slots. The family and tint come in as values, because a widget's environment cannot be set and the Debug gallery draws every case.
+/// The complication's four slots. The family comes in as a value, because a widget's environment cannot be set and the Debug gallery draws every slot.
 struct ComplicationView: View {
     let family: WidgetFamily
-    let tinted: Bool
 
     var body: some View {
         slot
@@ -51,7 +50,8 @@ struct ComplicationView: View {
             Circle().scale(5.0 / 24)
         }
         .aspectRatio(1, contentMode: .fit)
-        .foregroundStyle(tinted ? AnyShapeStyle(.tint) : AnyShapeStyle(.white))
+        // White, so a face that tints the accented part gives it the tint at full strength.
+        .foregroundStyle(.white)
         .widgetAccentable()
     }
 }

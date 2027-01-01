@@ -32,10 +32,9 @@ private struct RecordProvider: TimelineProvider {
 
 private struct RecordEntryView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
-        ComplicationView(family: family, tinted: renderingMode != .fullColor)
+        ComplicationView(family: family)
             .containerBackground(for: .widget) { Color.clear }
             .widgetURL(ComplicationLink.url)
     }

@@ -28,10 +28,7 @@ struct ComplicationGallery: View {
                 }
                 HStack(spacing: 8) {
                     Text("inline").font(.system(size: 9)).foregroundStyle(.secondary)
-                    // The face tints inline text itself, so the gallery does it here.
-                    ForEach([false, true], id: \.self) { tinted in
-                        slot(.accessoryInline, tinted).foregroundStyle(tinted ? Color.orange : .white)
-                    }
+                    ForEach([false, true], id: \.self) { slot(.accessoryInline, $0) }
                 }
                 .font(.footnote)
             }
@@ -39,8 +36,9 @@ struct ComplicationGallery: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
+    // A tinted face colours the white parts, which multiplying by the tint stands in for.
     private func slot(_ family: WidgetFamily, _ tinted: Bool) -> some View {
-        ComplicationView(family: family, tinted: tinted).tint(.orange)
+        ComplicationView(family: family).colorMultiply(tinted ? .orange : .white)
     }
 
     // The face masks the circular and corner slots to a circle.
