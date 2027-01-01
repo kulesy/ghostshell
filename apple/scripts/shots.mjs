@@ -2960,13 +2960,28 @@ async function terminalFlow(bundle, appearance) {
     await app.both('term-bang-mode');
     check(app.setComposer(''), 'the message box is cleared');
     check(await until('bang off', () => !app.hasButton('Run command'), 10), 'an empty box leaves command mode');
+    const diagLog = path.join(app.shotDir, 'scroll.log');
+    const mark = text => fs.appendFileSync(diagLog, `${(Date.now() / 1000).toFixed(3)} MARK ${text}\n`);
+    const bar = () => app.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1)?.value;
+    const sample = label => { const line = `${label}: bar=${bar()} button=${app.hasButton('Scroll to end')}`; mark(line); console.log(`DIAG ${appearance} ${line}`); };
+    mark('scroll top');
     app.scrollChat(0);
     await sleep(1200);
     await app.both('term-blocks-top');
+    mark('scroll end');
     app.scrollChat(1);
     await sleep(1200);
+    sample('after scroll end');
+    mark('both start');
     await app.both('term-blocks-end');
-    check(!app.hasButton('Scroll to end'), 'a chat scrolled to its end stays there through a resize');
+    sample('after both +0');
+    const diagFailed = app.hasButton('Scroll to end');
+    check(!diagFailed, 'a chat scrolled to its end stays there through a resize');
+    for (const wait of [500, 1000, 2000, 4000]) { await sleep(wait); sample(`after both +${wait}`); }
+    const diagLines = fs.readFileSync(diagLog, 'utf8').split('\n');
+    const from = diagLines.findIndex(line => line.includes('MARK scroll end'));
+    console.log(`DIAG ${appearance} log (${diagFailed ? 'FAILED' : 'passed'}):\n${diagLines.slice(from).map(line => `DIAGLOG ${line}`).join('\n')}`);
+    if (diagFailed) { app.press('Scroll to end'); await sleep(1500); }
 
     check(app.press('Terminal'), 'the chat head has a Terminal button');
     check(await until('panel', () => app.hasText('npm run dev'), 20), 'the terminal panel shows its runs');
