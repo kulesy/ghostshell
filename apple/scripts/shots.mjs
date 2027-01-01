@@ -2966,6 +2966,37 @@ async function terminalFlow(bundle, appearance) {
     check(app.hasButton('Run in terminal, unavailable because the block holds hidden characters'), 'a block with a hidden character shows a Run button that is off');
     await sleep(800);
     await app.both('term-chat');
+    if (process.env.GSPROBE) {
+    const diagLog = path.join(app.shotDir, 'scroll.log');
+    const mark = text => fs.appendFileSync(diagLog, `${(Date.now() / 1000).toFixed(3)} MARK ${text}\n`);
+    const bar = () => app.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1)?.value;
+    const sample = label => { const line = `${label}: bar=${bar()} button=${app.hasButton('Scroll to end')}`; mark(line); console.log(`DIAG ${appearance} ${line}`); };
+    const barNode = () => app.findAll(node => node.role === 'AXScrollBar' && node.orientation === 'AXVerticalOrientation').at(-1);
+    const probes = {
+      ax: () => app.scrollChat(1),
+      button: () => app.press('Scroll to end'),
+      wheel: () => { const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '-5', '30'); },
+      wheelslow: () => { const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '-1', '120'); },
+      drag: () => { const b = barNode(); const x = b.pos[0] + b.size[0] - 5; return app.run('drag', String(x), String(b.pos[1] + 60), String(x), String(b.pos[1] + b.size[1] + 20), 'bar'); },
+      upwheel: async () => { app.scrollChat(1); await sleep(1500); sample('upwheel at end'); const b = barNode(); return app.run('wheel', String(b.pos[0] - 200), String(b.pos[1] + 200), '3', '5'); },
+      upbar: async () => { app.scrollChat(1); await sleep(1500); sample('upbar at end'); app.scrollChat(0.5); },
+      upsoon: async () => { app.scrollChat(1); await sleep(150); app.scrollChat(0.5); },
+    };
+    for (const [name, act] of Object.entries(probes)) for (let n = 1; n <= 3; n++) {
+      app.scrollChat(0); await sleep(1500);
+      const b = barNode();
+      mark(`probe ${name} ${n}`);
+      const from = fs.readFileSync(diagLog, 'utf8').length;
+      sample(`probe ${name} ${n} before (bar at ${b?.pos} size ${b?.size})`);
+      const r = await act();
+      await sleep(1500);
+      sample(`probe ${name} ${n} after ${JSON.stringify(r)}`);
+      console.log(`MATRIX [${process.env.GSPROBE}] ${name} ${n}: ${bar()} ${app.hasButton('Scroll to end')}`);
+      await app.shot(`probe-${name}-${n}-${appearance}`);
+      console.log(fs.readFileSync(diagLog, 'utf8').slice(from).split('\n').map(line => `PROBELOG ${appearance} ${name} ${n} ${line}`).join('\n'));
+    }
+    return;
+    }
     // A leading ! puts the box in command mode: the Run command button, the mono text and the line naming the folder.
     check(app.setComposer('!ls'), 'the message box takes a command');
     check(await until('bang', () => app.hasButton('Run command') && app.hasText('Claude sees the result.'), 10), 'a leading ! shows Run command and the folder line');
