@@ -145,7 +145,7 @@ struct ChatThreadView: View {
                 let heightChanged = new.container != containerHeight
                 containerHeight = new.container
                 let resized = new.content != old.content || heightChanged
-                if heightChanged { settlesAt = .now + Self.settle }
+                if heightChanged || (pinned && new.content < old.content && new.gap < 0) { settlesAt = .now + Self.settle }
                 landing?.cancel()
                 let settling = resized || .now < settlesAt
                 let following = settling && pinned && overflows && new.gap > 0.5
