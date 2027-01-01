@@ -224,23 +224,6 @@ struct ChatThreadView: View {
     }
 }
 
-/// The page's `.load-state`: its words and button centred near the top of an empty thread or the session list, on the pane's background.
-struct LoadState<Content: View>: View {
-    var background = Color.ghost.background
-    @ViewBuilder let content: Content
-    private let rem = GhostMetrics.current.rem
-
-    var body: some View {
-        VStack(spacing: 0.75 * rem) { content }
-            .font(.system(size: 0.875 * rem)).foregroundStyle(ChatStyle.muted).multilineTextAlignment(.center)
-            .frame(maxWidth: ChatStyle.column)
-            .padding(.vertical, 3 * rem).padding(.horizontal, 1.5 * rem)
-            .padding(.top, rem)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(background.ignoresSafeArea())
-    }
-}
-
 private extension View {
     /// Each row spans the thread and carries the inset itself. With the inset outside the rows, a scroll to the end could line a row's edge up with the screen's and leave the chat 16pt left (issue 280).
     func threadRow() -> some View {

@@ -103,6 +103,7 @@ test('the sign-in page and the set-up page draw the shell above a heading that i
 
 test('the boot list spins the same shell above "Loading sessions" before the script loads, as the list does once it runs', () => {
   const plates = [...shell.matchAll(/const (?:TALL|WIDE) = '([^']+)'/g)].map(m => m[1]);
+  assert.equal(plates.length, 2);
   const loading = /<div class="sections">(<div class="load-state" role="status">[\s\S]*?<\/div>)<\/div>/.exec(index)?.[1];
   assert.ok(loading, 'the boot list holds a load state');
   assert.match(loading, /<svg class="load-spin" /);
