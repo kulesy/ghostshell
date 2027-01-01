@@ -2,6 +2,8 @@ import GhostShellKit
 import SwiftUI
 #if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
 #endif
 
 /// The list itself. One chosen row opens its session, and several stay chosen for bulk actions.
@@ -22,6 +24,7 @@ struct SidebarList: View {
         let dropping = !organise.shownCarrying.isEmpty
         let sections = SidebarOutline.sections(index, view: state.project, idleRoutines: state.idleRoutines, dropping: dropping)
         let noGroups = SidebarOutline.hasNoGroups(index, view: state.project)
+        let home = SidebarOutline.view(state.project, in: index) == nil
         Group {
             if !model.hasLoaded, model.loadError == nil {
                 // The chat's loading state, in the list's place until the first list arrives.
@@ -44,9 +47,13 @@ struct SidebarList: View {
                     .background(Color.ghost.sidebar)
             } else {
                 List(selection: $state.selection) {
-                    NewGroupRow()
-                    if SidebarOutline.view(state.project, in: index) == nil { HomeTopSectionsSlot() }
+                    // Where the page draws its form: above Home's sections, and after a project's groups.
+                    if home {
+                        NewGroupRow().id(NewGroupRow.scrollID)
+                        HomeTopSectionsSlot()
+                    }
                     SidebarSections(sections: sections, top: noGroups ? { sectionsTop = $0 } : nil)
+                    if !home { NewGroupRow().id(NewGroupRow.scrollID) }
                     // The page's block takes the rest of the list under the sections, and keeps out of a new group's field.
                     if noGroups, !sections.isEmpty, !namingGroup {
                         // Never shorter than its own words, so a low window scrolls to the rest.
@@ -145,9 +152,12 @@ struct SidebarList: View {
     }
 }
 
-/// Brings the group the search dialog chose to the top of the list once its view has drawn.
+/// Brings the group the search dialog chose to the top of the list once its view has drawn, and a new group's field into view.
 private struct ScrollToRevealed: ViewModifier {
     @Environment(SidebarState.self) private var state
+    @Environment(OrganiseModel.self) private var organise
+
+    private var newGroup: UUID? { organise.naming?.target == .newGroup ? organise.naming?.id : nil }
 
     func body(content: Content) -> some View {
         ScrollViewReader { proxy in
@@ -157,6 +167,18 @@ private struct ScrollToRevealed: ViewModifier {
                 withAnimation { proxy.scrollTo(id, anchor: .top) }
                 state.revealing = nil
             }
+            // No anchor scrolls only as far as it takes, as the page's `scrollIntoView({ block: 'nearest' })` does. The field takes focus once its row is drawn.
+            .task(id: newGroup) {
+                guard newGroup != nil else { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled { withAnimation { proxy.scrollTo(NewGroupRow.scrollID) } }
+            }
+            #if os(iOS)
+            // The keyboard shortens the list after that scroll, so the field is brought back above it.
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                if newGroup != nil { withAnimation { proxy.scrollTo(NewGroupRow.scrollID) } }
+            }
+            #endif
         }
     }
 }
