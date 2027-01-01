@@ -5,6 +5,10 @@ import SwiftUI
 struct SidebarHeader: View {
     @Environment(AppModel.self) private var model
     private let metrics = GhostMetrics.current
+    private static let face = GhostFace.sans(14, relativeTo: .footnote)
+    #if os(iOS)
+    private static let leading = face.leading(in: 21)
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
@@ -13,8 +17,13 @@ struct SidebarHeader: View {
             if let problem = model.index?.problem {
                 // The page's .problem: 14px text on a 1.5 line, 0.6rem by 0.75rem inside, 0.5rem out at the sides and below.
                 Text("\(problem).")
-                    .font(.geist(14, relativeTo: .footnote))
+                    .font(Self.face.font)
+                    #if os(iOS)
+                    // CSS splits a 21px line's leading above and below, so a single line gets it too.
+                    .lineSpacing(Self.leading).padding(.vertical, Self.leading / 2)
+                    #else
                     .lineSpacing(0.16 * 14)
+                    #endif
                     .foregroundStyle(Color.ghost.warningForeground)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 0.75 * metrics.rem)
@@ -130,7 +139,8 @@ struct SidebarTopBar: View {
         .padding(.leading, leading)
         .padding(.trailing, 4)
         .padding(.vertical, GhostMetrics.current.touch ? 0 : 8)
-        .frame(minHeight: GhostMetrics.current.touch ? nil : 3.25 * GhostMetrics.current.rem)
+        // The page's `.list-head` is 3.25rem tall, which leaves the iPhone's 44pt buttons 4pt above and below.
+        .frame(minHeight: 3.25 * GhostMetrics.current.rem)
     }
 
     /// The page's .list-actions: two 2rem icon-sm buttons a quarter rem apart. A Mac borderless menu sizes to its glyph, so each takes the button's box.
