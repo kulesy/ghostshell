@@ -6,3 +6,5 @@ GHOSTSHELL_PASSKEY_DOMAIN = your-mac.your-tailnet.ts.net
 GHOSTSHELL_IPHONE_ENTITLEMENTS = GhostShelliPhone/Passkeys.entitlements
 // Turns on installs to this phone. `xcrun devicectl list devices` shows the id.
 GHOSTSHELL_PHONE_DEVICE = YOUR_PHONE_UDID
+// Uncomment to install the watch app on this watch too.
+// GHOSTSHELL_WATCH_DEVICE = YOUR_WATCH_UDID
