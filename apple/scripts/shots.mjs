@@ -2961,6 +2961,22 @@ async function terminalFlow(bundle, appearance) {
 
     await openChat(app, stub, 'term');
     const hasRun = await until('term', () => app.hasButton('Run in terminal'), 20);
+    if (process.env.GSSHAPE) {
+      const name = `${process.env.GSPROBE}-${process.env.GSSHAPE}`;
+      const look = async label => {
+        const b = app.chatBar();
+        const last = app.findAll(node => [node.value, node.desc, node.title].some(text => typeof text === 'string' && text.includes('And again'))).map(node => `${node.role}@${node.pos}x${node.size}`).join(' ');
+        console.log(`BLANK [${name}] ${label}: bar=${b?.value} barpos=${b?.pos} barsize=${b?.size} button=${app.hasButton('Scroll to end')} last=${last}`);
+        await app.shot(`blank-${name}-${label}`);
+      };
+      await sleep(1500); await look('open');
+      for (const act of ['bar', 'button']) for (let n = 1; n <= 5; n++) {
+        app.scrollChat(0); await sleep(1500);
+        if (act === 'bar') app.scrollChat(1); else app.press('Scroll to end');
+        await sleep(1500); await look(`${act}-${n}`);
+      }
+      return;
+    }
     check(hasRun, 'a command block shows its Run button');
     check(toggle()?.enabled === true, 'the Terminal toggle is on in a chat that has a terminal');
     check(app.hasButton('Run in terminal, unavailable because the block holds hidden characters'), 'a block with a hidden character shows a Run button that is off');

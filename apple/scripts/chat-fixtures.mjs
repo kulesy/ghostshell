@@ -162,6 +162,10 @@ await server.ready();
 \`\`\``;
 
 function termItems() {
+  if (process.env.GSSHAPE) {
+    const blocks = Array.from({ length: 8 }, (_, i) => `Block ${i} runs a command and its output is long enough to wrap here.\n\n\`\`\`bash\nnpm test -- upload\n\`\`\``).join('\n\n');
+    return [reply('t1', process.env.GSSHAPE === 'term' ? TERM_REPLY : blocks, 6), user('And again', 5)];
+  }
   return [
     user('Run the upload test and show me what the build says.', 6),
     reply('t1', TERM_REPLY, 5),

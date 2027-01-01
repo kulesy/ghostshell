@@ -127,9 +127,7 @@ jobs:
         with:
           node-version: 20
           package-manager-cache: false
-      - run: sw_vers; cd apple/GhostShellKit && for i in 1 2 3 4; do echo "=== FIXED $i"; swift test --filter ChatThreadScrollTests || echo "=== FIXED FAILED $i"; done
-      - if: always()
-        run: cp apple/diag-main.txt apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift; cd apple/GhostShellKit && echo "=== UNFIXED"; swift test --filter ChatThreadScrollTests || echo "=== UNFIXED FAILED"
+      - run: sw_vers
 
   mac-shots:
     needs: runner
@@ -158,12 +156,10 @@ jobs:
       - if: always() && inputs.flows != ''
         timeout-minutes: 120
         run: |
-          sw_vers; fails=0
-          for i in $(seq 11); do echo "=== TERMINAL $i"; npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/mac" && echo "=== TERMINAL PASSED $i" || { fails=$((fails+1)); echo "=== TERMINAL FAILED $i"; }; done
-          echo "=== TERMINAL fails: $fails"
-          echo "=== PROBES fixed"; GSPROBE=fixed npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/probe" || true
+          sw_vers
+          for shape in exact term; do GSPROBE=fixed GSSHAPE=$shape npm run apple:shot -- --no-chat --only light --flow terminal --out "$RUNNER_TEMP/shots/mac/fixed-$shape" || true; done
           cp apple/diag-main.txt apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift
-          echo "=== TERMINAL UNFIXED"; npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/unfixed" || true
+          for shape in exact term; do GSPROBE=main GSSHAPE=$shape npm run apple:shot -- --no-chat --only light --flow terminal --out "$RUNNER_TEMP/shots/mac/main-$shape" || true; done
       # The chat screens, the composer and the terminal, in their own step so a failure above does not skip them.
       - if: ${{ !inputs.smoke && inputs.flows == '' && (success() || failure()) }}
         timeout-minutes: 45
