@@ -676,6 +676,13 @@ extension OrganiseModel {
         return OrganiseRules.looseHome(row) ?? id
     }
 
+    /// Whether a drag's ring covers the rule above a section: the ring is on the section, on its heading, or on the section right above it (`public/app.css:783`).
+    func coversRule(of id: String, after above: String?) -> Bool {
+        if takesGroup(beside: id) { return true }
+        guard let ringed else { return false }
+        return ringed == id || ringed == above
+    }
+
     /// What a drop on a heading would do: a carried group takes the page's slot, and sessions go into the section.
     func dropOver(on heading: SidebarHeading, below: Bool) -> DragOver? {
         if carryingProject != nil { return nil }

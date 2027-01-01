@@ -13,6 +13,8 @@ struct HeadingRow: View {
     var first = false
     /// The group above ends in a row, which already leaves 1pt under itself.
     var afterRow = false
+    /// The section above this one, whose ring hides this heading's rule.
+    var above: String?
     var top: ((CGFloat) -> Void)?
     @State private var hovered = false
     private let metrics = GhostMetrics.current
@@ -29,8 +31,7 @@ struct HeadingRow: View {
             guard let named = organise.naming, let group = heading.group, named.target == .group(group.id) else { return nil }
             return named
         }()
-        // A touch drag rings the heading a group would land beside, and the page draws no rule inside a ring (`public/app.css:783`).
-        let ruleHidden = metrics.touch && organise.takesGroup(beside: heading.group?.id)
+        let ruleHidden = metrics.touch && organise.coversRule(of: heading.id, after: above)
         VStack(spacing: 0) {
             // The page pads each group above and below, and draws the rule inside the lower group's padding.
             if !first && !sub {

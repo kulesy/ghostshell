@@ -30,6 +30,22 @@ final class OrganiseDragTests: XCTestCase {
         XCTAssertFalse(organise.takesGroup(beside: "g2"), "A session over the section rings it another way")
     }
 
+    func testARingCoversTheRuleOfItsSectionAndTheNextOne() {
+        let organise = OrganiseModel()
+        XCTAssertFalse(organise.coversRule(of: "g2", after: "g1"))
+        XCTAssertFalse(organise.coversRule(of: "g1", after: nil), "The first section with nothing carried")
+        organise.over = .section("g2")
+        XCTAssertFalse(organise.coversRule(of: "g1", after: nil))
+        XCTAssertTrue(organise.coversRule(of: "g2", after: "g1"))
+        XCTAssertTrue(organise.coversRule(of: "g3", after: "g2"))
+        XCTAssertFalse(organise.coversRule(of: "g4", after: "g3"))
+        organise.over = .slot(DragSlot(side: .after, beside: "g2"))
+        XCTAssertTrue(organise.coversRule(of: "g2", after: "g1"))
+        XCTAssertFalse(organise.coversRule(of: "g3", after: "g2"), "A carried group rings only the heading")
+        organise.over = .nest("a")
+        XCTAssertFalse(organise.coversRule(of: "g2", after: "g1"))
+    }
+
     func testAFingersCarriedProjectGoesByTheHalfOfAnotherProjectsRow() {
         let store = UserDefaults(suiteName: "OrganiseDragTests")!
         let app = AppModel(store: MemoryTokenStore(), defaults: store)
