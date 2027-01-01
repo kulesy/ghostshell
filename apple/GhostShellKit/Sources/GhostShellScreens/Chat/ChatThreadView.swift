@@ -147,6 +147,8 @@ struct ChatThreadView: View {
             .simultaneousGesture(TapGesture().onEnded { MessageSelection.of(model.chat).end() })
             #endif
             #if os(macOS)
+            // Rows built by a jump to the end change the content's size under it. See `holdEnd`.
+            .defaultScrollAnchor(pinned ? .bottom : nil, for: .sizeChanges)
             .onScrollPhaseChange { _, phase in
                 end.byHand = phase == .tracking || phase == .interacting || phase == .decelerating
                 if end.byHand { letGo() }

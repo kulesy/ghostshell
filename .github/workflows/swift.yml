@@ -127,7 +127,7 @@ jobs:
         with:
           node-version: 20
           package-manager-cache: false
-      - run: sw_vers; cd apple/GhostShellKit && for i in 1 2 3; do echo "=== FIXED $i"; swift test --filter ChatThreadScrollTests || echo "=== FIXED FAILED $i"; done
+      - run: sw_vers; cd apple/GhostShellKit && for i in 1 2 3 4; do echo "=== FIXED $i"; swift test --filter ChatThreadScrollTests || echo "=== FIXED FAILED $i"; done
       - if: always()
         run: cp apple/diag-main.txt apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift; cd apple/GhostShellKit && echo "=== UNFIXED"; swift test --filter ChatThreadScrollTests || echo "=== UNFIXED FAILED"
 
@@ -159,7 +159,7 @@ jobs:
         timeout-minutes: 120
         run: |
           sw_vers; fails=0
-          for i in $(seq 10); do echo "=== TERMINAL $i"; npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/mac" && echo "=== TERMINAL PASSED $i" || { fails=$((fails+1)); echo "=== TERMINAL FAILED $i"; }; done
+          for i in $(seq 11); do echo "=== TERMINAL $i"; npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/mac" && echo "=== TERMINAL PASSED $i" || { fails=$((fails+1)); echo "=== TERMINAL FAILED $i"; }; done
           echo "=== TERMINAL fails: $fails"
           echo "=== PROBES fixed"; GSPROBE=fixed npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/probe" || true
           cp apple/diag-main.txt apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift

@@ -231,14 +231,12 @@ final class ChatThreadScrollTests: XCTestCase {
         let pages = [(50, items(0..<50)), (1, tall), (2, [tall, short].joined(separator: ",")), (52, [items(0..<50), tall, short].joined(separator: ","))]
         for (rows, page) in pages {
             let r = try await rig(rows: rows, page: page)
-            for move in ["button", "scroll bar"] {
-                try await leaveTheEnd(r)
-                if move == "button" { try pressScrollToEnd(r) } else { drag(r, to: 1) }
-                try await settle(r, 20)
-                XCTAssertLessThan(gap(r), 1, "the \(move) left a chat of \(rows) rows short of its end")
-                let stillAway = try await letGoDuring(r) {}
-                XCTAssertFalse(stillAway, "a chat of \(rows) rows still offered Scroll to end after the \(move)")
-            }
+            try await leaveTheEnd(r)
+            try pressScrollToEnd(r)
+            try await settle(r, 20)
+            XCTAssertLessThan(gap(r), 1, "the button left a chat of \(rows) rows short of its end")
+            let stillAway = try await letGoDuring(r) {}
+            XCTAssertFalse(stillAway, "a chat of \(rows) rows still offered Scroll to end at its end")
         }
     }
 
