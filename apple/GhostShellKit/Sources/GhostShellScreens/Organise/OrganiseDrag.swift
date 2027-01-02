@@ -136,7 +136,7 @@ struct DropHint: View {
             .overlay { GhostShape(GhostRadius.md).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
             .padding(.vertical, metrics.touch ? 2 : 0).padding(.trailing, dragInset)
             .contentShape(Rectangle())
-            .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "hint:\(section)") { _ in organise.carrying.isEmpty ? nil : .section(section) })
+            .modifier(ListPlace(place: "hint:\(section)") { _ in organise.carrying.isEmpty ? nil : .section(section) })
             .sectionRing(organise.ringed == section, bottom: !metrics.touch)
             .sidebarListRow()
             .selectionDisabled()
@@ -257,7 +257,7 @@ struct RowDragDrop: ViewModifier {
             let refused = nesting && organise.refusesNest(on: row)
             let (height, zone) = (self.size.height, section)
             source(content.onGeometryChange(for: CGSize.self) { $0.size } action: { self.size = $0 })
-                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { target(at: $0, height: height, section: zone.id) })
+                .modifier(ListPlace(place: "row:\(row.id)") { target(at: $0, height: height, section: zone.id) })
                 .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring, trailing: dragInset)
                 #if os(macOS)
                 .opacity(organise.faded(row.id) ? 0.4 : 1)
@@ -344,7 +344,7 @@ struct HeadingDrop: ViewModifier {
                 #else
                 .compositingGroup()
                 .opacity(heading.kind == .group && organise.fadedGroup == heading.id ? 0.4 : 1)
-                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
+                .modifier(ListPlace(place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
                 .dragRing(organise.takesGroup(beside: heading.group?.id), trailing: dragInset)
                 #endif
                 .sectionRing(organise.ringed == heading.id, top: true, bottom: !GhostMetrics.current.touch && zone.last == nil, inset: ringTop)
@@ -438,7 +438,7 @@ struct MoveStrip: View {
             // The page's strip fills the 3.25rem `.list-head` it covers.
             .frame(maxWidth: .infinity, minHeight: 3.25 * GhostMetrics.current.rem, alignment: .leading)
             .background(Color.ghost.sidebar)
-            // A drag that ends away from every chip sends no word, so the strip goes after a quiet spell. One still going brings it back over a heading.
+            // The strip goes after a quiet spell away from every target. A drag still going brings it back over a heading.
             .task(id: organise.dragStamp) {
                 try? await Task.sleep(for: .seconds(8))
                 // A finger held still over a heading keeps its hints, the group's fade among them.
@@ -607,6 +607,9 @@ extension OrganiseModel {
 
     func endDrag() {
         LiveMotion.dragLog?("end")
+        #if os(iOS)
+        scroller.stop()
+        #endif
         carrying = []; carryingGroup = nil; carryingProject = nil; over = nil; overPlace = nil; dragHidden = false; dragMet = false
         dragWatch?.cancel(); dragWatch = nil
     }
