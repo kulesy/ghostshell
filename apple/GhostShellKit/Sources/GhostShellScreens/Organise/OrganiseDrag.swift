@@ -60,6 +60,7 @@ struct SidebarDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         let target = over(info.location)
         let payload = organise.carried
+        LiveMotion.dragLog?("drop \(place) \(String(describing: target))")
         organise.endDrag()
         guard let target, let payload else { return false }
         organise.take(payload, over: target)
@@ -283,7 +284,7 @@ struct RowDragDrop: ViewModifier {
     #if os(iOS)
     @ViewBuilder private func source(_ content: some View) -> some View {
         // A test run sets `still`: while a draggable row's menu is open, iOS 27's test runner waits 60s a step on its lift animation. The Mac has no lift.
-        if LiveMotion.still {
+        if LiveMotion.still, !LiveMotion.drags {
             content
         } else {
             content.onDrag { organise.begin(sessions: carried) }
@@ -377,7 +378,7 @@ private struct GroupHandle: ViewModifier {
     func body(content: Content) -> some View {
         if heading.kind == .group, let group = heading.group, organise.canGrab(group), organise.naming?.target != .group(group.id) {
             #if os(iOS)
-            if LiveMotion.still {
+            if LiveMotion.still, !LiveMotion.drags {
                 content
             } else {
                 content.onDrag { organise.begin(group: group.id) }
@@ -422,6 +423,7 @@ struct MoveStrip: View {
                             let name = move.label.replacingOccurrences(of: "Move to ", with: "")
                             MoveChip(name: name, hot: over == (move.project ?? ""))
                                 .dropDestination(for: DraggedSessions.self) { items, _ in
+                                    LiveMotion.dragLog?("drop chip \(name)")
                                     organise.endDrag()
                                     guard items.contains(where: { $0.group == group.id }) else { return false }
                                     organise.move(group, toProject: move.project)
@@ -515,6 +517,7 @@ extension OrganiseModel {
     func begin(project id: String) -> NSItemProvider { begin(carrying: [], group: nil, project: id) }
 
     private func begin(carrying ids: [String], group: String?, project: String?) -> NSItemProvider {
+        LiveMotion.dragLog?("lift \(group ?? ids.joined(separator: ","))")
         carrying = ids; carryingGroup = group; carryingProject = project; over = nil; overPlace = nil
         #if os(iOS)
         // A long press that only opens a row's menu lifts it too.
@@ -570,6 +573,7 @@ extension OrganiseModel {
     }
 
     func endDrag() {
+        LiveMotion.dragLog?("end")
         carrying = []; carryingGroup = nil; carryingProject = nil; over = nil; overPlace = nil; dragHidden = false; dragMet = false
         dragWatch?.cancel(); dragWatch = nil
     }
@@ -644,7 +648,7 @@ extension OrganiseModel {
             dragHidden = false
             if !dragMet { dragMet = true }
             overPlace = place
-            if over != target { over = target }
+            if over != target { over = target; LiveMotion.dragLog?("over \(place) \(target)") }
         } else {
             leave(place)
         }
@@ -652,6 +656,7 @@ extension OrganiseModel {
 
     func leave(_ place: String) {
         guard overPlace == place else { return }
+        LiveMotion.dragLog?("left \(place)")
         over = nil
         overPlace = nil
     }

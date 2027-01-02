@@ -22,7 +22,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     /// `passkeys` turns on the Debug hook that swaps the system passkey sheet for a fake one with fixed answers and lets any address through the domain check.
     /// `camera`, `granted` or `denied`, turns on the Debug hook that stands in for the camera, which a Simulator does not have.
     /// `textSize` is a content size category, such as `UICTContentSizeCategoryAccessibilityXXXL`.
-    private func launch(prefillAddress: Bool = true, stub: String? = nil, attachDir: String? = nil, passkeys: Bool = false, camera: String? = nil, textSize: String? = nil) -> XCUIApplication {
+    private func launch(prefillAddress: Bool = true, stub: String? = nil, attachDir: String? = nil, passkeys: Bool = false, camera: String? = nil, textSize: String? = nil, liveDrags: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         let tag = UUID().uuidString
         app.launchArguments = ["-GSKeychainService", "gs.iphone.test.\(tag)", "-GSDefaultsSuite", "gs.iphone.test.\(tag)", "-GSAppearance", appearance]
@@ -31,6 +31,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         if passkeys { app.launchArguments += ["-GSPasskeyStub"] }
         if let camera { app.launchArguments += ["-GSCameraStub", camera] }
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
+        if liveDrags { app.launchArguments += ["-GSLiveDrags"] }
         app.launch()
         return app
     }
@@ -2497,6 +2498,116 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         try carry("6 none")
         XCTAssertTrue(dropHere.waitForNonExistence(timeout: 10), "The hint goes with the drag\n\(app.debugDescription)")
+    }
+
+    // MARK: Real drags
+
+    func testAFingerDragNestsASessionUnderAnotherRow() async throws {
+        let (app, folder) = try dragApp()
+        let since = try await layoutCalls().count
+        shot("593-a-before")
+        let released = drag(rowStarting(app, "Answer the open tickets"), to: middle(of: rowStarting(app, "Write the changelog")))
+        try await expectDrop(app, folder, "593-a", route: "nest", [#""id":"sup-1""#, #""parent":"rel-2""#], since: since, released: released)
+    }
+
+    func testAFingerDragMovesASessionOntoAGroupHeading() async throws {
+        let (app, folder) = try dragApp()
+        let since = try await layoutCalls().count
+        shot("593-b-before")
+        let released = drag(rowStarting(app, "Write the changelog"), to: middle(of: heading(app, "Support")))
+        try await expectDrop(app, folder, "593-b", route: "move", [#""id":"rel-2""#, #""group":"g5""#], since: since, released: released)
+    }
+
+    func testAFingerDragPutsAGroupBesideAnotherGroup() async throws {
+        let (app, folder) = try dragApp()
+        let since = try await layoutCalls().count
+        shot("593-c-before")
+        // Low on the heading, so the group lands below it.
+        let below = heading(app, "Support").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        let released = drag(heading(app, "Release"), to: below)
+        try await expectDrop(app, folder, "593-c", route: "group/order", [#""id":"g1""#, #""beside":"g5""#], since: since, released: released)
+    }
+
+    func testAFingerDragMovesAGroupOntoAMoveToChip() async throws {
+        let (app, folder) = try dragApp()
+        // The strip only shows mid-drag, when nothing can be read, so the Debug hook shows it first to find the chip.
+        try "1 group-slot".write(toFile: folder + "/drag.txt", atomically: true, encoding: .utf8)
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Move to Website'")).firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 10), app.debugDescription)
+        let spot = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: chip.frame.midX, dy: chip.frame.midY))
+        try "2 none".write(toFile: folder + "/drag.txt", atomically: true, encoding: .utf8)
+        XCTAssertTrue(chip.waitForNonExistence(timeout: 10), app.debugDescription)
+        let since = try await layoutCalls().count
+        shot("593-d-before")
+        let released = drag(heading(app, "Support"), to: spot)
+        try await expectDrop(app, folder, "593-d", route: "group/move", [#""id":"g5""#, #""project":"p1""#], since: since, released: released)
+    }
+
+    func testAFingerDragLetGoOnNothingClearsItsHints() async throws {
+        let (app, folder) = try dragApp()
+        let since = try await layoutCalls().count
+        shot("593-e-before")
+        // The footer takes no drop.
+        let released = drag(heading(app, "Release"), to: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.935)))
+        let strip = app.staticTexts["Move to"].firstMatch
+        let soon = strip.waitForNonExistence(timeout: 3)
+        let soonAt = ProcessInfo.processInfo.systemUptime
+        shot("593-e-after-3s")
+        try await Task.sleep(for: .seconds(10))
+        let later = !strip.exists
+        shot("593-e-after-13s")
+        let sent = Array(try await layoutCalls().dropFirst(since))
+        let saw = seen(app, folder, "593-e", sent, released)
+        XCTAssertTrue(dragLog(folder).contains("lift g1"), "The group never lifted. \(saw)")
+        XCTAssertTrue(soon && later, "Move strip gone at first check (\(String(format: "%.1f", soonAt))): \(soon), gone 10s on: \(later). \(saw)")
+        XCTAssertEqual(sent, [], "A drop on nothing sends nothing. \(saw)")
+    }
+
+    /// The drag stub's list with finger drags left on, and the folder the app logs each drag in.
+    private func dragApp() throws -> (XCUIApplication, String) {
+        let folder = "/tmp/gs-iphone-live-drag-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        let app = launch(stub: "drag", attachDir: folder, liveDrags: true)
+        signIn(app, stub: "drag", expecting: "Pinned checklist")
+        XCTAssertTrue(app.staticTexts["Answer the open tickets"].waitForExistence(timeout: 10), app.debugDescription)
+        return (app, folder)
+    }
+
+    private func middle(of element: XCUIElement) -> XCUICoordinate { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
+
+    /// A long press, a slow drag and a hold, so the target under the finger hears of the drag before it lifts. Returns when the gesture was over.
+    private func drag(_ from: XCUIElement, to: XCUICoordinate) -> TimeInterval {
+        XCTAssertTrue(from.waitForExistence(timeout: 10))
+        from.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.5)
+        return ProcessInfo.processInfo.systemUptime
+    }
+
+    /// The layout changes the drag stub has been sent, each `route body`.
+    private func layoutCalls() async throws -> [String] {
+        let (data, _) = try await URLSession.shared.data(from: URL(string: (env["GS_ADDRESS_DRAG"] ?? address) + "/__calls")!)
+        return (try JSONSerialization.jsonObject(with: data) as? [String] ?? []).filter { $0.hasPrefix("/api/layout/") }
+    }
+
+    private func dragLog(_ folder: String) -> String { (try? String(contentsOfFile: folder + "/drag-log.txt", encoding: .utf8)) ?? "" }
+
+    /// What the test saw of a drag, on one line for the failure and then the element tree. It is kept beside the shots too, so a pass shows it.
+    private func seen(_ app: XCUIApplication, _ folder: String, _ name: String, _ sent: [String], _ released: TimeInterval) -> String {
+        let line = "Stub got: \(sent). Move strip up: \(app.staticTexts["Move to"].exists). Gesture over at \(String(format: "%.1f", released)). App heard: \(dragLog(folder).replacingOccurrences(of: "\n", with: " | "))"
+        if let out = env["GS_SHOTDIR"] { try? line.write(toFile: "\(out)/\(name)-\(device)-\(appearance).txt", atomically: true, encoding: .utf8) }
+        return "\(line)\n\(app.debugDescription)"
+    }
+
+    /// Waits for the change a drop sends, then fails with what the test saw.
+    private func expectDrop(_ app: XCUIApplication, _ folder: String, _ name: String, route: String, _ fields: [String], since: Int, released: TimeInterval) async throws {
+        var sent: [String] = []
+        for _ in 0..<20 {
+            sent = Array(try await layoutCalls().dropFirst(since))
+            if !sent.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        shot("\(name)-after")
+        let saw = seen(app, folder, name, sent, released)
+        XCTAssertTrue(sent.contains { call in call.hasPrefix("/api/layout/\(route) ") && fields.allSatisfy { call.contains($0) } }, "No \(route) with \(fields). \(saw)")
     }
 
     /// The Debug hook stages one project over another in the sheet, then lets it go there.

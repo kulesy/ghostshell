@@ -21,6 +21,17 @@ enum DebugHooks {
         let store: TokenStore = args.string(forKey: "GSKeychainService").map { KeychainTokenStore(service: $0) } ?? KeychainTokenStore()
         let defaults = args.string(forKey: "GSDefaultsSuite").flatMap { UserDefaults(suiteName: $0) } ?? .standard
         if let folder = args.string(forKey: "GSAttachDir") { AttachWatcher.start(folder: URL(fileURLWithPath: folder)) }
+        // A drag test keeps the drags `still` turns off, and reads what the app heard of each one from `drag-log.txt` in the attach folder.
+        if ProcessInfo.processInfo.arguments.contains("-GSLiveDrags") {
+            LiveMotion.drags = true
+            if let folder = args.string(forKey: "GSAttachDir") {
+                var lines: [String] = []
+                LiveMotion.dragLog = { line in
+                    lines.append(String(format: "%.1f %@", ProcessInfo.processInfo.systemUptime, line))
+                    try? lines.joined(separator: "\n").write(toFile: folder + "/drag-log.txt", atomically: true, encoding: .utf8)
+                }
+            }
+        }
         let drafts = args.string(forKey: "GSDefaultsSuite").map { FileManager.default.temporaryDirectory.appending(path: "\($0).drafts", directoryHint: .isDirectory) }
         let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"), draftsFolder: drafts)
         // Stands in for the system sheet, which a Simulator without an entitled team cannot show, and lets any address through the domain check.
