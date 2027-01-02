@@ -2553,13 +2553,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let soon = strip.waitForNonExistence(timeout: 3)
         let soonAt = ProcessInfo.processInfo.systemUptime
         shot("593-e-after-3s")
-        try await Task.sleep(for: .seconds(10))
-        let later = !strip.exists
-        shot("593-e-after-13s")
+        // The fades have no element to read, and they go when the app hears the drag end.
+        let ended = dragLog(folder).split(separator: "\n").last { $0.hasSuffix(" end") }.flatMap { TimeInterval($0.prefix { $0 != " " }) }
         let sent = Array(try await layoutCalls().dropFirst(since))
         let saw = seen(app, folder, "593-e", sent, released)
         XCTAssertTrue(dragLog(folder).contains(" over "), "No drag moved over the list, so the strip was not tested. \(saw)")
-        XCTAssertTrue(soon && later, "Move strip gone at first check (\(String(format: "%.1f", soonAt))): \(soon), gone 10s on: \(later). \(saw)")
+        XCTAssertTrue(soon, "The Move strip is still up at \(String(format: "%.1f", soonAt)). \(saw)")
+        XCTAssertTrue(ended.map { $0 < released + 3 } ?? false, "The drag had not ended within 3s of the release. \(saw)")
         XCTAssertEqual(sent, [], "A drop on nothing sends nothing. \(saw)")
     }
 

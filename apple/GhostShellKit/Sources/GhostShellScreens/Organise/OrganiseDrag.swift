@@ -505,6 +505,14 @@ struct MacMoveStrip: View {
 }
 #endif
 
+#if os(iOS)
+/// The system lets go of a drag's provider when the drag is over, dropped or not, and sends no other word of that end.
+final class DragProvider: NSItemProvider, @unchecked Sendable {
+    var onEnd: (@Sendable () -> Void)?
+    deinit { onEnd?() }
+}
+#endif
+
 extension OrganiseModel {
     /// Whether a group's heading can be carried: it can be ordered among several, or moved to another view.
     func canGrab(_ group: SessionGroup) -> Bool {
@@ -517,6 +525,13 @@ extension OrganiseModel {
     func begin(project id: String) -> NSItemProvider { begin(carrying: [], group: nil, project: id) }
 
     private func begin(carrying ids: [String], group: String?, project: String?) -> NSItemProvider {
+        #if os(iOS)
+        // iOS calls this again mid-drag and at release for rows under the finger, which must not replace what is carried (https://github.com/kulesy/ghostshell/issues/593).
+        if liveDrag != nil, let carried {
+            LiveMotion.dragLog?("again \(group ?? ids.joined(separator: ","))")
+            return offer(carried, on: NSItemProvider())
+        }
+        #endif
         LiveMotion.dragLog?("lift \(group ?? ids.joined(separator: ","))")
         carrying = ids; carryingGroup = group; carryingProject = project; over = nil; overPlace = nil
         #if os(iOS)
@@ -528,11 +543,29 @@ extension OrganiseModel {
         dragMet = true
         #endif
         keepDrag()
-        let data = (try? JSONEncoder().encode(DraggedSessions(sessions: ids, group: group, project: project))) ?? Data()
+        #if os(iOS)
+        dragToken += 1
+        let provider = DragProvider()
+        provider.onEnd = { [weak self, token = dragToken] in Task { @MainActor [weak self] in self?.letGo(token) } }
+        liveDrag = provider
+        #else
         let provider = NSItemProvider()
+        #endif
+        return offer(DraggedSessions(sessions: ids, group: group, project: project), on: provider)
+    }
+
+    private func offer(_ payload: DraggedSessions, on provider: NSItemProvider) -> NSItemProvider {
+        let data = (try? JSONEncoder().encode(payload)) ?? Data()
         provider.registerDataRepresentation(for: .json, visibility: .all) { $0(data, nil); return nil }
         return provider
     }
+
+    #if os(iOS)
+    private func letGo(_ token: Int) {
+        LiveMotion.dragLog?("let go \(token == dragToken)")
+        if token == dragToken { endDrag() }
+    }
+    #endif
 
     /// What is being carried, or nil when nothing of ours is.
     var carried: DraggedSessions? {
