@@ -12,10 +12,9 @@ struct ComplicationGallery: View {
         let corner: CGFloat = large ? 38 : 32
         let rectangular = large ? CGSize(width: 178, height: 56) : CGSize(width: 150, height: 47)
         ScrollView {
-            VStack(spacing: 2) {
-                // Inline first and no other labels, so the smallest watch's shot shows every slot. Circular is the pair with a backing, corner the pair without.
+            VStack(spacing: 0) {
+                // Inline first and no labels, so the smallest watch's shot shows every slot. Circular is the pair with a backing, corner the pair without.
                 HStack(spacing: 8) {
-                    Text("inline").font(.system(size: 9)).foregroundStyle(.secondary)
                     ForEach([false, true], id: \.self) { slot(.accessoryInline, $0) }
                 }
                 .font(.footnote)
