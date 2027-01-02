@@ -2380,9 +2380,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
         // New group, then Move to it.
         newGroup(app)
         let section = app.descendants(matching: .any).matching(NSPredicate(format: "label IN[c] %@", ["Ungrouped", "Terminal and other"])).firstMatch
-        XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 5), app.debugDescription)
-        XCTAssertLessThan(app.textFields["Name"].frame.maxY, section.frame.minY, "On Home the field stays above the first section\n\(app.debugDescription)")
-        name(app, as: "Sprint nine", shot: "organise-inline-new-group")
+        XCTAssertTrue(app.textFields["New group"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertLessThan(app.textFields["New group"].frame.maxY, section.frame.minY, "On Home the field stays above the first section\n\(app.debugDescription)")
+        name(app, as: "Sprint nine", prompt: "New group", shot: "organise-inline-new-group")
         let group = heading(app, "Sprint nine")
         XCTAssertTrue(group.waitForExistence(timeout: 10), "The new group has a heading\n\(app.debugDescription)")
         menu(app, "Review the sign-in change", "Move to", "Sprint nine")
@@ -2507,7 +2507,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         pickProject(app, "Website")
         XCTAssertTrue(app.staticTexts["Redo the landing page"].waitForExistence(timeout: 10), app.debugDescription)
         newGroup(app)
-        let field = app.textFields["Name"]
+        let field = app.textFields["New group"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "New group opens a name field\n\(app.debugDescription)")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
         sleep(1)
@@ -2523,7 +2523,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let app = organiseApp()
         for text in ["Heading one", "Heading two"] {
             newGroup(app)
-            name(app, as: text)
+            name(app, as: text, prompt: "New group")
             XCTAssertTrue(heading(app, text).waitForExistence(timeout: 10), app.debugDescription)
         }
         shot("organise-groups-1-two-groups")
@@ -2564,7 +2564,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
     func testAGroupHeadingHasItsNameNewSessionMoreAndChevron() throws {
         let app = organiseApp()
         newGroup(app)
-        name(app, as: "Heading three")
+        name(app, as: "Heading three", prompt: "New group")
         XCTAssertTrue(heading(app, "Heading three").waitForExistence(timeout: 10), app.debugDescription)
         let start = app.buttons["New session in Heading three"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 10), "A group heading has New session in the group\n\(app.debugDescription)")
@@ -2680,7 +2680,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(app.buttons["New group"].firstMatch.exists)
         shot("organise-plus-menu")
         app.buttons["New group"].firstMatch.tap()
-        let field = app.textFields["Name"]
+        let field = app.textFields["New group"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), app.debugDescription)
         // Return typed while the menu is still closing can miss the field, so it waits for the keyboard first.
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
