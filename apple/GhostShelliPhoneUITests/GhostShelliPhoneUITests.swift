@@ -785,7 +785,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // The real Files sheet opens and cancels. It lists nothing in a Simulator, so the file comes in through the Debug hook.
         app.buttons["Attach files"].firstMatch.tap()
-        app.buttons["Choose File"].firstMatch.tap()
+        app.buttons["Choose Files"].firstMatch.tap()
         let cancel = app.buttons["Cancel"].firstMatch
         // The Files sheet runs outside the app, and on iOS 27 in CI it can take 20 seconds to show.
         XCTAssertTrue(cancel.waitForExistence(timeout: 45), app.debugDescription)
@@ -828,16 +828,16 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
         button("Attach files").tap()
-        XCTAssertTrue(button("Take Photo").waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(button("Take Photo or Video").waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(button("Photo Library").exists, "Photo Library is in the menu")
-        XCTAssertTrue(button("Choose File").exists, "Choose File is in the menu")
-        XCTAssertLessThan(button("Photo Library").frame.minY, button("Take Photo").frame.minY, "Take Photo is under Photo Library")
-        XCTAssertLessThan(button("Take Photo").frame.minY, button("Choose File").frame.minY, "Take Photo is above Choose File")
+        XCTAssertTrue(button("Choose Files").exists, "Choose Files is in the menu")
+        XCTAssertLessThan(button("Photo Library").frame.minY, button("Take Photo or Video").frame.minY, "The camera is under Photo Library")
+        XCTAssertLessThan(button("Take Photo or Video").frame.minY, button("Choose Files").frame.minY, "The camera is above Choose Files")
         sleep(1)
         shot("composer-9-attach-menu")
 
         let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Image Photo'")).firstMatch
-        button("Take Photo").tap()
+        button("Take Photo or Video").tap()
         XCTAssertTrue(button("Use Photo").waitForExistence(timeout: 10), app.debugDescription)
         button("Cancel").tap()
         XCTAssertTrue(button("Use Photo").waitForNonExistence(timeout: 10), "Cancel closes the camera")
@@ -845,7 +845,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(message(app).value as? String, "Look at this", "Cancel keeps the typed words")
 
         button("Attach files").tap()
-        button("Take Photo").tap()
+        button("Take Photo or Video").tap()
         XCTAssertTrue(button("Use Photo").waitForExistence(timeout: 10), app.debugDescription)
         button("Use Photo").tap()
         XCTAssertTrue(chip.waitForExistence(timeout: 20), "The photo becomes a chip\n\(app.debugDescription)")
@@ -861,12 +861,31 @@ final class GhostShelliPhoneUITests: XCTestCase {
         // A picture goes inside the message, with no upload of its own.
         XCTAssertEqual((last?["images"] as? [Any])?.count, 1, "The photo goes with the message: \(String(describing: last))")
 
+        button("Attach files").tap()
+        button("Take Photo or Video").tap()
+        XCTAssertTrue(button("Use Video").waitForExistence(timeout: 10), app.debugDescription)
+        button("Use Video").tap()
+        let video = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'File Video 1.mov'")).firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 20), "The video becomes a chip\n\(app.debugDescription)")
+        shot("composer-9-camera-video")
+
+        // The chip shows before its upload lands, and Send waits for it.
+        XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: button("Send"))], timeout: 20) == .completed, "The upload lands")
+        button("Send").tap()
+        try await Task.sleep(for: .seconds(3))
+        let after = try await calls("send")
+        XCTAssertEqual(after.count, sends + 2, "One more send")
+        XCTAssertEqual(((after.last as? [String: Any])?["files"] as? [Any])?.count, 1, "The video goes with the message: \(String(describing: after.last))")
+        let uploaded = try await calls("upload")
+        XCTAssertEqual((uploaded.last as? [String: Any])?["name"] as? String, "Video 1.mov")
+
         app = launch(camera: "denied")
         signIn(app)
         openComposerChat(app)
         XCTAssertTrue(button("Attach files").waitForExistence(timeout: 10), app.debugDescription)
         button("Attach files").tap()
-        button("Take Photo").tap()
+        XCTAssertTrue(button("Take Photo or Video").waitForExistence(timeout: 10), app.debugDescription)
+        button("Take Photo or Video").tap()
         let notice = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "GhostShell can't use the camera.")).firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 10), "The notice says the camera is off\n\(app.debugDescription)")
         XCTAssertFalse(button("Use Photo").exists, "No camera opens")
@@ -874,12 +893,33 @@ final class GhostShelliPhoneUITests: XCTestCase {
         button("Attach files").tap()
         XCTAssertTrue(button("Photo Library").waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(button("Photo Library").isEnabled, "Photo Library still works")
-        XCTAssertTrue(button("Choose File").isEnabled, "Choose File still works")
-        button("Choose File").tap()
+        XCTAssertTrue(button("Choose Files").isEnabled, "Choose Files still works")
+        button("Choose Files").tap()
         // The Files sheet runs outside the app, and on iOS 27 in CI it can take 20 seconds to show.
         XCTAssertTrue(button("Cancel").waitForExistence(timeout: 45), app.debugDescription)
         button("Cancel").tap()
         XCTAssertTrue(button("Cancel").waitForNonExistence(timeout: 10), "The Files sheet closes")
+    }
+
+    func testTheCameraTakesPhotosOnlyWhenTheServerTakesPicturesAlone() throws {
+        let app = launch(stub: "imagesonly", camera: "granted")
+        signIn(app, stub: "imagesonly")
+        openComposerChat(app)
+        func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+        XCTAssertTrue(button("Attach files").waitForExistence(timeout: 10), app.debugDescription)
+        // Take Photo is also the label before the server answers, so the 404 gets time to land first.
+        sleep(2)
+        button("Attach files").tap()
+        XCTAssertTrue(button("Take Photo").waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(button("Take Photo or Video").exists, "No video is offered")
+        XCTAssertTrue(button("Choose Files").exists, "Choose Files is in the menu")
+        sleep(1)
+        shot("composer-9-attach-menu-images")
+
+        button("Take Photo").tap()
+        XCTAssertTrue(button("Use Photo").waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(button("Use Video").exists, "The camera takes no video")
+        button("Cancel").tap()
     }
 
     /// The keyboard's inline prediction is marked text in the box, so a send took it with the typed words and the clear put them back (https://github.com/kulesy/ghostshell/issues/575).

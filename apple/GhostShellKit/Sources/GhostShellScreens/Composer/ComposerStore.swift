@@ -143,6 +143,12 @@ final class ComposerStore {
         return limits
     }
 
+    /// Asks early, for the attach menu's words. A failure is not kept, so a file attached later asks again.
+    func peekUploadLimits(_ client: GhostShellClient) async {
+        guard !limitsKnown, let found = await client.uploadLimits() else { return }
+        (limitsKnown, limits) = (true, found)
+    }
+
     /// Takes the items in order into the draft `draft`. A picture is scaled to what the server takes and anything else is uploaded. The chip shows at once,
     /// and the result lands in that draft whichever chat is open by then. `notice` hears each thing that was left out.
     func attach(_ items: [Incoming], to draft: String, client: GhostShellClient, notice: @escaping @MainActor (String) -> Void) async {

@@ -651,7 +651,7 @@ function tallChats() {
 // With `decisions`, an approve call is accepted: the prompt leaves the chat's `pending` and the open streams hear `approval-resolved`, as the real server sends it.
 // A send then ends its turn on those streams, so the page fetches the reply. Without it the route is missing, so a decision fails with a 404 and the card keeps its buttons.
 // `composer` stages one state of the prompt box, for the page's `composer*` sets: `maxeffort`, `nostatus`, `modelsloading`, `modelsfail`,
-// `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers) and `newheld` (a new session that never starts).
+// `commandsloading`, `commandsfail`, `limits` (two files of at most 1 MB), `uploadheld` (an upload that never answers), `imagesonly` (no uploads route, as on an older server) and `newheld` (a new session that never starts).
 export async function startChatStub({ decisions = false, more = false, extra = [], composer = '', archive = false, nested = false, held: restarting = false, only = false } = {}) {
   const others = [...Object.entries(moreChats()).filter(([id]) => more || extra.includes(id)), ...Object.entries(linkChats()).filter(([id]) => extra.includes(id)), ...Object.entries(tallChats()).filter(([id]) => extra.includes(id))];
   const all = restarting ? heldChats() : { ...(!only && chats()), ...Object.fromEntries(others), ...(extra.includes('holds-cut') && cutHoldChats()), ...(archive && archiveChats()), ...(nested ? nestedChats() : {}) };
@@ -724,6 +724,7 @@ export async function startChatStub({ decisions = false, more = false, extra = [
         return json(res, 200, { autoSwitch: true, waiting: false, accounts: [] });
       }
       if (url.pathname === '/api/uploads') {
+        if (composer === 'imagesonly') return json(res, 404, { error: 'Not found.' });
         if (req.method === 'GET') return json(res, 200, composer === 'limits' ? { maxBytes: 1_048_576, maxFiles: 2 } : { maxBytes: 20_000_000, maxFiles: 5 });
         if (composer === 'uploadheld') return held(res);
         const name = decodeURIComponent(String(req.headers['x-file-name'] || 'file'));

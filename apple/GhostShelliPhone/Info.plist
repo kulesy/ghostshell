@@ -7,7 +7,9 @@
 	<key>GSPasskeyDomain</key>
 	<string>$(GHOSTSHELL_PASSKEY_DOMAIN)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>GhostShell uses the camera to take a photo you attach to a message.</string>
+	<string>GhostShell uses the camera to take a photo or video you attach to a message.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>GhostShell uses the microphone to record the sound of a video you attach to a message.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>GhostShell turns what you say on your watch into text on this iPhone, without sending the audio anywhere.</string>
 	<key>NSAppTransportSecurity</key>
