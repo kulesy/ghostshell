@@ -65,9 +65,6 @@ struct SidebarList: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, 0)
-                #if os(iOS)
-                .onDrop(of: [.json], delegate: ProbeDrop())
-                #endif
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list = $0 }
                 .onChange(of: [list.minY, list.height, sectionsTop ?? 0, blockTop ?? 0]) { fillRest() }
                 .modifier(RingScroll())
