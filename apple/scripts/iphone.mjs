@@ -66,11 +66,12 @@ function build({ release }) {
   return app;
 }
 
-// Taking a photo without the camera reason in the built Info.plist crashes the app, and only on a device.
+// Taking a photo without the camera reason in the built Info.plist, or a video without the microphone one, crashes the app, and only on a device.
 function checkPlist(app) {
   const r = spawnSync('plutil', ['-convert', 'json', '-o', '-', path.join(app, 'Info.plist')], { encoding: 'utf8' });
-  if (!JSON.parse(r.stdout || '{}').NSCameraUsageDescription) throw new Error('The iPhone Info.plist has no NSCameraUsageDescription.');
-  console.error('Plist check: camera reason is in the iPhone Info.plist.');
+  const plist = JSON.parse(r.stdout || '{}');
+  for (const key of ['NSCameraUsageDescription', 'NSMicrophoneUsageDescription']) if (!plist[key]) throw new Error(`The iPhone Info.plist has no ${key}.`);
+  console.error('Plist check: camera and microphone reasons are in the iPhone Info.plist.');
 }
 
 // MARK: Simulators
@@ -371,6 +372,9 @@ async function shoot() {
   // Only this stub lists the long chats with rows of uneven height, so no other test or shot sees them.
   const tall = await startChatStub({ extra: ['group-tall', 'tall-end', 'mixed'], only: true });
   const tallFixtures = await startFixtures(tall);
+  // A server that takes pictures alone, which changes the attach menu.
+  const imagesOnly = await startChatStub({ composer: 'imagesonly' });
+  const imagesOnlyFixtures = await startFixtures(imagesOnly);
   const booted = [];
   let ok = true;
   const release = await acquire(SIMULATOR_LOCK, { what: 'the Simulators', checkout: path.resolve(apple, '..') });
@@ -392,6 +396,7 @@ async function shoot() {
         stubs.addresses.accountsempty = emptyFixtures.address;
         stubs.addresses.banners = bannerFixtures.address;
         stubs.addresses.tall = tallFixtures.address;
+        stubs.addresses.imagesonly = imagesOnlyFixtures.address;
         // Fresh for each run too, because the project and the problem line a test turns on stay on.
         const blankFixtures = await startFixtures(stub, { blank: true });
         stubs.addresses.listempty = blankFixtures.address;
@@ -420,6 +425,8 @@ async function shoot() {
     bannerFixtures.stop();
     tallFixtures.stop();
     tall.stop();
+    imagesOnlyFixtures.stop();
+    imagesOnly.stop();
     stub.stop();
     release();
   }

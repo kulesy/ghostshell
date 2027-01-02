@@ -52,6 +52,7 @@ struct ComposerView: View {
             Task { await attach(picked) }
         }
         .fullScreenCover(isPresented: $shooting) { camera }
+        .task { await model.loadUploadLimits() }
         #endif
         #if DEBUG
         // The test run attaches a file this way, because the file panel and the pasteboard can't be driven in the background.
@@ -135,8 +136,8 @@ struct ComposerView: View {
     private var attachButton: some View {
         Menu {
             Button("Photo Library", systemImage: "photo.on.rectangle") { picking = true }
-            if offersCamera { Button("Take Photo", systemImage: "camera") { Task { await takePhoto() } } }
-            Button("Choose File", systemImage: "folder") { importing = true }
+            if offersCamera { Button(model.takesFiles ? "Take Photo or Video" : "Take Photo", systemImage: "camera") { Task { await takePhoto() } } }
+            Button("Choose Files", systemImage: "folder") { importing = true }
         } label: { plus.phoneIconTouch() }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -237,26 +238,52 @@ struct ComposerView: View {
 
     @ViewBuilder private var camera: some View {
         #if DEBUG
-        if app.cameraStub != nil { CameraStubScreen(done: took) } else { CameraPicker(done: took).ignoresSafeArea() }
+        if app.cameraStub != nil { CameraStubScreen(video: model.takesFiles, done: took) } else { CameraPicker(video: model.takesFiles, done: took).ignoresSafeArea() }
         #else
-        CameraPicker(done: took).ignoresSafeArea()
+        CameraPicker(video: model.takesFiles, done: took).ignoresSafeArea()
         #endif
     }
 
     /// Nil is Cancel. The name takes the first free number, so two shots in one draft keep apart.
-    private func took(_ image: UIImage?) {
+    private func took(_ shot: CameraShot?) {
         shooting = false
-        guard let image else { return }
+        switch shot {
+        case .photo(let image): attach(photo: image)
+        case .video(let url): attach(video: url)
+        case nil: break
+        }
+    }
+
+    private func attach(photo image: UIImage) {
         Task {
             // A full-size shot takes a moment to encode, so it happens off the main actor, as files are read.
             guard let data = await Task.detached(operation: { image.jpegData(compressionQuality: 0.9) }).value else {
                 model.notice = "That photo could not be read."
                 return
             }
-            var n = 1
-            while model.attachments.contains(where: { $0.name == "Photo \(n).jpg" }) { n += 1 }
-            model.attach([Incoming(name: "Photo \(n).jpg", data: data)])
+            model.attach([Incoming(name: freeName("Photo", "jpg"), data: data)])
         }
+    }
+
+    private func attach(video url: URL) {
+        Task {
+            let data = await Task.detached(operation: { () -> Data? in
+                defer { try? FileManager.default.removeItem(at: url) }
+                return try? Data(contentsOf: url)
+            }).value
+            guard let data else {
+                model.notice = "That video could not be read."
+                return
+            }
+            let ext = url.pathExtension.lowercased()
+            model.attach([Incoming(name: freeName("Video", ext.isEmpty ? "mov" : ext), data: data)])
+        }
+    }
+
+    private func freeName(_ stem: String, _ ext: String) -> String {
+        var n = 1
+        while model.attachments.contains(where: { $0.name == "\(stem) \(n).\(ext)" }) { n += 1 }
+        return "\(stem) \(n).\(ext)"
     }
     #endif
 

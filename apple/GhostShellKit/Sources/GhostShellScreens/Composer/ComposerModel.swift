@@ -251,6 +251,10 @@ final class ComposerModel {
 
     // MARK: Attaching
 
+    /// False until the server has said it takes files, as the page's `uploads.limits` is.
+    var takesFiles: Bool { store.limits != nil }
+    func loadUploadLimits() async { await store.peekUploadLimits(client) }
+
     func attach(_ items: [Incoming]) {
         Task { await store.attach(items, to: draftID, client: client) { [weak self] in self?.notice = $0 } }
     }
