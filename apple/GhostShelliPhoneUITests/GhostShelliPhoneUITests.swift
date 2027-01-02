@@ -2557,8 +2557,13 @@ final class GhostShelliPhoneUITests: XCTestCase {
         let (app, folder) = try dragApp()
         let since = try await layoutCalls().count
         shot("593-e-before")
-        // The footer takes no drop.
-        let released = drag(heading(app, "Release"), to: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.935)))
+        // The footer takes no drop. A cold Simulator can start the system drag only once the finger is already there, so that try proves nothing and goes again.
+        var released: TimeInterval = 0
+        for _ in 0..<3 {
+            let heard = dragLog(folder).count
+            released = drag(heading(app, "Release"), to: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.935)))
+            if dragLog(folder).dropFirst(heard).contains(" over ") { break }
+        }
         let strip = app.staticTexts["Move to"].firstMatch
         let soon = strip.waitForNonExistence(timeout: 3)
         let soonAt = ProcessInfo.processInfo.systemUptime
