@@ -28,7 +28,7 @@ struct ComplicationView: View {
             }
         case .accessoryRectangular:
             HStack(spacing: 6) {
-                mark
+                mark.padding(.vertical, 6)
                 VStack(alignment: .leading) {
                     Text("GhostShell").font(.headline)
                     Text("Record")
@@ -39,7 +39,8 @@ struct ComplicationView: View {
         case .accessoryInline:
             Text("GhostShell")
         default:
-            mark
+            // The corner sits against the bezel, so the mark stays about as big as the circular one.
+            mark.scaleEffect(0.8)
         }
     }
 

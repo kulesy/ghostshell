@@ -13,24 +13,19 @@ struct ComplicationGallery: View {
         let rectangular = large ? CGSize(width: 178, height: 56) : CGSize(width: 150, height: 47)
         ScrollView {
             VStack(spacing: 2) {
-                HStack(spacing: 2) {
-                    ForEach([false, true], id: \.self) { masked(.accessoryCircular, $0, circular) }
-                    ForEach([false, true], id: \.self) { masked(.accessoryCorner, $0, corner) }
-                }
-                HStack {
-                    Text("circular")
-                    Spacer()
-                    Text("corner")
-                }
-                .font(.system(size: 9)).foregroundStyle(.secondary)
-                ForEach([false, true], id: \.self) { tinted in
-                    slot(.accessoryRectangular, tinted).frame(width: rectangular.width, height: rectangular.height)
-                }
+                // Inline first and no other labels, so the smallest watch's shot shows every slot. Circular is the pair with a backing, corner the pair without.
                 HStack(spacing: 8) {
                     Text("inline").font(.system(size: 9)).foregroundStyle(.secondary)
                     ForEach([false, true], id: \.self) { slot(.accessoryInline, $0) }
                 }
                 .font(.footnote)
+                HStack(spacing: 2) {
+                    ForEach([false, true], id: \.self) { masked(.accessoryCircular, $0, circular) }
+                    ForEach([false, true], id: \.self) { masked(.accessoryCorner, $0, corner) }
+                }
+                ForEach([false, true], id: \.self) { tinted in
+                    slot(.accessoryRectangular, tinted).frame(width: rectangular.width, height: rectangular.height)
+                }
             }
         }
         .ignoresSafeArea(edges: .bottom)
