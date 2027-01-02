@@ -2558,7 +2558,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         shot("593-e-after-13s")
         let sent = Array(try await layoutCalls().dropFirst(since))
         let saw = seen(app, folder, "593-e", sent, released)
-        XCTAssertTrue(dragLog(folder).contains("lift g1"), "The group never lifted. \(saw)")
+        XCTAssertTrue(dragLog(folder).contains(" over "), "No drag moved over the list, so the strip was not tested. \(saw)")
         XCTAssertTrue(soon && later, "Move strip gone at first check (\(String(format: "%.1f", soonAt))): \(soon), gone 10s on: \(later). \(saw)")
         XCTAssertEqual(sent, [], "A drop on nothing sends nothing. \(saw)")
     }
@@ -2575,10 +2575,10 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
     private func middle(of element: XCUIElement) -> XCUICoordinate { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) }
 
-    /// A long press, a slow drag and a hold, so the target under the finger hears of the drag before it lifts. Returns when the gesture was over.
+    /// A short press, so the finger moves before the menu is fully open, then a slow drag and a hold for the target to hear of it. Returns when the gesture was over.
     private func drag(_ from: XCUIElement, to: XCUICoordinate) -> TimeInterval {
         XCTAssertTrue(from.waitForExistence(timeout: 10))
-        from.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 1.0, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.5)
+        from.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).press(forDuration: 0.6, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 1.5)
         return ProcessInfo.processInfo.systemUptime
     }
 
