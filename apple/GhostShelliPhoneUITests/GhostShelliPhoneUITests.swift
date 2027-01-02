@@ -2566,17 +2566,17 @@ final class GhostShelliPhoneUITests: XCTestCase {
     /// A long press that only opens a menu lifts the row too, so the layer that takes drops must be gone once the menu is closed.
     func testALongPressThatOnlyOpensAMenuLeavesTheListTappable() async throws {
         let (app, folder) = try dragApp()
-        let title = app.staticTexts["Answer the open tickets"]
         rowStarting(app, "Answer the open tickets").press(forDuration: 1.0)
         let item = app.buttons["Archive"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
         XCTAssertTrue(item.waitForNonExistence(timeout: 10), app.debugDescription)
+        // A tap on a group's name opens its session, which it can't if a drop layer is left over the list.
         heading(app, "Support").tap()
-        let folded = title.waitForNonExistence(timeout: 5)
+        let opened = app.staticTexts["Group session"].waitForExistence(timeout: 5)
         shot("593-f-after-tap")
         let saw = seen(app, folder, "593-f", [], ProcessInfo.processInfo.systemUptime)
-        XCTAssertTrue(folded, "The tap after the menu did not fold Support. \(saw)")
+        XCTAssertTrue(opened, "The tap after the menu did not open Support's session. \(saw)")
     }
 
     /// The drag stub's list with finger drags left on, and the folder the app logs each drag in.
