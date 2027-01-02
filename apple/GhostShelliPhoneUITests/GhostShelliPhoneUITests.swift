@@ -869,6 +869,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertTrue(video.waitForExistence(timeout: 20), "The video becomes a chip\n\(app.debugDescription)")
         shot("composer-9-camera-video")
 
+        // The chip shows before its upload lands, and Send waits for it.
+        XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: button("Send"))], timeout: 20) == .completed, "The upload lands")
         button("Send").tap()
         try await Task.sleep(for: .seconds(3))
         let after = try await calls("send")
@@ -905,6 +907,8 @@ final class GhostShelliPhoneUITests: XCTestCase {
         openComposerChat(app)
         func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
         XCTAssertTrue(button("Attach files").waitForExistence(timeout: 10), app.debugDescription)
+        // Take Photo is also the label before the server answers, so the 404 gets time to land first.
+        sleep(2)
         button("Attach files").tap()
         XCTAssertTrue(button("Take Photo").waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(button("Take Photo or Video").exists, "No video is offered")

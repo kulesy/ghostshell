@@ -33,7 +33,11 @@ struct CameraPicker: UIViewControllerRepresentable {
         init(done: @escaping @MainActor (CameraShot?) -> Void) { self.done = done }
 
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let url = info[.mediaURL] as? URL { return done(.video(url)) }
+            if let url = info[.mediaURL] as? URL {
+                // UIKit doesn't say how long its file lives, so it moves to one the app owns before the read, which happens later.
+                let own = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(url.pathExtension)")
+                return done(.video((try? FileManager.default.moveItem(at: url, to: own)) != nil ? own : url))
+            }
             // A missing picture goes on as an empty one, which fails to encode and says so.
             done(.photo(info[.originalImage] as? UIImage ?? UIImage()))
         }
