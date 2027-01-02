@@ -37,6 +37,15 @@ extension EnvironmentValues {
     @Entry var dropSection = DropSection()
 }
 
+#if os(iOS)
+struct ProbeDrop: DropDelegate {
+    func validateDrop(info: DropInfo) -> Bool { LiveMotion.dragLog?("probe list ask"); return true }
+    func dropEntered(info: DropInfo) { LiveMotion.dragLog?("probe list enter \(Int(info.location.y))") }
+    func dropExited(info: DropInfo) { LiveMotion.dragLog?("probe list exit") }
+    func performDrop(info: DropInfo) -> Bool { LiveMotion.dragLog?("probe list drop \(Int(info.location.y))"); return false }
+}
+#endif
+
 /// A drop target that asks the model what is under the pointer on each move, so the hint is drawn from the model's state and cleared with it.
 struct SidebarDrop: DropDelegate {
     let organise: OrganiseModel
@@ -44,7 +53,11 @@ struct SidebarDrop: DropDelegate {
     let place: String
     let over: @MainActor (CGPoint) -> DragOver?
 
-    func validateDrop(info: DropInfo) -> Bool { organise.dragging && info.hasItemsConforming(to: [.json]) }
+    func validateDrop(info: DropInfo) -> Bool {
+        let ok = organise.dragging && info.hasItemsConforming(to: [.json])
+        LiveMotion.dragLog?("ask \(place) \(ok)")
+        return ok
+    }
 
     func dropEntered(info: DropInfo) { organise.hover(over(info.location), at: place) }
 
@@ -344,7 +357,10 @@ struct HeadingDrop: ViewModifier {
                 #else
                 .compositingGroup()
                 .opacity(heading.kind == .group && organise.fadedGroup == heading.id ? 0.4 : 1)
-                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
+                .dropDestination(for: DraggedSessions.self) { _, _ in
+                    LiveMotion.dragLog?("probe destination \(heading.id)")
+                    return false
+                } isTargeted: { LiveMotion.dragLog?("probe targeted \(heading.id) \($0)") }
                 .dragRing(organise.takesGroup(beside: heading.group?.id), trailing: dragInset)
                 #endif
                 .sectionRing(organise.ringed == heading.id, top: true, bottom: !GhostMetrics.current.touch && zone.last == nil, inset: ringTop)
