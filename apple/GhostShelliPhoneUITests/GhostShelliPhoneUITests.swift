@@ -2525,7 +2525,7 @@ final class GhostShelliPhoneUITests: XCTestCase {
         // Low on the heading, so the group lands below it.
         let below = heading(app, "Support").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
         let released = drag(heading(app, "Release"), to: below)
-        try await expectDrop(app, folder, "593-c", route: "group/order", [#""id":"g1""#, #""beside":"g5""#], since: since, released: released)
+        try await expectDrop(app, folder, "593-c", route: "group/order", [#""id":"g1""#, #""after":"g5""#], since: since, released: released)
     }
 
     func testAFingerDragMovesAGroupOntoAMoveToChip() async throws {
