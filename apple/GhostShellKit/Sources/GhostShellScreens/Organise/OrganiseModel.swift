@@ -29,7 +29,7 @@ final class OrganiseModel {
         /// Sends the name. `away` is true when a click elsewhere saved it, and Return did not.
         var run: @MainActor (_ text: String, _ away: Bool) async -> String?
 
-        /// Where the name is typed. A session's or group's name goes on its own row and a new group's at the top of the list, as on the page.
+        /// Where the name is typed. A session's or group's name goes on its own row and a new group's where the page draws its form.
         /// A project's goes in the projects rail on the Mac. The rest use the sheet.
         enum Target: Equatable { case sheet, session(String), group(String), newGroup, newProject, project(String) }
 
@@ -661,7 +661,7 @@ final class OrganiseModel {
         }
     }
 
-    /// The page's "New group here": the project comes on show, and the field opens at the top of its list.
+    /// The page's "New group here": the project comes on show, and the field opens after its groups.
     func newGroup(in project: SessionProject) {
         state?.project = project.id
         newGroup()

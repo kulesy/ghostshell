@@ -2379,6 +2379,9 @@ final class GhostShelliPhoneUITests: XCTestCase {
 
         // New group, then Move to it.
         newGroup(app)
+        let section = app.descendants(matching: .any).matching(NSPredicate(format: "label IN[c] %@", ["Ungrouped", "Terminal and other"])).firstMatch
+        XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertLessThan(app.textFields["Name"].frame.maxY, section.frame.minY, "On Home the field stays above the first section\n\(app.debugDescription)")
         name(app, as: "Sprint nine", shot: "organise-inline-new-group")
         let group = heading(app, "Sprint nine")
         XCTAssertTrue(group.waitForExistence(timeout: 10), "The new group has a heading\n\(app.debugDescription)")
@@ -2496,6 +2499,24 @@ final class GhostShelliPhoneUITests: XCTestCase {
         expect(website, above: docs, "Move down puts Docs below Website")
         moveDown()
         expect(app.buttons["Empty"], above: docs, "Move down puts Docs below Empty")
+    }
+
+    func testANewGroupInAProjectOpensItsFieldUnderTheGroups() throws {
+        let app = launch(stub: "drag")
+        signIn(app, stub: "drag", expecting: "Pinned checklist")
+        pickProject(app, "Website")
+        XCTAssertTrue(app.staticTexts["Redo the landing page"].waitForExistence(timeout: 10), app.debugDescription)
+        newGroup(app)
+        let field = app.textFields["Name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "New group opens a name field\n\(app.debugDescription)")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        sleep(1)
+        shot("organise-project-new-group")
+        XCTAssertGreaterThan(field.frame.minY, heading(app, "Site").frame.maxY, "The field sits under the project's groups, as on the page\n\(app.debugDescription)")
+        XCTAssertTrue(field.isHittable, "The field is in view above the keyboard\n\(app.debugDescription)")
+        // An empty name cancels, so the stub is sent nothing.
+        field.typeText("\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), app.debugDescription)
     }
 
     func testOrganiseGroupsFromTheirHeadings() throws {

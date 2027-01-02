@@ -107,8 +107,10 @@ struct HeadingLabel: View {
     }
 }
 
-/// The field at the top of the list while a new group is being named, drawn like a heading. On a phone its box starts where a row does, as the page's does.
+/// The field in the list while a new group is being named, drawn like a heading. On a phone its box starts where a row does, as the page's does.
 struct NewGroupRow: View {
+    /// The list scrolls to the row by this, which it must see on the row itself before the row is drawn.
+    static let scrollID = "new-group"
     @Environment(OrganiseModel.self) private var organise
 
     var body: some View {
