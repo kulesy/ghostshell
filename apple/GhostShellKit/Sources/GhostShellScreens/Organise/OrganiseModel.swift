@@ -656,7 +656,7 @@ final class OrganiseModel {
     func newGroup() {
         let project = view
         let name = project.flatMap { id in index.projects.first { $0.id == id }?.name }
-        askName(name.map { "New group in \($0)" } ?? "New group", prompt: "Name", limit: OrganiseRules.nameMax, target: .newGroup) { [self] text, _ in
+        askName(name.map { "New group in \($0)" } ?? "New group", prompt: "New group", limit: OrganiseRules.nameMax, target: .newGroup) { [self] text, _ in
             await attempt { _ = try await $0.addGroup(name: text, project: project) }
         }
     }
