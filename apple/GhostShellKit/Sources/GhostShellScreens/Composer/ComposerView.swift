@@ -2,7 +2,9 @@ import GhostShellKit
 import SwiftUI
 import UniformTypeIdentifiers
 #if os(iOS)
+import AVFoundation
 import PhotosUI
+import UIKit
 #endif
 
 /// The prompt box under a thread, and on the New Session screen: the quotes and attachments over one row of attach button, text and Send,
@@ -16,6 +18,10 @@ struct ComposerView: View {
     #if os(iOS)
     @State private var photos: [PhotosPickerItem] = []
     @State private var picking = false
+    @State private var shooting = false
+    #if DEBUG
+    @Environment(AppModel.self) private var app
+    #endif
     #endif
     @Environment(\.colorScheme) private var scheme
     @State private var boxTop: CGFloat = 0
@@ -45,6 +51,7 @@ struct ComposerView: View {
             photos = []
             Task { await attach(picked) }
         }
+        .fullScreenCover(isPresented: $shooting) { camera }
         #endif
         #if DEBUG
         // The test run attaches a file this way, because the file panel and the pasteboard can't be driven in the background.
@@ -124,10 +131,11 @@ struct ComposerView: View {
     private var plus: some View { PageIcon(.plus, size: rem).foregroundStyle(Color.ghost.foreground) }
 
     #if os(iOS)
-    /// A file input on iPhone Safari offers the photo library and the Files sheet, so the page's one plus opens a menu of both.
+    /// A file input on iPhone Safari offers the photo library, the camera and the Files sheet, so the page's one plus opens a menu of them.
     private var attachButton: some View {
         Menu {
             Button("Photo Library", systemImage: "photo.on.rectangle") { picking = true }
+            if offersCamera { Button("Take Photo", systemImage: "camera") { Task { await takePhoto() } } }
             Button("Choose File", systemImage: "folder") { importing = true }
         } label: { plus.phoneIconTouch() }
         .menuStyle(.button)
@@ -198,6 +206,57 @@ struct ComposerView: View {
         }
         if items.count < picked.count { model.notice = "Some of those photos could not be read." }
         if !items.isEmpty { model.attach(items) }
+    }
+
+    /// Safari leaves the camera out of its sheet on a device without one.
+    private var offersCamera: Bool {
+        #if DEBUG
+        if app.cameraStub != nil { return true }
+        #endif
+        return UIImagePickerController.isSourceTypeAvailable(.camera)
+    }
+
+    private func takePhoto() async {
+        guard await cameraAllowed() else {
+            model.notice = "GhostShell can't use the camera. Turn it on in Settings, GhostShell, Camera."
+            return
+        }
+        shooting = true
+    }
+
+    private func cameraAllowed() async -> Bool {
+        #if DEBUG
+        if let stub = app.cameraStub { return stub == .granted }
+        #endif
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: return true
+        case .notDetermined: return await AVCaptureDevice.requestAccess(for: .video)
+        default: return false
+        }
+    }
+
+    @ViewBuilder private var camera: some View {
+        #if DEBUG
+        if app.cameraStub != nil { CameraStubScreen(done: took) } else { CameraPicker(done: took).ignoresSafeArea() }
+        #else
+        CameraPicker(done: took).ignoresSafeArea()
+        #endif
+    }
+
+    /// Nil is Cancel. The name takes the first free number, so two shots in one draft keep apart.
+    private func took(_ image: UIImage?) {
+        shooting = false
+        guard let image else { return }
+        Task {
+            // A full-size shot takes a moment to encode, so it happens off the main actor, as files are read.
+            guard let data = await Task.detached(operation: { image.jpegData(compressionQuality: 0.9) }).value else {
+                model.notice = "That photo could not be read."
+                return
+            }
+            var n = 1
+            while model.attachments.contains(where: { $0.name == "Photo \(n).jpg" }) { n += 1 }
+            model.attach([Incoming(name: "Photo \(n).jpg", data: data)])
+        }
     }
     #endif
 

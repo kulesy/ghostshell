@@ -20,14 +20,16 @@ final class GhostShelliPhoneUITests: XCTestCase {
     /// `stub` names one of the other stubs the script starts (files or groups). Nil is the chat stub.
     /// `attachDir` turns on the Debug hook that attaches the file named in `attach.txt` there, standing in for the Files sheet, which is empty in a Simulator.
     /// `passkeys` turns on the Debug hook that swaps the system passkey sheet for a fake one with fixed answers and lets any address through the domain check.
+    /// `camera`, `granted` or `denied`, turns on the Debug hook that stands in for the camera, which a Simulator does not have.
     /// `textSize` is a content size category, such as `UICTContentSizeCategoryAccessibilityXXXL`.
-    private func launch(prefillAddress: Bool = true, stub: String? = nil, attachDir: String? = nil, passkeys: Bool = false, textSize: String? = nil) -> XCUIApplication {
+    private func launch(prefillAddress: Bool = true, stub: String? = nil, attachDir: String? = nil, passkeys: Bool = false, camera: String? = nil, textSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         let tag = UUID().uuidString
         app.launchArguments = ["-GSKeychainService", "gs.iphone.test.\(tag)", "-GSDefaultsSuite", "gs.iphone.test.\(tag)", "-GSAppearance", appearance]
         if prefillAddress { app.launchArguments += ["-GSAddress", stub.flatMap { env["GS_ADDRESS_\($0.uppercased())"] } ?? address] }
         if let attachDir { app.launchArguments += ["-GSAttachDir", attachDir] }
         if passkeys { app.launchArguments += ["-GSPasskeyStub"] }
+        if let camera { app.launchArguments += ["-GSCameraStub", camera] }
         if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
         app.launch()
         return app
@@ -813,6 +815,71 @@ final class GhostShelliPhoneUITests: XCTestCase {
         XCTAssertEqual(upload?["name"] as? String, "notes.txt")
         XCTAssertEqual(upload?["size"] as? Int, "Remember the export helper.\n".utf8.count)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'File notes.txt'")).firstMatch.waitForNonExistence(timeout: 10), "The chips clear after a send")
+    }
+
+    func testTakeAPhotoFromTheAttachMenu() async throws {
+        var app = launch(camera: "granted")
+        signIn(app)
+        let sends = try await calls("send").count
+        openComposerChat(app)
+        XCTAssertTrue(message(app).waitForExistence(timeout: 10), app.debugDescription)
+        focusByEdge(message(app), "Message")
+        message(app).typeText("Look at this")
+
+        func button(_ name: String) -> XCUIElement { app.buttons[name].firstMatch }
+        button("Attach files").tap()
+        XCTAssertTrue(button("Take Photo").waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(button("Photo Library").exists, "Photo Library is in the menu")
+        XCTAssertTrue(button("Choose File").exists, "Choose File is in the menu")
+        XCTAssertLessThan(button("Photo Library").frame.minY, button("Take Photo").frame.minY, "Take Photo is under Photo Library")
+        XCTAssertLessThan(button("Take Photo").frame.minY, button("Choose File").frame.minY, "Take Photo is above Choose File")
+        sleep(1)
+        shot("composer-9-attach-menu")
+
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Image Photo'")).firstMatch
+        button("Take Photo").tap()
+        XCTAssertTrue(button("Use Photo").waitForExistence(timeout: 10), app.debugDescription)
+        button("Cancel").tap()
+        XCTAssertTrue(button("Use Photo").waitForNonExistence(timeout: 10), "Cancel closes the camera")
+        XCTAssertFalse(chip.waitForExistence(timeout: 2), "Cancel attaches nothing")
+        XCTAssertEqual(message(app).value as? String, "Look at this", "Cancel keeps the typed words")
+
+        button("Attach files").tap()
+        button("Take Photo").tap()
+        XCTAssertTrue(button("Use Photo").waitForExistence(timeout: 10), app.debugDescription)
+        button("Use Photo").tap()
+        XCTAssertTrue(chip.waitForExistence(timeout: 20), "The photo becomes a chip\n\(app.debugDescription)")
+        XCTAssertEqual(chip.label, "Image Photo 1.jpg")
+        shot("composer-9-camera-photo")
+
+        button("Send").tap()
+        try await Task.sleep(for: .seconds(3))
+        let sent = try await calls("send")
+        XCTAssertEqual(sent.count, sends + 1, "One send")
+        let last = sent.last as? [String: Any]
+        XCTAssertEqual(last?["text"] as? String, "Look at this")
+        // A picture goes inside the message, with no upload of its own.
+        XCTAssertEqual((last?["images"] as? [Any])?.count, 1, "The photo goes with the message: \(String(describing: last))")
+
+        app = launch(camera: "denied")
+        signIn(app)
+        openComposerChat(app)
+        XCTAssertTrue(button("Attach files").waitForExistence(timeout: 10), app.debugDescription)
+        button("Attach files").tap()
+        button("Take Photo").tap()
+        let notice = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "GhostShell can't use the camera.")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 10), "The notice says the camera is off\n\(app.debugDescription)")
+        XCTAssertFalse(button("Use Photo").exists, "No camera opens")
+
+        button("Attach files").tap()
+        XCTAssertTrue(button("Photo Library").waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(button("Photo Library").isEnabled, "Photo Library still works")
+        XCTAssertTrue(button("Choose File").isEnabled, "Choose File still works")
+        button("Choose File").tap()
+        // The Files sheet runs outside the app, and on iOS 27 in CI it can take 20 seconds to show.
+        XCTAssertTrue(button("Cancel").waitForExistence(timeout: 45), app.debugDescription)
+        button("Cancel").tap()
+        XCTAssertTrue(button("Cancel").waitForNonExistence(timeout: 10), "The Files sheet closes")
     }
 
     /// The keyboard's inline prediction is marked text in the box, so a send took it with the typed words and the clear put them back (https://github.com/kulesy/ghostshell/issues/575).

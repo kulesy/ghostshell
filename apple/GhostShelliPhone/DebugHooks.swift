@@ -25,6 +25,8 @@ enum DebugHooks {
         let model = AppModel(store: store, defaults: defaults, address: args.string(forKey: "GSAddress"), draftsFolder: drafts)
         // Stands in for the system sheet, which a Simulator without an entitled team cannot show, and lets any address through the domain check.
         if ProcessInfo.processInfo.arguments.contains("-GSPasskeyStub") { model.passkeySupport = PasskeySupport(ceremony: StubPasskeyCeremony(), domain: nil) }
+        // Stands in for the camera, which a Simulator does not have, and for the answer to its permission sheet.
+        if let answer = args.string(forKey: "GSCameraStub") { model.cameraStub = CameraStub(rawValue: answer) }
         return model
     }
 }
