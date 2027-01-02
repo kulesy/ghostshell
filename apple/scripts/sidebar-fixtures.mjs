@@ -62,6 +62,7 @@ export async function startSidebarStub({ pinned = true, variant = '', anyIndex =
       if (req.method === 'POST') calls.push(`${pathname} ${body}`);
       if (pathname === '/login') return void res.writeHead(303, { Location: '/', 'Set-Cookie': 'capcom=stub; HttpOnly' }).end();
       if (pathname === '/api/sessions') return json(res, index);
+      if (pathname === '/__calls') return json(res, calls);
       if (variant === 'routinemenu' && pathname === '/api/routines') {
         return json(res, { routines: [{ id: 'nightly', title: 'Nightly check', cron: '30 7 * * 1-5', jitterSeconds: 0, file: '/Users/me/.ghostshell/routines/nightly.md', cwd: '/Users/me/Projects/site',
           enabled: true, lastRunAt: null, lastSessionId: 'run-3', lastError: null, running: false, next: new Date(Date.now() + 86_400_000).toISOString() }] });

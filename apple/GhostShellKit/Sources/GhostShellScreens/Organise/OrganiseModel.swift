@@ -65,11 +65,11 @@ final class OrganiseModel {
 
     var making: Making?
     var finding: Finding?
-    /// What a drag in progress carries: sessions or a group's heading. A drag that ends away from every target on the iPhone leaves it set until the next one.
+    /// What a drag in progress carries: sessions or a group's heading.
     var carrying: [String] = []
     var carryingGroup: String?
     var carryingProject: String?
-    /// Keeps a carried drag's hints off the screen: the iPhone sets it until a drop target hears from the drag, and after a quiet spell, as a cancelled drag sends no word.
+    /// Keeps a carried drag's hints off the screen: the iPhone sets it until a drop target hears from the drag, and after a quiet spell.
     var dragHidden = false
     /// Whether the drag has reached a drop target, before which an iPhone dims no group: a long press that only opens a menu lifts it too. The Mac's has from its lift.
     var dragMet = false
@@ -86,6 +86,14 @@ final class OrganiseModel {
     var dragStamp = UUID()
     /// Waits for the mouse button to come up, because a drag source on the Mac is told nothing when its drag ends.
     var dragWatch: Task<Void, Never>?
+    #if os(iOS)
+    /// The live drag's provider, gone once that drag is over, and the count that tells its end from a later drag's.
+    @ObservationIgnored weak var liveDrag: NSItemProvider?
+    @ObservationIgnored var dragToken = 0
+    /// Where each row and heading of the sidebar list is, which the layer over the list drops on. Unobserved, so a scroll redraws nothing.
+    @ObservationIgnored var dropZones: [String: DropZone] = [:]
+    @ObservationIgnored let scroller = DragScroller()
+    #endif
     /// The ids a request is out for, so a double click archives once and its Undo stays reachable.
     private var working: Set<String> = []
     var asking: Question?

@@ -60,6 +60,7 @@ struct SidebarDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         let target = over(info.location)
         let payload = organise.carried
+        LiveMotion.dragLog?("drop \(place) \(String(describing: target))")
         organise.endDrag()
         guard let target, let payload else { return false }
         organise.take(payload, over: target)
@@ -135,7 +136,7 @@ struct DropHint: View {
             .overlay { GhostShape(GhostRadius.md).strokeBorder(Color.ghost.sidebarBorder, style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
             .padding(.vertical, metrics.touch ? 2 : 0).padding(.trailing, dragInset)
             .contentShape(Rectangle())
-            .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "hint:\(section)") { _ in organise.carrying.isEmpty ? nil : .section(section) })
+            .modifier(ListPlace(place: "hint:\(section)") { _ in organise.carrying.isEmpty ? nil : .section(section) })
             .sectionRing(organise.ringed == section, bottom: !metrics.touch)
             .sidebarListRow()
             .selectionDisabled()
@@ -256,7 +257,7 @@ struct RowDragDrop: ViewModifier {
             let refused = nesting && organise.refusesNest(on: row)
             let (height, zone) = (self.size.height, section)
             source(content.onGeometryChange(for: CGSize.self) { $0.size } action: { self.size = $0 })
-                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "row:\(row.id)") { target(at: $0, height: height, section: zone.id) })
+                .modifier(ListPlace(place: "row:\(row.id)") { target(at: $0, height: height, section: zone.id) })
                 .dragRing(nesting, tint: refused ? Color.ghost.destructive : Color.ghost.ring, trailing: dragInset)
                 #if os(macOS)
                 .opacity(organise.faded(row.id) ? 0.4 : 1)
@@ -283,7 +284,7 @@ struct RowDragDrop: ViewModifier {
     #if os(iOS)
     @ViewBuilder private func source(_ content: some View) -> some View {
         // A test run sets `still`: while a draggable row's menu is open, iOS 27's test runner waits 60s a step on its lift animation. The Mac has no lift.
-        if LiveMotion.still {
+        if LiveMotion.still, !LiveMotion.drags {
             content
         } else {
             content.onDrag { organise.begin(sessions: carried) }
@@ -343,7 +344,7 @@ struct HeadingDrop: ViewModifier {
                 #else
                 .compositingGroup()
                 .opacity(heading.kind == .group && organise.fadedGroup == heading.id ? 0.4 : 1)
-                .onDrop(of: [.json], delegate: SidebarDrop(organise: organise, place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
+                .modifier(ListPlace(place: "heading:\(heading.id)") { organise.touchOver(on: heading, below: $0.y > height / 2) })
                 .dragRing(organise.takesGroup(beside: heading.group?.id), trailing: dragInset)
                 #endif
                 .sectionRing(organise.ringed == heading.id, top: true, bottom: !GhostMetrics.current.touch && zone.last == nil, inset: ringTop)
@@ -377,7 +378,7 @@ private struct GroupHandle: ViewModifier {
     func body(content: Content) -> some View {
         if heading.kind == .group, let group = heading.group, organise.canGrab(group), organise.naming?.target != .group(group.id) {
             #if os(iOS)
-            if LiveMotion.still {
+            if LiveMotion.still, !LiveMotion.drags {
                 content
             } else {
                 content.onDrag { organise.begin(group: group.id) }
@@ -422,6 +423,7 @@ struct MoveStrip: View {
                             let name = move.label.replacingOccurrences(of: "Move to ", with: "")
                             MoveChip(name: name, hot: over == (move.project ?? ""))
                                 .dropDestination(for: DraggedSessions.self) { items, _ in
+                                    LiveMotion.dragLog?("drop chip \(name)")
                                     organise.endDrag()
                                     guard items.contains(where: { $0.group == group.id }) else { return false }
                                     organise.move(group, toProject: move.project)
@@ -436,7 +438,7 @@ struct MoveStrip: View {
             // The page's strip fills the 3.25rem `.list-head` it covers.
             .frame(maxWidth: .infinity, minHeight: 3.25 * GhostMetrics.current.rem, alignment: .leading)
             .background(Color.ghost.sidebar)
-            // A drag that ends away from every chip sends no word, so the strip goes after a quiet spell. One still going brings it back over a heading.
+            // The strip goes after a quiet spell away from every target. A drag still going brings it back over a heading.
             .task(id: organise.dragStamp) {
                 try? await Task.sleep(for: .seconds(8))
                 // A finger held still over a heading keeps its hints, the group's fade among them.
@@ -503,6 +505,14 @@ struct MacMoveStrip: View {
 }
 #endif
 
+#if os(iOS)
+/// The system lets go of a drag's provider when the drag is over, dropped or not, and sends no other word of that end.
+final class DragProvider: NSItemProvider, @unchecked Sendable {
+    var onEnd: (@Sendable () -> Void)?
+    deinit { onEnd?() }
+}
+#endif
+
 extension OrganiseModel {
     /// Whether a group's heading can be carried: it can be ordered among several, or moved to another view.
     func canGrab(_ group: SessionGroup) -> Bool {
@@ -515,6 +525,14 @@ extension OrganiseModel {
     func begin(project id: String) -> NSItemProvider { begin(carrying: [], group: nil, project: id) }
 
     private func begin(carrying ids: [String], group: String?, project: String?) -> NSItemProvider {
+        #if os(iOS)
+        // iOS calls this again mid-drag and at release for rows under the finger, which must not replace what is carried (https://github.com/kulesy/ghostshell/issues/593).
+        if liveDrag != nil, let carried {
+            LiveMotion.dragLog?("again \(group ?? ids.joined(separator: ","))")
+            return offer(carried, on: NSItemProvider())
+        }
+        #endif
+        LiveMotion.dragLog?("lift \(group ?? ids.joined(separator: ","))")
         carrying = ids; carryingGroup = group; carryingProject = project; over = nil; overPlace = nil
         #if os(iOS)
         // A long press that only opens a row's menu lifts it too.
@@ -525,11 +543,29 @@ extension OrganiseModel {
         dragMet = true
         #endif
         keepDrag()
-        let data = (try? JSONEncoder().encode(DraggedSessions(sessions: ids, group: group, project: project))) ?? Data()
+        #if os(iOS)
+        dragToken += 1
+        let provider = DragProvider()
+        provider.onEnd = { [weak self, token = dragToken] in Task { @MainActor [weak self] in self?.letGo(token) } }
+        liveDrag = provider
+        #else
         let provider = NSItemProvider()
+        #endif
+        return offer(DraggedSessions(sessions: ids, group: group, project: project), on: provider)
+    }
+
+    private func offer(_ payload: DraggedSessions, on provider: NSItemProvider) -> NSItemProvider {
+        let data = (try? JSONEncoder().encode(payload)) ?? Data()
         provider.registerDataRepresentation(for: .json, visibility: .all) { $0(data, nil); return nil }
         return provider
     }
+
+    #if os(iOS)
+    private func letGo(_ token: Int) {
+        LiveMotion.dragLog?("let go \(token == dragToken)")
+        if token == dragToken { endDrag() }
+    }
+    #endif
 
     /// What is being carried, or nil when nothing of ours is.
     var carried: DraggedSessions? {
@@ -570,6 +606,10 @@ extension OrganiseModel {
     }
 
     func endDrag() {
+        LiveMotion.dragLog?("end")
+        #if os(iOS)
+        scroller.stop()
+        #endif
         carrying = []; carryingGroup = nil; carryingProject = nil; over = nil; overPlace = nil; dragHidden = false; dragMet = false
         dragWatch?.cancel(); dragWatch = nil
     }
@@ -644,7 +684,7 @@ extension OrganiseModel {
             dragHidden = false
             if !dragMet { dragMet = true }
             overPlace = place
-            if over != target { over = target }
+            if over != target { over = target; LiveMotion.dragLog?("over \(place) \(target)") }
         } else {
             leave(place)
         }
@@ -652,6 +692,7 @@ extension OrganiseModel {
 
     func leave(_ place: String) {
         guard overPlace == place else { return }
+        LiveMotion.dragLog?("left \(place)")
         over = nil
         overPlace = nil
     }
