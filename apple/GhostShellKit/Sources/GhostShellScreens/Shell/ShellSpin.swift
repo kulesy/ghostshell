@@ -1,3 +1,4 @@
+import GhostShellKit
 import SwiftUI
 
 /// The mark the page's `.shell-spin` draws while a chat works: the plates turn half a round and open round the eye, then close, every 2200 ms.

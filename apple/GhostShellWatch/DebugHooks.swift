@@ -4,7 +4,7 @@ import GhostShellKit
 
 /// Hooks for the scripted test run, compiled into Debug builds only. `apple/scripts/watch.mjs` fails a Release build that holds one of these words.
 /// Launch arguments: -GSDefaultsSuite, -GSWatchFixture (list, phone, server or signedout), -GSWatchOpen <session id> (s5 has no known state), -GSWatchOpenTitle, -GSWatchDraft <text>, -GSWatchSend 1, -GSWatchTap <option>,
-/// -GSWatchRecord (recording, countdown, sent, kept, noinbox, speechoff, micrefused or question) and -GSWatchPage list.
+/// -GSWatchRecord (recording, countdown, sent, kept, noinbox, speechoff, micrefused or question), -GSWatchPage list and -GSWatchComplication 1.
 /// A fixture or a record argument swaps the microphone and the iPhone for fakes, so no state needs either.
 enum DebugHooks {
     private static var args: UserDefaults { .standard }
@@ -13,6 +13,9 @@ enum DebugHooks {
     private static var scenario: String? { args.string(forKey: "GSWatchRecord") }
 
     static var page: WatchRoot.Page { args.string(forKey: "GSWatchPage") == "list" ? .list : .record }
+
+    /// Shows the complication gallery in place of the app.
+    static var complications: Bool { args.bool(forKey: "GSWatchComplication") }
 
     /// The time every fake recording screen shows, so a screenshot repeats.
     @MainActor private static var now = Date(timeIntervalSince1970: 1_800_000_000)

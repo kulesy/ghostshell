@@ -21,6 +21,17 @@ export function checkPlist(app) {
   console.error('Plist check: microphone reason and audio background mode are in the watch Info.plist.');
 }
 
+// The complication is an extension inside the watch app. Without it, the watch face lists no GhostShell and no build fails.
+export function checkComplication(app) {
+  const appex = path.join(app, 'PlugIns', 'GhostShellComplication.appex');
+  const plist = path.join(appex, 'Info.plist');
+  if (!fs.existsSync(plist)) throw new Error('The watch app has no PlugIns/GhostShellComplication.appex.');
+  const r = spawnSync('plutil', ['-extract', 'NSExtension.NSExtensionPointIdentifier', 'raw', '-o', '-', plist], { encoding: 'utf8' });
+  if (r.stdout?.trim() !== 'com.apple.widgetkit-extension') throw new Error('The complication is not marked as a WidgetKit extension in its Info.plist.');
+  console.error('Complication check: the WidgetKit extension is inside the watch app.');
+  return appex;
+}
+
 export function build({ release = false } = {}) {
   const args = release
     ? ['-configuration', 'Release', '-destination', 'generic/platform=watchOS', 'CODE_SIGNING_ALLOWED=NO']
@@ -33,8 +44,9 @@ export function build({ release = false } = {}) {
   }
   const app = path.join(DERIVED, 'Build', 'Products', release ? 'Release-watchos' : 'Debug-watchsimulator', 'GhostShellWatch.app');
   checkPlist(app);
-  // The watch bundle is flat, so its binaries are the executable and any dylib beside it.
-  if (release) checkNoHooks(app, [path.join(app, 'GhostShellWatch'), ...fs.readdirSync(app).filter(n => n.endsWith('.dylib')).map(n => path.join(app, n))]);
+  const appex = checkComplication(app);
+  // The watch bundle is flat, so its binaries are the executable, any dylib beside it and the extension's executable.
+  if (release) checkNoHooks(app, [path.join(app, 'GhostShellWatch'), ...fs.readdirSync(app).filter(n => n.endsWith('.dylib')).map(n => path.join(app, n)), path.join(appex, 'GhostShellComplication')]);
   return app;
 }
 

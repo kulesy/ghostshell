@@ -27,10 +27,18 @@ struct GhostShellWatchApp: App {
 
     var body: some Scene {
         WindowGroup {
-            WatchRoot(path: $path, page: firstPage, events: events)
-                .environment(model)
-                .environment(flow)
+            #if DEBUG
+            if DebugHooks.complications { ComplicationGallery() } else { root }
+            #else
+            root
+            #endif
         }
+    }
+
+    private var root: some View {
+        WatchRoot(path: $path, page: firstPage, events: events)
+            .environment(model)
+            .environment(flow)
     }
 }
 
@@ -68,6 +76,13 @@ struct WatchRoot: View {
             }
             .tabViewStyle(.verticalPage)
             .navigationDestination(for: WatchRow.self) { SessionScreen(row: $0) }
+        }
+        // A tap on the complication. `begin` does nothing while one is under way, so the return from the background may call it too.
+        .onOpenURL { url in
+            guard ComplicationLink.matches(url) else { return }
+            page = .record
+            path = []
+            if phase == .active { Task { await flow.begin() } }
         }
         .task {
             #if DEBUG
