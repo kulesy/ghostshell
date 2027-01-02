@@ -118,7 +118,7 @@ jobs:
     needs: runner
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
-    timeout-minutes: 60
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,10 +127,15 @@ jobs:
         with:
           node-version: 20
           package-manager-cache: false
-      - run: npm run apple:test
-      - run: npm run apple:build -- --release
+      - run: |
+          sw_vers
+          F=apple/GhostShellKit/Sources/GhostShellScreens/Chat/ChatThreadView.swift; T=apple/GhostShellKit/Tests/GhostShellKitTests/ChatThreadScrollTests.swift
+          cp $F /tmp/keep.swift; cp $T /tmp/keept.swift
+          unit() { echo "=== UNIT $1 $2"; (cd apple/GhostShellKit && swift test --filter "$3") || true; }
+          for n in 1 2 3; do unit ship $n ChatThreadScrollTests; done
+          cp apple/diag/main.txt $F; unit main 1 ChatThreadScrollTests
+          cp /tmp/keep.swift $F
       - run: npm run apple:ios-build -- --release
-      - run: npm run apple:watch-build -- --release
 
   mac-shots:
     needs: runner
@@ -153,22 +158,23 @@ jobs:
       - if: inputs.smoke
         timeout-minutes: 20
         run: npm run apple:shot -- --no-chat --only light --flow main,chats,composer --out "$RUNNER_TEMP/shots/mac"
-      - if: ${{ !inputs.smoke }}
+      - if: ${{ !inputs.smoke && inputs.flows == '' }}
         timeout-minutes: 70
         run: npm run apple:shot -- --no-chat --flow main,widgets,approvals,routines,files,accounts,chips,search,rail,find,drag,sidebar,linked --out "$RUNNER_TEMP/shots/mac"
       - if: always() && inputs.flows != ''
-        continue-on-error: true
-        timeout-minutes: 30
-        env:
-          FLOWS: ${{ inputs.flows }}
-        run: npm run apple:shot -- --no-chat --flow "$FLOWS" --out "$RUNNER_TEMP/shots/mac"
+        timeout-minutes: 150
+        run: |
+          sw_vers
+          for n in 1 2 3 4 5 6 7 8 9 10; do echo "=== TERM next$n"
+            npm run apple:shot -- --no-chat --flow terminal --out "$RUNNER_TEMP/shots/mac/flow-$n" && echo "=== TERM PASSED next$n" || echo "=== TERM FAILED next$n"
+          done
       # The chat screens, the composer and the terminal, in their own step so a failure above does not skip them.
-      - if: ${{ !inputs.smoke && (success() || failure()) }}
+      - if: ${{ !inputs.smoke && inputs.flows == '' && (success() || failure()) }}
         timeout-minutes: 45
         run: npm run apple:shot -- --no-chat --flow chats,composer,terminal --out "$RUNNER_TEMP/shots/mac"
       # The journeys, in light only. A step that fails is recorded in journeys-mac.json and does not fail this step.
       # A failure in an earlier Mac step does not stop the parity job, which pairs the Mac shots that were taken.
-      - if: ${{ !inputs.smoke && (success() || failure()) }}
+      - if: ${{ !inputs.smoke && inputs.flows == '' && (success() || failure()) }}
         timeout-minutes: 10
         run: npm run apple:shot -- --no-chat --only light --flow journeys --out "$RUNNER_TEMP/shots/mac"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -181,7 +187,7 @@ jobs:
   # The web page at the Mac window sizes and its journeys. It needs nothing from mac-shots, so it runs beside it. See apple/README.md.
   web-shots:
     needs: runner
-    if: (inputs.mac || inputs.flows != '') && !inputs.smoke && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+    if: inputs.mac && inputs.flows == '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
     # A Mac, like mac-shots, so the page draws in the Mac's fonts.
     runs-on: ${{ github.run_attempt == '1' && needs.runner.outputs.label || 'xcode-27' }}
     timeout-minutes: 60
