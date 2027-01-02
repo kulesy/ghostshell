@@ -2528,6 +2528,16 @@ final class GhostShelliPhoneUITests: XCTestCase {
         try await expectDrop(app, folder, "593-c", route: "group/order", [#""id":"g1""#, #""after":"g5""#], since: since, released: released)
     }
 
+    func testAFingerDragPutsAGroupAboveAnotherGroup() async throws {
+        let (app, folder) = try dragApp()
+        let since = try await layoutCalls().count
+        shot("593-g-before")
+        // High on the heading, so the group lands above it.
+        let above = heading(app, "Release").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        let released = drag(heading(app, "Support"), to: above)
+        try await expectDrop(app, folder, "593-g", route: "group/order", [#""id":"g5""#, #""before":"g1""#], since: since, released: released)
+    }
+
     func testAFingerDragMovesAGroupOntoAMoveToChip() async throws {
         let (app, folder) = try dragApp()
         // The strip only shows mid-drag, when nothing can be read, so the Debug hook shows it first to find the chip.
